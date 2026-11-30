@@ -15,8 +15,9 @@
 -- right-click (the icon's hotkey-override handler, which enforces panel lock) to the icon
 -- beneath, and shows an action-bar-style highlight on hover. It yields entirely in
 -- click-through mode (clicks still pass to the game world) and when click-to-cast is
--- disabled. Out of combat the panel's own icons aren't draggable (the grab tab moves the
--- frame), so the overlay has nothing else to forward.
+-- disabled. A drag goes to the icon below as well, for a spell that is on no action bar
+-- (UIFrameFactory.EnableSpellPickup); moving the mouse past the drag threshold during a press
+-- then picks up instead of casting, as on the game's own action buttons.
 
 local PrecombatOverlay = LibStub:NewLibrary("JustAC-PrecombatOverlay", 4)
 if not PrecombatOverlay then return end

@@ -10,6 +10,12 @@ local MacroParser = LibStub("JustAC-MacroParser", true)
 local FormCache = LibStub("JustAC-FormCache", true)
 local SpellDB = LibStub("JustAC-SpellDB", true)
 
+--- Attack, Auto Shot or the wand (SpellDB.GetToggleAttack): a button's checked state means it
+--- is running, so only a button or macro that is that attack alone may stand for it.
+local function IsToggleAttack(spellID)
+    return SpellDB ~= nil and SpellDB.GetToggleAttack ~= nil and SpellDB.GetToggleAttack(spellID) ~= nil
+end
+
 -- Hot path cache
 local GetTime = GetTime
 local HasAction = HasAction
@@ -545,7 +551,7 @@ local function SearchSlots(slotSet, spellID, spellName)
                 elseif actionType == "macro" then
                     local parsedEntry = MacroParser and MacroParser.GetMacroSpellInfo
                         and MacroParser.GetMacroSpellInfo(slot, spellID, spellName)
-                    local safeAttack = (spellID ~= 6603 and spellID ~= 5019 and spellID ~= 75)
+                    local safeAttack = (not IsToggleAttack(spellID))
                         or (parsedEntry and parsedEntry.autoAttackOnly == true)
                     if safeAttack and subType == "spell" and macroSpellID and macroSpellID > 0 then
                         local macroIconSpellInfo = C_Spell_GetSpellInfo and C_Spell_GetSpellInfo(macroSpellID)
@@ -1462,7 +1468,7 @@ end
 
 --- Checked state is also unambiguous on a macro containing only this auto attack.
 function ActionBarScanner.GetAutoAttackSlotForSpell(spellID)
-    if spellID ~= 6603 and spellID ~= 5019 and spellID ~= 75 then return nil end
+    if not IsToggleAttack(spellID) then return nil end
     local slot = ActionBarScanner.GetSlotForSpell(spellID)
     if slot then
         if DirectSpellSlotMatches(slot, spellID) then return slot end

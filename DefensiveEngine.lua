@@ -619,18 +619,28 @@ end
 --- the cluster wants made, so it takes the WAIT's slot instead of trailing behind it. Only
 --- a rez that can be cast now does: one out of mana or cooling down trails the WAIT,
 --- uncalled, like any other entry that is not live.
-local function PetRezReplacesWait(queue, before)
+local function PetRezReplacesWait(queue, before, limit)
     if #queue <= before then return end
     local rez = queue[#queue]
     if not (queue[1] and queue[1].waitPlaceholder) then return end
     if rez.unusable then
         rez.called = false
+        -- Appended past a full bar only to take the WAIT's place: it may not stay there.
+        if limit and #queue > limit then
+            queue[#queue] = nil
+            entryPool[#entryPool + 1] = rez
+        end
         return
     end
     queue[#queue] = nil
     rez.called = true
     entryPool[#entryPool + 1] = queue[1]
     queue[1] = rez
+end
+
+--- May the pet rez be appended: a spare slot, or a full bar led by a WAIT it can replace.
+local function PetRezHasRoom(queue, limit)
+    return #queue < limit or (queue[1] ~= nil and queue[1].waitPlaceholder == true)
 end
 
 function DefensiveEngine.OnHealthChanged(addon, event, unit)
@@ -737,10 +747,10 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
 
         -- Pet rez/summon fills a spare slot after configured defensives; never displaces them.
         -- Cap at one icon: getting the pet back is a single action, not a queue.
-        if petNeedsRez and petCombatPriority and #defensiveQueue < maxIcons then
+        if petNeedsRez and petCombatPriority and PetRezHasRoom(defensiveQueue, maxIcons) then
             local before = #defensiveQueue
             AppendUsableSpells(addon, defensiveQueue, DefensiveEngine.GetClassSpellList(addon, "petRezSpells"), #defensiveQueue + 1, mainAddedSet, true)
-            PetRezReplacesWait(defensiveQueue, before)
+            PetRezReplacesWait(defensiveQueue, before, maxIcons)
         end
 
         -- (Pet heals are rendered by the Sustain slot now - see the note above.)
@@ -761,10 +771,10 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         -- Pet rez: parity with main panel (capped at one icon). Pet HEAL is the Sustain slot's
         -- now, on both surfaces - the overlay has its own maintenance icon and renders through
         -- the same RenderMaintenanceSlot, so it picks the cue up without a second code path.
-        if petNeedsRez and petCombatPriority and #npoQueue < npoMaxIcons then
+        if petNeedsRez and petCombatPriority and PetRezHasRoom(npoQueue, npoMaxIcons) then
             local before = #npoQueue
             AppendUsableSpells(addon, npoQueue, DefensiveEngine.GetClassSpellList(addon, "petRezSpells"), #npoQueue + 1, npoAddedSet, true)
-            PetRezReplacesWait(npoQueue, before)
+            PetRezReplacesWait(npoQueue, before, npoMaxIcons)
         end
 
         ApplyOverlayQueue(addon, npoQueue)
@@ -2029,9 +2039,15 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
             for _, itemID in ipairs(PrecombatEngine.GetMissingBuffItems(
                     profile.precombatBuffs.categories, profile.precombatBuffs.recoveryManaThreshold)) do
                 if #results >= maxIcons then break end
-                if not alreadyAdded[itemID] then
+                -- Items are keyed as -itemID, as the damage queue lists them: a spell with the
+                -- same number (Bloodrage 2687, Dry Pork Ribs 2687) is another thing entirely.
+                -- Like the class buffs below, a pre-pull item is offered here even when a custom
+                -- damage list also shows it: only this icon can be clicked out of combat.
+                local shownByDamage = passedExclusions ~= nil and passedExclusions[-itemID] == true
+                -- "item": pushed by this loop, so a repeat is never offered twice.
+                if alreadyAdded[-itemID] ~= "item" and (not alreadyAdded[-itemID] or shownByDamage) then
                     PushEntry(results, itemID, true, false, nil, nil, true)
-                    alreadyAdded[itemID] = true
+                    alreadyAdded[-itemID] = "item"
                 end
             end
         end

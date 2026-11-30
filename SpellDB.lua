@@ -309,6 +309,30 @@ function SpellDB.IsReservedRole(spellID)
     return role ~= nil and role ~= "mixed", role
 end
 
+-- Toggle attacks: switched on once, they repeat on the weapon's own timer, and pressing one
+-- that is running switches it off. One row per attack; every stage that treats a toggle
+-- specially reads this table instead of naming a spell id.
+--   swing        its PLAYER_SWING type: 0 main hand, 2 ranged.
+--   meter        the id the damage meter reports its hits under, when not its own (a wand's
+--                damage arrives as Auto Shot: 2026-11-18 warlock captures).
+--   instantStops any cast, an instant included, switches it off (a wand). Melee and Auto Shot
+--                keep going through an instant.
+-- Throw and the bow, gun and crossbow Shoot are not rows yet: whether they repeat on Forever
+-- has not been measured (no capture holds one), so they stay ordinary ranged fillers.
+local TOGGLE_ATTACKS = {
+    [5019] = { swing = 2, meter = 75, instantStops = true },   -- Shoot (wand)
+    [75]   = { swing = 2 },                                     -- Auto Shot
+    [6603] = { swing = 0 },                                     -- Attack
+}
+--- The same attacks in the order the weapon comparison walks them: the first wins equal damage
+--- (the wand, then Auto Shot; melee last, which never asks the player to move into reach).
+SpellDB.TOGGLE_ATTACK_IDS = { 5019, 75, 6603 }
+
+--- The toggle attack's row (see TOGGLE_ATTACKS), or nil for any other spell.
+function SpellDB.GetToggleAttack(spellID)
+    return TOGGLE_ATTACKS[spellID]
+end
+
 --- Attack or a Forever ranged weapon filler: weapon attacks every Forever list may use.
 function SpellDB.IsWeaponAttack(spellID)
     return spellID == 6603 or SpellDB.IsForeverRangedFiller(spellID)
@@ -1517,6 +1541,15 @@ end
 function SpellDB.GetAggroRangeState()
     RefreshRangeSnapshot()
     return aggroRangeApplies, aggroRangeReason
+end
+
+--- The tightest distance bracket the range checks give for the target: it is within `within`
+--- yards and beyond `beyond` yards (either may be nil: no check answered on that side). nil, nil
+--- while the checks contradict each other.
+function SpellDB.GetTargetDistanceBounds()
+    RefreshRangeSnapshot()
+    if contradiction then return nil, nil end
+    return withinBound, beyondBound
 end
 
 function SpellDB.IsTargetWithin(yards)

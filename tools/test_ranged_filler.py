@@ -105,9 +105,46 @@ def main():
     lua.execute("guid, casting, listed[133] = 'Creature-D', true, {}")
     first, _, _ = build(30)
     assert first == FROSTBOLT, "a list that names Fireball keeps its own order"
+    # Named, but barred for good by its own "known" condition (the Frost list's Fireball once
+    # Frostbolt is learned): the list does not rank it, so it may take the slow filler's place.
+    lua.execute("RotationImport.IsBarredByKnown = function(rec) return rec == listed[133] end; guid = 'Creature-D2'")
+    first, second, _ = build(34)
+    assert (first, second) == (FIREBALL, FROSTBOLT), "an entry its known condition bars is not ranked by the list"
+    lua.execute("RotationImport.IsLeftOut = function(id) return id == 133 end; guid = 'Creature-D3'")
+    first, _, _ = build(38)
+    assert first == FROSTBOLT, "a spell the tree drops on purpose stays dropped"
+    lua.execute("RotationImport.IsLeftOut = nil; guid = 'Creature-D4'")
+    lua.execute("RotationImport.IsNamed = function(id) return id ~= 133 end")
+    first, _, _ = build(42)
+    assert first == FROSTBOLT, "the list stays closed: a spell the tree names nowhere is never chosen"
+    lua.execute("RotationImport.IsNamed, RotationImport.IsBarredByKnown = nil, nil")
     lua.execute("listed[133] = nil; hits[133] = 200; guid = 'Creature-E'")
     first, _, _ = build(40)
     assert first == FROSTBOLT, "nothing stronger: Frostbolt stays"
+    # "Exactly as written" keeps the list's order; a running weapon's wait is not undone by a
+    # swap that does not beat the weapon.
+    lua.execute("hits[133] = 450; casting = true; guid = 'Creature-O'")
+    lua.execute("""
+        function BuildWith(now, fields)
+            local b = { inCombat = true, now = now, ctxEnemies = 1, spellCount = 3, maxIcons = 4,
+                        recommendedSpells = { 116, 5143, 6603 }, profile = {}, blacklist = {} }
+            for k, v in pairs(fields) do b[k] = v end
+            SpellQueue._StageRangedFiller(b, { 116, 5143, 133 })
+            return b.recommendedSpells[1]
+        end
+        beats = false
+        SpellQueue._SpellBeatsWeapon = function() return beats end
+    """)
+    build_with = lua.eval("BuildWith")
+    check_fields = lua.eval("function(t) return t end")
+    assert build_with(60, lua.table_from({"contextOrder": "off"})) == FROSTBOLT, "exact order: no swap"
+    lua.execute("guid = 'Creature-P'")
+    build_with(70, lua.table())
+    wait_fields = lua.table_from({"toggleLeadWait": True, "toggleLeadNext": FROSTBOLT})
+    assert build_with(74, wait_fields) == FROSTBOLT, "a running weapon's wait: the swap must beat the weapon"
+    lua.execute("beats = true")
+    assert build_with(75, wait_fields) == FIREBALL, "one that beats the weapon may still take the place"
+    lua.execute("beats = false")
     lua.execute("hits[133] = 450; casting = secret; guid = 'Creature-F'")
     first, _, holds = build(50)
     assert first == FROSTBOLT and holds is False, "an unreadable cast is no evidence"

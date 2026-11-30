@@ -3,6 +3,24 @@
 
 ## [Unreleased]
 
+## [6.9.0] - 2026-11-30
+
+### WoW Forever: queue behavior
+
+- Casters no longer wait to be hit before the queue reacts. When an enemy attacking you is about to reach you, a cast that would still be in progress at its first swing gives way to an instant, or to your wand when that deals more. Against an enemy that swings slowly, once it has swung a few times, a cast that fits before its next swing is offered again right after a hit.
+- When your wand, Auto Shot or Attack is running and is the best thing to keep doing, the first slot shows that attack with its swing timer and the wait tag, instead of switching to a bare wait timer the moment you start it. This includes the times you cannot afford any spell.
+- After you switch on a wand or Auto Shot, the swing timer on its icon shows the first shot when it actually fires, about half a second after the press, instead of too early.
+- Frost mages: Fireball no longer sits greyed out behind Frostbolt once Frostbolt is learned. Against an enemy that stays at range and never closes, such as a caster or an archer, Fireball takes Frostbolt's place when it deals more damage, since the slow buys nothing there, but never while your wand deals more than both.
+- Abilities that wait on something you have not learned or engraved yet, such as Pyroblast, Arcane Missiles and Searing Pain without their runes, are left out of the queue until you have it, instead of sitting greyed out at the end.
+
+### Fixes
+
+- The buff reminder no longer keeps asking for a buff the game refuses because an equal or stronger effect of the same kind is already on you, such as Arcane Intellect under a camp incense. After one refused press the reminder goes quiet for your own copy, and it returns when one of your buffs is removed. A party member who is missing the buff is still reminded.
+- The "drag" tag no longer stays on a slot after its spell leaves, and no longer shows together with the wait tag.
+- A food or other item that shares its number with a spell in your queue, such as Dry Pork Ribs for a warrior with Bloodrage, is offered again.
+- In combat, a pet revive now takes the defensive WAIT's place even when the defensive bar is full.
+- A priority list set to Exactly as written is no longer reordered against an enemy that stays at range.
+
 ## [6.8.0] - 2026-11-30
 
 ### Queue behavior

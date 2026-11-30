@@ -917,7 +917,14 @@ end
 -- A ranged spell's macro that also holds /startattack stops a running wand or Auto Shot on
 -- every press (starting melee ends the ranged auto-repeat), so the queue keeps asking for the
 -- wand again. Lists each such macro on the action bars; nothing is changed.
-local AUTO_REPEATS = { 5019, 75 }   -- Shoot (wand), Auto Shot
+-- The ranged toggle attacks (SpellDB.GetToggleAttack): Shoot (wand), Auto Shot.
+local AUTO_REPEATS = {}
+do
+    local SpellDB = LibStub("JustAC-SpellDB", true)
+    for _, id in ipairs(SpellDB and SpellDB.TOGGLE_ATTACK_IDS or {}) do
+        if SpellDB.GetToggleAttack(id).swing == 2 then AUTO_REPEATS[#AUTO_REPEATS + 1] = id end
+    end
+end
 local RANGED_SPELL_YARDS = 10       -- beyond melee reach and Auto Shot's dead zone
 function DebugCommands.StartAttackConflicts()
     local BAPI = LibStub("JustAC-BlizzardAPI", true)

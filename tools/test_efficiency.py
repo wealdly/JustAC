@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from lupa.lua51 import LuaRuntime as _LuaRuntime
-from wow_stubs import with_spellbook
+from wow_stubs import toggle_attacks_lua, with_spellbook
 LuaRuntime = with_spellbook(_LuaRuntime)
 
 from test_combat_phase import group_helpers_lua
@@ -733,6 +733,7 @@ def main():
     forever = (ROOT / "SpellQueueForever.lua").read_text(encoding="utf-8")
     forever = forever[forever.index("-- Unabsorbed hits on the player"):]
     lua.execute("Upkeep = Upkeep or { DRAINING_POWER = {} }\n"
+                + toggle_attacks_lua("SpellDB")
                 + aura_clock_source(ROOT)
                 + source[costs_start:costs_end] + "\n"
                 + source[placement_start:placement_end] + "\n" + source[stage_start:stage_end]
@@ -893,6 +894,11 @@ def main():
             _, actual_reason, _, after = run(client + setup)
             assert (after, actual_reason) == (expected, reason), (client, setup, after, actual_reason)
             assert lua.globals().b.efficiencyWaiting == (reason == "wait for auto attack")
+            # The display is told which running attack that wait stands for (it draws the
+            # attack only where the swing state confirms it running, so never on Retail).
+            if reason == "wait for auto attack":
+                waited = lua.eval("SpellQueue._waitSpell")
+                assert waited in (6603, 5019, 75) and lua.eval("running[%d]" % waited) is True, (setup, waited)
     safe_start = source.index("function SpellQueue._ApplySafeLead(")
     safe_end = source.index("\n--- Did the safe-lead", safe_start)
     lua.execute(source[safe_start:safe_end])

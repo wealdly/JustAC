@@ -149,7 +149,413 @@ SpellQueue._ExpectedPushback = Hits.Expected   -- tests
 
 function SpellQueue.ResetPushback()
     wipe(Hits.times)
+    if SpellQueue._ResetForesight then SpellQueue._ResetForesight() end
 end
+
+-- What is about to happen: the enemy's next swing at the player, the target's arrival in melee
+-- and its death. Each prediction is scored against what then happened, and the capture records
+-- the scores (Debug: foresight), so their accuracy is measured. The swing and the arrival feed
+-- the window test further down (would a cast be hit before it finishes); the death estimate
+-- and the time-left band are shadow only, read by nothing but the capture.
+--   Next swing: an enemy swings on its weapon's timer, so the gap between its last two swings
+--     is when the next is due (level 6 mage captures, 2026-11-30: 1.7-2.8s, steady in a fight).
+--     A gap outside FORESEE.SWING_MIN..SWING_MAX is a second enemy or a pause: no prediction.
+--     basis 2 = the last two gaps agree; basis 1 = one gap so far.
+--   Arrival: the target's distance is bracketed by range checks (SpellDB). Two bracket
+--     crossings give its closing speed, slows and the player's own movement included, and the
+--     distance left over that speed is when it reaches melee. Unknown with fewer than two
+--     crossings, an implausible speed, or samples too far apart to time a crossing.
+-- First scores (level 7 mage, 2026-11-30, six approaches): the melee read turned true 0.39-0.63s
+-- before a call made for 5 yards, every time 1.5-1.95 yards early at the speed measured, so the
+-- read answers at about 6.75 yards (the enemy's own reach counts). The first swing then landed
+-- 0.77-1.46s after arrival (five scored). Swings, from 56 recorded gaps: two agreeing gaps
+-- (basis 2) called the next swing within 0.31s every time it came (8 of 8); one gap alone
+-- (basis 1) was within 0.3s only 2 times in 9, so basis 1 is recorded but not to be trusted.
+local FORESEE = { SWING_MIN = 1.0, SWING_MAX = 4.0, AGREE = 0.20, STALE = 0.5,
+                  SPEED_MIN = 2, SPEED_MAX = 15, SAMPLE_GAP = 0.5, CROSS_MIN = 0.2, MELEE = 6.75 }
+local foresee = {}   -- swing: lastAt, gap, nextAt, basis, err, errBasis, scored
+local approach = {}  -- guid, within, at, sampleAt, speed, arriveAt, madeAt, err, lead, arrivedAt, swingAfter
+-- The target's death: an ESTIMATE of a hidden value (threshold scope rule), needed to tell
+-- whether a press lands before the target dies. Two health lines (FORESEE.HEALTH_HIGH, HEALTH_LOW;
+-- the low one is the fight-ending line): the time between crossing them is how fast it is
+-- dying, and the low line over that rate is when it should be dead. A band, not a number:
+-- known only below the low line, unknown when both lines fall in one build or it heals back.
+-- No decision reads it yet, and the scope rule allows an estimate only where a decision needs
+-- one, so it is tracked ONLY while a diagnostic capture runs (Capturing): the capture is what
+-- measures whether it is good enough to decide by. That gate goes when a rule moves onto it.
+local death = {}     -- guid, sampleAt, wasHigh, wasLow, highAt, rate, dieAt, madeAt, err, lead, scored
+FORESEE.HEALTH_HIGH, FORESEE.HEALTH_LOW, FORESEE.DEATH_STALE = 50, 20, 1.0
+
+local debugCommands
+local function Capturing()
+    if debugCommands == nil then debugCommands = LibStub("JustAC-DebugCommands", true) or false end
+    return debugCommands and debugCommands._diagnosticSession ~= nil
+end
+
+local function TrackDeath(now, guid, live)
+    if not Capturing() then
+        if death.guid then wipe(death) end
+        return
+    end
+    if guid ~= death.guid then
+        wipe(death)
+        death.guid = guid
+    end
+    if not live then
+        if death.dieAt and not death.scored then
+            local ok, dead = pcall(UnitIsDead, "target")
+            if ok and not BlizzardAPI.IsSecretValue(dead) and dead == true then
+                death.err, death.lead, death.scored = now - death.dieAt, death.dieAt - death.madeAt, true
+            end
+        end
+        return
+    end
+    local fresh = death.sampleAt ~= nil and now - death.sampleAt <= FORESEE.SAMPLE_GAP
+    death.sampleAt = now
+    local high = BlizzardAPI.IsUnitHealthBelow("target", FORESEE.HEALTH_HIGH)
+    local low = BlizzardAPI.IsUnitHealthBelow("target", FORESEE.HEALTH_LOW)
+    if high == true and death.wasHigh == false and fresh then death.highAt = now end
+    if low == true and death.wasLow == false and fresh then
+        local elapsed = death.highAt and (now - death.highAt)
+        if elapsed and elapsed >= FORESEE.CROSS_MIN then
+            death.rate = (FORESEE.HEALTH_HIGH - FORESEE.HEALTH_LOW) / elapsed
+            death.dieAt, death.madeAt = now + FORESEE.HEALTH_LOW / death.rate, now
+        end
+    elseif low == false and death.wasLow == true then
+        death.rate, death.dieAt = nil, nil   -- healed back over the line
+    end
+    if high ~= nil then death.wasHigh = high end
+    if low ~= nil then death.wasLow = low end
+end
+
+--- Seconds until the target is expected to be dead, or nil when it cannot be told.
+function SpellQueue._TargetDeath(now)
+    now = now or GetTime()
+    if not death.dieAt or death.scored or now > death.dieAt + FORESEE.DEATH_STALE then return nil end
+    return math.max(0, death.dieAt - now)
+end
+
+--- An enemy swung at the player (any outcome: the swing happened and its timer restarted).
+--- `absorbed`: true when a shield soaked the hit, false when it landed, nil when the swing never
+--- connected (a miss says nothing about the shield, so what was known stands). Absorbed hits
+--- push no cast back (measured), so while the last hit was absorbed the swing timer prices
+--- nothing (SpellQueue._ExpectedCastPushback).
+function SpellQueue.NoteEnemySwing(absorbed)
+    local now = GetTime()
+    if absorbed ~= nil then foresee.absorbed = absorbed == true end
+    if foresee.nextAt then
+        foresee.err, foresee.errBasis = now - foresee.nextAt, foresee.basis
+        foresee.scored = (foresee.scored or 0) + 1
+    end
+    if approach.arrivedAt and not approach.swingAfter then approach.swingAfter = now - approach.arrivedAt end
+    local gap = foresee.lastAt and (now - foresee.lastAt)
+    if gap and gap >= FORESEE.SWING_MIN and gap <= FORESEE.SWING_MAX then
+        if foresee.gap and math.abs(gap - foresee.gap) <= FORESEE.AGREE * foresee.gap then
+            foresee.basis = 2
+        else
+            foresee.basis = 1
+        end
+        foresee.gap, foresee.nextAt = gap, now + gap
+    else
+        foresee.gap, foresee.nextAt, foresee.basis = nil, nil, nil
+    end
+    foresee.lastAt = now
+end
+
+--- Seconds until the enemy's next swing and its basis (1 or 2), or nil when it cannot be told:
+--- no steady gap yet, or the predicted moment passed without a swing.
+function SpellQueue._NextEnemySwing(now)
+    now = now or GetTime()
+    if not foresee.nextAt or now > foresee.nextAt + FORESEE.STALE then return nil end
+    return math.max(0, foresee.nextAt - now), foresee.basis
+end
+
+--- Seconds until the target reaches melee, or nil when it cannot be told.
+function SpellQueue._TargetArrival(now)
+    now = now or GetTime()
+    if not approach.arriveAt or approach.arrivedAt or now > approach.arriveAt + FORESEE.STALE then return nil end
+    return math.max(0, approach.arriveAt - now)
+end
+
+local function ForeseeNumber(v, fmt)
+    if type(v) == "number" then return string.format(fmt, v) end
+    return "none"
+end
+
+--- The predictions and their scores, as text. For the diagnostic capture: built when asked,
+--- never on the build path.
+function SpellQueue.DebugForesight()
+    local f = ForeseeNumber
+    local hit, why = false, "none"
+    if SpellQueue._CastWouldBeHit then hit, why = SpellQueue._CastWouldBeHit() end
+    return string.format("swing{gap=%s basis=%s err=%s errBasis=%s scored=%s} arrive{speed=%s lead=%s err=%s swingAfter=%s} cast{hit=%s by=%s} death{rate=%s lead=%s err=%s}",
+        f(foresee.gap, "%.2f"), tostring(foresee.basis or "none"), f(foresee.err, "%+.2f"),
+        tostring(foresee.errBasis or "none"), tostring(foresee.scored or 0),
+        f(approach.speed, "%.1f"), f(approach.lead, "%.2f"), f(approach.err, "%+.2f"), f(approach.swingAfter, "%.2f"),
+        tostring(hit), tostring(why),
+        f(death.rate, "%.1f"), f(death.lead, "%.2f"), f(death.err, "%+.2f"))
+end
+
+local shadowBuild   -- the last build with a live target: what DebugTimeLeft reads
+
+-- Time left: ONE rough band, in seconds, for how long the target will live, from the best
+-- evidence there is. SHADOW ONLY: the queue's rules still use their own tests (dying, fast solo
+-- fight, short group fight, worthwhile fight); this is logged beside them so a capture shows
+-- where one shared estimate would decide differently, before any rule moves onto it.
+--   "death"      the death estimate above (the last seconds of a fight);
+--   "low"/"half" a health line crossed, and how long the target took to get there: at that
+--                pace the rest takes in proportion (it assumes the fight began near full health);
+--   "fastSolo"   solo against one enemy of the player's level or lower (FORESEE.FAST_FIGHT, from
+--                level 6-7 mage captures: whole fights of 8-18s), less the time already spent;
+--   "shortGroup" a group fight that is not worth a slow payoff;
+--   "worthwhile" a pack, boss, elite, tougher enemy, or a target that has already lasted.
+FORESEE.FAST_FIGHT, FORESEE.LONG_FIGHT = { 4, 20 }, 20
+FORESEE.PAYBACK = { cast = 1.5, mid = 6, long = 20 }   -- a cast; a short damage over time; a slow payoff
+local LEFT_BUCKETS = { 1.5, 3, 6, 12, 20 }
+
+--- low, high (seconds; high may be math.huge), basis; or nil, nil, "unknown".
+function SpellQueue._TimeLeft(b, now)
+    now = now or b.now or GetTime()
+    local left = SpellQueue._TargetDeath(now)
+    if left then return left * 0.5, left * 1.5 + 0.5, "death" end
+    local age = b.targetFightAge
+    if type(age) == "number" and age > 0 then
+        local high, low = FORESEE.HEALTH_HIGH, FORESEE.HEALTH_LOW
+        if death.wasLow == true then
+            return 0, 1.5 * age * low / (100 - low), "low"
+        elseif death.wasHigh == true then
+            return 0.5 * age * low / (100 - low), 1.5 * age * high / (100 - high), "half"
+        end
+    end
+    if lastCtx.fastSoloFight == true then
+        local spent = type(age) == "number" and age or 0
+        return math.max(0, FORESEE.FAST_FIGHT[1] - spent), math.max(2, FORESEE.FAST_FIGHT[2] - spent), "fastSolo"
+    end
+    if lastCtx.shortGroupFight == true then return 0, FORESEE.LONG_FIGHT, "shortGroup" end
+    if b.ctxTargetWorthwhile == true then return FORESEE.LONG_FIGHT, math.huge, "worthwhile" end
+    return nil, nil, "unknown"
+end
+
+local function LeftBucket(seconds)
+    for _, edge in ipairs(LEFT_BUCKETS) do
+        if seconds < edge then return "<" .. edge end
+    end
+    return ">=" .. LEFT_BUCKETS[#LEFT_BUCKETS]
+end
+
+--- Does a payback of `seconds` fit the band: "yes" (even at its low end), "no" (not even at its
+--- high end) or "maybe"?
+local function Fits(low, high, seconds)
+    if low >= seconds then return "yes" end
+    if high < seconds then return "no" end
+    return "maybe"
+end
+
+--- The shared time-left band beside today's verdicts, as text, or nil without a live target.
+--- For the diagnostic capture: built when asked, never on the build path.
+function SpellQueue.DebugTimeLeft()
+    local b = shadowBuild
+    if not b then return nil end
+    local low, high, why = SpellQueue._TimeLeft(b, GetTime())
+    local band, fits = "low=none high=none", "cast=unknown mid=unknown long=unknown"
+    if low then
+        local P = FORESEE.PAYBACK
+        band = "low=" .. LeftBucket(low) .. " high=" .. LeftBucket(high)
+        fits = string.format("cast=%s mid=%s long=%s", Fits(low, high, P.cast), Fits(low, high, P.mid),
+            Fits(low, high, P.long))
+    end
+    return string.format("left{%s by=%s} fits{%s} today{dying=%s fast=%s shortGroup=%s worthwhile=%s target=%s}",
+        band, why, fits, tostring(b.ctxDying), tostring(lastCtx.fastSoloFight), tostring(lastCtx.shortGroupFight),
+        tostring(b.ctxWorthwhile), tostring(b.ctxTargetWorthwhile))
+end
+
+--- Once per build: follow the target's distance bracket and score the arrival prediction.
+function SpellQueue._TrackApproach(b)
+    if not (BlizzardAPI.IsForever() and SpellDB and SpellDB.GetTargetDistanceBounds) then return end
+    local now = b.now or GetTime()
+    local ok, guid = pcall(UnitGUID, "target")
+    local named = ok and not BlizzardAPI.IsSecretValue(guid) and type(guid) == "string"
+    local live = named and IsLiveAttackableTarget()
+    if named then TrackDeath(now, guid, live) end
+    if not live then
+        wipe(approach)
+        shadowBuild = nil
+        return
+    end
+    shadowBuild = b
+    if guid ~= approach.guid then
+        wipe(approach)
+        approach.guid = guid
+    end
+    local within = SpellDB.GetTargetDistanceBounds()
+    local fresh = approach.sampleAt ~= nil and now - approach.sampleAt <= FORESEE.SAMPLE_GAP
+    approach.sampleAt = now
+    if within and within <= FORESEE.MELEE then
+        if not approach.arrivedAt then
+            approach.arrivedAt = now
+            if approach.arriveAt then
+                approach.err, approach.lead = now - approach.arriveAt, approach.arriveAt - approach.madeAt
+            end
+        end
+    elseif within and approach.within and within < approach.within and fresh then
+        -- Crossed into a tighter bracket between two builds: the target is `within` yards away now.
+        local elapsed = approach.at and (now - approach.at)
+        if elapsed and elapsed >= FORESEE.CROSS_MIN then
+            local speed = (approach.crossed - within) / elapsed
+            if speed >= FORESEE.SPEED_MIN and speed <= FORESEE.SPEED_MAX then
+                approach.speed = speed
+                approach.arriveAt, approach.madeAt = now + (within - FORESEE.MELEE) / speed, now
+            else
+                approach.speed, approach.arriveAt = nil, nil
+            end
+        end
+        approach.crossed, approach.at = within, now
+    elseif within and approach.within and within > approach.within then
+        -- It backed off (or the player did): what was timed no longer holds.
+        approach.crossed, approach.at, approach.speed, approach.arriveAt, approach.arrivedAt = nil, nil, nil, nil, nil
+        approach.swingAfter = nil
+    end
+    if within then approach.within = within end
+end
+
+--- Combat ended: the swing timer followed and the scores of that fight are done with.
+function SpellQueue._ResetForesight()
+    wipe(foresee)
+    wipe(approach)
+    wipe(death)
+    shadowBuild = nil
+end
+SpellQueue._FORESEE = FORESEE   -- tests
+
+-- The window test: would a cast started at the next press be hit before it finishes?
+-- A press starts when the global cooldown ends and lands a cast time later; an enemy swing
+-- inside that window pushes the cast back (Hits.STEPS, the first never more than the cast's
+-- progress). The answer rests on the first of these that is known:
+--   "swing"   the enemy's swing timer (two agreeing gaps), for a cast its gap leaves a usable
+--             window to start (FORESEE.REACT): hit only if a swing falls inside the window, so
+--             a cast that fits before the next swing costs nothing, even mid-fight;
+--   "arrival" a target attacking the player is closing or has just arrived and has not swung:
+--             its first swing is expected FORESEE.FIRST_SWING after arrival (the earliest
+--             measured), so the cast is priced as hit before that first hit lands;
+--   "recent"  neither: hits in the last Hits.WINDOW seconds, as before.
+-- Inference (principle 2): confirmed inputs (our own hit events, the game's range checks, the
+-- target's target) tied by measured timings; unknown falls back; a call expires FORESEE.STALE
+-- after its moment; wrong, it costs one early instant or one pushed cast.
+-- MARGIN: a cast "fits" before a predicted swing only with this much to spare, the largest
+-- error a two-gap prediction has shown (0.31s). It also keeps two enemies whose swings happen
+-- to alternate evenly (gaps near 1.5s) from ever reading as a gap a cast fits in.
+FORESEE.FIRST_SWING, FORESEE.FIRST_SWING_WAIT, FORESEE.STANDARD_CAST, FORESEE.MARGIN = 0.75, 2.0, 1.5, 0.3
+-- REACT: the swing timer speaks only for a cast the gap leaves this long to START, after its
+-- cast time and the margin. A shorter window cannot be acted on, and showing it flipped slot 1
+-- once per enemy swing (level 8 mage, 2026-11-30: a 2.4s swing left a 1.5s cast 0.6s, and
+-- about 9 of 88 slot-1 changes were that flicker). An enemy swinging faster than that keeps
+-- the steady three-second rule; only a slow hitter opens a window worth offering a cast in.
+FORESEE.REACT = 0.7
+local windowAt, windowStart, windowOnMe
+-- The cast the "hit" condition asks about: the longest single-target cast the list can offer
+-- now (SpellQueue._NoteListCasts; never under FORESEE.STANDARD_CAST). The condition has no spell of its
+-- own, and the entry it guards gives way to the list's filler, which at higher ranks is a
+-- 2.5-3s cast: judged by a 1.5s cast, a filler that could not fit was offered after each swing.
+local gateCast = FORESEE.STANDARD_CAST
+local gateCastList, gateCastCount
+
+--- Once per build, cheap after the first: the longest single-target cast in the spells the
+--- list can offer now, recomputed when that list changes (a new rank, a respec, a talent).
+function SpellQueue._NoteListCasts(rotationList)
+    if type(rotationList) ~= "table" then return end
+    if rotationList == gateCastList and #rotationList == gateCastCount then return end
+    gateCastList, gateCastCount = rotationList, #rotationList
+    gateCast = FORESEE.STANDARD_CAST
+    if not (BlizzardAPI.GetCastSeconds and SpellDB and SpellDB.GetArch) then return end
+    for _, source in ipairs(rotationList) do
+        local id = type(source) == "number" and source > 0 and BlizzardAPI.GetDisplaySpellID(source)
+        if id and SpellDB.GetArch(id) == "st" and not SpellDB.IsTargetDot(id) and not SpellDB.IsChanneled(id) then
+            local cast = BlizzardAPI.GetCastSeconds(id)
+            if type(cast) == "number" and not BlizzardAPI.IsSecretValue(cast)
+               and cast > gateCast and cast <= FORESEE.SWING_MAX then
+                gateCast = cast
+            end
+        end
+    end
+end
+
+local function WindowReads(now)
+    if windowAt == now then return end
+    windowAt = now
+    windowStart = now + ((BlizzardAPI.GetGCDRemaining and BlizzardAPI.GetGCDRemaining(now)) or 0)
+    windowOnMe = BlizzardAPI.SafeUnitIsUnit ~= nil and BlizzardAPI.SafeUnitIsUnit("targettarget", "player") == true
+end
+
+--- When the arriving target's first swing at the player is expected, or nil. `due`: it has
+--- arrived and that moment has passed with no swing yet, so the swing may land at any instant
+--- until FORESEE.FIRST_SWING_WAIT gives up on it.
+local function FirstHitAt(now)
+    if approach.swingAfter or not windowOnMe then return nil end
+    if approach.arrivedAt then
+        if now - approach.arrivedAt > FORESEE.FIRST_SWING_WAIT then return nil end
+        local first = approach.arrivedAt + FORESEE.FIRST_SWING
+        return math.max(now, first), now >= first
+    end
+    local left = SpellQueue._TargetArrival(now)
+    if left then return now + left + FORESEE.FIRST_SWING, false end
+    return nil
+end
+
+--- Seconds of pushback a cast of `cast` seconds started at the next press should expect, what
+--- the answer rests on ("swing", "arrival" or "recent"; "instant" for no cast time), and
+--- whether a hit is expected inside the window at all. The seconds are what the hit costs (never
+--- more than the cast's progress when it lands); the verdict also counts a swing within
+--- FORESEE.MARGIN of the finish, where the prediction's own error decides which side it falls.
+function SpellQueue._ExpectedCastPushback(cast, now)
+    if not (type(cast) == "number" and cast > 0) then return 0, "instant", false end
+    now = now or GetTime()
+    WindowReads(now)
+    local start, finish = windowStart, windowStart + cast
+    local left, basis = SpellQueue._NextEnemySwing(now)
+    if left and basis == 2 and not foresee.absorbed
+       and foresee.gap - cast - FORESEE.MARGIN >= FORESEE.REACT then
+        local at, seconds, n = now + left, 0, 0
+        if foresee.nextAt <= now and start <= now + FORESEE.MARGIN then
+            -- Overdue and not yet seen: it lands any instant, early in a cast started now.
+            at = start + FORESEE.MARGIN
+        else
+            while at <= start do at = at + foresee.gap end
+        end
+        while at < finish + FORESEE.MARGIN and n < #Hits.STEPS do
+            n = n + 1
+            local push = Hits.STEPS[n]
+            if n == 1 then push = math.min(push, math.max(0, at - start)) end
+            seconds, finish = seconds + push, finish + push
+            at = at + foresee.gap
+        end
+        return seconds, "swing", n > 0
+    end
+    local first, due = FirstHitAt(now)
+    if first and (due or first < finish + FORESEE.MARGIN) then
+        -- Due any instant: priced as a hit well into the cast, the costly case.
+        if due then return math.min(Hits.STEPS[1], cast), "arrival", true end
+        return math.min(Hits.STEPS[1], math.max(0, first - start)), "arrival", true
+    end
+    -- Nothing predicted inside the window. A hit lately (another enemy, or one whose timer is
+    -- not known) still counts, exactly as before: a prediction never clears the hit memory.
+    if SpellQueue._BeingHit(now) ~= true then
+        if first then return 0, "arrival", false end
+        return 0, "recent", false
+    end
+    return Hits.Expected(cast, Hits.Rate(now)), "recent", true
+end
+
+--- Would the list's longest cast (or one of `cast` seconds) started at the next press be hit?
+--- The "being hit" condition of the lists (gate "hit") and its basis.
+function SpellQueue._CastWouldBeHit(cast, now)
+    now = now or GetTime()
+    WindowReads(now)
+    local _, why, hit = SpellQueue._ExpectedCastPushback(cast or gateCast, now)
+    -- No prediction: the hit memory itself is the verdict, as it always was.
+    if why == "recent" then return SpellQueue._BeingHit(now) == true, why end
+    return hit, why
+end
+-- End of what is about to happen.
 
 -- The weapon the comparison chose against this target (in combat). It stays chosen while
 -- its moment-to-moment reads waver; target change, leaving combat or a real exclusion ends it.
@@ -162,7 +568,14 @@ function SpellQueue._ResetWeaponPhase()
     weaponPhaseID, weaponManaLow = nil, nil
 end
 
-local EFFICIENCY_ATTACKS = {5019, 75, AUTO_ATTACK_SPELL} -- wand, Auto Shot, melee
+local EFFICIENCY_ATTACKS = {}   -- wand, Auto Shot, melee: SpellDB's toggle attacks, in its order
+if SpellDB and SpellDB.TOGGLE_ATTACK_IDS then EFFICIENCY_ATTACKS = SpellDB.TOGGLE_ATTACK_IDS end
+
+--- The toggle attack's row (SpellDB.GetToggleAttack), or nil.
+local function ToggleAttack(id)
+    if not (SpellDB and SpellDB.GetToggleAttack) then return nil end
+    return SpellDB.GetToggleAttack(id)
+end
 local EFFICIENCY_SAFE_HEALTH_PCT = 80
 local EFFICIENCY_DEFAULT_MANA_PCT = 40
 local EFFICIENCY_DEFAULT_RECOVERY_SECONDS = 10
@@ -304,6 +717,7 @@ function SpellQueue._StageEfficiency(b)
     lastCtx.efficiencyReason, lastCtx.efficiencyID = reason, id
     if not id then return end
     b.efficiencyWaiting = reason == "wait for auto attack"
+    if b.efficiencyWaiting then SpellQueue._waitSpell = id end   -- see SpellQueue.GetWaitSpell
     local queue = b.recommendedSpells
     if b.primarySpellID and queue[1] == b.primarySpellID then
         displacedPrimary[b.primarySpellID] = true
@@ -421,7 +835,8 @@ local SHOT_IN_RANGE_SECONDS = 0.5
 
 --- Did the ranged weapon id just fire (within SHOT_IN_RANGE_SECONDS)?
 local function JustFired(id, now)
-    if id ~= 5019 and id ~= 75 then return false end
+    local toggle = ToggleAttack(id)
+    if not (toggle and toggle.swing == 2) then return false end
     local start = BlizzardAPI.GetSwingWindow and BlizzardAPI.GetSwingWindow(2)
     return type(start) == "number" and now - start >= 0 and now - start <= SHOT_IN_RANGE_SECONDS
 end
@@ -503,6 +918,8 @@ function SpellQueue._PrepareWeaponFillers(rotationList, b)
     lastCtx.weaponManaPlenty = fillers.manaPlenty
     local hitRate = Hits.Rate(b.now)
     local regen = not fillers.manaPlenty and BlizzardAPI.GetBaselineManaRegen and BlizzardAPI.GetBaselineManaRegen()
+    local bestToggle = ToggleAttack(best)
+    local instantStops = bestToggle ~= nil and bestToggle.instantStops == true
     for _, source in ipairs(rotationList) do
         if type(source) == "number" and source > 0 then
             local id = BlizzardAPI.GetDisplaySpellID(source)
@@ -518,10 +935,10 @@ function SpellQueue._PrepareWeaponFillers(rotationList, b)
                 -- Net damage: melee swings and Auto Shot keep going through an instant, so an
                 -- instant is not their alternative and keeps the list's order. A cast delays them,
                 -- and the wand stops for any cast and its global cooldown: those are weighed.
-                if base and cast == 0 and best ~= 5019 then base = nil end
+                if base and cast == 0 and not instantStops then base = nil end
                 if base then
                     local cycle = base
-                    if cast > 0 then cycle = cycle + Hits.Expected(cast, hitRate) end
+                    if cast > 0 then cycle = cycle + (SpellQueue._ExpectedCastPushback(cast, b.now)) end
                     local cost = regen and ManaCost(id)
                     if cost then cycle = cycle + cost / regen end
                     fillers.dps[id] = dps * base / cycle
@@ -546,7 +963,7 @@ function SpellQueue._SpellBeatsWeapon(id, b)
 end
 
 function SpellQueue._AddWeaponFiller(id, rank, ready, rec, b)
-    local auto = id == 5019 or id == 75 or id == AUTO_ATTACK_SPELL
+    local auto = ToggleAttack(id) ~= nil
     local fillers = SpellQueue._weaponFillers
     local dps = fillers.dps[id]
     if not auto and not rec and RotationImport.GetEntry then rec = RotationImport.GetEntry(id, b.simcCtx) end
@@ -664,9 +1081,25 @@ end
 --- Against a target holding its range, the first slowing attack in the queue gives its place to
 --- the strongest pool attack that does not slow and the list does not name (the list's own
 --- order stands when it names both), ready, castable and in range now.
+--- A spell the tree names but does not itself rank in this context: no entry here, or one its
+--- own "known" condition bars for good (Fireball on the Frost list once Frostbolt is learned).
+--- An entry the list does rank keeps the list's order. The list stays closed: a spell the tree
+--- names nowhere (another tree's attack) or drops on purpose is never chosen here.
+--- Not SpellQueue._IsLeftOut: it leaves a barred entry out, and that entry is this stage's pick.
+local function Unranked(id, b)
+    if not (RotationImport and RotationImport.GetEntry) then return true end
+    if RotationImport.IsNamed and not RotationImport.IsNamed(id) then return false end
+    if RotationImport.IsLeftOut and RotationImport.IsLeftOut(id, b.simcCtx) then return false end
+    local rec = RotationImport.GetEntry(id, b.simcCtx)
+    if not rec then return true end
+    return RotationImport.IsBarredByKnown ~= nil and RotationImport.IsBarredByKnown(rec)
+end
+
 function SpellQueue._StageRangedFiller(b, rotationList)
     lastCtx.holdsRange, lastCtx.rangedSwap = nil, nil
+    -- "Exactly as written" keeps the list's order, as every other ordering stage does.
     if not BlizzardAPI.IsForever() or SpellQueue._rotationIsCustom or b.spellCount == 0
+       or b.contextOrder == "off"
        or not (SpellDB.IsSlowingAttack and BlizzardAPI.GetDirectSpellHit and rotationList) then return end
     local holds = SpellQueue._TargetHoldsRange(b)
     lastCtx.holdsRange = holds
@@ -686,9 +1119,7 @@ function SpellQueue._StageRangedFiller(b, rotationList)
     local best, bestDPS
     for _, source in ipairs(rotationList) do
         local id = type(source) == "number" and source > 0 and BlizzardAPI.GetDisplaySpellID(source)
-        if id and not SpellDB.IsSlowingAttack(id)
-           and not (RotationImport and RotationImport.GetEntry and RotationImport.GetEntry(id, b.simcCtx))
-           and not SpellQueue._IsLeftOut(id, source, b)
+        if id and not SpellDB.IsSlowingAttack(id) and Unranked(id, b)
            and not SpellQueue.IsSpellBlacklisted(id, b.blacklist)
            and PassesRotationFilters(id, b.profile, source) and not HeldByUserHold(id, id, true)
            and PushbackReady(id) and PushbackRead(BlizzardAPI.AbilityInRange, id) == true then
@@ -698,6 +1129,11 @@ function SpellQueue._StageRangedFiller(b, rotationList)
         end
     end
     if not best then return end
+    -- The slow attack heads the queue only because a running weapon out-damages it (a wait
+    -- will stand there): the swap may take that place only by beating the weapon too.
+    -- Otherwise casting it stops the wand, the weapon leads again, and slot 1 flips per press.
+    if slowAt == 1 and b.toggleLeadWait and queue[1] == b.toggleLeadNext
+       and SpellQueue._SpellBeatsWeapon(best, b) ~= true then return end
     -- Out of its old place, then into the slow attack's.
     for i = 1, b.spellCount do
         if queue[i] == best then

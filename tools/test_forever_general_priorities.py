@@ -536,6 +536,8 @@ def check_pushback_weapon_dps():
         locked[585]=nil;starved[585]=true
         BuildWeaponFillers()
         assert(b.recommendedSpells[2]==6603, 'unaffordable filler still sinks')
+        assert(b.recommendedSpells[1]==SpellQueue.WAIT_SENTINEL and SpellQueue._waitSpell==5019,
+            'every spell unaffordable while the wand runs: the wait stands for the wand')
         starved[585]=nil;cooldown[585]=nil;procs[585]=true
         assert(BuildWeaponFillers()==585, 'new proc interrupts weapon-first filler')
         procs[585]=nil;ranges[5019]=false
@@ -567,8 +569,10 @@ def check_pushback_weapon_dps():
         running[75]=2;cooldown[585],cooldown[75]=true,true
         assert(BuildWeaponFillers()==SpellQueue.WAIT_SENTINEL and b.recommendedSpells[2]==585,
             'a running Auto Shot cycle leaves the queue to WAIT, stably')
+        assert(SpellQueue._waitSpell==75, 'and the display is told which attack that wait stands for')
         running[75]=nil;unusable[75]=true;cooldown[585]=nil
         assert(BuildWeaponFillers()==585, 'missing ammo or another usability failure rejects ranged repeat')
+        assert(SpellQueue._waitSpell==nil, 'no wait: nothing to stand for')
     """)
     for auto in (5019, 6603):
         lua.globals().SetupWeapons()
@@ -578,6 +582,8 @@ def check_pushback_weapon_dps():
             meleeReach=true
             assert(NormalWeaponResult()==SpellQueue.WAIT_SENTINEL,
                 'an attack already running takes no slot: WAIT while it continues')
+            assert(SpellQueue._waitSpell=={auto},
+                'with nothing else to cast the wait still stands for the running attack')
             ranges[{auto}]=false
             assert(BuildWeaponFillers()==SpellQueue.WAIT_SENTINEL, 'out-of-range checked attacks cannot prevent WAIT')
         """)

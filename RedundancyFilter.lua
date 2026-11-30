@@ -1376,6 +1376,9 @@ function RedundancyFilter.IsSpellRedundant(spellID, profile, isDefensiveCheck)
     -- lagging demand could still put it in the queue with the assist glow.
     local PE = GetPrecombatEngine()
     if PE and PE.IsClassBuffFresh and PE.IsClassBuffFresh(spellID) then
+        if PE.IsBuffRefused and PE.IsBuffRefused(spellID) then
+            return true, "refused: a stronger effect of the same kind is already on you"
+        end
         return true, "just applied - waiting for the buff to register"
     end
     if grp and PE and PE.IsClassBuffFresh then

@@ -15,6 +15,8 @@ from pathlib import Path
 
 from lupa import LuaRuntime  # type: ignore[import-not-found]
 
+from wow_stubs import toggle_attacks_lua
+
 SRC = Path(__file__).resolve().parent.parent / "ActionBarScanner.lua"
 
 PRELUDE = r"""
@@ -88,6 +90,7 @@ def hotkey(bar, binds, button_libs, spell):
     lua.execute("SPELLS = { [111] = 'Alpha', [222] = 'Beta', [333] = 'Gamma', [444] = 'Delta' }")
     g.BAR, g.BINDS = lua.table_from(bar), lua.table_from(binds)
     lua.execute(PRELUDE)
+    lua.execute(toggle_attacks_lua('LibStub:NewLibrary("JustAC-SpellDB")'))
     for major, buttons in button_libs.items():
         g.AddButtonLib(major, lua.table_from([lua.table_from(b) for b in buttons]))
     lua.execute(SRC.read_text(encoding="utf-8"))
@@ -124,6 +127,7 @@ def check_autoattack_macros():
             BINDS={ACTIONBUTTON1='1',ACTIONBUTTON2='2'}
         """)
         lua.execute(PRELUDE)
+        lua.execute(toggle_attacks_lua('LibStub:NewLibrary("JustAC-SpellDB")'))
         lua.globals().bodies = lua.table_from({1: first, 2: second})
         lua.execute("""
             C_SpecializationInfo={GetSpecialization=function() return 0 end}
@@ -180,6 +184,7 @@ def check_spell_press_starts_attack():
             BINDS={ACTIONBUTTON1='1'}
         """)
         lua.execute(PRELUDE)
+        lua.execute(toggle_attacks_lua('LibStub:NewLibrary("JustAC-SpellDB")'))
         lua.globals().body = body if body is not None else False  # nil would read the stub
         lua.execute("""
             C_SpecializationInfo={GetSpecialization=function() return 0 end}

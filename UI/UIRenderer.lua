@@ -377,8 +377,8 @@ function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
     -- or by none: never a spell to place.
     if showHotkeys and icon.canPickupSpell and icon.spellID and not icon.isPrecombatBuff
        and not (BlizzardAPI and BlizzardAPI.IsSecretValue and BlizzardAPI.IsSecretValue(icon.spellID))
-       and icon.spellID ~= AUTO_ATTACK_SPELL and not icon.isItem
-       and not icon.isWaitingSpell and (icon.cachedHotkey or "") == ""
+       and icon.spellID ~= AUTO_ATTACK_SPELL and not icon.isItem and not icon.isWaitFor
+       and not icon.isWaitingSpell and not icon.isWaiting and (icon.cachedHotkey or "") == ""
        and ActionBarScanner and ActionBarScanner.GetSpellPresence then
         kind, label, where = ActionBarScanner.GetSpellPresence(icon.spellID)
         if kind == "absent" and SpellQueue and SpellQueue.IsMissingBarIgnored
@@ -1071,6 +1071,9 @@ local function ClearIconState(icon)
     icon.cachedNotEnoughResources = nil
     icon.lastUsabilityCheck    = nil
     icon.isWaitingSpell        = nil
+    icon.isWaitFor             = nil
+    -- The "drag" tag, its shade and the other-form key: nothing is in the slot to place.
+    UIRenderer.UpdatePresenceBadge(icon, false)
     icon.lastOutOfRange        = nil
     icon.lastVisualState       = nil
     icon.lastBaseDesaturation  = nil
@@ -2173,10 +2176,17 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
         hotkey = LookupHotkey(id, isItem, defensiveIcon.itemCastSpellID)
     end
     
+    -- The flags the presence badge reads (inside SetIconHotkey) belong to THIS entry, not to
+    -- the slot's previous occupant: a buff to be clicked never also reads "drag", a held-back
+    -- heal never reads it under its "wait", and a former WAIT does not withhold it.
+    defensiveIcon.isWaiting = waiting or nil
+    defensiveIcon.isWaitingSpell = nil   -- this slot held the defensive WAIT before
+    local isBuff = (not isInCombat and isPrecombatEntry) or false
+    defensiveIcon.isPrecombatBuff = isBuff or nil  -- click-overlay reads this for its "click" hint
+
     -- When showHotkeys is off, the match key is still kept for the flash.
     SetIconHotkey(defensiveIcon, hotkey, showHotkeys)
 
-    defensiveIcon.isWaiting = waiting or nil
     if defensiveIcon.centerText then
         if waiting then
             defensiveIcon.centerText:SetText(WAIT_LABEL)
@@ -2195,14 +2205,11 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
     defensiveIcon.defGlowMode = defGlowMode
     defensiveIcon.defShowGlow = showGlow
 
-    defensiveIcon.isWaitingSpell = nil   -- this slot held the defensive WAIT before
     local procCheckID = isItem and defensiveIcon.itemCastSpellID or id
     local isProc = procCheckID and BlizzardAPI.IsSpellProcced(procCheckID) or false
 
-    -- Preparation uses its own hue, keyed on entry provenance: a dual-role spell
-    -- such as Regrowth keeps ordinary defensive styling outside the preparation list.
-    local isBuff = (not isInCombat and isPrecombatEntry) or false
-    defensiveIcon.isPrecombatBuff = isBuff or nil  -- click-overlay reads this for its "click" hint
+    -- Preparation uses its own hue, keyed on entry provenance (isBuff, set above): a dual-role
+    -- spell such as Regrowth keeps ordinary defensive styling outside the preparation list.
     -- Shared arbitration for proc/heal, critical preparation and reminder cues. idChanged
     -- applies immediately - a new spell in the slot deserves its correct glow
     -- now; same-spell transitions ride the settle-time debounce.
@@ -2715,14 +2722,26 @@ end
 local function RenderQueueIcon(icon, i, ctx)
     -- WAIT sentinel first: it is a number in item-id space, and everything below
     -- treats numeric ids as spells/items - this is the one consumer that knows it.
+    -- A wait that stands for a running toggle attack (the wand out-damaging every spell: keep
+    -- shooting) shows that attack's own icon in its running state (dimmed, swing bar, no key)
+    -- under the wait tag, not a bare timer: the timer replaced the wand the instant it was
+    -- switched on, as if the press had done nothing.
+    local waitFor
     if SpellQueue and ctx.spellIDs and ctx.spellIDs[i] == SpellQueue.WAIT_SENTINEL then
-        RenderWaitSlot(icon, i, ctx)
-        return
+        if i == 1 and SpellQueue.GetWaitSpell then waitFor = SpellQueue.GetWaitSpell() end
+        -- Only while it is confirmed running: on Retail (no swing state), or once the attack
+        -- has stopped under a queue held through a channel, the plain wait is the true picture.
+        if waitFor and BlizzardAPI.RunningAutoSwing(waitFor) == nil then waitFor = nil end
+        if not waitFor then
+            RenderWaitSlot(icon, i, ctx)
+            return
+        end
     end
     local currentTime = ctx.now
     local spellIDs = ctx.spellIDs
     local spellCount = ctx.hasSpells and #spellIDs or 0
     local spellID = ctx.hasSpells and spellIDs[i] or nil
+    if waitFor then spellID = waitFor end
     local isItemEntry = spellID and spellID < 0
     local itemID = isItemEntry and -spellID or nil
     local GetCachedSpellInfo = BlizzardAPI.GetCachedSpellInfo
@@ -2742,7 +2761,7 @@ local function RenderQueueIcon(icon, i, ctx)
     -- too would show it twice.
     -- Position 1: hold display briefly after a confirmed keypress so the
     -- icon doesn't change right as the player commits to it.
-    if i == 1 and spellID and icon.spellID and icon.spellID ~= spellID then
+    if i == 1 and spellID and icon.spellID and icon.spellID ~= spellID and not waitFor then
         if icon.lastPressTime and (currentTime - icon.lastPressTime) < POSITION_HOLD_TIME
            and not ShownElsewhere(spellIDs, spellCount, ctx.visibleIcons, i, icon.spellID) then
             -- Items too (negative ids), like the positions-2+ hold below: looking an
@@ -2842,7 +2861,8 @@ local function RenderQueueIcon(icon, i, ctx)
         end
         local centerText = icon.centerText
         if centerText then
-            if icon.isWaitingSpell then
+            icon.isWaitFor = waitFor ~= nil or nil   -- the wait tag owns the centre: no "drag" tag
+            if icon.isWaitingSpell or waitFor then
                 centerText:SetText(WAIT_LABEL)
                 centerText:Show()
             else
@@ -2872,6 +2892,7 @@ local function RenderQueueIcon(icon, i, ctx)
 
         -- Proc glow replaces all other glows to avoid confusing layered animations.
         local glowState = ResolveGlowState(i, spellID, ctx.showPrimaryGlow, ctx.showProcGlow, ctx.showGapCloserGlow)
+        if waitFor then glowState = GLOW_NONE end   -- a wait asks for no press: never the press glow
 
         -- Glow hysteresis (positions 2+): require desired glow state to be
         -- stable for GLOW_HOLD_TIME before switching animations. Prevents

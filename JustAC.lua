@@ -2304,9 +2304,19 @@ end
 -- value. A hit fully soaked by a shield carries the ABSORB flag: it pushes no cast back, and it
 -- shows a shield is absorbing now, so the unabsorbed hits before it no longer predict pushback.
 function JustAC:OnPlayerCombatHit(event, unit, action, flagText)
-    if BlizzardAPI.IsSecretValue(unit) or unit ~= "player"
-       or BlizzardAPI.IsSecretValue(action) or action ~= "WOUND"
-       or BlizzardAPI.IsSecretValue(flagText) then return end
+    if BlizzardAPI.IsSecretValue(unit) or unit ~= "player" or BlizzardAPI.IsSecretValue(action) then return end
+    -- Any outcome is a swing taken at the player: its timer restarted (SpellQueue.NoteEnemySwing).
+    -- One a shield soaked is still a swing, but pushes no cast back: a hit says whether it was
+    -- absorbed (an unreadable flag counts as absorbed, the answer that charges a cast nothing),
+    -- and a swing that never connected says nothing about the shield either way.
+    if (action == "WOUND" or action == "MISS" or action == "DODGE" or action == "PARRY" or action == "BLOCK")
+       and SpellQueue and SpellQueue.NoteEnemySwing then
+        local absorbed
+        if action == "WOUND" then absorbed = BlizzardAPI.IsSecretValue(flagText) or flagText == "ABSORB" end
+        SpellQueue.NoteEnemySwing(absorbed)
+        self:MarkQueueDirty()
+    end
+    if action ~= "WOUND" or BlizzardAPI.IsSecretValue(flagText) then return end
     if flagText == "ABSORB" then
         if SpellQueue and SpellQueue.NoteAbsorbedHit and SpellQueue.NoteAbsorbedHit() then
             self:MarkQueueDirty()

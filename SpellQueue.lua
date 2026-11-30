@@ -1585,8 +1585,12 @@ local function GateVerdict(g, ctx)
         return buildStarved
     end
     if t == "unconfirmed" then return false end
-    -- Being hit: a cast started now expects pushback (SpellQueue._BeingHit, our own hits).
-    if t == "hit" then return SpellQueue._BeingHit ~= nil and SpellQueue._BeingHit() == true end
+    -- Being hit: a cast started at the next press would be hit before it finishes
+    -- (SpellQueue._CastWouldBeHit: the enemy's swing timer, its arrival, or our recent hits).
+    if t == "hit" then
+        if SpellQueue._CastWouldBeHit then return (SpellQueue._CastWouldBeHit()) == true end
+        return SpellQueue._BeingHit ~= nil and SpellQueue._BeingHit() == true
+    end
     -- An enemy near you just started to flee (SpellQueue._FleeingNearby, a creature emote).
     if t == "flee" then return SpellQueue._FleeingNearby ~= nil and SpellQueue._FleeingNearby() == true end
     if t == "targets" then
@@ -2035,6 +2039,14 @@ function SpellQueue._IsLeftOut(displayID, sourceID, b)
     if pinnedAlwaysShow[displayID] or pinnedAlwaysShow[sourceID] or b.contextOrder == "off"
        or SpellQueue._rotationIsCustom or not RotationImport then return false end
     if RotationImport.IsLeftOut(displayID, b.simcCtx) then return true end
+    -- An entry its own "known" condition bars (Fireball on the Frost list once Frostbolt is
+    -- learned): the spellbook decides that, so it cannot clear during the fight. Left out, not
+    -- sunk to the back where it showed as a wait that never ends (level 6 mage captures,
+    -- 2026-11-30: Fireball greyed in slots 2 to 4 of every build).
+    if RotationImport.IsBarredByKnown and RotationImport.GetEntry then
+        local rec = RotationImport.GetEntry(displayID, b.simcCtx)
+        if rec and RotationImport.IsBarredByKnown(rec) then return true end
+    end
     -- An attack made from behind (Backstab, Shred) while you are out of stealth and the enemy is
     -- confirmed to be attacking you: it faces you, so the attack cannot land, and nothing the
     -- client offers can confirm otherwise (no facing or position read for a unit). Left out, not
@@ -2492,6 +2504,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
     b.targetSetupID = nil
     b.automaticBurstHeld = false
     b.droppedToggle, b.toggleLeadWait, b.toggleLeadNext, b.queuedSwingID = nil, nil, nil, nil
+    b.droppedToggleID = nil
     -- A next-swing attack already waiting for the coming swing (Cleave queued): known before the
     -- walk, so the walk can hold every other next-swing attack back. Pressing one would only
     -- swap it for the queued one (net damage, FOREVER_DPS_PRINCIPLES.md).
@@ -2541,6 +2554,9 @@ local function CategorizeAndAssembleRotation(rotationList, b)
         resCount, resName, resMax = c, r, m   -- max feeds the `.deficit` gates
         holdPtsCur, holdPtsMax, holdPtsFresh = c, m, true
     end
+    -- Before the weapon comparison, which prices casts by the arrival this follows.
+    if SpellQueue._TrackApproach then SpellQueue._TrackApproach(b) end
+    if SpellQueue._NoteListCasts then SpellQueue._NoteListCasts(rotationList) end
     SpellQueue._PrepareWeaponFillers(rotationList, b)
     SpellQueue._UpdateNearMeleeHint(b)
     -- Primary resource capped (engine full-power pulse, plain - validated in combat
@@ -2785,6 +2801,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         addedSpellIDs[spellID], addedSpellIDs[displayID] = nil, nil
                         probeBucket = "running"
                         b.droppedToggle = true
+                        b.droppedToggleID = b.droppedToggleID or displayID
                     elseif not b.targetSetupID and ready == true and usable == true and not notEnough
                        and not blocked and not gateBlocked and not runningSwing
                        and abilityRange == true and SpellQueue._IsTargetSetupOpener(displayID, b) then
@@ -2819,7 +2836,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     -- (a shot just fired reads out of range for a frame).
                     elseif b.weaponFillerID and not pullSpell and not starved and not blocked
                        and not gateBlocked and (not outOfRange or displayID == b.weaponFillerID)
-                       and (not leadBarred or displayID == AUTO_ATTACK_SPELL or displayID == 5019 or displayID == 75)
+                       and (not leadBarred or (SpellDB.GetToggleAttack and SpellDB.GetToggleAttack(displayID)))
                        and SpellQueue._AddWeaponFiller(displayID, rankOf(spellID, simcRec), ready, simcRec, b) then
                         probeBucket = "filler"
                         anyTimeable = true
@@ -3242,6 +3259,8 @@ function SpellQueue._StageContext(b)
     b.ctxArch, b.ctxRange, b.ctxRole = ctxArch, ctxRange, ctxRole
     b.ctxExecute, b.ctxOutOfMelee, b.ctxDying = ctxExecute, ctxOutOfMelee, ctxDying
     b.ctxEnemies = enemies
+    b.targetFightAge = nil
+    if targetFightStartedAt and type(b.now) == "number" then b.targetFightAge = b.now - targetFightStartedAt end
     -- Read once per build: the burst hold and the DoT rule share it. Retail has a game pick.
     if BlizzardAPI.HasGamePick() then
         b.ctxWorthwhile, b.ctxTargetWorthwhile, b.ctxCooldownFight = nil, nil, nil
@@ -3683,6 +3702,7 @@ end
 --- copy into lastSpellIDs (the shared return buffer).
 function SpellQueue._StageForeverWait(b)
     local queue = b.recommendedSpells
+    SpellQueue._waitSpell = nil
     -- A running weapon that out-damages every spell led the queue: keep attacking, unless a
     -- queued next-swing attack is in progress. A later stage that changed the lead stands.
     if b.toggleLeadWait and queue[1] == b.toggleLeadNext then
@@ -3704,6 +3724,7 @@ function SpellQueue._StageForeverWait(b)
         end
         PlaceQueueSpell(b, SpellQueue.WAIT_SENTINEL, 1)
         b.foreverWaiting = true
+        SpellQueue._waitSpell = b.weaponFillerID
         return
     end
     if not b.foreverWaitEligible then return end
@@ -3743,6 +3764,12 @@ function SpellQueue._StageForeverWait(b)
     queue[1] = SpellQueue.WAIT_SENTINEL
     b.spellCount = count
     b.foreverWaiting = true
+    -- Nothing to press while a toggle attack that left the queue keeps running: the wait
+    -- stands for that attack (see SpellQueue.GetWaitSpell), the running weapon filler included
+    -- (every spell unaffordable while the wand runs: the commonest "keep wanding").
+    local standsFor = b.droppedToggleID
+    if not standsFor and b.weaponFillerRunning then standsFor = b.weaponFillerID end
+    SpellQueue._waitSpell = standsFor
 end
 
 function SpellQueue._StageFinalize(b)
@@ -3835,6 +3862,14 @@ function SpellQueue._NoteAttackKeySpell()
             return
         end
     end
+end
+
+--- The running toggle attack (wand, Auto Shot, Attack) that slot 1's wait stands for: "keep
+--- attacking, press nothing". nil for any other wait. The queue itself still holds the wait;
+--- this only tells the display which attack is doing the work, so it can show that attack's
+--- icon with the wait tag instead of a bare timer the moment the attack is switched on.
+function SpellQueue.GetWaitSpell()
+    return SpellQueue._waitSpell
 end
 
 --- The queued spell whose key Attack shows, or nil for Attack's own key.

@@ -596,6 +596,12 @@ local function BarredByKnown(e)
     return false
 end
 
+--- BarredByKnown for the queue: its walk reads entries one spell at a time (GetEntry), not this
+--- file's filtered list, so the same rule has to be asked there (SpellQueue._IsLeftOut).
+function RotationImport.IsBarredByKnown(entry)
+    return type(entry) == "table" and BarredByKnown(entry)
+end
+
 function RotationImport.GetRotationGated(context)
     local list = EntriesFor(context)
     if not list then return nil end

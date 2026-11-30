@@ -7,7 +7,19 @@ what the character knows: IsPlayerSpell(id), IsSpellKnown(id, isPet) and
 IsSpellKnownOrOverridesKnown(id, isPet). Those are read at call time, so a test may define or
 replace them at any point. What a test sets on C_SpellBook itself is kept.
 """
+from pathlib import Path
+
 from lupa import LuaRuntime as _LuaRuntime  # type: ignore[import-not-found]
+
+
+def toggle_attacks_lua(target):
+    """Lua that gives a test's SpellDB stub (`target`, a Lua expression) the real toggle attack
+    table and its accessor from SpellDB.lua, so a harness never keeps its own copy of the ids.
+    Run it before loading a file that reads the table as it loads."""
+    text = (Path(__file__).resolve().parent.parent / "SpellDB.lua").read_text(encoding="utf-8")
+    start = text.index("local TOGGLE_ATTACKS = {")
+    end = text.index("\nend\n", text.index("function SpellDB.GetToggleAttack(", start)) + len("\nend\n")
+    return "do local SpellDB = %s\n%s\nend\n" % (target, text[start:end])
 
 _BOOK = """
 do

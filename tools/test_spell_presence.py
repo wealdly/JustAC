@@ -327,6 +327,8 @@ def check_badge():
         ({"isPrecombatBuff": True}, "a pre-combat buff icon, whose centre already says click"),
         ({"isItem": True}, "an item"),
         ({"isWaitingSpell": True}, "the WAIT entry"),
+        ({"isWaiting": True}, "a held-back defensive, whose centre already says wait"),
+        ({"isWaitFor": True}, "a wait that stands for a running attack"),
         ({"spellID": 6603}, "Attack"),
     ):
         other = new()

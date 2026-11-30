@@ -743,13 +743,21 @@ end
 -- somehow never lands, the grace lapses and the offer returns.
 local CLASSBUFF_APPLY_GRACE = 3
 local classBuffAppliedAt = {}
-local function IsFreshlyApplied(spellID)
+--- The cast landed a moment ago and its aura has not registered yet (CLASSBUFF_APPLY_GRACE).
+local function JustApplied(spellID)
     -- Combat preparation may be consumed immediately after the pull. Its OOC
     -- settle latch must not hide a legitimate combat reapplication.
     if InCombatLockdown() and SpellDB and SpellDB.PREPARATION_BUFF_MEMBERS
        and SpellDB.PREPARATION_BUFF_MEMBERS[spellID] then return false end
     local t = classBuffAppliedAt[R1(spellID)]
     return t ~= nil and (GetTime() - t) < CLASSBUFF_APPLY_GRACE
+end
+
+--- Covered: just applied, or refused for a stronger effect of the same kind on the player.
+--- The group loop below asks the two apart: a refusal covers only the player's own copy.
+local function IsFreshlyApplied(spellID)
+    if JustApplied(spellID) then return true end
+    return PrecombatEngine.IsBuffRefused ~= nil and PrecombatEngine.IsBuffRefused(spellID)
 end
 -- Exported for RedundancyFilter's sibling rule: a group with a freshly-applied member
 -- keeps its siblings out of the queue for the same settle window.
@@ -766,6 +774,101 @@ function PrecombatEngine.NoteClassBuffApplied(spellID)
         PrecombatEngine.ClearCache()
     end
 end
+
+-- A buff the game refuses: an equal or stronger effect of the same kind is already on the
+-- player (a camp incense over Arcane Intellect), so the cast fails with the client's "a more
+-- powerful spell is already active" line while our own aura stays absent, and the reminder
+-- kept asking for a press that cannot work. The refusal itself is the confirmed signal: our own
+-- try of a maintained buff ON OURSELVES, then that error line within REFUSAL_WINDOW. The buff
+-- then counts as covered until one of the player's auras is removed, which is the only way the
+-- blocking effect can go; a refusal is cheap to relearn if it returns.
+-- Only that order and only that target: a line with no try before it, a try that then
+-- succeeded, and a cast sent at another unit (whose own stronger buff refused it) mark nothing.
+-- Locale-safe: the line is matched against the running client's own string, never English.
+local REFUSAL_WINDOW = 1.0
+local refusedBuffs = {}            -- [rank base] = true
+local triedBuff, triedAt
+
+--- The player sent a cast of spellID at `target` (the name UNIT_SPELLCAST_SENT carries). Only a
+--- maintained buff sent at the player is remembered: an empty or missing name is a self cast,
+--- any other readable name is asked of the game (UnitIsUnit), and an unreadable one proves
+--- nothing. Not a text comparison with the player's own name: on Forever the sent name never
+--- equalled UnitName("player") as text, while UnitIsUnit(name, "player") told the player from
+--- another on every cast (FOREVER_COMBAT_SIGNALS.md, 2026-11-16 and 17; DefensiveEngine's
+--- NoteSpellcastSent reads it the same way).
+function PrecombatEngine.NoteBuffTried(spellID, target)
+    triedBuff, triedAt = nil, nil
+    if IsSecret(spellID) or type(spellID) ~= "number" or IsSecret(target) then return end
+    local members = SpellDB and SpellDB.MAINTAINED_BUFF_MEMBERS
+    if not (members and members[spellID]) then return end
+    if type(target) == "string" and target ~= "" then
+        local ok, isSelf = pcall(UnitIsUnit, target, "player")
+        if not ok or IsSecret(isSelf) or isSelf ~= true then return end
+    end
+    triedBuff, triedAt = spellID, GetTime()
+end
+
+--- That cast succeeded: there is nothing left for a later error line to be about.
+function PrecombatEngine.NoteBuffLanded(spellID)
+    if triedBuff and not IsSecret(spellID) and spellID == triedBuff then triedBuff, triedAt = nil, nil end
+end
+
+--- A red error line. Only "a more powerful spell is already active" is read, and only as the
+--- answer to a try just before it.
+function PrecombatEngine.NoteErrorLine(text)
+    local bounced = rawget(_G, "SPELL_FAILED_AURA_BOUNCED")
+    if IsSecret(text) or type(text) ~= "string" or type(bounced) ~= "string" or text ~= bounced then return end
+    local tried, at = triedBuff, triedAt
+    triedBuff, triedAt = nil, nil
+    if not (tried and at) or GetTime() - at > REFUSAL_WINDOW then return end
+    refusedBuffs[R1(tried)] = true
+    PrecombatEngine.ClearCache()
+end
+
+--- One of the player's auras was removed (or the whole set was reread): whatever blocked a
+--- buff may be gone, so every refusal is forgotten and the reminder asks again.
+function PrecombatEngine.NotePlayerAuraRemoved()
+    if next(refusedBuffs) == nil then return end
+    wipe(refusedBuffs)
+    PrecombatEngine.ClearCache()
+end
+
+--- Was spellID's buff refused for a stronger effect that is still up?
+local function IsRefused(spellID)
+    return refusedBuffs[R1(spellID)] == true
+end
+PrecombatEngine.IsBuffRefused = IsRefused
+
+do
+    local frame = CreateFrame and CreateFrame("Frame")
+    if frame and frame.RegisterUnitEvent and frame.SetScript then
+        pcall(frame.RegisterEvent, frame, "UI_ERROR_MESSAGE")
+        pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SENT", "player")
+        pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player")
+        pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
+        frame:SetScript("OnEvent", function(_, event, a, b, c, d)
+            if event == "UI_ERROR_MESSAGE" then
+                PrecombatEngine.NoteErrorLine(b)
+            elseif event == "UNIT_SPELLCAST_SENT" then
+                PrecombatEngine.NoteBuffTried(d, b)    -- unit, target, castGUID, spellID
+            elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+                PrecombatEngine.NoteBuffLanded(c)      -- unit, castGUID, spellID
+            elseif event == "UNIT_AURA" then
+                -- b = the update: a full reread, or one that names removed auras.
+                if type(b) ~= "table" or IsSecret(b) then
+                    PrecombatEngine.NotePlayerAuraRemoved()
+                else
+                    local full, removed = b.isFullUpdate, b.removedAuraInstanceIDs
+                    if (not IsSecret(full) and full == true)
+                       or (type(removed) == "table" and not IsSecret(removed) and #removed > 0) then
+                        PrecombatEngine.NotePlayerAuraRemoved()
+                    end
+                end
+            end
+        end)
+    end
+end
+-- End of refused buffs.
 
 -- Is the player currently CASTING a maintained application (a poison's several-second
 -- apply, a weapon imbue)? Read for the mid-cast hold below. OOC cast info is plain.
@@ -1127,9 +1230,19 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
                 -- registered yet. Treat as active with UNKNOWN timing (aura nil -
                 -- IsLapsing answers false), so the group goes quiet the instant the
                 -- cast completes instead of a clickable beat later.
-                if IsFreshlyApplied(spellID) then
+                if JustApplied(spellID) then
                     active, latchedActive = spellID, true
                     break
+                end
+            end
+            -- No member up, and the game refused ours for a stronger effect the player already
+            -- has: the player's own copy is covered, so it is not offered again. Probed after
+            -- every member, so a real member that is lapsing still gets its refresh, and not a
+            -- latch, so a party member still missing it is still asked for.
+            local refused
+            if groupKnown and not active and PrecombatEngine.IsBuffRefused then
+                for _, spellID in ipairs(grp.group) do
+                    if PrecombatEngine.IsBuffRefused(spellID) then active, refused = spellID, true; break end
                 end
             end
             local acPick = groupKnown and ACPickInGroup(nextCast, rotation, grp.group)
@@ -1143,7 +1256,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
             -- gate must hold in both orders. If AC still demands a different member
             -- once the grace lapses, that is a genuine wrong-member and it fires.
             if groupKnown and active and not grp.preparation and acPick and acPick ~= active
-               and not (latchedActive or IsFreshlyApplied(active)) then
+               and not (latchedActive or refused or IsFreshlyApplied(active)) then
                 -- The WRONG member is up: the assisted rotation runs a different one, and
                 -- the active buff doesn't satisfy it, so AC's queue slot stays frozen on
                 -- its pick no matter how fresh the current buff is. Offer AC's member -

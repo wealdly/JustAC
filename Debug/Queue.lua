@@ -900,8 +900,12 @@ function DebugCommands.SimcGateProbe(addon, arg)
                 elseif g.t == "unconfirmed" then
                     return "fight-length mana pacing: unconfirmed (branch does not authorize a cast)"
                 elseif g.t == "hit" then
-                    return string.format("being hit: casts expect pushback [now=%s]",
-                        tostring(SQ._BeingHit and SQ._BeingHit()))
+                    -- The gate's own verdict and what it rests on (swing, arrival or recent hits).
+                    local hit, why
+                    if SQ._CastWouldBeHit then hit, why = SQ._CastWouldBeHit()
+                    elseif SQ._BeingHit then hit, why = SQ._BeingHit(), "recent" end
+                    return string.format("being hit: a cast would be hit before it finishes [now=%s by=%s]",
+                        tostring(hit), tostring(why))
                 elseif g.t == "cast" then
                     -- The live cast time the gate reads: a proc that makes the spell instant
                     -- must show as 0 here, or the gate cannot see it.

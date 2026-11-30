@@ -3,7 +3,7 @@
 # Real Forever entries and queue assembly, with controlled readiness and range.
 from pathlib import Path
 
-from wow_stubs import LuaRuntime
+from wow_stubs import LuaRuntime, toggle_attacks_lua
 
 from test_gate_groups import extract
 from test_buff_refresh_window import buff_window_lua
@@ -191,6 +191,7 @@ end
 def create_runtime(real_gates=False):
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
+    lua.execute(toggle_attacks_lua('SpellDB'))
     lua.execute(buff_window_lua("BlizzardAPI"))
     lua.execute((ROOT / "Data" / "Forever" / "Rotations.lua").read_text(encoding="utf-8"))
     lua.execute((ROOT / "Data" / "SpellCategories.lua").read_text(encoding="utf-8"))
@@ -1352,6 +1353,24 @@ def check_instant_when_hit():
         lua.execute("Setup(); " + setup)
         actual = lua.eval("Lead()")
         assert actual == expected, (why, actual, expected)
+    # Fireball is on the real Frost list only until Frostbolt is learned ("known" condition).
+    # Once it is, the entry is left out, not kept behind Frostbolt as a wait that never clears.
+    ri = (ROOT / "RotationImport.lua").read_text(encoding="utf-8")
+    barred = ri[ri.index("local function BarredByKnown(e)"):ri.index("function RotationImport.GetRotationGated(")]
+    lua.execute("""
+        RotationImport.HighestKnownRank = function(id) return IsPlayerSpell(id) and id or nil end
+    """ + barred + """
+        function Queued(id)
+            Lead()
+            for _, queued in pairs(b.recommendedSpells) do if queued == id then return true end end
+            return false
+        end
+    """)
+    lua.execute("Setup(); pool={2136,116,133}; ranges[133]=true; talents={[116]=true}")
+    assert lua.eval("Queued(116)") is True and lua.eval("Queued(133)") is False, \
+        "Frostbolt learned: Fireball is left out of the Frost queue"
+    lua.execute("Setup(); pool={133}; ranges[133]=true; talents={}")
+    assert lua.eval("Queued(133)") is True, "before Frostbolt: Fireball is the list's attack"
     print("Instant when hit: Fire Blast leads while being hit or on a dying target; Frostbolt otherwise")
 
 

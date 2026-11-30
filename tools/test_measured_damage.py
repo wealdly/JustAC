@@ -11,6 +11,8 @@ from pathlib import Path
 
 from lupa import LuaRuntime  # type: ignore[import-not-found]
 
+from wow_stubs import toggle_attacks_lua
+
 ROOT = Path(__file__).resolve().parent.parent
 
 PRELUDE = r"""
@@ -113,6 +115,7 @@ function UnitClass() return class, class end
 def main():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
+    lua.execute(toggle_attacks_lua('LibStub:NewLibrary("JustAC-SpellDB")'))
     lua.execute((ROOT / "BlizzardAPI" / "CooldownTracking.lua").read_text(encoding="utf-8"))
     B = lua.eval('LibStub("JustAC-BlizzardAPI")')
     g = lua.globals()

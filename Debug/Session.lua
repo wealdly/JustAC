@@ -30,6 +30,9 @@ local TICK_SECONDS = 0.25
 -- reads still asked for about three times the budget and ran up to 5s late, so the costliest
 -- intervals were lengthened and this was raised. BURST_MS, not this, bounds a frame.
 local BUDGET_MS_PER_SECOND = 4
+-- Events that may mark a toggle attack (wand, Auto Shot) switching on or off, or the queued
+-- spell changing: recorded only as the trigger of a wand state row.
+local TOGGLE_STATE_EVENTS = { "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "CURRENT_SPELL_CAST_CHANGED" }
 local BURST_MS = 1.5               -- the most one tick may spend: well under a dropped frame
 local DEBT_FLOOR_MS = 6            -- the deepest the allowance may go (recovers in 1.5 s)
 local COST_WINDOW_SECONDS = 60     -- probeCost's reporting window
@@ -615,6 +618,20 @@ function DebugCommands.StartDiagnostics(addon, arg)
             if not clock then return nil end
             return clock.Debug()
         end },
+        -- Predictions scored against what happened (SpellQueue: what is about to happen):
+        -- the enemy's swing gap and the error of the last prediction, the target's closing
+        -- speed, how far ahead its arrival was called and how far off, and the delay from
+        -- arrival to the first swing. One row per change, so per swing or bracket crossing.
+        foresight={ report=true, fn=function()
+            local queue = LibStub("JustAC-SpellQueue", true)
+            return queue and queue.DebugForesight and queue.DebugForesight() or nil
+        end },
+        -- The shared time-left band (shadow: no rule uses it) beside the tests the rules use
+        -- today: where "fits" disagrees with "today" is where one rule would decide differently.
+        timeLeft={ report=true, fn=function()
+            local queue = LibStub("JustAC-SpellQueue", true)
+            return queue and queue.DebugTimeLeft and queue.DebugTimeLeft() or nil
+        end },
         weaponComparison={ report=true, fn=function()
             local ctx = context()
             if not ctx then return nil end
@@ -979,6 +996,10 @@ function DebugCommands.StartDiagnostics(addon, arg)
         if B and B.IsForever and B.IsForever() then
             s.frame:RegisterEvent("PLAYER_SWING")
             if C_SwingTimer then s.frame:RegisterEvent("PLAYER_SWING_RANGE_UPDATE") end
+            -- Do these mark a toggle attack switching on or off as it happens? The wand state
+            -- row names the event that first saw each change, so a capture answers it before
+            -- the queue stops polling that state. pcall: not every build has every one.
+            for _, event in ipairs(TOGGLE_STATE_EVENTS) do pcall(s.frame.RegisterEvent, s.frame, event) end
         end
         for _, event in ipairs({"UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_DELAYED",
             "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET"}) do
@@ -1018,7 +1039,9 @@ function DebugCommands.StartDiagnostics(addon, arg)
            or event == "ACTION_RANGE_CHECK_UPDATE" or event == "SPELL_RANGE_CHECK_UPDATE"
            or event == "PLAYER_SWING" or event == "PLAYER_SWING_RANGE_UPDATE" or event == "CVAR_UPDATE"
            or event:match("^DAMAGE_METER_") or event == "UI_ERROR_MESSAGE" or event == "UNIT_AURA"
-           or event == "UNIT_POWER_FREQUENT" or event == "CHAT_MSG_MONSTER_EMOTE" then
+           or event == "UNIT_POWER_FREQUENT" or event == "CHAT_MSG_MONSTER_EMOTE"
+           or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL"
+           or event == "CURRENT_SPELL_CAST_CHANGED" then
             return
         end
         if event == "PLAYER_REGEN_DISABLED" then s.pulls = s.pulls + 1 end

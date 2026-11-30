@@ -715,7 +715,8 @@ local function BodyStartsAttack(macroBody)
 end
 
 local function AutoAttackOnly(macroBody, targetSpellID, targetSpellName)
-    if targetSpellID ~= 6603 and targetSpellID ~= 5019 and targetSpellID ~= 75 then return nil end
+    local SpellDB = LibStub("JustAC-SpellDB", true)
+    if not (SpellDB and SpellDB.GetToggleAttack and SpellDB.GetToggleAttack(targetSpellID)) then return nil end
     for line in string_gmatch(macroBody, "[^\r\n]+") do
         local lower = GetLowercase(line)
         local attackArgs = string_match(lower, "^%s*/startattack(.*)$")

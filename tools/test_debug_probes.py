@@ -4,7 +4,7 @@
 from pathlib import Path
 import re
 
-from wow_stubs import LuaRuntime, with_spellbook
+from wow_stubs import LuaRuntime, toggle_attacks_lua, with_spellbook
 from lupa.lua51 import LuaRuntime as _Lua51Runtime
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -208,6 +208,8 @@ def loaded_runtime(forever, research=True):
         function GetCVar() return '0' end
         addon.db={profile={}}
     """)
+    # Validation reads the toggle attacks as it loads. Tests replace this stub as they need.
+    lua.execute("libraries['JustAC-SpellDB']={}\n" + toggle_attacks_lua("libraries['JustAC-SpellDB']"))
     files = DEBUG_FILES + (RESEARCH_FILES if research else [])
     for path in files:
         lua.execute(SOURCES[path])
@@ -2658,12 +2660,12 @@ def test_combat_signal_reads():
         assert "123=plain:false" in reads["signal.spells.toggles"]()
         assert "456=secret:<secret>" in reads["signal.spells.toggles"]()
         assert reads["signal.direction.reads"]() == "plain:unavailable:helper"
-        lua.execute("""now=now+1; B.GetDisplaySpellID=function(id) return id end
+        lua.execute("""now=now+2; B.GetDisplaySpellID=function(id) return id end
             C_SpellBook=C_SpellBook or {}; C_SpellBook.IsSpellKnown=function(id) return id==1776 end""")
         direction = reads["signal.direction.reads"]()
         assert "facing:1776{" in direction and "slot=none" in direction, direction
         assert "rear:" not in direction and "targetOnPlayer=" in direction, "unknown spells are left out"
-        lua.execute("C_SpellBook.IsSpellKnown=function() return false end; now=now+1")
+        lua.execute("C_SpellBook.IsSpellKnown=function() return false end; now=now+2")
         assert reads["signal.direction.reads"]() == "plain:unavailable:no positional spells known"
         assert "IsActive=secret:<secret>" in reads["signal.spells.duration"]()
         assert "below1s=plain:false" in reads["signal.target.loc"]()

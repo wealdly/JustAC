@@ -467,14 +467,16 @@ end
 function BlizzardAPI.RunningAutoSwing(spellID)
     if not BlizzardAPI.IsForever() then return nil end
     local on, swingType
-    if spellID == 6603 or (SpellDB and SpellDB.NEXT_SWING_SPELLS and SpellDB.NEXT_SWING_SPELLS[spellID]) then
+    local toggle = SpellDB and SpellDB.GetToggleAttack and SpellDB.GetToggleAttack(spellID)
+    if (toggle and toggle.swing == 0)
+       or (SpellDB and SpellDB.NEXT_SWING_SPELLS and SpellDB.NEXT_SWING_SPELLS[spellID]) then
         on, swingType = IsAttackChecked(C_Spell and C_Spell.IsCurrentSpell, spellID), 0
     else
         on, swingType = IsAttackChecked(C_Spell and C_Spell.IsAutoRepeatSpell, spellID), 2
     end
     if on then return swingType end
     -- Repeat shots can expose their checked state on the action button instead.
-    if spellID == 75 or spellID == 5019 then
+    if toggle and toggle.swing == 2 then
         local scanner = LibStub("JustAC-ActionBarScanner", true)
         local findSlot = scanner and (scanner.GetAutoAttackSlotForSpell or scanner.GetDirectSlotForSpell)
         local slot = findSlot and findSlot(spellID)
@@ -497,12 +499,15 @@ local function PlainDamageNumber(value)
         and value == value and value > -math.huge and value < math.huge
 end
 
---- One auto attack from the character sheet: the average hit and interval of the ranged shot
---- (5019, 75) or of the main hand plus the off hand when one is equipped (6603). nil when
---- unreadable; an off hand that cannot be read leaves the whole answer unknown.
+--- One auto attack from the character sheet, for a toggle attack (SpellDB.GetToggleAttack): the
+--- average hit and interval of the ranged shot, or of the main hand plus the off hand when one
+--- is equipped. nil when unreadable or for any other spell; an off hand that cannot be read
+--- leaves the whole answer unknown.
 local function SheetSwing(spellID)
     local ok, speed, low, high
-    if spellID == 5019 or spellID == 75 then
+    local toggle = SpellDB and SpellDB.GetToggleAttack and SpellDB.GetToggleAttack(spellID)
+    if not toggle then return nil end
+    if toggle.swing == 2 then
         if not UnitRangedDamage or not UnitAttackSpeed then return nil end
         ok, speed, low, high = pcall(UnitRangedDamage, "player")
         if not ok then geterrorhandler()(speed); return nil end
@@ -512,7 +517,7 @@ local function SheetSwing(spellID)
         if not PlainDamageNumber(speed) or speed <= 0
            or not PlainDamageNumber(low) or not PlainDamageNumber(high) or low < 0 or high < low then return nil end
         return (low + high) / 2, speed
-    elseif spellID == 6603 then
+    else
         if not UnitAttackSpeed or not UnitDamage then return nil end
         local offSpeed, offLow, offHigh
         ok, speed, offSpeed = pcall(UnitAttackSpeed, "player")
@@ -528,7 +533,6 @@ local function SheetSwing(spellID)
            or offLow < 0 or offHigh < offLow then return nil end
         return (low + high) / 2, speed, (offLow + offHigh) / 2, offSpeed
     end
-    return nil
 end
 
 --- Damage per second of SheetSwing's answer, or nil.
@@ -719,18 +723,28 @@ function BlizzardAPI.RefreshDamageBaseline()
     if not BlizzardAPI.IsForever() or InCombatLockdown() then return end
     local now = GetTime()
     if damageBaselineAt and now - damageBaselineAt < DAMAGE_BASELINE_REFRESH then return end
-    local rangedHit, rangedSpeed = SheetSwing(5019)
-    local mainHit, mainSpeed, offHit, offSpeed = SheetSwing(6603)
-    local ranged = SwingDPS(rangedHit, rangedSpeed)
-    local melee = SwingDPS(mainHit, mainSpeed, offHit, offSpeed)
+    -- One sheet read per swing type, shared by every toggle attack of that type.
+    local rangedHit, rangedSpeed, mainHit, mainSpeed, offHit, offSpeed
+    local ranged, melee
+    local weapons, read = {}, {}
+    for _, id in ipairs(SpellDB and SpellDB.TOGGLE_ATTACK_IDS or {}) do
+        local swing = SpellDB.GetToggleAttack(id).swing
+        if not read[swing] then
+            read[swing] = true
+            if swing == 2 then
+                rangedHit, rangedSpeed = SheetSwing(id)
+                ranged = SwingDPS(rangedHit, rangedSpeed)
+            else
+                mainHit, mainSpeed, offHit, offSpeed = SheetSwing(id)
+                melee = SwingDPS(mainHit, mainSpeed, offHit, offSpeed)
+            end
+        end
+        if swing == 2 then weapons[id] = ranged else weapons[id] = melee end
+    end
     local snapshot = {
         level = ReadDamageNumber(UnitLevel, "player"),
         bonuses = {},
-        weapons = {
-            [5019] = ranged,
-            [75] = ranged,
-            [6603] = melee,
-        },
+        weapons = weapons,
         -- Base regeneration read nil in combat in a 2026-11-16 capture; Spirit rarely changes
         -- mid-fight, so the comparison charges mana at the pre-combat rate like its damage.
         manaRegen = BlizzardAPI.GetBaseManaRegen and BlizzardAPI.GetBaseManaRegen(),
@@ -760,7 +774,11 @@ end
 --------------------------------------------------------------------------------
 -- Every key is the meter's own id: it reports a wand's damage as Auto Shot (75), never Shoot
 -- (5019) (2026-11-18 warlock captures), and white melee as 6603 (2026-11-20 warrior capture).
-local METER_ALIAS = { [5019] = 75 }
+local METER_ALIAS = {}
+for _, id in ipairs(SpellDB and SpellDB.TOGGLE_ATTACK_IDS or {}) do
+    local meter = SpellDB.GetToggleAttack(id).meter
+    if meter then METER_ALIAS[id] = meter end
+end
 local RANGED_KEY, MELEE_KEY = 75, 6603
 local SWING_KEYS = { [0] = MELEE_KEY, [1] = MELEE_KEY, [2] = RANGED_KEY }
 local WEAPON_SLOT = { [RANGED_KEY] = INVSLOT_RANGED or 18, [MELEE_KEY] = INVSLOT_MAINHAND or 16 }
@@ -1384,11 +1402,14 @@ end
 
 -- The first shot after Auto Shot (or a wand) is switched on: the previous shot's cooldown keeps
 -- running while it is off, so the shot comes when that runs out, or FIRST_SHOT_AIM after a press
--- made standing still, whichever is later. Measured on Forever (build 70245, START_AUTOREPEAT_SPELL
--- to the first ranged PLAYER_SWING, 10 presses): 0.08-0.16s - quicker than the aim after a stop
--- (0.27-0.50s). Seeding that window lets the swing bar show it from the press instead of
--- from the first shot; the shot's own PLAYER_SWING then replaces it.
-local FIRST_SHOT_AIM = 0.15
+-- made standing still, whichever is later. Seeding that window lets the swing bar show it from
+-- the press instead of from the first shot; the shot's own PLAYER_SWING then replaces it.
+-- Measured on Forever build 70959 (four warlock captures, 2026-11-18, the wand reading on to
+-- the first ranged PLAYER_SWING, 25 starts): never under 0.41s, the quickest group 0.41-0.64s;
+-- the rest waited out a global cooldown (near 1.0s and 1.5s). Blizzard gives 0.5s for wands and
+-- Auto Shot alike. The 0.15s used before was measured on build 70245, while that wind-up was
+-- bugged short (Blizzard, 2026-09-23). Auto Shot has no capture of its own on a later build.
+local FIRST_SHOT_AIM = 0.5
 local rangedShotAt   -- the last real ranged shot (kept through Auto Shot being switched off)
 
 local function SeedRangedWindow()

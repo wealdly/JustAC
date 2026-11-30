@@ -645,6 +645,17 @@ def test_pet_rez_and_wait():
         q = {{waitPlaceholder = true}}
         PetRezReplacesWait(q, 1)
         assert(#q == 1 and q[1].waitPlaceholder, "nothing appended: the WAIT stays")
+
+        -- A full bar led by a WAIT: the rez is appended past the limit only to take that place.
+        local full = {waitPlaceholder = true}
+        q = {full, {spellID = 1}, {spellID = 2}, {spellID = 3}, {spellID = 982}}
+        PetRezReplacesWait(q, 4, 4)
+        assert(#q == 4 and q[1].spellID == 982 and q[1].called and q[4].spellID == 3,
+            "full bar: the rez replaces the WAIT and the bar stays at its limit")
+        q = {{waitPlaceholder = true}, {spellID = 1}, {spellID = 2}, {spellID = 3}, {spellID = 982, unusable = true}}
+        PetRezReplacesWait(q, 4, 4)
+        assert(#q == 4 and q[1].waitPlaceholder and q[4].spellID == 3,
+            "full bar, rez not castable: it does not overflow the bar")
     """)
 
 
