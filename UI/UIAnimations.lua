@@ -816,13 +816,30 @@ local function CreateInterruptCastBar(icon)
     return bar
 end
 
+-- The cast the bar was armed for (CastInterruptTracker.GetCastEpoch: changes with the target
+-- and with each cast the target starts). The tracker loads after this file, so it is
+-- resolved on first use; without it the epoch is nil on both sides and never differs.
+local castTrackerRef
+local function TargetCastEpoch()
+    local tracker = castTrackerRef
+    if not tracker then
+        tracker = LibStub("JustAC-CastInterruptTracker", true)
+        castTrackerRef = tracker
+    end
+    if tracker and tracker.GetCastEpoch then return tracker.GetCastEpoch() end
+    return nil
+end
+
 local function ShowInterruptCastBar(icon)
     if not icon or not HAS_CAST_TIMER then return end
     local bar = icon.InterruptCastBar or CreateInterruptCastBar(icon)
 
     -- Arm once per cast; only latch on a successful drive so a transient nil
-    -- duration retries next frame instead of leaving the bar blank.
-    if icon._castBarArmed and bar:IsShown() then return end
+    -- duration retries next frame instead of leaving the bar blank. A bar armed for
+    -- another cast (the player tabbed to a second caster, the mob chained a cast) is
+    -- driven again, or it would keep timing a cast the icon no longer refers to.
+    local epoch = TargetCastEpoch()
+    if icon._castBarArmed and icon._castBarEpoch == epoch and bar:IsShown() then return end
 
     -- Size to the current icon (icons scale with firstIconScale); zone = final quarter.
     -- Behind the armed check: the values only depend on icon size, so re-writing
@@ -853,6 +870,7 @@ local function ShowInterruptCastBar(icon)
     bar:SetTimerDuration(durObj, Enum.StatusBarInterpolation.Immediate, dir)
     bar:Show()
     icon._castBarArmed = true
+    icon._castBarEpoch = epoch
 end
 
 local function HideInterruptCastBar(icon)

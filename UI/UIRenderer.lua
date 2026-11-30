@@ -351,6 +351,88 @@ function UIRenderer.SetHotkeyEmphasisEnabled(enabled)
     UIRenderer.RefreshHotkeyEmphasis()
 end
 
+--- A spell the queue shows that no key casts right now: say why, in the corner opposite the
+--- hotkey. The other form's key in grey (a stance-swapping macro reaches it on the second
+--- press), or a red mark for a spell on no bar at all, which the icon then lets the player
+--- drag to one (UIFrameFactory). A spell on a bar with no key keeps the plain empty label.
+--- Its own FontString, so the hotkey label's layout and range dot are untouched.
+--- Only on an icon that offers the drag (canPickupSpell: every icon that takes the mouse),
+--- and never on a pre-combat buff icon, whose centre already says "click".
+--- A spell on no bar reads "drag" over the centre of the icon, in the same font, size,
+--- colour and lower case as the "wait" tag (the icon's own centerText, which shows only on a
+--- wait entry and so never at the same time), over the same shade as the "click" tag
+--- (UIFrameFactory.CreateTagShade). One word, like the others, so it never reaches the hotkey
+--- or the count in the corners. One the player chose to stop being reminded about ("ignored")
+--- shows nothing, like a spell on an unbound button.
+--- Combat: the words show out of combat only. Action bars are not changed in combat anywhere
+--- in this addon (ActionBarScanner.PlaceSpells), so no drag is offered there and the tag does
+--- not promise one. Nothing is read back from a label here (a label's own getters can answer
+--- with secrets in combat): the words take the one centre-tag style every such tag shares
+--- (UIFrameFactory.StyleCenterTag).
+local PRESENCE_ABSENT_MARK = ((L and L["Drag Tag"]) or "Drag"):lower()
+local KEY_TAG_MIN_FONT, KEY_TAG_FONT_SCALE = 8, 0.4          -- as UIFrameFactory sizes the hotkey label
+function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
+    local kind, label, where = "key", nil, nil
+    -- Secrecy before any comparison of the id. Attack is led by a /startattack macro's key
+    -- or by none: never a spell to place.
+    if showHotkeys and icon.canPickupSpell and icon.spellID and not icon.isPrecombatBuff
+       and not (BlizzardAPI and BlizzardAPI.IsSecretValue and BlizzardAPI.IsSecretValue(icon.spellID))
+       and icon.spellID ~= AUTO_ATTACK_SPELL and not icon.isItem
+       and not icon.isWaitingSpell and (icon.cachedHotkey or "") == ""
+       and ActionBarScanner and ActionBarScanner.GetSpellPresence then
+        kind, label, where = ActionBarScanner.GetSpellPresence(icon.spellID)
+        if kind == "absent" and SpellQueue and SpellQueue.IsMissingBarIgnored
+           and SpellQueue.IsMissingBarIgnored(icon.spellID, BlizzardAPI and BlizzardAPI.GetProfile and BlizzardAPI.GetProfile()) then
+            kind = "ignored"
+        end
+    end
+    icon.spellPresence, icon.spellPresenceSlot = kind, where
+    local text
+    if kind == "otherForm" then
+        text = label
+    elseif kind == "absent" and not (InCombatLockdown and InCombatLockdown()) then
+        text = PRESENCE_ABSENT_MARK
+    end
+    local badge = icon.presenceBadge
+    -- The shade under the words: on with them, off with them (a key in the corner has none).
+    local shaded = text ~= nil and kind == "absent"
+    -- The icon's own texture, not the text frame's: it must draw under the border.
+    if shaded and not icon.presenceShade and UIFrameFactory and UIFrameFactory.CreateTagShade then
+        icon.presenceShade = UIFrameFactory.CreateTagShade(icon, icon)
+    end
+    if icon.presenceShade then icon.presenceShade:SetShown(shaded) end
+    if not text then
+        if badge and icon.presenceText then
+            badge:SetText("")
+            icon.presenceText = nil
+        end
+        return
+    end
+    if not badge then
+        badge = (icon.hotkeyFrame or icon):CreateFontString(nil, "OVERLAY", nil, 6)
+        icon.presenceBadge = badge
+    end
+    if icon.presenceText ~= text then
+        icon.presenceText = text
+        -- Styled as what it stands beside: the words as the centre tag, a key as the hotkey.
+        local iconSize = icon.cachedIconSize or 36
+        badge:ClearAllPoints()
+        if kind == "absent" then
+            UIFrameFactory.StyleCenterTag(badge, iconSize)
+            badge:SetPoint("CENTER", icon, "CENTER", 0.5, -0.5)
+        else
+            badge:SetFont(STANDARD_TEXT_FONT,
+                math.max(KEY_TAG_MIN_FONT, math.floor(iconSize * KEY_TAG_FONT_SCALE)), "OUTLINE")
+            badge:SetPoint("TOPLEFT", icon, "TOPLEFT", 2, -2)
+            badge:SetWidth(0)
+            badge:SetJustifyH("LEFT")
+            badge:SetJustifyV("TOP")
+            badge:SetTextColor(0.7, 0.7, 0.7, 1)
+        end
+        badge:SetText(text)
+    end
+end
+
 --- The ONE writer for an icon's hotkey: the label and the key-press match key together,
 --- so any icon that shows a key can flash (the Sustain slot used to write the label alone
 --- and could never match a press). cachedHotkey is the change detector: normalisation
@@ -374,6 +456,7 @@ local function SetIconHotkey(icon, hotkey, showHotkeys)
     end
     icon.hotkeyShown = showHotkeys and true or false
     ApplyHotkeyEmphasis(icon)
+    UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
 end
 
 -- Cooldown/charge display via engine duration objects (secret-safe passthrough).
@@ -409,7 +492,9 @@ local function EmpowerNumeral(spellID)
     return tier and (EMPOWER_NUMERAL[tier] or tostring(tier)) or nil
 end
 
-local function UpdateButtonCooldowns(button)
+--- @param knownSlot number|false|nil  the direct bar slot when the caller already resolved it
+---   (false = resolved, none); nil resolves it here.
+local function UpdateButtonCooldowns(button, knownSlot)
     if not button then return end
 
     local isItem = button.isItem
@@ -438,16 +523,20 @@ local function UpdateButtonCooldowns(button)
     -- spell is the visible action). Priority: direct slot > assisted combat slot
     -- (pos1 off-bar spells). Modifier-macro slots are deliberately excluded - see
     -- the cdSlot note below.
-    local directSlot
-    if isItem then
-        directSlot = ActionBarScanner.GetDirectSlotForItem(id)
-    else
-        directSlot = ActionBarScanner.GetDirectSlotForSpell(id)
-        if not directSlot and C_AssistedCombat_GetNextCastSpell then
-            local nextCast = C_AssistedCombat_GetNextCastSpell(true)
-            if nextCast and (nextCast == id or nextCast == cooldownID) then
-                directSlot = ActionBarScanner.GetAssistedCombatSlot()
-            end
+    local directSlot = knownSlot
+    if directSlot == false then
+        directSlot = nil
+    elseif directSlot == nil then
+        if isItem then
+            directSlot = ActionBarScanner.GetDirectSlotForItem(id)
+        else
+            directSlot = ActionBarScanner.GetDirectSlotForSpell(id)
+        end
+    end
+    if not isItem and not directSlot and C_AssistedCombat_GetNextCastSpell then
+        local nextCast = C_AssistedCombat_GetNextCastSpell(true)
+        if nextCast and (nextCast == id or nextCast == cooldownID) then
+            directSlot = ActionBarScanner.GetAssistedCombatSlot()
         end
     end
     -- Cooldown queries use ONLY a direct slot - one where this exact spell is the
@@ -674,8 +763,6 @@ local function UpdateButtonCooldowns(button)
     end
 end
 
-local DEFAULT_QUEUE_DESATURATION = 0
-
 local isInCombat = false
 local isChanneling = false
 local channelSpellID = nil  -- Override spellID (for fill animation matching)
@@ -715,12 +802,21 @@ local VS_WAITING = 8
 
 --- Check whether a spell is confirmed out of range (fail-open: only a definite false).
 --- @param spellID number
---- @param directSlot number|nil  Direct item slot; spells resolve through AbilityInRange.
+--- @param directSlot number|false|nil  Direct bar slot when the caller already resolved it
+---   (false = resolved, none). nil: a spell resolves its own through AbilityInRange.
 --- @param isItemEntry boolean|nil
 --- @return boolean isOutOfRange
 local function CheckSpellRange(spellID, directSlot, isItemEntry)
     if isItemEntry then return BlizzardAPI.ActionInRange(directSlot) == false end
-    return BlizzardAPI.AbilityInRange(spellID) == false
+    -- AbilityInRange reads melee-swing spells by spell range before it looks at any slot.
+    if directSlot == nil or BlizzardAPI.IsMeleeSwingSpell(spellID) then
+        return BlizzardAPI.AbilityInRange(spellID) == false
+    end
+    -- Slot in hand: AbilityInRange's own order (button verdict, else spell range) without
+    -- resolving the slot a second time.
+    local inRange = BlizzardAPI.ActionInRange(directSlot)
+    if inRange == nil then inRange = BlizzardAPI.SpellInRange(spellID) end
+    return inRange == false
 end
 
 --- Update hotkey text color based on out-of-range state (stock action-bar style: the text
@@ -819,17 +915,18 @@ local function ResolvePlayerCastState(profile, defIcons)
     -- the fill. Ends when Well Fed lands (~10s), not when the meal does - same window the fill
     -- sweep runs to, so the grey-out lifts exactly as the sweep completes. Lives here so both
     -- surfaces get it (the overlay used to call the plain resolver and never greyed for food).
-    if not isChanneling and not isCasting and defIcons and profile.greyOutWhileCasting ~= false then
-        local SDB = LibStub("JustAC-SpellDB", true)
-        if SDB and SDB.IsEatingForBuff and SDB.IsEatingForBuff() then
-            for _, dicon in ipairs(defIcons) do
-                if dicon:IsShown() and dicon.isItem and dicon.itemCastSpellID
-                        and SDB.GetPrecombatBuffCategory
-                        and SDB.GetPrecombatBuffCategory(dicon.itemID) == "food" then
+    -- The shown food icon is found first (field reads): the eating probe fetches the player's
+    -- aura list, and its answer only matters while such an icon is on screen.
+    if not isChanneling and not isCasting and defIcons and profile.greyOutWhileCasting ~= false
+            and SpellDB and SpellDB.IsEatingForBuff and SpellDB.GetPrecombatBuffCategory then
+        for _, dicon in ipairs(defIcons) do
+            if dicon:IsShown() and dicon.isItem and dicon.itemCastSpellID
+                    and SpellDB.GetPrecombatBuffCategory(dicon.itemID) == "food" then
+                if SpellDB.IsEatingForBuff() then
                     isChanneling = true
                     channelSpellID = dicon.itemCastSpellID
-                    break
                 end
+                break
             end
         end
     end
@@ -872,6 +969,10 @@ local function ResolveVisualState(icon, spellID, isChanneledSpell, isCastedSpell
             -- Usability check: prefer slot-based (NeverSecret), fallback to spell API
             if directSlot and C_ActionBar_IsUsableAction then
                 icon.cachedIsUsable, icon.cachedNotEnoughResources = C_ActionBar_IsUsableAction(directSlot)
+            elseif spellID < 0 then
+                -- An item entry (-itemID) with no direct bar slot: there is no spell to ask
+                -- about. Drawn usable, as a slotless item is on the defensive icons.
+                icon.cachedIsUsable, icon.cachedNotEnoughResources = true, false
             else
                 icon.cachedIsUsable, icon.cachedNotEnoughResources = BlizzardAPI.IsSpellUsable(spellID)
             end
@@ -924,7 +1025,7 @@ end
 
 --- Show or hide the casting highlight overlay.
 --- @param icon table  Icon button with .castingHighlight and .castingHighlightShown
---- @param showCastingHighlight boolean  Profile toggle
+--- @param showCastingHighlight boolean  Casting Feedback toggle (greyOutWhileCasting)
 --- @param spellID number
 --- @param isChanneledSpell boolean
 --- @param isCastedSpell boolean
@@ -980,9 +1081,6 @@ local function ClearIconState(icon)
     icon.pendingGlowTime       = nil
     if icon.castingHighlight then
         icon.castingHighlight:Hide()
-    end
-    if icon.spreadArrow then
-        icon.spreadArrow:Hide()
     end
     if icon.cueDot then
         icon.cueDot:Hide()
@@ -1170,7 +1268,8 @@ local function ComputeDefensiveGlowState(icon, isProc)
 end
 
 -- Per-frame defensive visual state: channeling, usability, cooldown tinting.
-function UIRenderer.UpdateDefensiveVisualState(defensiveIcon, forceCheck)
+-- skipGlow: the caller arbitrates the glow itself right after (ShowDefensiveIcon).
+function UIRenderer.UpdateDefensiveVisualState(defensiveIcon, forceCheck, skipGlow)
     if not defensiveIcon or not defensiveIcon.iconTexture then return end
 
     local id = defensiveIcon.currentID
@@ -1249,7 +1348,7 @@ function UIRenderer.UpdateDefensiveVisualState(defensiveIcon, forceCheck)
 
     -- Per-frame glow re-evaluation through the unified arbiter (same rule and
     -- settle-time as the full rebuild - the two can never disagree).
-    if UIAnimations then
+    if UIAnimations and not skipGlow then
         local procCheckID = defensiveIcon.isItem and defensiveIcon.itemCastSpellID or id
         local isProc = procCheckID and BlizzardAPI.IsSpellProcced(procCheckID) or false
         ApplyDefensiveGlow(defensiveIcon,
@@ -1294,8 +1393,7 @@ end
 local function MoveCastDotEnabled(profile)
     local v = profile and profile.showMoveCastDot
     if v ~= nil then return v end
-    local SDB = LibStub("JustAC-SpellDB", true)
-    return (SDB and SDB.IsRangedOrHealerSpec and SDB.IsRangedOrHealerSpec()) or false
+    return (SpellDB and SpellDB.IsRangedOrHealerSpec and SpellDB.IsRangedOrHealerSpec()) or false
 end
 
 -- Cue-dot colours. FULLY SATURATED on purpose: this is a small solid disc drawn over arbitrary
@@ -1354,7 +1452,7 @@ local EXECUTE_GLOW_KEY = "ExecuteGlowFrame"
 -- the default because it matches what the out-of-combat path used before this moved to the
 -- Sustain slot, so an untouched profile behaves exactly as it did.
 -- The value IS the curve's step point, and SetAlphaFromHealthBelow caches one curve per
--- distinct fraction - which is why the slider steps in 5s rather than being continuous.
+-- distinct fraction - which is why the slider steps in 10s rather than being continuous.
 local PET_HEAL_DEFAULT_PCT = 50
 local function PetHealFraction(profile)
     local pct = profile and profile.petHealThreshold
@@ -1364,17 +1462,19 @@ end
 
 --- Does the pet actually need the heal? DIRECT threshold gate, so the claim is
 --- taken only when the pet is really below the configured percentage instead of
---- being taken always and hidden by engine alpha. Falls back to "not provably at
---- full" and then to the alpha curve below, which is the old behaviour.
+--- being taken always and hidden by engine alpha. Falls back to "provably not at
+--- full". Only a positive read
+--- claims the slot: when neither read answers (the threshold technique blocked), the pet is
+--- not assumed hurt, or the cue would hold the slot whenever a pet is out.
 local function PetNeedsHeal(profile)
-    if not BlizzardAPI then return true end
+    if not BlizzardAPI then return false end
     local pct = profile and profile.petHealThreshold
     if type(pct) ~= "number" then pct = PET_HEAL_DEFAULT_PCT end
     if BlizzardAPI.IsUnitHealthBelow then
         local below = BlizzardAPI.IsUnitHealthBelow("pet", pct)
         if below ~= nil then return below end
     end
-    return not (BlizzardAPI.IsUnitFullHealth and BlizzardAPI.IsUnitFullHealth("pet") == true)
+    return BlizzardAPI.IsUnitFullHealth ~= nil and BlizzardAPI.IsUnitFullHealth("pet") == false
 end
 
 -- The health top-off icon used to drive its alpha through a multi-band health curve, so the
@@ -1577,10 +1677,9 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
         end
     end
 
-    -- PET HEAL, the Sustain slot's third claimant. Pet health is SECRET in combat, so unlike
-    -- upkeep and CC escape this one can never be decided by us: the icon is shown unconditionally
-    -- while a live pet exists, and its ALPHA is handed to the engine keyed on the pet's health
-    -- fraction. We never learn whether the pet is hurt.
+    -- PET HEAL, the Sustain slot's third claimant. Pet health is SECRET in combat, so the
+    -- claim is taken only on a positive answer from PetNeedsHeal (provably below the
+    -- threshold, or provably not full). No answer yields the slot.
     --
     -- Ranked lists cannot hold a secret (ordering needs a comparison), which is exactly why this
     -- moved out of the defensive queue and into a slot of its own.
@@ -1589,11 +1688,9 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     -- the PLAIN claimant - a normal `if` suppresses the secret layer. It would be unsolvable the
     -- other way round. Upkeep never collides: pet-heal classes (Hunter, Warlock) have no tank
     -- spec, so the slot is otherwise dead space for them.
-    -- Yield the slot when the pet is PROVABLY at full (zero-gate on its
-    -- engine-side deficit). Before this the claim was taken unconditionally
-    -- and the engine's alpha did the hiding - which is why it had to sit at
-    -- the bottom of the claimant order, squatting invisibly on a slot another
-    -- claimant could have used. nil (no answer) keeps the old behaviour.
+    -- Before this the claim was taken unconditionally and the engine's alpha did the
+    -- hiding - which is why it had to sit at the bottom of the claimant order, squatting
+    -- invisibly on a slot another claimant could have used.
     local petSpellID
     -- HasActionablePet, not UnitExists: a mounting hunter's dismissed pet lingers as an
     -- existing unit with 0 max health, which read as "needs healing" and lit this cue
@@ -1927,7 +2024,8 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     -- mitigation costs nothing from the rotation - exactly the call this slot exists to
     -- prompt. Always a spell, never an item or placeholder, so no markable gate is needed.
     ApplyCueDot(icon,
-        MoveCastDotEnabled(profile) and IsMoveCastableNow(displayID, nil),
+        MoveCastDotEnabled(profile)
+            and IsMoveCastableNow(displayID, BlizzardAPI.GetCachedSpellInfo(displayID)),
         profile and profile.showOffGcdDot and IsOffGCDSpell(displayID))
     local glowColor = MAINTENANCE_GLOW
     if ccSpellID then
@@ -2088,7 +2186,8 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
         end
     end
 
-    UIRenderer.UpdateDefensiveVisualState(defensiveIcon, idChanged)
+    -- Glow skipped here: it is arbitrated once below, after this entry's glow flags are set.
+    UIRenderer.UpdateDefensiveVisualState(defensiveIcon, idChanged, true)
 
     local defGlowMode = UIRenderer.ResolveGlowMode(profile, glowModeOverride
         or (profile and profile.defensives and profile.defensives.glowMode))
@@ -2096,6 +2195,7 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
     defensiveIcon.defGlowMode = defGlowMode
     defensiveIcon.defShowGlow = showGlow
 
+    defensiveIcon.isWaitingSpell = nil   -- this slot held the defensive WAIT before
     local procCheckID = isItem and defensiveIcon.itemCastSpellID or id
     local isProc = procCheckID and BlizzardAPI.IsSpellProcced(procCheckID) or false
 
@@ -2151,6 +2251,54 @@ function UIRenderer.HideDefensiveIcon(defensiveIcon, keepSlot)
     end
 end
 
+--- The defensive queue's WAIT (DefensiveEngine: nothing on show is called for). Drawn like
+--- the damage queue's wait: timer icon, WAIT label, no hotkey, no cooldown, no glow.
+function UIRenderer.ShowDefensiveWait(defensiveIcon)
+    if not defensiveIcon or not defensiveIcon.iconTexture then return end
+    if not defensiveIcon.isWaitingSpell then
+        -- The full clear on the transition, as the damage queue does: a partial one left
+        -- the displaced spell's cue dot and match key behind.
+        ClearIconState(defensiveIcon)
+        defensiveIcon.currentID = nil
+        defensiveIcon.isPrecombatBuff = nil
+        defensiveIcon.isWaiting = nil
+        defensiveIcon.cachedMetadataID = nil
+        defensiveIcon.cachedMetadataIsItem = nil
+        defensiveIcon.cachedMetadataIcon = nil
+        defensiveIcon.cachedMetadataSpellInfo = nil
+        defensiveIcon.previousNormalizedHotkey = nil
+        defensiveIcon.cachedDefUsable = nil
+        defensiveIcon.cachedDefNoResource = nil
+        defensiveIcon.lastDefUsableCheck = nil
+        defensiveIcon.isWaitingSpell = true
+        local tex = defensiveIcon.iconTexture
+        tex:SetTexture(134377)
+        tex:Show()
+        tex:SetDesaturation(0)
+        tex:SetVertexColor(1, 1, 1, 1)
+        if defensiveIcon.centerText then
+            defensiveIcon.centerText:SetText(WAIT_LABEL)
+            defensiveIcon.centerText:Show()
+        end
+    end
+    defensiveIcon.defShowGlow = false
+    defensiveIcon.defGlowReason = "none"
+    ApplyDefensiveGlow(defensiveIcon, "none", isInCombat, true)
+    SetDefensiveIconVisible(defensiveIcon, true)
+end
+
+--- Show the detached defensive container, on the transition only: guarding on IsShown()
+--- prevents restarting the fade animation every tick.
+local function ShowDefensiveFrame(frame)
+    if frame:IsShown() then return end
+    if frame.fadeOut then frame.fadeOut:Stop() end
+    frame:Show()
+    if frame.fadeIn then
+        frame.fadeIn:Play()
+        frame.fadeInStartedAt = GetTime()
+    end
+end
+
 function UIRenderer.ShowDefensiveIcons(addon, queue)
     if not addon or not addon.defensiveIcons then return end
 
@@ -2165,8 +2313,13 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
 
     for i, icon in ipairs(icons) do
         local entry = queue[i]
-        if entry and entry.spellID then
-            local showGlow = (i == 1)
+        if entry and entry.waitPlaceholder then
+            UIRenderer.ShowDefensiveWait(icon)
+            anyVisible = true
+        elseif entry and entry.spellID then
+            -- The primary glow is for slot 1, unless the situation is known and does not call
+            -- for it (entry.called false: held, cooling down, or not needed now).
+            local showGlow = (i == 1) and entry.called ~= false
             UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, showGlow, nil, entry.waiting, entry.precombat)
             anyVisible = true
         else
@@ -2175,17 +2328,9 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
     end
 
     -- Show/hide the detached container frame on state transitions only.
-    -- Guarding on IsShown() prevents restarting the fade animation every tick.
     if addon.defensiveFrame then
         if anyVisible then
-            if not addon.defensiveFrame:IsShown() then
-                if addon.defensiveFrame.fadeOut then addon.defensiveFrame.fadeOut:Stop() end
-                addon.defensiveFrame:Show()
-                if addon.defensiveFrame.fadeIn then
-                    addon.defensiveFrame.fadeIn:Play()
-                    addon.defensiveFrame.fadeInStartedAt = GetTime()
-                end
-            end
+            ShowDefensiveFrame(addon.defensiveFrame)
         elseif addon.defensiveFrame:IsShown() then
             FadeOutOrHide(addon.defensiveFrame)
         end
@@ -2206,9 +2351,20 @@ function UIRenderer.HideDefensiveIcons(addon)
         UIRenderer.HideDefensiveIcon(icon)
     end
 
-    -- The maintenance slot hides with the cluster it belongs to - otherwise it would hang
-    -- there alone in vehicle/possess mode with a stale timer.
-    ClearMaintenanceSlot(addon.maintenanceIcon)
+    -- The Sustain slot has claimants of its own (upkeep, crowd-control escape, pet heal,
+    -- emergency heal), so an empty ranked queue does not clear it: it renders on its own
+    -- rules. With defensives turned off, or in a vehicle or possessed NPC (where the player's
+    -- own spells cannot be cast), it clears with the cluster it belongs to.
+    local slot = addon.maintenanceIcon
+    local profile = addon.db and addon.db.profile
+    local slotLive = false
+    if slot and profile and profile.defensives and profile.defensives.enabled
+        and not addon.playerInAlternateControl then
+        UIRenderer.RenderMaintenanceSlot(addon, slot)
+        slotLive = slot._maintShown == true
+    else
+        ClearMaintenanceSlot(slot)
+    end
 
     -- Tell the click overlay the icons are gone. Without this the secure layers stay
     -- shown and armed over slots that no longer exist, so a click on empty space fires
@@ -2216,9 +2372,13 @@ function UIRenderer.HideDefensiveIcons(addon)
     local PrecombatOverlay = LibStub("JustAC-PrecombatOverlay", true)
     if PrecombatOverlay and PrecombatOverlay.Refresh then PrecombatOverlay.Refresh() end
 
-    -- Hide the detached container frame (covers vehicle/possess mode).
-    if addon.defensiveFrame and addon.defensiveFrame:IsShown() then
-        FadeOutOrHide(addon.defensiveFrame)
+    -- The detached container hides with the ranked icons, unless the slot above is live.
+    if addon.defensiveFrame then
+        if slotLive then
+            ShowDefensiveFrame(addon.defensiveFrame)
+        elseif addon.defensiveFrame:IsShown() then
+            FadeOutOrHide(addon.defensiveFrame)
+        end
     end
 end
 
@@ -2331,7 +2491,8 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
             --               most time-critical button on screen.
             --   move-cast - interrupts and CCs frequently need to be used mid-reposition.
             ApplyCueDot(intIcon,
-                MoveCastDotEnabled(ctx.profile) and IsMoveCastableNow(intSpellID, nil),
+                MoveCastDotEnabled(ctx.profile)
+                    and IsMoveCastableNow(intSpellID, BlizzardAPI.GetCachedSpellInfo(intSpellID)),
                 ctx.profile and ctx.profile.showOffGcdDot and IsOffGCDSpell(intSpellID))
 
             if not intIcon.hasInterruptGlow then
@@ -2489,7 +2650,7 @@ end
 local function RenderWaitSlot(icon, i, ctx)
     -- On the TRANSITION into the wait only (the wait persists across ticks at 20-33Hz):
     -- the full clear, not a hand-picked subset - a partial one left the displaced
-    -- spell's cue dot / casting highlight / spread arrow drawing over the timer and
+    -- spell's cue dot / casting highlight drawing over the timer and
     -- its match key answering key presses.
     if not icon.isWaitingSpell then
         ClearIconState(icon)
@@ -2527,7 +2688,6 @@ end
 --   updateCooldowns         throttled cooldown-refresh tick
 --   spellIDs, hasSpells     the queue array and whether it has entries
 --   showPrimaryGlow / showProcGlow / showGapCloserGlow
---   queueDesaturation       desaturation applied to positions 2+
 --   showHotkeys             hotkey text visible
 --   lookupHotkeys           query spell hotkeys at all (text display or flash matching)
 --   refreshHotkeys          force hotkey re-query this pass (bindings dirty / throttle)
@@ -2694,10 +2854,20 @@ local function RenderQueueIcon(icon, i, ctx)
         -- state machine below to avoid overwriting the resource tint
         -- (blue/purple) on every frame.
 
+        -- Direct bar slot, resolved once per icon render and shared by the cooldown, range
+        -- and usability reads below (false = resolved, none).
+        local directSlot
+        if isItemEntry then
+            directSlot = ActionBarScanner.GetDirectSlotForItem and ActionBarScanner.GetDirectSlotForItem(itemID)
+        else
+            directSlot = ActionBarScanner.GetDirectSlotForSpell(spellID)
+        end
+        directSlot = directSlot or false
+
         -- Swipe animates smoothly once set; only refresh on change or throttle tick.
         if spellChanged or ctx.updateCooldowns then
             icon.showsAuraClock = true
-            UpdateButtonCooldowns(icon)
+            UpdateButtonCooldowns(icon, directSlot)
         end
 
         -- Proc glow replaces all other glows to avoid confusing layered animations.
@@ -2742,16 +2912,6 @@ local function RenderQueueIcon(icon, i, ctx)
         elseif icon.hasAssistedGlow then
             UIAnimations.StopAssistedGlow(icon)
             icon.hasAssistedGlow = false
-        end
-
-        -- "Switch target" arrow: slot 1 only, when AC re-recommends a DoT
-        -- already live on the current target (spread cue from SpellQueue).
-        if icon.spreadArrow then
-            if i == 1 and SpellQueue.IsDotSpreadActive and SpellQueue.IsDotSpreadActive() then
-                icon.spreadArrow:Show()
-            elseif icon.spreadArrow:IsShown() then
-                icon.spreadArrow:Hide()
-            end
         end
 
         if glowState == GLOW_PREPARATION then
@@ -2810,18 +2970,10 @@ local function RenderQueueIcon(icon, i, ctx)
         -- When showHotkeys is off, the match key is still kept for the flash.
         SetIconHotkey(icon, hotkey, ctx.showHotkeys)
 
-        -- Range/usability support: slot-based with spell fallback.
-        local directSlot
-        if isItemEntry then
-            directSlot = ActionBarScanner.GetDirectSlotForItem and ActionBarScanner.GetDirectSlotForItem(itemID)
-        else
-            directSlot = ActionBarScanner.GetDirectSlotForSpell(spellID)
-        end
-
+        -- Range/usability support: slot-based (directSlot, resolved above) with spell fallback.
         -- Range is hotkey-text only, stock action-bar style; always evaluated (cheap).
         UpdateRangeHotkeyColor(icon, CheckSpellRange(spellID, directSlot, isItemEntry), ctx.hotkeyColor)
 
-        local baseDesaturation = (i > 1) and ctx.queueDesaturation or 0
         local isChanneledSpell, isCastedSpell
         if isItemEntry then
             isChanneledSpell, isCastedSpell = false, false
@@ -2855,7 +3007,7 @@ local function RenderQueueIcon(icon, i, ctx)
             isChanneledSpell, isCastedSpell, ctx.isChanneling, ctx.isCasting,
             ctx.showUsabilityTint, ctx.inCombat, directSlot, currentTime)
 
-        ApplyVisualState(icon, visualState, baseDesaturation)
+        ApplyVisualState(icon, visualState, 0)  -- every slot full color
         -- Queued and waiting on its swing: pressing again does nothing. The icon dims and its
         -- hotkey gives way to a tick; the swing bar and highlight carry the "it will fire".
         if queuedSwing then
@@ -3045,6 +3197,12 @@ function UIRenderer.RefreshSetIndicator(addon)
     mf.jacSetTag:Show()
 end
 
+--- The icons and the detached frame were rebuilt (mouse-enabled again): the next
+--- ApplyInteractionMode must run even though the mode itself did not change.
+function UIRenderer.ResetInteractionMode()
+    lastPanelLocked = nil
+end
+
 --- Apply the panel interaction mode (unlocked / locked / clickthrough) to every mouse
 --- surface: icon click registration, grab tabs, detached frame. Runs on mode CHANGE
 --- from the render loop, and DIRECTLY from JustAC:TogglePanelLock - the render loop
@@ -3091,8 +3249,8 @@ function UIRenderer.ApplyInteractionMode(addon, profile)
     -- things a LOCKED panel must not offer, so the tabs are hidden whenever the panel
     -- is not plainly unlocked - locked as well as click-through. Locked used to keep
     -- them shown and mouse-enabled, so they still popped on hover and right-click
-    -- still opened the options (user-reported). Shift+right-click on the panel body
-    -- remains the way back out of a lock; nothing here removes it.
+    -- still opened the options (user-reported). A locked panel takes no drag or
+    -- right-click; the way back is the minimap button or the Panel Interaction option.
     if addon.grabTab then
         if isLocked then
             addon.grabTab:Hide()
@@ -3150,10 +3308,9 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
     local glowMode = profile.glowMode or "all"
     local showPrimaryGlow = (glowMode == "all" or glowMode == "primaryOnly")
     local showProcGlow = (glowMode == "all" or glowMode == "procOnly")
-    local showGapCloserGlow = showPrimaryGlow and profile.gapClosers and profile.gapClosers.showGlow == true
-    local queueDesaturation = profile.queueIconDesaturation or DEFAULT_QUEUE_DESATURATION
+    local showGapCloserGlow = showPrimaryGlow  -- the gap closer wears the movement glow wherever primary glows show
     local showUsabilityTint = profile.showUsabilityTint ~= false
-    local showCastingHighlight = profile.showCastingHighlight ~= false
+    local showCastingHighlight = profile.greyOutWhileCasting ~= false  -- Casting Feedback drives the border too
     
     -- Shared cast/channel state (used by both standard queue and nameplate overlay).
     isChanneling, channelSpellID, isCasting, castSpellID =
@@ -3206,7 +3363,6 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
                 -- StopAllGlows doesn't know the execute cue's frameKey; without this
                 -- the orange rim survives the hide with _executeCue still true.
                 ClearExecuteCue(icon)
-                if icon.spreadArrow and icon.spreadArrow:IsShown() then icon.spreadArrow:Hide() end
             end
         end
     end
@@ -3264,7 +3420,6 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
         ctx.showPrimaryGlow     = showPrimaryGlow
         ctx.showProcGlow        = showProcGlow
         ctx.showGapCloserGlow   = showGapCloserGlow
-        ctx.queueDesaturation   = queueDesaturation
         ctx.showHotkeys         = showHotkeys
         ctx.lookupHotkeys       = showHotkeys or showFlash
         ctx.refreshHotkeys      = hotkeysDirty

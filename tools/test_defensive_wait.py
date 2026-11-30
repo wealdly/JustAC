@@ -5,7 +5,7 @@
 # The health reading behind it is a secret-value workaround the game can block in some
 # content or a future patch, so the rule that matters most is the one a player can never
 # see fail: an UNREADABLE health must show the defensive, never hold it back. The other
-# cases pin down how the per-ability setting sits over the list-wide Auto rule.
+# cases pin down how the per-ability setting sits over the Auto rule.
 #
 # Run: python tools/test_defensive_wait.py
 
@@ -68,7 +68,7 @@ def main():
         if want != got:
             bad.append("  FAIL %-58s got %r, want %r" % (why, got, want))
 
-    run("def = { hideEmergencyUntilLow = true, spellSettings = {}, itemSettings = {} }")
+    run("def = { spellSettings = {}, itemSettings = {} }")
 
     # A spell with its own 40% threshold.
     run("def.spellSettings[10] = { waitBelow = 40 }")
@@ -104,9 +104,10 @@ def main():
     check(False, "return waits(def, entry{ spellID = 14 }, true)",
           "auto: a band that cannot see the worst grade keeps the old rule")
     run("healthBand, healthBandSource = 4, 'gate'")
+    # The retired list-wide switch: a stale saved false no longer turns Auto off.
     run("def.hideEmergencyUntilLow = false")
-    check(False, "return waits(def, entry{ spellID = 13 }, false)", "auto: follows the list-wide switch")
-    run("def.hideEmergencyUntilLow = true")
+    check(True, "return waits(def, entry{ spellID = 13 }, false)", "auto: a retired list-wide switch is ignored")
+    run("def.hideEmergencyUntilLow = nil")
 
     # Auto with a level of its own (a cheap heal at 80%, say).
     run("autoLevels[15] = 80")
@@ -125,8 +126,8 @@ def main():
     run("def.spellSettings[15] = { waitBelow = 'off' }")
     check(False, "return waits(def, entry{ spellID = 15 }, false)", "auto level: the player's own setting wins")
     run("def.spellSettings[15] = nil; def.hideEmergencyUntilLow = false")
-    check(False, "return waits(def, entry{ spellID = 15 }, false)", "auto level: follows the list-wide switch")
-    run("def.hideEmergencyUntilLow = true")
+    check(True, "return waits(def, entry{ spellID = 15 }, false)", "auto level: a retired list-wide switch is ignored")
+    run("def.hideEmergencyUntilLow = nil")
 
     # Items, and the Emergency Potion entry's own setting.
     run("def.itemSettings[500] = { waitBelow = 40 }")
@@ -173,7 +174,7 @@ def main():
     for sid in castHealIDs:
         check(60, f"return SpellDB.GetDefaultWaitBelow({sid})",
               f"cast-time heal {sid}: shared default is 60%")
-        run("def = { hideEmergencyUntilLow = true, spellSettings = {} }; exact = nil")
+        run("def = { spellSettings = {} }; exact = nil")
         for pct, expected in ((100, True), (60, True), (59, False)):
             run(f"health = function(threshold) return {pct} < threshold end")
             check(expected, f"return waits(def, entry{{ spellID = {sid} }}, false)",
@@ -196,8 +197,8 @@ def main():
               f"cast-time heal {sid}: explicit 80% wins")
         run("def.spellSettings = {}; def.hideEmergencyUntilLow = false")
         run("health = function(threshold) return 100 < threshold end")
-        check(False, f"return waits(def, entry{{ spellID = {sid} }}, false)",
-              f"cast-time heal {sid}: list-wide switch respected")
+        check(True, f"return waits(def, entry{{ spellID = {sid} }}, false)",
+              f"cast-time heal {sid}: retired list-wide switch ignored")
 
     for sid, expected in ((774, 90), (85673, 80), (633, 25), (370960, 50),
                           (234153, 60), (53563, None), (116680, None),

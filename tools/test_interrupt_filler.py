@@ -4,6 +4,7 @@
 
 Loads SpellQueue._InterruptFreeForDamage from SpellQueueForever.lua and the role clause of
 PassesRotationFilters from SpellQueue.lua. Every unknown read must keep the spell reserved.
+The same filter drops a spell the worn gear rules out, custom lists included.
 
 Run: python tools/test_interrupt_filler.py
 """
@@ -22,6 +23,7 @@ def runtime():
         forever, custom = true, false
         inInstance, isPlayer, controlled, boss, class = false, false, false, false, "normal"
         casting, hasCast, live = false, false, true
+        gearOut = {}
         SpellQueue = {}
         BlizzardAPI = {
             IsForever = function() return forever end,
@@ -31,6 +33,7 @@ def runtime():
             HasTargetCastSinceSelected = function() return hasCast end,
             IsSpellAvailable = function() return true end,
             IsTotemSlotOccupied = function() return false end,
+            IsGearRuledOut = function(id) return gearOut[id] == true end,
         }
         SpellDB = {
             IsInterruptTypeSpell = function(id) return id == 8042 or id == 1766 end,
@@ -74,6 +77,7 @@ def runtime():
             forever, custom = true, false
             inInstance, isPlayer, controlled, boss, class = false, false, false, false, "normal"
             casting, hasCast, live = false, false, true
+            gearOut = {}
         end
     """)
     return lua
@@ -119,6 +123,9 @@ def main():
     check("", f"not Free({KICK}) and not Filter({KICK})", "a long-cooldown interrupt is never a filler")
     check("class = 'rare'", f"Free({EARTH_SHOCK})", "a non-elite rare is an ordinary fight")
     check("custom = true; casting = true", f"Filter({EARTH_SHOCK})", "a custom list keeps its own entries")
+    check(f"gearOut[{FLAME_SHOCK}] = true", f"not Filter({FLAME_SHOCK})", "the worn gear rules it out: no press")
+    check(f"custom = true; gearOut[{FLAME_SHOCK}] = true", f"not Filter({FLAME_SHOCK})",
+          "a custom list entry the gear rules out is no press either")
     print(f"ok ({count} checks)")
 
 

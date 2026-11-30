@@ -29,13 +29,17 @@ end
 -- args and struct fields can be secret in ways IsSecretValue misses, so force the
 -- value through the operations a secret throws on (compare + concat) inside a
 -- pcall and treat any throw as secret.
+-- One shared function rather than a closure per call: the capture classifies every read it
+-- takes, and a fresh closure each time was garbage on every tick.
+local function ForcePlain(v)
+    local str = tostring(v)
+    local _ = (str == "")
+    return str .. ""
+end
+
 -- @return string|nil plain text, or nil when the value is secret
 local function PlainText(v)
-    local ok, s = pcall(function()
-        local str = tostring(v)
-        local _ = (str == "")
-        return str .. ""
-    end)
+    local ok, s = pcall(ForcePlain, v)
     if ok and type(s) == "string" then return s end
     return nil
 end
@@ -217,7 +221,80 @@ local function RotationIds(n)
     return ids
 end
 
+--------------------------------------------------------------------------------
+-- One nameplate scan per moment. Several capture reads walk nameplate1..40; each used to run
+-- its own loop. PlateScan walks them once per GetTime() value and every caller in that frame
+-- shares the result.
+--------------------------------------------------------------------------------
+
+-- A read's value only when it came back plain: nil for secret, denied or absent. The status
+-- says which ("plain", "nil", "secret", "err"), for callers that tally them.
+local function PlainOrNil(fn, a, b)
+    if not fn then return nil, "nil" end
+    local ok, v = pcall(fn, a, b)
+    if not ok then return nil, "err" end
+    if v == nil then return nil, "nil" end
+    if IsSecret(v) then return nil, "secret" end
+    return v, "plain"
+end
+
+local PLATE_UNITS, PLATE_TARGETS = {}, {}
+for i = 1, 40 do
+    PLATE_UNITS[i] = "nameplate" .. i
+    PLATE_TARGETS[i] = "nameplate" .. i .. "target"
+end
+local plateList, platePool, plateScanAt = {}, {}, nil
+
+--- The visible nameplates, scanned once per GetTime() value and cached.
+--- Plates that plainly do not exist are left out. Every field is plain or nil: a secret,
+--- denied or absent read stays nil. Fields: index, unit, exists (true, or nil when the read is
+--- not plain), hostile, dead, inCombat, targetIsPlayer, threat (UnitThreatSituation against
+--- the player) and threatStatus ("plain", "nil", "secret" or "err").
+--- The list and its entries are shared and reused: read them, never keep or change them.
+--- @return table list of plate entries
+local function PlateScan()
+    local now = GetTime()
+    if plateScanAt == now then return plateList end
+    plateScanAt = now
+    -- The production comparison (asks C_Secrets first), so the probe counts what the queue counts.
+    local api = LibStub and LibStub("JustAC-BlizzardAPI", true)
+    local safeIsUnit = api and api.SafeUnitIsUnit
+    local count = 0
+    for i = 1, 40 do
+        local unit = PLATE_UNITS[i]
+        local exists = PlainOrNil(UnitExists, unit)
+        if exists ~= false then
+            count = count + 1
+            local entry = platePool[count]
+            if not entry then
+                entry = {}
+                platePool[count] = entry
+            end
+            entry.index, entry.unit, entry.exists = i, unit, exists
+            if exists then
+                entry.hostile = PlainOrNil(UnitCanAttack, "player", unit)
+                entry.dead = PlainOrNil(UnitIsDeadOrGhost, unit)
+                entry.inCombat = PlainOrNil(UnitAffectingCombat, unit)
+                if safeIsUnit then
+                    entry.targetIsPlayer = safeIsUnit(PLATE_TARGETS[i], "player")
+                else
+                    entry.targetIsPlayer = PlainOrNil(UnitIsUnit, PLATE_TARGETS[i], "player")
+                end
+                entry.threat, entry.threatStatus = PlainOrNil(UnitThreatSituation, "player", unit)
+            else
+                entry.hostile, entry.dead, entry.inCombat, entry.targetIsPlayer = nil, nil, nil, nil
+                entry.threat, entry.threatStatus = nil, nil
+            end
+            plateList[count] = entry
+        end
+    end
+    for i = #plateList, count + 1, -1 do plateList[i] = nil end
+    return plateList
+end
+
 DebugCommands._Common = {
+    PlateScan = PlateScan,
+    PlainOrNil = PlainOrNil,
     IsSecret = IsSecret,
     PlainText = PlainText,
     SafeSecret = SafeSecret,

@@ -122,6 +122,19 @@ def main():
     g.tracked = None
     check(verdict() == (False, "none", "untracked"), "afterwards the spell is offered again")
 
+    # With no Cooldown Manager at all: a cast on a known-immune kind that draws no immune
+    # result in its window landed, and that forgets the entry too.
+    target(GOLEM_A[:-1] + "D"); cast_then("IMMUNE", 40)   # new mobs: one sighting each
+    target(GOLEM_A[:-1] + "E"); cast_then("IMMUNE", 42)
+    target(GOLEM_C)
+    check(saved(480) == 2 and verdict()[2] == "immune-known", "relearned and held")
+    g.now = 50
+    dots.OnCastSucceeded(REND)
+    g.now = 51
+    check(verdict()[2] == "immune-known", "inside its result window the cast proves nothing yet")
+    g.now = 52.5
+    check(verdict()[2] != "immune-known" and saved(480) is None, "landed with no immune result: forgotten")
+
     # With a pet out or in a group the result may be someone else's: one sighting holds only
     # the mob itself, and a second mob showing it is what holds the kind.
     for who, npc in (("petOut", 500), ("grouped", 502)):

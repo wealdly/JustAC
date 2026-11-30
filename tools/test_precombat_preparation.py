@@ -606,7 +606,6 @@ def test_preparation_queue_exclusivity():
             SpellQueue.IsCasterSuppressedPick=function() return false end
             SpellQueue.IsSpellBlacklisted=function() return false end
             SpellQueue._ApplySafeLead=function() end
-            SpellQueue._StageLeadHold=function() end
             SpellQueue.NoteQueueBlank=function() end
             AUTO_ATTACK_SPELL=6603
             function NotePick() end
@@ -703,7 +702,7 @@ def test_preparation_queue_exclusivity():
             auraItem={GetCooldownID=function() return 200340 end,isActive=true}
             items={cooldownItem,auraItem};viewerShown=true
             BuffIconCooldownViewer={
-                IsShown=function() return viewerShown end,
+                IsShown=function() return viewerShown end, IsVisible = function() return viewerShown end,
                 itemFramePool={EnumerateActive=function()
                     local i=0
                     return function() i=i+1;return items[i] end
@@ -732,7 +731,8 @@ def test_preparation_queue_exclusivity():
             "auraItem.isActive=true;viewerShown=false",
             "viewerShown=true;items={cooldownItem}",
         ):
-            lua.execute(setup)
+            # The viewer changes in a later frame: the tracked read is taken once per GetTime().
+            lua.execute(setup + ";now=now+0.01")
             assert seq(lua.globals().Primary()) == [pick], (setup, "down/unknown aura releases the pick; cooldown activity is not aura activity")
 
 
@@ -760,6 +760,7 @@ def test_ooc_item_click_stack():
             function methods:GetScript(key) return self.scripts[key] end
             function methods:RegisterEvent(event) self.events[event]=true end
             function methods:RegisterForClicks() end
+            function methods:RegisterForDrag() end
             function methods:GetEffectiveScale() return 1 end
             function methods:GetFrameLevel() return 1 end
             function methods:GetFrameStrata() return "MEDIUM" end
@@ -769,6 +770,7 @@ def test_ooc_item_click_stack():
             function methods:IsShown() return self.shown end
             function methods:IsVisible() return self.shown end
             function methods:SetText(text) self.text=text end
+            function methods:SetWidth(width) self.width=width end
             function methods:CreateFontString() return CreateFrame("FontString") end
             function CreateFrame(kind,name)
                 local frame=setmetatable({name=name,attributes={},scripts={},events={},shown=true},
@@ -840,6 +842,7 @@ def test_ooc_item_click_stack():
             bagSlots[0][3]={itemID=117,stackCount=5,isLocked=false}
             Click(true,true);Click(false,true)
             assert(#used==2 and used[2][2]==3 and used[2][3]==117)
+            assert(frames.JustACClickLayer1.clickHint.text=="click", "armed: the hint asks for the click")
             bagSlots[0][3].isLocked=true
             Click(false,false)
             assert(#used==2 and frames.JustACClickLayer1.disarmed)
@@ -889,13 +892,119 @@ def test_ooc_item_click_stack():
             O.OverlayClickLayers(addon)
             assert(frames.JustACClickLayer1.attributes.macrotext=="/use 0 4\n/use 16",
                 "weapon enhancements retain both use steps")
+            -- The off hand once the main hand holds one; an in-place refresh follows the hand.
+            LibStub("JustAC-PrecombatEngine").WeaponEnchantSlot=function() return 17 end
+            O.Refresh()
+            assert(frames.JustACClickLayer1.attributes.macrotext=="/use 0 4\n/use 17",
+                "the stone goes on the hand that is missing one")
+            LibStub("JustAC-PrecombatEngine").WeaponEnchantSlot=nil
             combat=true;Fire("BAG_UPDATE_DELAYED");O.Refresh()
             assert(#timers==0,"bag events must not schedule combat overlay work")
             combat=false;Fire("PLAYER_REGEN_ENABLED");RunTimers()
         """)
 
 
+def test_recovery_conjures():
+    # Real SpellDB + generated consumables on both clients: with no usable food / drink in the
+    # bags, the highest known rank of the spell that creates one is offered.
+    for forever in (True, False):
+        lua, db = new_runtime(forever, precombat=False, consumables=True)
+        lua.execute("""
+            playerClass="MAGE";combat=false;mounted=false;dead=false;eating=nil;eatingKnown=true
+            owned={};unusable={};known={}
+            function InCombatLockdown() return combat end
+            function IsMounted() return mounted end
+            function UnitIsDeadOrGhost() return dead end
+            C_Item=C_Item or {}
+            C_Item.GetItemCount=function(id) return owned[id] or 0 end
+            C_Item.IsUsableItem=function(id) return not unusable[id] end
+            local S=LibStub("JustAC-SpellDB")
+            S.CLASS_MAINTAINED_BUFFS={}
+            S.GetActiveEatingAura=function() return eating,eatingKnown end
+            local B=LibStub("JustAC-BlizzardAPI")
+            B.AreAurasSecret=function() return false end
+            B.GetPlayerHealthPercentSafe=function() return nil,false end
+            B.IsUnitHealthBelow=function() return false end
+            B.IsUnitPowerBelow=function() return false end
+            settings=nil
+            function Query()
+                P=LibStub("JustAC-PrecombatEngine")
+                S.MarkConsumableBagsDirty();P.ClearCache()
+                return P.GetMissingClassBuffs(false,80,false,settings)
+            end
+        """)
+        lua.execute((ROOT / "PrecombatEngine.lua").read_text(encoding="utf-8"))
+        g = lua.globals()
+        query = lambda: seq(g.Query())
+        assert query() == [], "no conjure spell known: nothing"
+        # Every learned rank stays known: ranks 1-3 of each (water 5504/5505/5506, food 587/597/990).
+        lua.execute("for _,id in ipairs({5504,5505,5506,587,597,990}) do known[id]=true end")
+        if not forever:
+            assert query() == [], "Retail registers no conjures: inert"
+            assert db.GetRecoveryConjure("food") is None
+            continue
+        assert query() == [5506, 990], "empty bags: the highest known rank of each, drink first"
+        assert g.P.offeredRestock[5506] and g.P.offeredRestock[990], "the bar is told which offers are restock"
+        lua.execute("""
+            known[1459]=true
+            SpellDB.CLASS_MAINTAINED_BUFFS={MAGE={{group={1459}}}}
+            local B=LibStub("JustAC-BlizzardAPI")
+            B.GetAnyNextCastSpell=function() return nil end
+            B.GetRotationSpells=function() return {} end
+        """)
+        assert query() == [5506, 990, 1459], "restock leads the class buffs until the bags hold some"
+        lua.execute("owned={[2136]=20,[1114]=20}")
+        assert query() == [1459] and g.P.offeredRestock is None, "stocked: the class buffs alone"
+        lua.execute("owned={};known[1459]=nil;SpellDB.CLASS_MAINTAINED_BUFFS={}")
+        assert query() == [5506, 990], "emptied bags start a restock"
+        lua.execute("owned[2136]=4")               # one low-rank cast of Conjured Purified Water
+        assert query() == [5506, 990], "once started, one cast is not a stock: keep conjuring"
+        lua.execute("owned[2136]=7")
+        assert query() == [5506, 990], "seven is still short"
+        lua.execute("owned[2136]=4;owned[2288]=4")  # two ranks together make eight
+        assert query() == [990], "eight conjured drinks, all ranks together, clears Conjure Water only"
+        lua.execute("owned[2136]=3")               # one drunk: seven
+        assert query() == [990], "between four and eight after stocking: no nagging per drink"
+        lua.execute("owned[2288]=nil")             # three left
+        assert query() == [5506, 990], "below four: restock again"
+        lua.execute("owned[2288]=nil;owned[2136]=20")
+        assert query() == [990], "a full stack clears it"
+        lua.execute("owned={[159]=1,[117]=1}")     # vendor water and jerky
+        assert query() == [5506, 990], "bought food and drink do not count: the free ones are still made"
+        lua.execute("owned={[2136]=20,[1114]=20}") # Conjured Purified Water, Conjured Rye
+        assert query() == [], "conjured food and drink in the bags: nothing to make"
+        lua.execute("owned[2136]=5")
+        assert query() == [], "a bag that never dropped below four is left alone"
+        lua.execute("unusable[2136]=true")
+        assert query() == [5506], "a conjured drink the player cannot use is not a drink"
+        lua.execute("owned={};unusable={};combat=true")
+        assert query() == [], "never in combat"
+        lua.execute("combat=false;mounted=true")
+        assert query() == [], "not while mounted"
+        lua.execute("mounted=false;dead=true")
+        assert query() == [], "not while dead"
+        lua.execute("dead=false;eating={spellId=433}")
+        assert query() == [], "the cast would interrupt eating"
+        lua.execute("eating=nil;eatingKnown=false")
+        assert query() == [], "unknown eating state offers nothing"
+        lua.execute("eatingKnown=true;settings={manaRecovery=false}")
+        assert query() == [990], "Conjure Water follows the mana recovery setting"
+        lua.execute("settings={healthRecovery=false}")
+        assert query() == [5506], "Conjure Food follows the health recovery setting"
+        lua.execute("settings={healthRecovery='items'}")
+        assert query() == [5506, 990], "an items preference keeps Conjure Food"
+        lua.execute("settings={recovery=false}")
+        assert query() == [], "recovery off: no conjures"
+        lua.execute("settings=nil;playerClass='WARRIOR';known={}")
+        assert query() == [], "a class without the spells is never offered one"
+    data = (ROOT / "Data" / "Forever" / "Consumables.lua").read_text(encoding="utf-8")
+    block = data[data.index("SpellDB.RegisterRecoveryConjures({"):data.index("SpellDB.RegisterHealingItems({")]
+    assert "Conjure Food" in block and "Conjure Water" in block
+    assert all("Conjure " in line for line in block.splitlines() if line.strip()[:1].isdigit()),         "only conjure spells: no cooking or First Aid recipes, no quest spells"
+
+
 def main():
+    test_recovery_conjures()
     test_ooc_item_click_stack()
     test_preparation_refresh_window()
     test_precombat_handoff_order()

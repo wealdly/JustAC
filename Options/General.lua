@@ -1,13 +1,11 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Options/General - Shared settings that apply to both display surfaces
-local General = LibStub:NewLibrary("JustAC-OptionsGeneral", 8)
+local General = LibStub:NewLibrary("JustAC-OptionsGeneral", 9)
 if not General then return end
 
 local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
 local W = LibStub("JustAC-OptionsWidgets")
-local SpellSearch = LibStub("JustAC-OptionsSpellSearch", true)
-local SpellDB = LibStub("JustAC-SpellDB", true)
 
 local fullyDisabled = W.fullyDisabled
 
@@ -19,6 +17,11 @@ local function ApplyCdmVisibility(a)
     if MT and MT.ApplyViewerVisibility then MT.ApplyViewerVisibility(a.db.profile) end
 end
 
+-- The hide toggles follow the same game setting the Cooldown Manager tick reads.
+local function cdmOff()
+    return not (GetCVarBool and GetCVarBool("cooldownViewerEnabled"))
+end
+
 local function clearScannerCaches()
     local ActionBarScanner = LibStub("JustAC-ActionBarScanner", true)
     if ActionBarScanner and ActionBarScanner.ClearAllCaches then
@@ -26,19 +29,229 @@ local function clearScannerCaches()
     end
 end
 
+--- One client check, at build time: the Cooldown Manager boxes show here on Retail and on
+--- the WoW Forever tab on Forever. That tab always builds its own copy but is hidden off
+--- Forever, so only one copy is ever visible.
+local function IsForever()
+    local SDB = LibStub("JustAC-SpellDB", true)
+    return (SDB and SDB.IsForever and SDB.IsForever()) == true
+end
+
+--- Why no queue shows: one line per saved state that hides it, each naming the way back,
+--- or nil when none applies. Read on every panel refresh. The pause toggle (minimap
+--- Shift+right-click, /jac toggle) and /jac enable notify the panel; sets made in the
+--- panel redraw it. The spec check mirrors JustAC:OnSpecChange, which disables a spec only
+--- while Spec-Based Switching is on.
+local function queueOffReasons(addon)
+    local db = addon and addon.db
+    local profile = db and db.profile
+    if not profile then return nil end
+    local lines = {}
+    if profile.isManualMode then
+        lines[#lines + 1] = L["Queue Paused Note"]
+    end
+    local char = db.char
+    local CSI = C_SpecializationInfo
+    local spec = CSI and CSI.GetSpecialization and CSI.GetSpecialization()
+    if spec and char and char.specProfilesEnabled and char.specProfiles
+        and char.specProfiles[spec] == "DISABLED" then
+        lines[#lines + 1] = L["Spec Disabled Note"]
+    end
+    local Opt = LibStub("JustAC-Options", true)   -- per call: Options/Core.lua loads later
+    if Opt and Opt.IsFullyDisabled and Opt.IsFullyDisabled(addon) then
+        lines[#lines + 1] = L["Queues Off Note"]
+    end
+    if #lines == 0 then return nil end
+    return table.concat(lines, "\n")
+end
+
+--- The Cooldown Manager box (switch, hide note, four hide toggles) and the Track Every
+--- Hidden Buff box, as two inline groups. Mounted on General on Retail and on the WoW
+--- Forever tab on Forever (Options/Forever.lua), so one builder serves both: every control keeps
+--- its saved setting wherever it sits. enableDesc is the switch's tooltip, which differs by
+--- client. RAW entries where not W.toggle: buildBase only injects `addon` into hidden/disabled
+--- for widgets it builds. A raw table's callback receives AceConfig's `info`, so taking an
+--- `a` argument and indexing a.db throws mid-render - which breaks the whole panel's layout,
+--- scrollbar included. Close over `addon`, never index `info`.
+function General.CreateCdmBoxes(addon, cdmOrder, hiddenOrder, enableDesc)
+    local cdmBox = {
+        type = "group", inline = true, order = cdmOrder,
+        name = L["Cooldown Manager"],
+        args = {
+            cooldownManagerEnable = {
+                type = "toggle",
+                name = L["Enable Cooldown Manager"],
+                desc = enableDesc,
+                order = 1, width = "double",
+                get = function() return GetCVarBool("cooldownViewerEnabled") end,
+                set = function(_, on)
+                    local MT = LibStub("JustAC-MaintenanceTracker", true)
+                    local applied, reason = false, "unavailable"
+                    if MT and MT.SetCooldownManagerEnabled then
+                        applied, reason = MT.SetCooldownManagerEnabled(on)
+                    end
+                    if not applied then
+                        if reason == "combat" then
+                            addon:Print(L["Cooldown Manager combat warning"])
+                        else
+                            addon:Print(L["Cooldown Manager enable failed"]:format(tostring(reason)))
+                        end
+                        W.NotifyChange()
+                        return
+                    end
+                    addon.db.profile.cooldownManagerEnable = on
+                    if MT.ApplyViewerVisibility then MT.ApplyViewerVisibility(addon.db.profile) end
+                    W.NotifyChange()
+                end,
+                -- Deliberately NOT gated on having a maintenance buff. It used to be,
+                -- back when this lived in a tank-branded defensive section - but it
+                -- writes a GAME-WIDE CVar, so greying it for non-tanks told most of the
+                -- player base that a client setting was unavailable to them, and took
+                -- the hide-panel toggles below down with it (they are gated on this
+                -- being on). Any spec may legitimately want Blizzard's panels on, or on
+                -- and hidden.
+            },
+            -- Cosmetic only, per panel. Each stays SHOWN - that is what keeps its aura
+            -- data live and readable - and merely becomes invisible and click-through.
+            -- We never enable a panel the player disabled; this only tidies visible ones.
+            -- No reset touches these: they act on Blizzard's panels, not JustAC's display.
+            hideCdmHeader = {
+                type = "description", order = 2, fontSize = "small",
+                name = L["Hide Panels desc"],
+                hidden = cdmOff,
+            },
+            -- All four at once: the answer for a player who does not use the Cooldown Manager.
+            hideCdmAll = {
+                type = "toggle", order = 2.5, width = "full",
+                name = L["Hide All Panels"], desc = L["Hide Panels desc"],
+                hidden = cdmOff,
+                get = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    return CA ~= nil and CA.PanelsHidden()
+                end,
+                set = function(_, on)
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    if CA then CA.SetPanelsHidden(on) end
+                    W.NotifyChange()
+                end,
+            },
+            hideCdmEssential = W.toggle(addon, "hideCdmEssential", {
+                name = L["Hide Essential"], order = 3, width = "normal", default = false,
+                onSet = ApplyCdmVisibility,
+                hidden = cdmOff,
+            }),
+            hideCdmUtility = W.toggle(addon, "hideCdmUtility", {
+                name = L["Hide Utility"], order = 4, width = "normal", default = false,
+                onSet = ApplyCdmVisibility,
+                hidden = cdmOff,
+            }),
+            hideCdmTrackedBuff = W.toggle(addon, "hideCdmTrackedBuff", {
+                name = L["Hide Tracked Buffs"], order = 5, width = "normal", default = false,
+                onSet = ApplyCdmVisibility,
+                hidden = cdmOff,
+            }),
+            hideCdmTrackedBar = W.toggle(addon, "hideCdmTrackedBar", {
+                name = L["Hide Tracked Bars"], order = 6, width = "normal", default = false,
+                onSet = ApplyCdmVisibility,
+                hidden = cdmOff,
+            }),
+        },
+    }
+    -- Both clients: every "Not displayed" buff into a tracked panel, in a JAC layout of its
+    -- own (CdmAdvisor has the rules). A CdmAdvisor record, not a profile setting.
+    local hiddenBox = {
+        type = "group", inline = true, order = hiddenOrder,
+        name = L["CDM Track Hidden"],
+        args = {
+            cdmHiddenDesc = {
+                type = "description", order = 1, fontSize = "small",
+                name = L["CDM Track Hidden desc"],
+            },
+            cdmHiddenStatus = {
+                type = "description", order = 2,
+                name = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    return CA and CA.TrackHiddenStatus() or ""
+                end,
+            },
+            cdmHiddenTrack = {
+                type = "execute", order = 3, width = "normal",
+                name = L["CDM track hidden"],
+                func = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    if CA then CA.ConfirmTrackHidden() end
+                    W.NotifyChange()
+                end,
+                disabled = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    return not (CA and CA.PlanTrackHidden())
+                end,
+            },
+            cdmHiddenUndo = {
+                type = "execute", order = 4, width = "normal",
+                name = L["CDM undo hidden"], desc = L["CDM undo hidden desc"],
+                func = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    if CA then CA.RunUndoTrackHidden() end
+                    W.NotifyChange()
+                end,
+                disabled = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    return not (CA and CA.HasTrackHidden())
+                end,
+            },
+            cdmHiddenMode = {
+                type = "select", order = 5, width = "double",
+                name = L["CDM hidden mode"], desc = L["CDM hidden mode desc"],
+                values = function()
+                    return { detect = L["CDM mode detect"], manual = L["CDM mode manual"] }
+                end,
+                sorting = { "detect", "manual" },
+                get = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    return CA and CA.GetMode() or "manual"
+                end,
+                set = function(_, val)
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    if CA then CA.SetMode(val) end
+                end,
+            },
+        },
+    }
+    return cdmBox, hiddenBox
+end
+
 function General.CreateTabArgs(addon)
-    -- One flat panel: Disruption, input, and Blizzard UI integration.
-    -- Everything visual lives on the Display tab (surfaces + Shared Behavior).
+    -- One flat panel: a start-here intro, then Disruption, input, and (Retail) Blizzard UI
+    -- integration.
+    local forever = IsForever()
     local tab = {
         type = "group",
         name = L["General"],
         order = 1,
         args = {
+                    -- Why no queue shows, above everything (Defensives Off Note pattern).
+                    -- RAW entry: close over addon, never index info.
+                    queueOffNote = {
+                        type = "description",
+                        name = function()
+                            local text = queueOffReasons(addon)
+                            if not text then return "" end
+                            return "|cffff6600" .. text .. "|r"
+                        end,
+                        order = 0.5,
+                        fontSize = "medium",
+                        hidden = function() return queueOffReasons(addon) == nil end,
+                    },
                     info = {
                         type = "description",
-                        name = L["General Tab desc"],
+                        -- Start here: what JustAC shows and where to place it. The Forever
+                        -- text also points at Play Style on the WoW Forever tab.
+                        name = forever and L["General Tab Forever desc"] or L["General Tab desc"],
                         order = 1,
-                        fontSize = "medium"
+                        fontSize = "medium",
+                        -- Its "the queue is on" line would contradict the off-note above.
+                        hidden = function() return queueOffReasons(addon) ~= nil end,
                     },
                     -- The one setting that must stay reachable when everything else is
                     -- hidden: the panel menu goes away under lock, so the minimap button is
@@ -74,7 +287,7 @@ function General.CreateTabArgs(addon)
                     },
                     disruptionInfo = {
                         type = "description",
-                        name = L["Disruption desc"],
+                        name = forever and L["Disruption Forever desc"] or L["Disruption desc"],
                         order = 6.5,
                         fontSize = "small",
                     },
@@ -119,7 +332,9 @@ function General.CreateTabArgs(addon)
                     -- the interrupt member, so it lives with the Disruption family.
                     showImportantCastCue = W.toggle(addon, "showImportantCastCue", {
                         name = L["Show Important Cast Warning"], desc = L["Show Important Cast Warning desc"],
-                        order = 9.5, width = "double", default = false, disabled = fullyDisabled,
+                        order = 9.5, width = "double", default = false,
+                        -- Drawn above the Main Queue's panel only.
+                        disabled = function() return not W.SurfaceEnabled(addon, "queue") end,
                     }),
                     interruptAlertSound = W.select(addon, "interruptAlertSound", {
                         name = L["Interrupt Alert"], desc = L["Interrupt Alert Sound desc"],
@@ -137,6 +352,18 @@ function General.CreateTabArgs(addon)
                     -- No separate Test button: the sound picker's own speaker icons play
                     -- through the identical path the real alert uses (LSM fetch +
                     -- PlaySoundFile on the Master channel), so the preview IS the test.
+                    -- DISRUPTION: the opt-in Threat Button. Presses the player did not ask the
+                    -- damage queue for, drawn in the Disruption slot (an interrupt takes it
+                    -- first). Saved under defensives.threatCues, but it has no defensive gate.
+                    -- The threat spells come from Forever's spell data, so Forever only.
+                    threatCues = W.toggle(addon, "defensives.threatCues", {
+                        name = L["Threat Cues"], desc = L["Threat Cues desc"],
+                        order = 8.2, width = "double", default = false,
+                        onSet = function() addon:UpdateFrameSize() end,
+                        hidden = not forever,
+                        -- Drawn on the Main Queue's frame only, like the dangerous-cast warning.
+                        disabled = function() return not W.SurfaceEnabled(addon, "queue") end,
+                    }),
                     -- INPUT (15-19)
                     inputHeader = {
                         type = "header",
@@ -166,15 +393,16 @@ function General.CreateTabArgs(addon)
                         hidden = function() return addon.db.profile.inputPreference == "keyboard" end,
                         disabled = fullyDisabled,
                     }),
-                    -- BLIZZARD UI (19.4-19.56): the game's own on-bar suggestion highlight
-                    -- and the Cooldown Manager. GAME-WIDE client settings, not JustAC display
-                    -- state: the CDM enable writes the same CVar as Options > Gameplay
-                    -- Enhancements, and the hide toggles affect Blizzard's own panels
-                    -- everywhere, not just JustAC's display.
+                    -- BLIZZARD UI (19.3-19.6): the game's own on-bar suggestion highlight
+                    -- and, on Retail, the two Cooldown Manager boxes (General.CreateCdmBoxes,
+                    -- mounted below). GAME-WIDE client settings, not JustAC display state.
+                    -- On WoW Forever the highlight is hidden (Core.lua FOREVER_UNUSED) and
+                    -- the boxes sit on the WoW Forever tab, so the header has nothing under it.
                     blizzardUIHeader = {
                         type = "header",
                         name = L["Blizzard UI"],
                         order = 19.3,
+                        hidden = forever,
                     },
                     -- CVar-backed, not a profile field - stays raw.
                     disableBlizzardHighlight = {
@@ -189,185 +417,15 @@ function General.CreateTabArgs(addon)
                         end,
                         disabled = function() return fullyDisabled(addon) end,
                     },
-                    cooldownManagerEnable = {
-                        type = "toggle",
-                        name = L["Enable Cooldown Manager"],
-                        desc = L["Enable Cooldown Manager desc"],
-                        order = 19.51, width = "double",
-                        get = function() return GetCVarBool("cooldownViewerEnabled") end,
-                        set = function(_, on)
-                            local MT = LibStub("JustAC-MaintenanceTracker", true)
-                            local applied, reason = false, "unavailable"
-                            if MT and MT.SetCooldownManagerEnabled then
-                                applied, reason = MT.SetCooldownManagerEnabled(on)
-                            end
-                            if not applied then
-                                if reason == "combat" then
-                                    addon:Print(L["Cooldown Manager combat warning"])
-                                else
-                                    addon:Print(L["Cooldown Manager enable failed"]:format(tostring(reason)))
-                                end
-                                W.NotifyChange()
-                                return
-                            end
-                            addon.db.profile.cooldownManagerEnable = on
-                            if MT.ApplyViewerVisibility then MT.ApplyViewerVisibility(addon.db.profile) end
-                            W.NotifyChange()
-                        end,
-                        -- Deliberately NOT gated on having a maintenance buff. It used to be,
-                        -- back when this lived in a tank-branded defensive section - but it
-                        -- writes a GAME-WIDE CVar, so greying it for non-tanks told most of the
-                        -- player base that a client setting was unavailable to them, and took
-                        -- the hide-panel toggles below down with it (they are gated on this
-                        -- being on). Any spec may legitimately want Blizzard's panels on, or on
-                        -- and hidden; only the extra precision it buys is tank-specific.
-                    },
-                    -- Cosmetic only, per panel. Each stays SHOWN - that is what keeps its aura
-                    -- data live and readable - and merely becomes invisible and click-through.
-                    -- We never enable a panel the player disabled; this only tidies visible ones.
-                    -- RAW entry, not W.toggle: buildBase only injects `addon` into hidden/disabled
-                    -- for widgets it builds. A raw table's callback receives AceConfig's `info`,
-                    -- so taking an `a` argument here and indexing a.db throws mid-render - which
-                    -- breaks the whole panel's layout, scrollbar included. Close over `addon`.
-                    hideCdmHeader = {
-                        type = "description", order = 19.52, fontSize = "small",
-                        name = L["Hide Panels desc"],
-                        hidden = function() return not addon.db.profile.cooldownManagerEnable end,
-                    },
-                    hideCdmEssential = W.toggle(addon, "hideCdmEssential", {
-                        name = L["Hide Essential"], order = 19.53, width = "normal", default = false,
-                        onSet = ApplyCdmVisibility,
-                        hidden = function(a) return not a.db.profile.cooldownManagerEnable end,
-                    }),
-                    hideCdmUtility = W.toggle(addon, "hideCdmUtility", {
-                        name = L["Hide Utility"], order = 19.54, width = "normal", default = false,
-                        onSet = ApplyCdmVisibility,
-                        hidden = function(a) return not a.db.profile.cooldownManagerEnable end,
-                    }),
-                    hideCdmTrackedBuff = W.toggle(addon, "hideCdmTrackedBuff", {
-                        name = L["Hide Tracked Buffs"], order = 19.55, width = "normal", default = false,
-                        onSet = ApplyCdmVisibility,
-                        hidden = function(a) return not a.db.profile.cooldownManagerEnable end,
-                    }),
-                    hideCdmTrackedBar = W.toggle(addon, "hideCdmTrackedBar", {
-                        name = L["Hide Tracked Bars"], order = 19.56, width = "normal", default = false,
-                        onSet = ApplyCdmVisibility,
-                        hidden = function(a) return not a.db.profile.cooldownManagerEnable end,
-                    }),
-                    -- Both clients: every "Not displayed" buff into a tracked panel, in a
-                    -- JAC layout of its own (CdmAdvisor has the rules). Raw entries, as above.
-                    cdmHiddenTitle = {
-                        type = "description", order = 19.58, fontSize = "medium",
-                        name = function() return "\n|cffffd100" .. L["CDM Track Hidden"] .. "|r" end,
-                    },
-                    cdmHiddenDesc = {
-                        type = "description", order = 19.581, fontSize = "small",
-                        name = L["CDM Track Hidden desc"],
-                    },
-                    cdmHiddenStatus = {
-                        type = "description", order = 19.582,
-                        name = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            return CA and CA.TrackHiddenStatus() or ""
-                        end,
-                    },
-                    cdmHiddenTrack = {
-                        type = "execute", order = 19.583, width = "normal",
-                        name = L["CDM track hidden"],
-                        func = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            if CA then CA.ConfirmTrackHidden() end
-                            W.NotifyChange()
-                        end,
-                        disabled = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            return not (CA and CA.PlanTrackHidden())
-                        end,
-                    },
-                    cdmHiddenMode = {
-                        type = "select", order = 19.585, width = "double",
-                        name = L["CDM hidden mode"], desc = L["CDM hidden mode desc"],
-                        values = function()
-                            return { detect = L["CDM mode detect"], manual = L["CDM mode manual"] }
-                        end,
-                        sorting = { "detect", "manual" },
-                        get = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            return CA and CA.GetMode() or "manual"
-                        end,
-                        set = function(_, val)
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            if CA then CA.SetMode(val) end
-                        end,
-                    },
-                    cdmHiddenUndo = {
-                        type = "execute", order = 19.584, width = "normal",
-                        name = L["CDM undo hidden"], desc = L["CDM undo hidden desc"],
-                        func = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            if CA then CA.RunUndoTrackHidden() end
-                            W.NotifyChange()
-                        end,
-                        disabled = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            return not (CA and CA.HasTrackHidden())
-                        end,
-                    },
         },
     }
-
-    -- ── Situational sets: name the three keybind-toggled groups ─────────────
-    -- Membership is set per ability on the Abilities tab; the keys are bound in
-    -- Blizzard's Key Bindings UI (Addons > JustAssistedCombat). This is per-spec.
-    tab.args.setsHeader = {
-        type = "header",
-        name = SpellSearch.SpecHeader(L["Situational Sets"]),
-        order = 30,
-    }
-    tab.args.setsDesc = {
-        type = "description",
-        name = L["Situational Sets desc"],
-        order = 30.1,
-        fontSize = "medium",
-    }
-    local SQ = LibStub("JustAC-SpellQueue", true)
-    for slot = 1, (SQ and SQ.SET_SLOTS or 3) do
-        tab.args["setName" .. slot] = {
-            type = "input",
-            name = string.format(L["Set Name"], slot),
-            desc = L["Set Name desc"],
-            order = 30.1 + slot * 0.1,
-            width = "normal",
-            get = function()
-                local sk = SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
-                local sets = sk and addon.db.profile.situationalSets and addon.db.profile.situationalSets[sk]
-                local s = sets and sets[slot]
-                return s and s.name or ""
-            end,
-            set = function(_, val)
-                local sk = SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
-                if not sk then return end
-                local p = addon.db.profile
-                p.situationalSets = p.situationalSets or {}
-                p.situationalSets[sk] = p.situationalSets[sk] or {}
-                p.situationalSets[sk][slot] = p.situationalSets[sk][slot] or { spells = {} }
-                val = val and val:trim() or ""
-                p.situationalSets[sk][slot].name = val ~= "" and val or nil
-                local UIR = LibStub("JustAC-UIRenderer", true)
-                if UIR and UIR.RefreshSetIndicator then UIR.RefreshSetIndicator(addon) end
-                W.NotifyChange()
-            end,
-        }
+    if not forever then
+        tab.args.cdmGroup, tab.args.cdmHiddenGroup =
+            General.CreateCdmBoxes(addon, 19.5, 19.6, L["Enable Cooldown Manager desc"])
     end
-    tab.args.setsBindHint = {
-        type = "description",
-        name = "|cff888888" .. L["Situational Sets Bind Hint"] .. "|r",
-        order = 30.9,
-        fontSize = "small",
-    }
 
     tab.args.resetHeader, tab.args.resetDefaults =
-        W.resetButton(990, L["Reset General desc"], function()
+        W.resetButton(990, L["Reset Page desc"]:format(L["General"]), function()
             local p = addon.db.profile
             -- displayMode deliberately untouched: the surface enables live on the
             -- Display tab now, and a General reset must not turn a surface on/off.
@@ -378,6 +436,9 @@ function General.CreateTabArgs(addon)
             p.gamepadIconStyle    = "xbox"
             p.inputPreference     = "auto"
             p.interruptAlertSound = "None"
+            -- The Threat Button sits on this page (Forever only; writing off on Retail,
+            -- where it is hidden and off by default, changes nothing).
+            p.defensives.threatCues = false
             p.minimap = p.minimap or {}
             p.minimap.hide = false
             local DBIcon = LibStub("LibDBIcon-1.0", true)

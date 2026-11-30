@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-# The Forever grey-out pass (Options/Core.lua ApplyForeverUnused), run outside the game
-# against a stand-in options table: listed options are disabled with the note appended
-# once (string or function desc), a second pass changes nothing, and with a game pick
-# (retail) nothing is touched. Whether each listed PATH still exists in the real table is
-# the in-game half: debug mode prints any path that stopped resolving.
+# The Forever hide pass (Options/Core.lua ApplyForeverUnused), run outside the game
+# against a stand-in options table: listed options are hidden (not greyed, no note added
+# to the tooltip), a second pass changes nothing, a path that does not resolve is
+# recorded, and with a game pick (retail) nothing is touched. Whether each listed PATH
+# still exists in the real table is the in-game half: debug mode prints any path that
+# stopped resolving. Also pins the other Retail-only rows hidden on Forever.
 #
 # Run: python tools/test_forever_options.py
 import sys
@@ -13,7 +14,6 @@ from pathlib import Path
 from lupa import LuaRuntime  # type: ignore[import-not-found]
 
 SRC = Path(__file__).resolve().parent.parent / "Options" / "Core.lua"
-NOTE = "|cffff6600Not used in WoW Forever|r"
 
 def check_preparation_layout():
     source = (SRC.parent / "Defensives.lua").read_text(encoding="utf-8")
@@ -33,21 +33,32 @@ def check_preparation_layout():
         libs["JustAC-SpellDB"]={IsForever=function() return forever end}
         libs["JustAC-PrecombatEngine"]={
             ClearCache=function() clears=clears+1 end,
-            STEALTH_REMINDER={ROGUE={}},
         }
+        libs["JustAC-RotationImport"]={GetForeverTree=function() return tree end}
+        SpellDB=libs["JustAC-SpellDB"]
         addon={db={profile={
             defensives={enabled=true},
             precombatBuffs={enabled=true,topoffHeal=true,topoffThreshold=70,
                 recoveryManaThreshold=60,categories={food="haste",recovery=false}},
         }}, ForceUpdateAll=function() updates=updates+1 end}
         clears,updates=0,0
-        function UnitClass() return "Rogue","ROGUE" end
-        C_SpecializationInfo={GetSpecialization=function() return 1 end}
+        playerClass="ROGUE"
+        specIndex=1
+        function UnitClass() return playerClass, playerClass end
+        C_SpecializationInfo={GetSpecialization=function() return specIndex end}
     """)
     engine = (SRC.parent.parent / "PrecombatEngine.lua").read_text(encoding="utf-8")
     recovery = engine[engine.index("function PrecombatEngine.IsRecoveryEnabled("):]
     recovery = recovery[:recovery.index("\nfunction PrecombatEngine.AddRecoveryItems")]
-    lua.execute('PrecombatEngine=LibStub("JustAC-PrecombatEngine")\n' + recovery)
+    # The real Stealth Reminder table and spec matcher the runtime uses, so the options gate
+    # is tested against the same rule that decides whether the reminder is offered.
+    stealth_table = engine[engine.index("local STEALTH_REMINDER = {"):]
+    stealth_table = stealth_table[:stealth_table.index("\nlocal function PreparationMatches")]
+    matcher = engine[engine.index("local function StealthSpecMatches("):]
+    matcher = matcher[:matcher.index("PrecombatEngine.StealthSpecMatches = StealthSpecMatches")]
+    matcher += "PrecombatEngine.StealthSpecMatches = StealthSpecMatches\n"
+    lua.execute('PrecombatEngine=LibStub("JustAC-PrecombatEngine")\n' + recovery
+                + "\n" + stealth_table + "\n" + matcher)
     build = lua.execute(helpers + "\nreturn function(forever)\n" + block + "\nreturn result\nend")
     for forever in (True, False):
         lua.globals().forever = forever
@@ -58,7 +69,8 @@ def check_preparation_layout():
         for group in (a.recoveryGroup, a.buffsGroup, a.readinessGroup):
             assert group.type == "group" and group.inline is True
         r, b = a.recoveryGroup.args, a.buffsGroup.args
-        assert r.topoffHeal.order < r.topoffThreshold.order < r.healthRecovery.order < r.recoveryManaThreshold.order < r.manaRecovery.order
+        assert r.topoffHeal.order < r.topoffThreshold.order < r.healthRecovery.order < r.manaRecovery.order < r.recoveryManaThreshold.order, \
+            "Mana Recovery Items sits above the Mana Recovery Below dial it unlocks"
         for control in (r.topoffHeal, r.topoffThreshold, r.healthRecovery, r.manaRecovery, r.recoveryManaThreshold):
             assert control.width == "full", "recovery controls must have aligned full-width rows"
         for _, control in b.items():
@@ -71,6 +83,8 @@ def check_preparation_layout():
         assert r.manaRecovery.hidden() is (not forever)
         assert r.healthRecovery.hidden() is (not forever)
         assert r.recoveryManaThreshold.hidden() is (not forever)
+        assert b.xp.hidden() is forever, "XP reminder: Retail only, Forever has no XP items"
+        assert b.augmentRune.hidden() is forever and b.scroll.hidden() is (not forever)
         assert r.recoveryManaThreshold.disabled() is True
         r.manaRecovery.set(None, "auto")
         assert r.recoveryManaThreshold.disabled() is False
@@ -90,10 +104,27 @@ def check_preparation_layout():
         r.healthRecovery.set(None, "auto")
         assert r.healthRecovery.get() == "auto"
         r.healthRecovery.set(None, "off")
-        assert not a.readinessGroup.hidden()
-        lua.execute('LibStub("JustAC-PrecombatEngine").STEALTH_REMINDER.ROGUE=nil')
+        stealth = a.readinessGroup.args.stealthReminder
+        g = lua.globals()
+        g.playerClass, g.specIndex, g.tree = "ROGUE", 1, None
+        assert not a.readinessGroup.hidden() and not stealth.hidden()
+        lua.execute('savedRogue=LibStub("JustAC-PrecombatEngine").STEALTH_REMINDER.ROGUE;'
+                    'LibStub("JustAC-PrecombatEngine").STEALTH_REMINDER.ROGUE=nil')
         assert a.readinessGroup.hidden() is True, "no empty readiness group for unsupported classes"
-        lua.execute('LibStub("JustAC-PrecombatEngine").STEALTH_REMINDER.ROGUE={}')
+        assert stealth.hidden() is True
+        lua.execute('LibStub("JustAC-PrecombatEngine").STEALTH_REMINDER.ROGUE=savedRogue')
+        # Druid: Prowl is Feral only. Retail keys on spec index 2; WoW Forever keys on the
+        # installed talent tree (cat or bear), whatever spec index the client reports.
+        g.playerClass = "DRUID"
+        cases = ([(1, "feral", True), (None, "feral", True), (1, "feral_bear", True),
+                  (2, "balance", False), (1, None, False)] if forever else
+                 [(2, None, True), (1, "feral", False), (3, None, False)])
+        for spec, tree, shown in cases:
+            g.specIndex, g.tree = spec, tree
+            assert stealth.hidden() is (not shown), \
+                f"Stealth Reminder for a druid (forever={forever}, spec={spec}, tree={tree}) shown={shown}"
+            assert a.readinessGroup.hidden() is (not shown)
+        g.playerClass, g.specIndex, g.tree = "ROGUE", 1, None
     print("preparation layout: both clients, ordering, labels, saved settings and Recovery Off passed")
 
 
@@ -160,9 +191,16 @@ mt.ApplyViewerVisibility = MaintenanceTracker.ApplyViewerVisibility
 addon = { db = { profile = {}, char = {} }, Print = function(_, text) message = text end }
 """)
     lua.execute((SRC.parent / "General.lua").read_text(encoding="utf-8"))
-    options = lua.eval(
+    # No SpellDB here, so this is Retail: the switch and hides sit in General's Cooldown
+    # Manager box (on Forever the same box mounts on the WoW Forever tab).
+    general = lua.eval(
         'LibStub("JustAC-OptionsGeneral").CreateTabArgs(addon).args'
     )
+    options = general.cdmGroup.args
+    if general.cooldownManagerEnable is not None or general.hideCdmEssential is not None:
+        bad_paths = ["General: the switch and hides moved into the Cooldown Manager box"]
+    else:
+        bad_paths = []
     # The aura-tracking buttons live in the WoW Forever section (Options/Forever.lua).
     lua.execute((SRC.parent / "Forever.lua").read_text(encoding="utf-8"))
     buttons = lua.eval(
@@ -177,7 +215,7 @@ addon = { db = { profile = {}, char = {} }, Print = function(_, text) message = 
         ("unreadable", 0, 0, True, True),
         (None, 0, 0, True, True),
     ]
-    bad = []
+    bad = bad_paths
     for state, candidates, added, add_disabled, remove_disabled in cases:
         lua.globals().SetAdvisor(state, candidates, added)
         if buttons.cdmTrackAdd.disabled() != add_disabled:
@@ -205,6 +243,185 @@ addon = { db = { profile = {}, char = {} }, Print = function(_, text) message = 
     toggle.set(None, True)
     assert toggle.get() is False and lua.eval("addon.db.profile.cooldownManagerEnable") is False
     assert lua.globals().message is not None, "raw SetCVar false return is not success"
+    # The hide toggles follow the game setting the tick reads, not the profile flag.
+    lua.execute("cvar = true; addon.db.profile.cooldownManagerEnable = false")
+    hides = ("hideCdmHeader", "hideCdmEssential", "hideCdmUtility", "hideCdmTrackedBuff", "hideCdmTrackedBar")
+    assert all(options[k].hidden() is False for k in hides), "CVar on, flag off: hide toggles shown"
+    lua.execute("cvar = false; addon.db.profile.cooldownManagerEnable = true")
+    assert all(options[k].hidden() is True for k in hides), "CVar off, flag on: hide toggles hidden"
+    return bad
+
+
+def check_retail_only_rows():
+    """Source checks for the Retail-only rows hidden outside ApplyForeverUnused."""
+    bad = []
+    profiles = (SRC.parent / "Profiles.lua").read_text(encoding="utf-8")
+    if "foreverNote" in profiles:
+        bad.append("Profiles: the Forever note row is gone, the group is hidden instead")
+    queue = (SRC.parent / "CustomQueue.lua").read_text(encoding="utf-8")
+    if "refreshFromRotation" in queue or "resetHeader" in queue:
+        bad.append("DPS Queue: Refresh from Rotation and its divider are retired")
+    if "SnapshotRotation(addon, specKey)" not in queue:
+        bad.append("DPS Queue: the empty-list backfill still seeds from SnapshotRotation")
+    plist = (SRC.parent / "PriorityList.lua").read_text(encoding="utf-8")
+    if "SetAlpha(unused" in plist or 'not (noPick and key == "blizzard")' not in plist:
+        bad.append("Priority list: the Blizzard tab is hidden on Forever, not greyed")
+    if plist.count("AnchorTabs(") < 3:
+        bad.append("Priority list: the tab strip re-chains after tabs hide")
+    return bad
+
+
+def check_client_text():
+    """Text that differs by client: the Sustain description names no tank buff on WoW
+    Forever, and class-keyed list headers there carry no spec suffix."""
+    bad = []
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        L = setmetatable({}, {__index=function(_, key) return key end})
+        forever, hasTankBuff = false, true
+        BAPI = {IsForever=function() return forever end}
+        LibStub = function(name)
+            if name == "JustAC-BlizzardAPI" then return BAPI end
+            if name == "JustAC-RotationImport" then return RI end
+        end
+        function HasMaintenanceDefensive() return hasTankBuff end
+    """)
+    source = (SRC.parent / "Defensives.lua").read_text(encoding="utf-8")
+    start = source.index("                    maintenanceInfo = {")
+    end = source.index("\n                    },", start)
+    info = lua.execute("local result = {" + source[start:end] + "\n}\n}\nreturn result.maintenanceInfo")
+    lua.execute("forever, hasTankBuff = true, false")
+    if info.name() != "Sustain Forever desc":
+        bad.append("Forever Sustain description: %r" % info.name())
+    lua.execute("forever, hasTankBuff = false, true")
+    if info.name() != "Sustain desc":
+        bad.append("Retail tank Sustain description: %r" % info.name())
+    lua.execute("hasTankBuff = false")
+    if not info.name().startswith("Sustain desc\n\n"):
+        bad.append("Retail non-tank Sustain description keeps its tank-only caveat")
+
+    search = (SRC.parent / "SpellSearch.lua").read_text(encoding="utf-8")
+    start = search.index("function SpellSearch.SpecHeader(")
+    end = search.index("\nend\n", start) + len("\nend\n")
+    lua.execute("""
+        SpellSearch = {}
+        SpellDB = {IsForever=function() return forever end}
+        RAID_CLASS_COLORS = {DRUID={colorStr="ffff7c0a"}}
+        function UnitClass() return "Druid", "DRUID" end
+        specIndex, chosenTree = 1, nil
+        C_SpecializationInfo = {
+            GetSpecialization=function() return specIndex end,
+            GetSpecializationInfo=function(i) return i, (i == 1 and "Druid" or "Feral") end,
+        }
+        RI = {GetChosenTree=function() return chosenTree end, FollowingTreeName=function() return "Feral" end}
+    """ + search[start:end])
+    head = "|cffff7c0aDruid|r Priority"
+    for forever, spec, scoped, tree, want in (
+            (True, 1, False, None, head),                 # class-keyed list on Forever: no suffix
+            (True, None, False, None, head),              # no spec index: no "(?)" either
+            (True, None, True, "feral", head + " (Feral)"),  # custom list names the chosen tree
+            (True, None, True, None, head),               # automatic Play Style: class-wide
+            (True, 1, True, "feral", head + " (Feral)"),  # the spec call names the class there
+            (True, 1, True, None, head),                  # ...so it never becomes the suffix
+            (False, 2, True, None, head + " (Feral)"),    # Retail keeps its spec name
+            (False, 2, False, None, head + " (Feral)"),   # Retail keeps the spec suffix
+            (False, None, False, None, head + " (?)")):
+        lua.globals().forever, lua.globals().specIndex = forever, spec
+        lua.globals().chosenTree = tree
+        got = lua.eval("SpellSearch.SpecHeader('Priority', %s)()" % ("true" if scoped else "false"))
+        if got != want:
+            bad.append("SpecHeader forever=%s spec=%s scoped=%s: %r" % (forever, spec, scoped, got))
+    return bad
+
+
+def check_defensive_general_layout():
+    """Group Heal Suggestions, its status line and the alert setup sit in the Help Your
+    Group box after its list, not in Sustain; the reset tooltip names what it leaves."""
+    source = (SRC.parent / "Defensives.lua").read_text(encoding="utf-8")
+    box = source[source.index("            groupHelpGroup = {"):source.index("            sustainGroup = {")]
+    sustain = source[source.index("            sustainGroup = {"):source.index("    tab.args.general.args.resetHeader")]
+    bad = []
+    if 'SpellLists.Args(addon, "grouphelp", 1, {' not in box:
+        bad.append("Help Your Group: list first, group heal rows passed in after it")
+    orders = []
+    for key in ("groupHeals = {", "groupHealsStatus = {", "managedAlert = {"):
+        if key not in box or key in sustain:
+            bad.append("%s belongs in Help Your Group, not Sustain" % key)
+            continue
+        row = box[box.index(key):]
+        orders.append(float(row[row.index("order = ") + 8:].split(",", 1)[0]))
+    if orders and not (orders == sorted(orders) and orders[0] >= 2):
+        bad.append("group heal rows follow the list (orders 2+) in toggle, status, alert order: %r" % orders)
+    enus = (SRC.parent.parent / "Locales" / "enUS.lua").read_text(encoding="utf-8")
+    reset = enus[enus.index('L["Reset Defensives desc"]'):].splitlines()[0]
+    if "Group Heal Suggestions" not in reset or "lists" not in reset:
+        bad.append("Defensive reset tooltip names the lists and Group Heal Suggestions it leaves")
+    return bad
+
+
+def check_profile_confirms():
+    """Reset Profile and Copy From ask first, through copies: the AceDBOptions entries are
+    shared by every addon's panel and must stay untouched; Delete keeps its own question."""
+    src = SRC.read_text(encoding="utf-8")
+    block = src[src.index("        local localArgs = {}"):src.index("        -- Add per-spec profile switching")]
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+reset = { order = 10, type = "execute", name = "Reset Profile", desc = "reset_sub", func = "Reset" }
+copyfrom = { order = 60, type = "select", name = "Copy From", desc = "copy_desc", get = false,
+    set = "CopyProfile", values = "ListProfiles", disabled = "HasNoProfiles", arg = "nocurrent" }
+delete = { order = 80, type = "select", name = "Delete", confirm = true, confirmText = "sure?" }
+sharedArgs = { reset = reset, copyfrom = copyfrom, delete = delete }
+addon = { optionsTable = { args = { profiles = { args = sharedArgs } } } }
+""")
+    lua.execute(block + "\nprofilesArgs = localArgs")
+    a = lua.eval("profilesArgs")
+    bad = []
+    for key, name in (("reset", "Reset Profile"), ("copyfrom", "Copy From")):
+        entry = a[key]
+        if entry.confirm is not True or entry.confirmText is not None:
+            bad.append("%s asks first, with AceConfig's name and desc question" % key)
+        if entry.name != name or entry.order != lua.eval(key).order:
+            bad.append("%s keeps its localized name and place" % key)
+        if not lua.eval("%s.confirm == nil and sharedArgs.%s == %s and profilesArgs.%s ~= %s"
+                        % (key, key, key, key, key)):
+            bad.append("%s: the shared AceDBOptions entry is left untouched" % key)
+    if not lua.eval('profilesArgs.copyfrom.set == "CopyProfile" and profilesArgs.copyfrom.values == "ListProfiles"'
+                    ' and profilesArgs.copyfrom.get == false'):
+        bad.append("copyfrom keeps its handler set, values and empty get")
+    if a.reset.func != "Reset":
+        bad.append("reset keeps its handler func")
+    if not lua.eval("profilesArgs.delete == delete"):
+        bad.append("delete is passed through as it was")
+    return bad
+
+
+def check_panel_height():
+    """The panel opens taller than the old 550 so heavier pages show their lower boxes,
+    capped at 680 and kept 60 units inside the screen; 640 when the screen is unknown.
+    A pause toggle redraws an open panel, which names the paused queue on General."""
+    src = SRC.read_text(encoding="utf-8")
+    block = src[src.index("    local screenHeight = UIParent"):src.index("    local blizFrame = AceConfigDialog")]
+    bad = []
+    for height, want in (("1080", 680), ("768", 680), ("668.5", 608), ("nil", 640), ("0", 640)):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute("""
+            size = nil
+            AceConfigDialog = {SetDefaultSize = function(_, app, w, h) size = {app, w, h} end}
+            screen = %s
+            UIParent = {GetHeight = function() return screen end}
+        """ % height)
+        lua.execute(block)
+        got = lua.eval("size")
+        if got[1] != "JustAssistedCombat" or got[2] != 800 or got[3] != want:
+            bad.append("panel size at screen %s: %s x %s, want 800 x %s" % (height, got[2], got[3], want))
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("UIParent = nil; AceConfigDialog = {SetDefaultSize = function(_, _, _, h) size = h end}")
+    lua.execute(block)
+    if lua.eval("size") != 640:
+        bad.append("panel size without UIParent: 640")
+    toggle = src[src.index('    if command == "toggle" then'):src.index('    elseif command == "debug" then')]
+    if 'NotifyChange("JustAssistedCombat")' not in toggle:
+        bad.append("/jac toggle redraws an open panel (General names a paused queue)")
     return bad
 
 
@@ -225,34 +442,52 @@ LibStub = function(name) if name == "JustAC-BlizzardAPI" then return B end end
 addon = { db = { profile = {} }, optionsTable = { args = {
   general = { args = { disableBlizzardHighlight = { type = "toggle", desc = "d" } } },
   offensive = { args = {
-    customQueue = { args = {
-      spellListGroup = { args = { leadMode = { type = "select", desc = function() return "lm" end } } },
-      queueContentGroup = { args = { includeHiddenAbilities = { type = "toggle" } } } } },
     gapClosers = { args = { spellListGroup = { args = { gapRestore = { type = "execute", desc = "r" } } } } } } },
+  defensives = { args = { general = { args = { sustainGroup = { args = {
+    showMaintenanceSlot = { type = "toggle", desc = function() return "ms" end } } } } } } },
   profiles = { args = { specSwitching = { type = "group", args = {} } } } } } }
 Apply(addon)
 Apply(addon)
+unresolvedAfterFull = #Options.foreverUnresolved
+partial = { db = { profile = {} }, optionsTable = { args = {
+  general = { args = { disableBlizzardHighlight = { type = "toggle", desc = "d" } } } } } }
+Apply(partial)
+unresolvedAfterPartial = #Options.foreverUnresolved
 hasPick = true
+Options.foreverUnresolved = nil
 retail = { db = { profile = {} }, optionsTable = { args = {
   general = { args = { disableBlizzardHighlight = { type = "toggle", desc = "d" } } } } } }
 Apply(retail)
 """)
     o = lua.eval("addon.optionsTable.args")
-    cq = o.offensive.args.customQueue.args
+    highlight = o.general.args.disableBlizzardHighlight
+    mitigation = o.defensives.args.general.args.sustainGroup.args.showMaintenanceSlot
+    spec_switching = o.profiles.args.specSwitching
     checks = [
-        (o.general.args.disableBlizzardHighlight.disabled is True, "toggle greyed"),
-        (o.general.args.disableBlizzardHighlight.desc == "d\n\n" + NOTE, "string desc noted once"),
-        (cq.spellListGroup.args.leadMode.desc() == "lm\n\n" + NOTE, "function desc wrapped once"),
-        (cq.queueContentGroup.args.includeHiddenAbilities.desc == NOTE, "no desc -> the note alone"),
-        (o.offensive.args.gapClosers.args.spellListGroup.args.gapRestore.disabled is None,
-         "gap-closer Restore Defaults stays usable: Forever has gap-closer defaults"),
-        (o.profiles.args.specSwitching.disabled is True, "whole group greyed"),
-        (lua.eval("#Options.foreverUnresolved") == 0, "every listed path resolved and recorded"),
-        (lua.eval("retail.optionsTable.args.general.args.disableBlizzardHighlight.disabled") is None,
+        (highlight.hidden is True, "highlight toggle hidden"),
+        (highlight.disabled is None and highlight.desc == "d", "hidden, not greyed: desc untouched"),
+        (mitigation.hidden is True and mitigation.disabled is None,
+         "tank mitigation buff toggle hidden: no tank buff data there"),
+        (mitigation.desc() == "ms", "function desc left as it was"),
+        (o.offensive.args.gapClosers.args.spellListGroup.args.gapRestore.hidden is None,
+         "gap-closer Restore Defaults stays: Forever has gap-closer defaults"),
+        (spec_switching.hidden is True and spec_switching.disabled is None,
+         "whole Spec-Based Switching group hidden"),
+        (lua.eval("unresolvedAfterFull") == 0, "every listed path resolved and recorded"),
+        (lua.eval("unresolvedAfterPartial") == 2, "paths missing from the table are recorded"),
+        (lua.eval("partial.optionsTable.args.general.args.disableBlizzardHighlight.hidden") is True,
+         "a partial table still hides what it has"),
+        (lua.eval("retail.optionsTable.args.general.args.disableBlizzardHighlight.hidden") is None,
          "retail (game pick present): untouched"),
+        (lua.eval("Options.foreverUnresolved") is None, "retail: no unresolved list written"),
     ]
     bad = [why for ok, why in checks if not ok]
+    bad.extend(check_retail_only_rows())
     bad.extend(check_cdm_buttons())
+    bad.extend(check_client_text())
+    bad.extend(check_defensive_general_layout())
+    bad.extend(check_profile_confirms())
+    bad.extend(check_panel_height())
     for why in bad:
         print("  FAIL", why)
     print("forever options: %d failure(s)" % len(bad))

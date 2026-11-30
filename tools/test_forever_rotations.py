@@ -25,8 +25,13 @@ assert damage_estimates[133][6] == 1 and damage_estimates[14914][6] == 1, \
 for actual, expected in zip(damage_estimates[14914][7:], (20, 0, 0.25)):
     assert abs(actual - expected) < 0.000001, "Holy Fire: five 4-damage ticks with a 0.05 share each"
 immolate = direct_damage_estimates({348, 172, 589, 980})
-assert set(immolate) == {348, 172, 589}, \
-    "Immolate is priced despite its script effect; a hitless damage over time too"
+assert set(immolate) == {348, 172, 589, 980}, \
+    "Immolate is priced despite its script effect; a hitless damage over time too (Bane of Agony's zero-point side auras do not block it)"
+hitless = direct_damage_estimates({2944, 5570, 339, 10797, 15407})
+assert set(hitless) == {2944, 5570}, \
+    "a periodic leech (Devouring Plague) and a damage over time with a hit penalty (Insect Swarm) are priced; " \
+    "a root with damage (Entangling Roots) and channels (Starshards, Mind Flay) are not"
+assert hitless[2944][11] == 1 and hitless[5570][11] == 1, "both are instant: measure-only"
 assert immolate[172][11] == 0 and immolate[589][11] == 1, \
     "a hitless damage over time with a cast time (Corruption) is an ordinary price; an instant one is measure-only"
 for actual, expected in zip(immolate[172], (0, 0, 4, 9, 0, 6, 1, 40, 0, 0.8, 12)):
@@ -288,6 +293,29 @@ for cls, tree, gone in (("WARRIOR_F", "protection", {71, 1160}),                
     for context in ("st", "cleave", "aoe"):
         ids = ids_of(classes[cls][tree][context]) if classes[cls][tree][context] else []
         assert not gone & set(ids), (cls, tree, context, "threat and mitigation leave tank lists")
+for context in ("st", "cleave", "aoe"):
+    stance = gate_list(entry_of(classes.WARRIOR_F.arms[context], 2457))
+    assert any(g["t"] == "known" and g["id"] == 1719 and not g["neg"] for g in stance), \
+        (context, "the swap back from Recklessness needs Recklessness learned")
+    berserker = gate_list(entry_of(classes.WARRIOR_F.fury[context], 2458))
+    assert any(g["t"] == "known" and g["id"] == 1680 for g in berserker), \
+        (context, "Fury enters Berserker Stance only once Whirlwind, its Berserker attack, is learned")
+cat = gate_list(entry_of(classes.DRUID_F.feral.st, 768))
+assert not any(g["t"] in ("known", "any") for g in cat), "a leading form is the tree's own, not a swap"
+for _tree in ("arms", "fury", "protection"):
+    clap_st = gate_list(entry_of(classes.WARRIOR_F[_tree].st, 6343))
+    branches = [b for g in clap_st if g["t"] == "any" for b in gate_list({"gates": g["g"]})]
+    assert any(g["t"] == "near" and g["n"] == 8 and not g["neg"] for g in clap_st) \
+        and any(b["t"] == "near" and b["n"] == 5 and b["neg"] for b in branches) \
+        and any(b["t"] == "flee" for b in branches), \
+        (_tree, "single-target Thunder Clap within 8 yards, past melee reach or as an enemy flees")
+    assert entry_of(classes.WARRIOR_F[_tree].aoe, 6343), (_tree, "Thunder Clap still leads a pack")
+assert any(g["t"] == "near" and g["n"] == 5 and not g["neg"]
+           for g in gate_list(entry_of(classes.WARRIOR_F.protection.st, 2565))), \
+    "a lone enemy out of melee reach is not hitting you: Shield Block waits"
+assert not any(g["t"] == "near" for g in gate_list(entry_of(classes.WARRIOR_F.protection.cleave, 2565))), \
+    "against several enemies the others still hit: Shield Block keeps its place"
+assert 6343 in ids_of(classes.WARRIOR_F.protection.cleave), "Thunder Clap stays against two targets"
 prot = ids_of(classes.WARRIOR_F.protection.st)
 assert 2565 in prot, "Shield Block (rage and Revenge from its blocks) is in Protection's list"
 assert ids_of(classes.PALADIN_F.protection.st)[1] == 20925, "Holy Shield (mana and damage from its blocks) leads after the seal"
@@ -321,7 +349,7 @@ assert prot_pack.index(6343) < prot_pack.index(6572), "Thunder Clap leads agains
 assert prot_pack.index(845) < prot_pack.index(78), "Cleave spends spare rage against a pack"
 assert [g["n"] for g in _rage_gate(entry_of(classes.WARRIOR_F.protection.aoe, 845))] == [30], \
     "Protection's Cleave spends from 30 rage"
-for _context in ("st", "cleave"):
+for _context in ("cleave",):
     _ids = ids_of(classes.WARRIOR_F.protection[_context])
     assert _ids.index(6572) < _ids.index(6343) < _ids.index(7386), \
         (_context, "Protection keeps the sim's Thunder Clap after Revenge (it deals damage)")
@@ -359,7 +387,14 @@ arcane_ids = ids_of(classes.MAGE_F.arcane.st)
 assert arcane_ids.index(400574) < arcane_ids.index(133) < arcane_ids.index(5019), \
     "Arcane: Arcane Blast, then Fireball, then the wand"
 assert not gate_list(entry_of(classes.MAGE_F.arcane.st, 133)), "Arcane's Fireball fallback is unconditional"
-assert 133 not in ids_of(classes.MAGE_F.frost.st), "the Fireball fallback is Arcane's only"
+# Frost (also the list with no talent points) names Frostbolt, learned at 4. The lists are closed,
+# so until then Fireball stands in, right after Frostbolt and only while Frostbolt is not known.
+frost_ids = ids_of(classes.MAGE_F.frost.st)
+assert frost_ids.index(133) == frost_ids.index(116) + 1, "Frost: Fireball follows Frostbolt"
+assert [(g["t"], g["id"], g["neg"]) for g in gate_list(entry_of(classes.MAGE_F.frost.st, 133))] == \
+    [("known", 116, True)], "Frost's Fireball is offered only before Frostbolt is learned"
+assert 5176 not in ids_of(classes.DRUID_F.feral.st), \
+    "Feral gets no Wrath fallback: the tree is not installed before Cat Form"
 for context in ("st", "cleave", "aoe"):
     burn = entry_of(classes.WARLOCK_F.destruction[context], 17877)
     either = [g for g in gate_list(burn) if g["t"] == "any"]
@@ -596,8 +631,17 @@ for context in ("st", "cleave", "aoe"):
     assert any(g["t"] == "group" and not g["neg"] for g in flame), (context, "Flame Shock in a group only")
 assert ids_of(classes.SHAMAN_F.enhancement.aoe).index(408341) < \
     ids_of(classes.SHAMAN_F.enhancement.aoe).index(17364), "AoE Nova precedes Stormstrike"
-assert any(e["id"] == 403 and e["gates"][1]["t"] == "stack" and e["gates"][1]["n"] == 5
-           and e["gates"][1]["required"] for e in enh.values()), "Combat Maelstrom requires confirmed stacks"
+def maelstrom_or_instant(e):
+    """Lightning Bolt: five Maelstrom Weapon stacks, or (unreadable in combat) an instant cast."""
+    g = e["gates"][1]
+    if g["t"] != "any":
+        return False
+    stack, cast = g["g"][1], g["g"][2]
+    return (stack["t"] == "stack" and stack["n"] == 5 and stack["required"] and stack["castOnly"]
+            and (cast["t"], cast["id"], cast["op"], cast["n"], cast["required"]) == ("cast", 403, "<=", 0, True))
+
+
+assert any(e["id"] == 403 and maelstrom_or_instant(e) for e in enh.values()),     "Combat Maelstrom requires confirmed stacks, or the instant cast they make"
 for tree in ("frost",):
     blast = next(e for e in classes.MAGE_F[tree].st.values() if e["id"] == 2136)
     either = blast["gates"][1]

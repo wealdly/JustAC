@@ -22,6 +22,13 @@ local function defensiveDisabled(addon)
     return panelDisabled(addon)
 end
 
+-- Frame Opacity, Tooltips and Panel Interaction also act on a detached defensive
+-- frame, which stays on screen with the Main Queue off.
+local function appearanceDisabled(addon)
+    local def = addon.db.profile.defensives
+    return panelDisabled(addon) and not (def and def.detached and def.enabled)
+end
+
 -- Layout controls (size/spacing/orientation) lock while anchored to the target
 -- frame in combat - protected frames can't be resized mid-fight.
 local function layoutDisabled(addon)
@@ -43,20 +50,21 @@ local function defEnabledDisabled(addon)
 end
 
 -- Key→label maps for the state-dependent dropdowns below. Locale strings are
--- static and loaded before this file.
+-- static and loaded before this file. Growth values name the direction the row
+-- grows; ANCHOR_LABELS keep Left/Right as sides.
 local ORIENTATION_LABELS = {
-    LEFT        = L["Left"],
-    RIGHT       = L["Right"],
-    UP          = L["Up"],
-    DOWN        = L["Down"],
-    UP_LEFT     = L["Up, Sidebar Left"],
-    UP_RIGHT    = L["Up, Sidebar Right"],
-    DOWN_LEFT   = L["Down, Sidebar Left"],
-    DOWN_RIGHT  = L["Down, Sidebar Right"],
-    LEFT_ABOVE  = L["Left, Sidebar Above"],
-    LEFT_BELOW  = L["Left, Sidebar Below"],
-    RIGHT_ABOVE = L["Right, Sidebar Above"],
-    RIGHT_BELOW = L["Right, Sidebar Below"],
+    LEFT        = L["Left to Right"],
+    RIGHT       = L["Right to Left"],
+    UP          = L["Bottom to Top"],
+    DOWN        = L["Top to Bottom"],
+    UP_LEFT     = L["Bottom to Top, Sidebar Left"],
+    UP_RIGHT    = L["Bottom to Top, Sidebar Right"],
+    DOWN_LEFT   = L["Top to Bottom, Sidebar Left"],
+    DOWN_RIGHT  = L["Top to Bottom, Sidebar Right"],
+    LEFT_ABOVE  = L["Left to Right, Sidebar Above"],
+    LEFT_BELOW  = L["Left to Right, Sidebar Below"],
+    RIGHT_ABOVE = L["Right to Left, Sidebar Above"],
+    RIGHT_BELOW = L["Right to Left, Sidebar Below"],
 }
 local ANCHOR_LABELS = {
     DISABLED = L["Attach Screen"],
@@ -113,9 +121,8 @@ end
 function StandardQueue.CreateTabArgs(addon)
     -- Click-through mode nullifies hover/click features; shared by the Tooltips
     -- and Click to Cast gates below.
-    local function clickthroughDisabled()
-        return panelDisabled(addon)
-            or (addon.db.profile.panelInteraction or "unlocked") == "clickthrough"
+    local function clickthrough()
+        return (addon.db.profile.panelInteraction or "unlocked") == "clickthrough"
     end
     -- One flat panel (a sub-tab of the Display tab): the former sub-tabs are
     -- inline sections, so their controls keep local orders and arg keys.
@@ -150,7 +157,8 @@ function StandardQueue.CreateTabArgs(addon)
                     -- Legacy keys (hideQueueOutOfCombat/requireHostileTarget) are migrated
                     -- to queueVisibility once at load by MigrateQueueVisibility.
                     queueVisibility = W.select(addon, "queueVisibility", {
-                        name = L["Queue Visibility"], desc = L["Queue Visibility desc"],
+                        -- Scope note appended, not merged, so translated tooltips stay intact.
+                        name = L["Queue Visibility"], desc = L["Queue Visibility desc"] .. "\n\n" .. L["Panel Hide Note"],
                         order = 2, width = "double", default = "always",
                         values = W.QUEUE_VISIBILITY_VALUES,
                         sorting = W.QUEUE_VISIBILITY_SORTING,
@@ -163,7 +171,7 @@ function StandardQueue.CreateTabArgs(addon)
                         disabled = panelDisabled,
                     }),
                     hideQueueWhenMounted = W.toggle(addon, "hideQueueWhenMounted", {
-                        name = L["Hide When Mounted"], desc = L["Hide When Mounted desc"],
+                        name = L["Hide When Mounted"], desc = L["Hide When Mounted desc"] .. "\n\n" .. L["Panel Hide Note"],
                         order = 3, width = "full",
                         onSet = function() addon:ForceUpdate() end,
                         disabled = panelDisabled,
@@ -176,13 +184,13 @@ function StandardQueue.CreateTabArgs(addon)
                     },
                     iconSize = W.range(addon, "iconSize", {
                         name = L["Icon Size"], desc = L["Icon Size desc"],
-                        min = 20, max = 64, step = 2, order = 11, width = "normal", default = 42,
+                        min = 20, max = 64, step = 2, order = 13, width = "normal", default = 42,
                         onSet = function() addon:UpdateFrameSize() end,
                         disabled = layoutDisabled,
                     }),
                     iconSpacing = W.range(addon, "iconSpacing", {
                         name = L["Spacing"], desc = L["Spacing desc"],
-                        min = 0, max = 10, step = 1, order = 12, width = "normal", default = 1,
+                        min = 0, max = 10, step = 1, order = 14, width = "normal", default = 1,
                         onSet = function() addon:UpdateFrameSize() end,
                         disabled = layoutDisabled,
                     }),
@@ -193,8 +201,10 @@ function StandardQueue.CreateTabArgs(addon)
                             local detached = addon.db.profile.defensives and addon.db.profile.defensives.detached
                             return detached and L["Queue Orientation detached desc"] or L["Queue Orientation desc"]
                         end,
-                        order = 13,
-                        width = "normal",
+                        order = 12,
+                        -- Double: the layout answers differ only at the end ("...Sidebar
+                        -- Above" / "...Sidebar Below"), which a normal box cuts off.
+                        width = "double",
                         values = function()
                             return valuesFromKeys(orientationKeys(addon), ORIENTATION_LABELS)
                         end,
@@ -236,8 +246,8 @@ function StandardQueue.CreateTabArgs(addon)
                             return InCombatLockdown() and (addon.db.profile.targetFrameAnchor or "DISABLED") ~= "DISABLED"
                         end,
                     },
-                    -- The primary placement question, so it comes before Queue Layout
-                    -- (whose choices it constrains).
+                    -- The primary placement question, so it leads Icon Layout and comes
+                    -- before Queue Layout (whose choices it constrains).
                     targetFrameAnchor = {
                         type = "select",
                         name = L["Target Frame Anchor"],
@@ -247,7 +257,7 @@ function StandardQueue.CreateTabArgs(addon)
                             end
                             return L["Target Frame Anchor desc"]
                         end,
-                        order = 12.5,
+                        order = 11,
                         width = "normal",
                         values = function()
                             return valuesFromKeys(anchorKeys(), ANCHOR_LABELS)
@@ -295,7 +305,7 @@ function StandardQueue.CreateTabArgs(addon)
                         name = L["Frame Opacity"], desc = L["Frame Opacity desc"],
                         min = 0.1, max = 1.0, step = 0.05, order = 21, width = "normal", default = 1.0,
                         onSet = function() addon:ForceUpdate() end,
-                        disabled = panelDisabled,
+                        disabled = appearanceDisabled,
                     }),
                     -- Legacy tooltip keys (showTooltips/tooltipsInCombat) are migrated to
                     -- tooltipMode once at load by MigrateLegacySettings.
@@ -309,7 +319,7 @@ function StandardQueue.CreateTabArgs(addon)
                         },
                         sorting = {"never", "outOfCombat", "always"},
                         -- Tooltips ride OnEnter, which a click-through frame never receives.
-                        disabled = clickthroughDisabled,
+                        disabled = function() return appearanceDisabled(addon) or clickthrough() end,
                     }),
                     -- Legacy panelLocked bool is migrated to panelInteraction once at
                     -- load by MigrateLegacySettings.
@@ -322,7 +332,7 @@ function StandardQueue.CreateTabArgs(addon)
                             clickthrough = L["Click Through"],
                         },
                         sorting = { "unlocked", "locked", "clickthrough" },
-                        disabled = panelDisabled,
+                        disabled = appearanceDisabled,
                         -- Applied directly, not via the render loop, which sits out
                         -- while the display is paused (see JustAC:TogglePanelLock).
                         onSet = function(a)
@@ -331,13 +341,27 @@ function StandardQueue.CreateTabArgs(addon)
                             a:ForceUpdate()
                         end,
                     }),
-                    clickToCastOOC = W.toggle(addon, "clickToCastOOC", {
-                        name = L["Click to Cast"], desc = L["Click to Cast desc"],
-                        order = 24, width = "full", default = true,
-                        onSet = function() addon:ForceUpdate() end,
-                        -- The click layer is explicitly skipped on click-through frames.
-                        disabled = clickthroughDisabled,
-                    }),
+                    -- Spells on no action bar the player asked not to be reminded about
+                    -- (Alt+Right-click on the icon): bring every reminder back.
+                    resetBarReminders = {
+                        type = "execute",
+                        name = function()
+                            local SQ = LibStub("JustAC-SpellQueue", true)
+                            local count = SQ and SQ.CountMissingBarIgnored and SQ.CountMissingBarIgnored(addon.db.profile) or 0
+                            return string.format(L["Reset Bar Reminders"], count)
+                        end,
+                        desc = L["Reset Bar Reminders desc"],
+                        order = 24, width = "normal",
+                        disabled = function()
+                            local SQ = LibStub("JustAC-SpellQueue", true)
+                            return not (SQ and SQ.CountMissingBarIgnored) or SQ.CountMissingBarIgnored(addon.db.profile) == 0
+                        end,
+                        func = function()
+                            local SQ = LibStub("JustAC-SpellQueue", true)
+                            if SQ and SQ.ClearMissingBarIgnored then SQ.ClearMissingBarIgnored(addon.db.profile) end
+                            addon:ForceUpdate()
+                        end,
+                    },
                 },
             },
             -- ── SECTION 2: DPS ICONS ────────────────────────────────────────
@@ -361,11 +385,48 @@ function StandardQueue.CreateTabArgs(addon)
                     }),
                     -- (Highlight Mode lives on Display -> Shared Behavior; the main
                     -- queue's glow IS the shared setting.)
-                    queueDesaturation = W.range(addon, "queueIconDesaturation", {
-                        name = L["Queue Icon Fade"], desc = L["Queue Icon Fade desc"],
-                        min = 0, max = 1.0, step = 0.05, order = 4, width = "normal", default = 0,
-                        onSet = function() addon:ForceUpdate() end,
-                        disabled = panelDisabled,
+                },
+            },
+            -- ── SECTION 2.5: BARS ───────────────────────────────────────────
+            -- Own box: the Main Queue bars do not depend on defensive icons. Gates
+            -- unchanged; the player and pet bars ride a detached defensive frame.
+            barsDisplay = {
+                type = "group",
+                inline = true,
+                name = L["Bars"],
+                order = 2.5,
+                args = {
+                    showHealthBar = W.toggle(addon, "defensives.showHealthBar", {
+                        name = L["Show Player Health Bar"], desc = L["Show Player Health Bar desc"],
+                        order = 11, width = "normal",
+                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
+                        disabled = defensiveDisabled,
+                    }),
+                    showPetHealthBar = W.toggle(addon, "defensives.showPetHealthBar", {
+                        name = L["Show Pet Health Bar"], desc = L["Show Pet Health Bar desc"],
+                        order = 12, width = "normal",
+                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
+                        disabled = defensiveDisabled,
+                        hidden = W.petClassHidden,
+                    }),
+                    showTargetHealthBar = W.toggle(addon, "defensives.showTargetHealthBar", {
+                        name = L["Show Target Health Bar"],
+                        desc = function()
+                            if addon.targetframe_anchored then
+                                return L["Show Target Health Bar desc"] .. "\n\n|cffffd100"
+                                    .. L["Target Health Bar Docked"] .. "|r"
+                            end
+                            return L["Show Target Health Bar desc"]
+                        end,
+                        order = 13, width = "normal",
+                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
+                        disabled = targetBarDisabled,
+                    }),
+                    showPowerBar = W.toggle(addon, "defensives.showPowerBar", {
+                        name = L["Show Resource Bar"], desc = L["Show Resource Bar desc"],
+                        order = 14, width = "normal", default = false,
+                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
+                        disabled = defensiveDisabled,
                     }),
                 },
             },
@@ -425,56 +486,24 @@ function StandardQueue.CreateTabArgs(addon)
                         onSet = function() addon:ForceUpdateAll() end,
                         disabled = defEnabledDisabled,
                     }),
+                    clickToCastOOC = W.toggle(addon, "clickToCastOOC", {
+                        name = L["Click to Cast"], desc = L["Click to Cast desc"],
+                        order = 6, width = "full", default = true,
+                        onSet = function() addon:ForceUpdate() end,
+                        -- Acts on the Main Queue's defensive icons only, so it sits in their
+                        -- box; the click layer is explicitly skipped on click-through frames.
+                        disabled = function()
+                            local Options = LibStub("JustAC-Options", true)
+                            local canShow = Options and Options.MainDefensivesCanShow
+                                and Options.MainDefensivesCanShow(addon)
+                            return not canShow or clickthrough()
+                        end,
+                    }),
                     -- (Hold Emergency Heals moved to Defensives -> Defensive Queue: it is queue
                     -- CONTENT behaviour and applies to the nameplate overlay too, so it did not
                     -- belong on a standard-queue display panel.)
-                    -- HEALTH BARS (10-19)
-                    healthBarHeader = {
-                        type = "header",
-                        name = L["Show Health Bars"],
-                        order = 10,
-                    },
-                    showHealthBar = W.toggle(addon, "defensives.showHealthBar", {
-                        name = L["Show Health Bars"], desc = L["Show Health Bars desc"],
-                        order = 11, width = "normal",
-                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
-                        disabled = defensiveDisabled,
-                    }),
-                    showPetHealthBar = W.toggle(addon, "defensives.showPetHealthBar", {
-                        name = L["Show Pet Health Bar"], desc = L["Show Pet Health Bar desc"],
-                        order = 12, width = "normal",
-                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
-                        disabled = defensiveDisabled,
-                        hidden = W.petClassHidden,
-                    }),
-                    showTargetHealthBar = W.toggle(addon, "defensives.showTargetHealthBar", {
-                        name = L["Show Target Health Bar"],
-                        desc = function()
-                            if addon.targetframe_anchored then
-                                return L["Show Target Health Bar desc"] .. "\n\n|cffffd100"
-                                    .. L["Target Health Bar Docked"] .. "|r"
-                            end
-                            return L["Show Target Health Bar desc"]
-                        end,
-                        order = 13, width = "normal",
-                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
-                        disabled = targetBarDisabled,
-                    }),
-                    showPowerBar = W.toggle(addon, "defensives.showPowerBar", {
-                        name = "Show Resource Bar",
-                        desc = "Show a compact bar for your primary resource (mana, energy, combo points, etc.), stacked above your health bar. Colored by resource type.",
-                        order = 14, width = "normal", default = false,
-                        onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
-                        disabled = defensiveDisabled,
-                    }),
                     -- INDEPENDENT FRAME (20-29) - detach defensives to their own draggable
-                    -- frame. Moved from the General tab to sit with the other defensive
-                    -- frame/display settings.
-                    frameHeader = {
-                        type = "header",
-                        name = L["Independent Positioning"],
-                        order = 20,
-                    },
+                    -- frame. The toggle carries the name; no header.
                     defensiveDetached = W.toggle(addon, "defensives.detached", {
                         name = L["Independent Positioning"], desc = L["Independent Positioning desc"],
                         order = 21, width = "full", default = false,
@@ -485,7 +514,7 @@ function StandardQueue.CreateTabArgs(addon)
                     detachedOrientation = W.select(addon, "defensives.detachedOrientation", {
                         name = L["Detached Orientation"], desc = L["Detached Orientation desc"],
                         order = 22, width = "normal", default = "LEFT",
-                        values = { LEFT = L["Left"], RIGHT = L["Right"], UP = L["Up"], DOWN = L["Down"] },
+                        values = { LEFT = L["Left to Right"], RIGHT = L["Right to Left"], UP = L["Bottom to Top"], DOWN = L["Top to Bottom"] },
                         sorting = { "LEFT", "RIGHT", "UP", "DOWN" },
                         onSet = function() addon:UpdateFrameSize() end,
                         notify = true,
@@ -518,7 +547,7 @@ function StandardQueue.CreateTabArgs(addon)
     }
     -- One reset for the whole surface panel (the former per-sub-tab resets merged).
     tab.args.resetHeader, tab.args.resetDefaults =
-        W.resetButton(990, L["Reset General desc"], function()
+        W.resetButton(990, L["Reset Page desc"]:format(L["Standard Queue"]), function()
             local p = addon.db.profile
             -- Values come from the real defaults table, never re-typed here: a second
             -- hand-written copy is what let this list drift out of sync with JustAC.lua.
@@ -539,7 +568,6 @@ function StandardQueue.CreateTabArgs(addon)
             p.clickToCastOOC      = D.clickToCastOOC
             p.maxIcons              = D.maxIcons
             p.firstIconScale        = D.firstIconScale
-            p.queueIconDesaturation = D.queueIconDesaturation
             -- Clear legacy migration keys
             p.panelLocked      = nil
             p.showTooltips     = nil

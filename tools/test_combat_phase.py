@@ -51,6 +51,9 @@ def load():
         function IsSecretValue(v) return rawequal(v, secret) end
         BlizzardAPI.IsSecretValue = IsSecretValue
         function GetTime() return now end
+        -- Leaving combat also releases the defensive item latch (covered in test_state_learning).
+        itemUsedInCombat = {}
+        function wipe(t) for k in pairs(t) do t[k] = nil end end
         classification = "normal"
         levels = {player=20,target=20}
         levelError = false

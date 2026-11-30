@@ -1,9 +1,13 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Options/Forever - the WoW Forever section: what exists only there, in one place.
--- Settings shared with Retail stay with their peers on the other tabs (Mana Conservation,
--- recovery, threat cues); Retail-only settings stay where they are, greyed on Forever
--- (Options/Core.lua FOREVER_UNUSED).
+-- JustAC: Options/Forever - the WoW Forever tab: Play Style and the Cooldown Manager (the switch
+-- and hides, Track Your Rotation's Buffs, Track Every Hidden Buff). The Cooldown Manager and
+-- Track Every Hidden Buff boxes come from General.CreateCdmBoxes, which mounts them on General
+-- on Retail instead.
+-- Other Forever-only settings sit with what they change on the other tabs: the Threat
+-- Button on General > Disruption (it draws in that slot), recovery and scrolls on Defensive
+-- Queue > Preparation. Retail-only settings are hidden on Forever (Options/Core.lua
+-- FOREVER_UNUSED and the ClientOnly rows).
 local Forever = LibStub:NewLibrary("JustAC-OptionsForever", 1)
 if not Forever then return end
 
@@ -73,7 +77,7 @@ local function CdmTrackStatus()
 end
 
 function Forever.CreateTabArgs(addon)
-    return {
+    local tab = {
         type = "group",
         name = L["WoW Forever"],
         desc = L["WoW Forever desc"],
@@ -82,7 +86,7 @@ function Forever.CreateTabArgs(addon)
         args = {
             info = {
                 type = "description", order = 1, fontSize = "medium",
-                name = L["WoW Forever desc"],
+                name = L["WoW Forever intro"],
             },
             playStyleGroup = {
                 type = "group", inline = true, order = 2,
@@ -139,7 +143,7 @@ function Forever.CreateTabArgs(addon)
             -- their layout (CdmAdvisor has the rules). Raw entries: their callbacks close over
             -- `addon`.
             cdmTrackGroup = {
-                type = "group", inline = true, order = 3,
+                type = "group", inline = true, order = 4,
                 name = L["Track Rotation Auras"],
                 args = {
                     cdmTrackDesc = {
@@ -188,4 +192,12 @@ function Forever.CreateTabArgs(addon)
             },
         },
     }
+    -- Cooldown Manager box above the rotation tool, Track Every Hidden Buff after it. The
+    -- tab is hidden off Forever, where General mounts the same boxes.
+    local General = LibStub("JustAC-OptionsGeneral", true)
+    if General and General.CreateCdmBoxes then
+        tab.args.cdmGroup, tab.args.cdmHiddenGroup =
+            General.CreateCdmBoxes(addon, 3, 5, L["Enable Cooldown Manager Forever desc"])
+    end
+    return tab
 end

@@ -39,7 +39,7 @@ end
 
 function W.rebuildNPO(addon)
     local NPO = LibStub("JustAC-UINameplateOverlay", true)
-    if NPO then NPO.Destroy(addon); NPO.Create(addon) end
+    if NPO then NPO.Destroy(addon, true); NPO.Create(addon) end   -- a rebuild keeps the forced nameplate settings
 end
 
 -- displayMode == "disabled" turns off every surface; content toggles gate on it.
@@ -221,11 +221,13 @@ end
 -- Standard "reset to defaults" scaffold shared by every panel: returns the empty
 -- header spacer (at `order`) and the reset execute button (at `order + 1`) as two
 -- values, so a call site assigns them to its resetHeader/resetDefaults keys. Only
--- desc and func vary between panels.
+-- desc and func vary between panels. A reset wipes a whole tab with no undo, so it
+-- asks first; AceConfigDialog builds the question from the name and desc.
 function W.resetButton(order, desc, func)
     return
         { type = "header", name = "", order = order },
-        { type = "execute", name = L["Reset to Defaults"], desc = desc, order = order + 1, width = "normal", func = func }
+        { type = "execute", name = L["Reset to Defaults"], desc = desc, order = order + 1, width = "normal",
+          confirm = true, func = func }
 end
 
 -- Select value/sorting tables duplicated across panels. Locale strings are static

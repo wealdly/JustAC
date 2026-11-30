@@ -49,28 +49,6 @@ function GapClosers.CreateTabArgs(addon)
                 onSet = function() addon:ForceUpdate() end,
                 disabled = gcDisabled,
             }),
-            showGlow = W.toggle(addon, "gapClosers.showGlow", {
-                name = L["Show Gap-Closer Glow"], desc = L["Show Gap-Closer Glow desc"],
-                order = 2, width = "full",
-                onSet = function() addon:ForceUpdate() end,
-                -- Both renderers AND this with the surface's primary-glow policy, so it
-                -- is inert unless some enabled surface's highlight mode includes primary
-                -- glows ("shared" resolves against the central Highlight Mode).
-                disabled = function()
-                    if gcDisabled() then return true end
-                    local p = addon:GetProfile()
-                    if not p then return true end
-                    local UIR = LibStub("JustAC-UIRenderer", true)
-                    local function primaryOn(mode)
-                        mode = UIR and UIR.ResolveGlowMode(p, mode) or mode
-                        return mode == "all" or mode == "primaryOnly"
-                    end
-                    local std = W.SurfaceEnabled(addon, "queue") and primaryOn(p.glowMode)
-                    local npo = p.nameplateOverlay
-                    local ov = W.SurfaceEnabled(addon, "overlay") and primaryOn(npo and npo.glowMode)
-                    return not (std or ov)
-                end,
-            }),
             -- SPELL LIST (10+)
             spellListGroup = {
                 type = "group",
@@ -89,7 +67,6 @@ function GapClosers.CreateTabArgs(addon)
             profile.gapClosers = { enabled = true, classSpells = {} }
         end
         profile.gapClosers.enabled = true
-        profile.gapClosers.showGlow = true  -- default: true (glow on by default)
         profile.gapClosers.farOnly = true   -- default: true (skip walking-distance gaps)
         addon:ForceUpdate()
         if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end

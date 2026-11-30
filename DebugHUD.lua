@@ -32,9 +32,8 @@ local function BuildText()
         acol, arch:upper(), enemies)
 
     -- Queue source + ordering mode.
-    local specKey = SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
     local prof = addonRef and addonRef.db and addonRef.db.profile
-    local cq = prof and prof.customQueue and specKey and prof.customQueue[specKey]
+    local cq = SpellDB and SpellDB.GetCustomList and SpellDB.GetCustomList(prof)
     local src = (cq and cq.enabled) and "Custom" or "Blizzard AC"
     local order = (prof and prof.contextOrder) or "simc"
     -- Mirror the runtime fallback: SimC ordering needs data for this spec.

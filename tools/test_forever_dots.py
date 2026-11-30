@@ -148,6 +148,23 @@ def main():
     check(D.IsDotActiveOnCurrentTarget(772) is True, "icon showing: up, even with no cast seen")
     D.Reset(); at(100); D.OnCastSucceeded(772); at(100.1); unit_combat("IMMUNE"); g.tracked = False
     check(D.IsDotActiveOnCurrentTarget(772) is True, "immune still wins: never re-offer on an immune mob")
+    # The IMMUNE result is matched by timing alone: the icon showing the DoT ticking overrules
+    # it (and forgets it), and a fresh cast is judged again.
+    g.tracked = True
+    check(D.IsDotActiveOnCurrentTarget(772) is True and D.DebugState().entries[1].source == "cooldown-manager",
+          ("the icon showing it ticking overrules a matched IMMUNE", D.DebugState().entries[1].source))
+    g.tracked = False; at(101)
+    check(D.IsDotActiveOnCurrentTarget(772) is False, "and once overruled the immune flag is gone")
+    g.tracked = None
+    D.Reset(); at(102); D.OnCastSucceeded(772); at(102.1); unit_combat("IMMUNE")
+    check(D.IsDotActiveOnCurrentTarget(772) is True, "untracked: immune holds it sunk")
+    at(110); D.OnCastSucceeded(772)
+    check(D.DebugState().entries[1].source != "immune-policy", "a fresh cast clears the immune flag for the next result")
+    at(110.1); unit_combat("IMMUNE")
+    check(D.DebugState().entries[1].source == "immune-policy", "an IMMUNE result for that cast sets it again")
+    # An encounter start drops instance ids only: the cast timer survives.
+    D.Reset(); at(120); D.OnCastSucceeded(772); D.FlushInstances(); at(121)
+    check(D.IsDotActiveOnCurrentTarget(772) is True, "an encounter start keeps the opener's timer")
     # A tracked NON-DoT with a debuff of its own (Thunder Clap's slow) is never "already ticking".
     D.Reset(); g.tracked = True
     check(D.IsDotActiveOnCurrentTarget(6343) is False, "Thunder Clap's icon showing must not sink it as a DoT")
@@ -334,6 +351,92 @@ def main():
         check(D.IsDotActiveOnCurrentTarget(772) is True, "known duration is not capped by fallback")
         lua.globals().now = 60 if forever else 42
         check(D.IsDotActiveOnCurrentTarget(772) is False, "known duration retains client refresh policy")
+
+    # A target kept across a /reload fires no target-changed event: the record is still parked
+    # under its GUID on the first swap away (the GUID is read at the first tracked cast).
+    lua, D = tracker(True)
+    g = lua.globals()
+    g.now = 0; D.OnCastSucceeded(772)
+    g.now = 2; g.targetGUID = "Creature-B"; D.OnTargetChanged()
+    check(D.IsDotActiveOnCurrentTarget(772) is False, "after a reload: B has no Rend")
+    g.now = 4; g.targetGUID = "Creature-A"; D.OnTargetChanged()
+    check(D.IsDotActiveOnCurrentTarget(772) is True, "after a reload: A's Rend was parked and restored")
+
+    # A cast started on one target and finished after a swap landed on the first target: it is
+    # not recorded on the new one. No stamp (an instant, no sent event) records as before.
+    for forever in (True, False):
+        lua, D = tracker(forever)
+        g = lua.globals()
+        tag = "forever" if forever else "retail"
+        D.Reset()
+        g.now = 10; D.NoteCastSent(772)
+        g.now = 11; g.targetGUID = "Creature-B"; D.OnTargetChanged()
+        g.now = 12; D.OnCastSucceeded(772)
+        check(D.IsDotActiveOnCurrentTarget(772) is False, tag + ": a cast finished after a swap is not on the new target")
+        check(D.HasRunOnTarget(772) is False, tag + ": and has not run there")
+        g.now = 13; D.OnCastSucceeded(772)
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": the stamp is spent; an unstamped cast records")
+        D.Reset()
+        g.now = 20; D.NoteCastSent(772); g.now = 21.5; D.OnCastSucceeded(772)
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": same target at both ends records")
+        D.Reset()
+        g.now = 30; D.NoteCastSent(772)
+        g.now = 31; g.targetGUID = "Creature-A"; D.OnTargetChanged()
+        g.now = 45; D.OnCastSucceeded(772)
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": a stamp older than any cast is ignored")
+        D.NoteCastSent(999)   # untracked: ignored
+    # Forever: away and back on the same mob during the cast is still that mob.
+    lua, D = tracker(True)
+    g = lua.globals()
+    D.Reset()
+    g.now = 50; D.NoteCastSent(772)
+    g.targetGUID = "Creature-B"; D.OnTargetChanged()
+    g.targetGUID = "Creature-A"; D.OnTargetChanged()
+    g.now = 51; D.OnCastSucceeded(772)
+    check(D.IsDotActiveOnCurrentTarget(772) is True, "forever: back on the cast's own target records it")
+
+    # The same spell queued again on the new target: each cast keeps its own stamp when the
+    # events carry a cast GUID, so the first cast is not recorded on the second one's target.
+    for forever in (True, False):
+        lua, D = tracker(forever)
+        g = lua.globals()
+        tag = "forever" if forever else "retail"
+        D.Reset()
+        g.now = 60; D.NoteCastSent(772, "Cast-1")
+        g.now = 61; g.targetGUID = "Creature-B"; D.OnTargetChanged()
+        g.now = 61.2; D.NoteCastSent(772, "Cast-2")
+        g.now = 61.5; D.OnCastSucceeded(772, "Cast-1")
+        check(D.IsDotActiveOnCurrentTarget(772) is False, tag + ": the first of two queued casts is not on the new target")
+        g.now = 63; D.OnCastSucceeded(772, "Cast-2")
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": the second cast, started here, records")
+        # Both stamps are spent: an unstamped cast after another swap records as before.
+        g.now = 64; g.targetGUID = "Creature-C"; D.OnTargetChanged()
+        g.now = 65; D.OnCastSucceeded(772, "Cast-3")
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": no stamp left behind by a paired cast")
+        # A cast GUID on one side only falls back to the per-spell stamp, either way round.
+        D.Reset()
+        g.now = 70; D.NoteCastSent(772, "Cast-4")
+        g.now = 71; g.targetGUID = "Creature-D"; D.OnTargetChanged()
+        g.now = 72; D.OnCastSucceeded(772)
+        check(D.IsDotActiveOnCurrentTarget(772) is False, tag + ": a stamp with a cast GUID still answers a plain success")
+        g.now = 73; D.OnCastSucceeded(772, "Cast-4")
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": and its twin went with it")
+        D.Reset()
+        g.now = 80; D.NoteCastSent(772)
+        g.now = 81; g.targetGUID = "Creature-E"; D.OnTargetChanged()
+        g.now = 82; D.OnCastSucceeded(772, "Cast-5")
+        check(D.IsDotActiveOnCurrentTarget(772) is False, tag + ": a plain stamp still answers a success with a cast GUID")
+        # A cast that never succeeds leaves a stamp no later cast can claim: it is never matched.
+        D.Reset()
+        g.now = 90; D.NoteCastSent(772, "Cast-6")
+        g.now = 91; g.targetGUID = "Creature-F"; D.OnTargetChanged()
+        g.now = 105; D.NoteCastSent(772, "Cast-7")
+        g.now = 106; D.OnCastSucceeded(772, "Cast-6")
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": a stamp past any cast is not matched")
+        # A cast GUID that cannot key a table is ignored, not indexed.
+        D.Reset()
+        g.now = 120; D.NoteCastSent(772, 5); D.OnCastSucceeded(772, 5)
+        check(D.IsDotActiveOnCurrentTarget(772) is True, tag + ": a non-string cast GUID falls back to the spell")
 
     for why in bad:
         print("  FAIL", why)

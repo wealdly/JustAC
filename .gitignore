@@ -54,3 +54,21 @@ Libs/LibStub/LibStub/
 /.probe-baselines/
 # Capture sessions kept for review (tools/archive_probe.py); per-machine.
 /.probe-archive/
+
+# Claude Code session files and private instructions (per machine).
+.claude/
+CLAUDE.md
+
+# Research and historical plans: kept local only (Documentation/README.md lists them).
+Documentation/12.0_COMPATIBILITY.md
+Documentation/FOREVER_PROBE_PLAN.md
+Documentation/PROBE_PLAN_68887.md
+Documentation/MIDNIGHT_POST_LAUNCH_RESEARCH.md
+Documentation/AURA_DETECTION_ALTERNATIVES.md
+Documentation/FOREVER_DEAD_CODE.md
+Documentation/PRIORITY_AUDIT_*.md
+Documentation/HEAL_MODE_PLAN.md
+Documentation/KILL_TIME_ESTIMATE_PLAN.md
+Documentation/SAFE_LEAD_PLAN.md
+Documentation/ASSISTED_COMBAT_DATA_PLAN.md
+tools/forever-sim-patches/sweep-*.md

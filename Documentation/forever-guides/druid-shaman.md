@@ -49,7 +49,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Keep Insect Swarm and Moonfire up without early refreshes; fill with one Wrath then two Starfires.
 - AoE: DoTs on every target; Hurricane at 5+ enemies; at 2-4 the single-target pattern with more DoT upkeep.
 - Leveling (Icy Veins leveling guide, updated 2026-11-04, read 2026-11-24 in a browser): Moonfire and Insect Swarm (25) kept up, Wrath as the filler; with 3/3 Eclipse one Wrath then two Starfires, dropping Starfire when low on mana; do not refresh DoTs on an enemy close to dead.
-- JustAC (2026-11-24): the list already matches; no change. Starfire's Eclipse aura is not in the simulator, so it cannot be simulated.
+- JustAC (2026-11-24): the list matches except for Hurricane, which the AoE list offers from 3 enemies (the aoe tier starts at 3) rather than Icy's 5; no change. Starfire's Eclipse aura is not in the simulator, so it cannot be simulated.
 
 **Sources**
 
@@ -101,7 +101,10 @@ melee pushback, Bear Form for emergencies, Rejuvenation/Regrowth self-heals. No 
   Starfires; stores up to 4 charges, 15 s. Defines a 1 Wrath : 2 Starfire cadence.
 - **Omen of Clarity** baseline (learned 20 per Wowhead feral page), procs from spells, stronger
   in Moonkin Form.
-- **Insect Swarm** moved into the Balance tree (talent ~25).
+- **Insect Swarm** moved into the Balance tree (talent ~25; the 16-pt tier per the Blizzard
+  deep dive, 2026-09-30).
+- Deep dive (2026-09-30): Hurricane has no cooldown; Moonkin Form allows non-healing spells;
+  Wrath much cheaper and weaker (then +~50% base on Sep 24, above).
 - **Nature's Splendor**: Moonfire +3 s, Insect Swarm +2 s, Rejuvenation +3 s, Regrowth +6 s.
 - Improved Wrath also halves Wrath mana cost; Moonglow earlier; Nature's Reach adds hit;
   Vengeance covers all Arcane/Nature crits; Genesis (+periodic dmg/heal); Nature's Majesty
@@ -126,6 +129,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - AoE: the same, spreading Faerie Fire and switching targets only after spending combo points.
 - Leveling (Icy Veins feral leveling guide, updated 2026-11-15, read 2026-11-24 in a browser): open from Prowl with Ravage (Shred before it); Shifting Power on cooldown below 50 Energy; Rip at 4+ combo points if the enemy lives its whole duration; Rake when missing and the enemy lives another 9 seconds; Shred from behind, else Claw. Bear: Enrage (also before the pull), Faerie Fire, Primal Bite on cooldown (40), Lacerate filler (25), Swipe as the filler before those, Maul for spare rage.
 - JustAC (2026-11-24): Ferocious Bite waits on Rip, and the queue does not start Rip where it cannot tick out (a dying target, a short group fight, early in a fast solo fight), so the combo points went unspent: the simulator cast Rip 0.01 times a fight and Bite never. A wait on time left for a damage over time spell the queue will not start is now met (a general runtime rule). Simulated at 24 to 50: kills 4 to 13% faster on regular targets, 2 to 6% on elites, never slower. Bear, one target: Swipe fills ahead of Maul until Lacerate or Primal Bite is learned, 1 to 7% faster at 16, 20 and 24 (Maul replaces a swing, Swipe adds to it).
+- JustAC (2026-11-26): the Feral list leaves out Innervate. In WoW Forever it can only be cast in Moonkin Form, so Cat Form never reaches it.
 - Simulator bench fix (2026-11-24): the simulator applies Faerie Fire's debuff (and the other shared debuffs its core registers under one id) as its top rank at every level, while the bench checked the rank learned at that level, so the debuff read as never up and was recast every global cooldown. Bench results for slow fights (elites, higher levels) with Faerie Fire before this date are too slow.
 
 **Sources**
@@ -167,7 +171,8 @@ Berserk at endgame. Swap to Bear for Swipe if real AoE is needed.
 **Upkeep**: Cat Form, Mark of the Wild, Thorns, Rip, Rake, Faerie Fire debuff, Leader of the
 Pack (crit aura, L30 talent, exclusive with Moonkin aura).
 
-**Defensives**: Barkskin (baseline; Wowhead flags castable in forms as unconfirmed), Bear Form
+**Defensives**: Barkskin (baseline; Wowhead flags castable in forms as unconfirmed, the
+deep dive of 2026-09-30 says usable in form), Bear Form
 swap, Nature's Grasp (baseline at 10, castable in forms), Entangling Roots, shift to cast heals,
 Dash, Cower. Shifting out of form clears Polymorph and movement impairment.
 
@@ -182,6 +187,9 @@ Dash, Cower. Shifting out of form clears Polymorph and movement impairment.
 - **Feral Charge (Cat)**: leap behind target and daze; shares cooldown with bear charge.
 - Combo points carry across targets; energy regen continuous; Omen of Clarity baseline (20).
 - Polearms usable; form damage scales with weapon DPS.
+- Deep dive (2026-09-30): potions, weapon enchants and procs, doors and racials work in form
+  without cancelling it; Faerie Fire is free in form (6 s cooldown); Revive (12) is a new
+  out-of-combat resurrection.
 - Form levels (Method/Icy): Bear 10 (quest), Cat 20 (quest), Travel 30 (trainer), Dire Bear 40.
 - **Levels 10 to 19 (2026-11-22).** Mobalytics leveling (yumytv, https://mobalytics.gg/wow-forever/classes/druid-leveling-guide,
   Nov 14, read 2026-11-22): Feral points from 10 (Ferocity, Furor, Feral Swiftness); play as a caster
@@ -241,13 +249,17 @@ targets with no cooldown for 15 s; Challenging Roar as an AoE taunt.
 self, Mark of the Wild.
 
 **Defensives / tanking**: Frenzied Regeneration (rage -> health over 10 s; now described as a
-real cooldown), Barkskin (20% physical DR, 15 s), Natural Reaction (dodge + rage on dodge),
+real cooldown; heals 100% max HP over its duration and is usable in form, noted 2026-10-07), Barkskin (20% physical DR, 15 s), Natural Reaction (dodge + rage on dodge),
 Demoralizing Roar, Bash (Brutal Impact also cuts its cooldown), Growl, Challenging Roar,
 Feral Charge. Leave form only to heal; Nature's Grasp/Roots to escape.
 
 **Forever-specific changes**
-- **Primal Bite** (ex-Mangle, talent ~25 per Wowhead), threat doubled Oct 1.
-- **Lacerate**: stacking bleed, 5 stacks, high threat; Wowhead says it is far beyond L30.
+- **Primal Bite** (ex-Mangle, 20 rage, very high threat), threat doubled Oct 1. Beta-era
+  placement: talent ~25 per Wowhead, 16-pt tier per the deep dive. The generator treats it
+  as learned at 40 at launch.
+- **Lacerate**: stacking bleed, 5 stacks, high threat. Beta-era: the deep dive gave level 42
+  and Wowhead said it is far beyond L30; at launch the Icy Veins leveling guide and the
+  generator use 25.
 - **Berserk** bear mode: Primal Bite no cooldown + 3 targets, Fear immunity.
 - Bear crits give +75% Rage (Oct 1); Swipe scales with AP (Oct 1); forms Disarm-immune.
 - Faerie Fire baseline, merged with the feral version, 6 s cd in form, no swing reset.
@@ -336,10 +348,15 @@ Shock, which the lists use, costs more mana, and its slow is for kiting.
   Stormstrike, spends Lightning Bolt only at five Maelstrom stacks, and otherwise uses
   Earth Shock and Fire Nova. In AoE, Nova moves ahead of the other damage buttons.
   Below five stacks, Bolt can reset the swing timer.
+- JustAC (2026-11-27): the five-stack condition is required, and player stacks do not read in
+  combat on Forever, so the queue would never have offered Lightning Bolt there. The generator
+  now adds an alternative from the data: Maelstrom Weapon shortens Lightning Bolt's cast by 20%
+  a stack, so Lightning Bolt reading instant means five stacks (cast time reads plainly in
+  combat: 900+ captured reads, none secret). Not yet confirmed in game that the instant cast
+  shows at five stacks; a shaman capture settles it.
 - The default queue reserves Earth Shock for interrupts instead of following the guide's
-  damage use, with two exceptions: a short-cooldown fallback after observed cast pushback,
-  and (2026-11-17, agreed with the maintainer) the Enhancement filler shock after Lightning
-  Bolt against a quiet open-world target: outside instances, a live non-elite creature that
+  damage use, with one exception (2026-11-17, agreed with the maintainer): the Enhancement
+  filler shock after Lightning Bolt against a quiet open-world target: outside instances, a live non-elite creature that
   is not casting and has not been seen casting since it was selected
   (`SpellQueue._InterruptFreeForDamage`, `tools/test_interrupt_filler.py`). Every unknown
   read keeps it reserved. Elemental and Restoration do not list it. It is not
@@ -362,7 +379,7 @@ Shock, which the lists use, costs more mana, and its slow is for kiting.
   overlay is present. Ordinary unreadable stack preferences retain their old behavior;
   the existing pre-pull Lightning Bolt hardcast exception is preserved.
 
-- **Default queue (2026-11-20):** the Enhancement filler Earth Shock waits for Flame Shock to have more than 4 seconds left, not the whole 6 second shock cooldown. Flame Shock has exactly the cooldown left when the shocks come back, so the old condition never held before the talent that shortens the cooldown and Earth Shock was never offered while levelling. Kills are 9 to 13% faster at 14 and 30 and unchanged at 60. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300, not checked in game). The interrupt reservation above is unchanged.
+- **Default queue (2026-11-20):** the Enhancement filler Earth Shock waits for Flame Shock to have more than 4 seconds left, not the whole 6 second shock cooldown. Since 2026-11-24 that wait applies in a group only; solo, Earth Shock goes on cooldown (Enhancement section below). Flame Shock has exactly the cooldown left when the shocks come back, so the old condition never held before the talent that shortens the cooldown and Earth Shock was never offered while levelling. Kills are 9 to 13% faster at 14 and 30 and unchanged at 60. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300, not checked in game). The interrupt reservation above is unchanged.
 
 ## Shaman - Elemental
 
@@ -422,7 +439,7 @@ Grounding Totem (30), Ghost Wolf escape.
 - **Lightning Overload** (3 ranks): small chance of a free half-damage, threatless repeat.
 - Lightning Bolt / Chain Lightning base cast -0.5 s; Elemental Alacrity cuts more (bolt 2 s).
 - Lower base spell damage, more spell power on gear; no wands for shamans.
-- **Fire Nova** is a spell tied to the active Fire Totem, 10 yd radius; Improved Fire Nova
+- **Fire Nova** is now an instant spell tied to the active Fire Totem, 10 yd radius; Improved Fire Nova
   lowers its cooldown. Elemental Focus Clearcasting best spent on it.
 - Eye of the Storm = flat pushback reduction; Call of Flame now buffs Flame Shock / Fire Nova /
   Lava Burst; Elemental Fury now 5 ranks.

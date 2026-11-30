@@ -1,0 +1,447 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2024-2026 wealdly
+"""Render-path regressions: one slot resolve per icon, item usability, the eating probe,
+the Sustain slot on an empty defensive queue, the interaction-mode memo, and the interrupt
+tracker's per-cast state. Loads the real Lua from UI/.
+
+Run: python tools/test_render_fixes.py
+"""
+from pathlib import Path
+
+from lupa.lua51 import LuaRuntime  # type: ignore[import-not-found]
+
+from test_ui_render_hotpath import PRELUDE, extract_show_defensive_icon
+
+ROOT = Path(__file__).resolve().parent.parent
+RENDERER = (ROOT / "UI" / "UIRenderer.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def block(start_marker: str, end_marker: str = "\nend") -> str:
+    start = RENDERER.index(start_marker)
+    end = RENDERER.index(end_marker, start)
+    if end_marker == "\nend":
+        end += len(end_marker)
+    return RENDERER[start:end]
+
+
+def test_range_reuses_resolved_slot() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        calls = { ability = 0, action = 0, spell = 0 }
+        actionRange, spellRange, melee = nil, nil, {}
+        BlizzardAPI = {
+            IsMeleeSwingSpell = function(id) return melee[id] == true end,
+            AbilityInRange = function() calls.ability = calls.ability + 1; return abilityRange end,
+            ActionInRange = function(slot)
+                calls.action = calls.action + 1
+                if not slot then return nil end
+                return actionRange
+            end,
+            SpellInRange = function() calls.spell = calls.spell + 1; return spellRange end,
+        }
+    """ + block("local function CheckSpellRange(") + "\nCheck = CheckSpellRange")
+    lua.execute("""
+        -- Slot in hand: the button verdict, no second resolve through AbilityInRange.
+        actionRange = false
+        assert(Check(100, 7) == true and calls.ability == 0 and calls.spell == 0)
+        actionRange = true
+        assert(Check(100, 7) == false)
+        -- Unreadable button: the spell range decides, as AbilityInRange does.
+        actionRange, spellRange = nil, false
+        assert(Check(100, 7) == true and calls.ability == 0)
+        -- Resolved, no slot: spell range only.
+        calls.action, calls.spell = 0, 0
+        assert(Check(100, false) == true and calls.spell == 1 and calls.ability == 0)
+        spellRange = nil
+        assert(Check(100, false) == false, "unknown range is not out of range")
+        -- Not resolved by the caller: AbilityInRange owns the lookup.
+        abilityRange = false
+        assert(Check(100) == true and calls.ability == 1)
+        -- Melee-swing spells keep AbilityInRange's own branch even with a slot in hand.
+        melee[6603] = true
+        actionRange, abilityRange = true, false
+        assert(Check(6603, 7) == true and calls.ability == 2)
+        -- Items: direct slot only.
+        actionRange = false
+        assert(Check(-5512, 3, true) == true and Check(-5512, false, true) == false)
+    """)
+    print("Range colour: a resolved slot is reused; melee-swing and unresolved spells unchanged")
+
+
+def test_slotless_item_usability() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        VS_GREYED, VS_NO_RESOURCES, VS_NORMAL, VS_ACTIVE_CAST, VS_UNAVAILABLE = 1, 2, 3, 4, 5
+        USABILITY_UPDATE_INTERVAL = 0.08
+        TINT_OUT_OF_COMBAT = false
+        function GetTime() return 10 end
+        asked = {}
+        slotUsable = false
+        C_ActionBar_IsUsableAction = function() return slotUsable, false end
+        BlizzardAPI = { IsSpellUsable = function(id) asked[#asked + 1] = id; return false, false end }
+    """ + block("local function ResolveVisualState(") + "\nResolve = ResolveVisualState")
+    lua.execute("""
+        local icon = {}
+        assert(Resolve(icon, -5512, false, false, false, false, true, true, false, 10) == VS_NORMAL,
+            "an item with no bar slot is drawn usable")
+        assert(#asked == 0, "an item id must never reach the spell usability read")
+        assert(icon.cachedIsUsable == true and icon.cachedNotEnoughResources == false)
+        assert(Resolve({}, -5512, false, false, false, false, true, true, 4, 10) == VS_UNAVAILABLE,
+            "an item on a bar slot keeps the slot verdict")
+        assert(Resolve({}, 100, false, false, false, false, true, true, false, 10) == VS_UNAVAILABLE
+            and asked[1] == 100, "spells still ask the spell usability read")
+    """)
+    print("Queue item with no bar slot: usable, never asked as a spell")
+
+
+def test_eating_probe_needs_food_icon() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        CHANNEL_EARLY_UNGREY = 0.1
+        probes, eating = 0, true
+        function GetTime() return 10 end
+        function UnitChannelInfo() return nil end
+        function UnitCastingInfo() return nil end
+        BlizzardAPI = { IsSecretValue = function() return false end }
+        SpellDB = {
+            IsEatingForBuff = function() probes = probes + 1; return eating end,
+            GetPrecombatBuffCategory = function(id) if id == 900 then return "food" end end,
+        }
+        function icon(shown, itemID)
+            return { isItem = itemID ~= nil, itemID = itemID, itemCastSpellID = itemID and 5000 + itemID,
+                     IsShown = function() return shown end }
+        end
+    """ + block("local function ResolvePlayerCastState(") + "\nResolve = ResolvePlayerCastState")
+    lua.execute("""
+        local profile = {}
+        assert(Resolve(profile, {}) == false and probes == 0, "no icons: no aura fetch")
+        assert(Resolve(profile, { icon(true, nil), icon(true, 800), icon(false, 900) }) == false
+            and probes == 0, "no shown food icon: no aura fetch")
+        local channeling, channelID = Resolve(profile, { icon(true, 800), icon(true, 900) })
+        assert(channeling == true and channelID == 5900 and probes == 1, "eating greys around the food")
+        eating = false
+        assert(Resolve(profile, { icon(true, 900) }) == false and probes == 2)
+        assert(Resolve({ greyOutWhileCasting = false }, { icon(true, 900) }) == false and probes == 2)
+    """)
+    print("Eating grey-out: the aura probe runs only while a food icon is shown")
+
+
+def test_casting_feedback_is_one_toggle() -> None:
+    # The casting border follows the grey-out toggle on both surfaces; the retired
+    # showCastingHighlight key is no longer read anywhere it would drive the border.
+    overlay = (ROOT / "UI" / "UINameplateOverlay.lua").read_text(encoding="utf-8")
+    for name, src in (("UIRenderer", RENDERER), ("UINameplateOverlay", overlay)):
+        assert "local showCastingHighlight = profile.greyOutWhileCasting ~= false" in src, name
+        assert "profile.showCastingHighlight" not in src, name
+    main = (ROOT / "JustAC.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+    start = main.index("local function MigrateMergedToggles(")
+    end = main.index("\nend", start) + len("\nend")
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(main[start:end] + "\nMigrate = MigrateMergedToggles")
+    lua.execute("""
+        local p = { showCastingHighlight = false }
+        Migrate(p)
+        assert(p.greyOutWhileCasting == false and p.showCastingHighlight == nil,
+            "a saved highlight off turns the merged toggle off")
+        p = { showCastingHighlight = true }
+        Migrate(p)
+        assert(p.greyOutWhileCasting == nil and p.showCastingHighlight == nil,
+            "a saved highlight on leaves the merged toggle at its default")
+        p = { greyOutWhileCasting = false }
+        Migrate(p)
+        assert(p.greyOutWhileCasting == false, "a saved grey-out off stays off")
+    """)
+    print("Casting Feedback: one toggle drives grey-out and border; a saved highlight off carries over")
+
+
+def test_sustain_slot_on_empty_queue() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        UIRenderer = {}
+        rendered, cleared, faded, hidden, claim = 0, 0, 0, 0, false
+        function GetTime() return 10 end
+        function LibStub() return nil end
+        function FadeOutOrHide(frame) faded = faded + 1; frame.shown = false end
+        function ClearMaintenanceSlot(icon) cleared = cleared + 1; if icon then icon._maintShown = false end end
+        UIRenderer.HideDefensiveIcon = function() hidden = hidden + 1 end
+        UIRenderer.RenderMaintenanceSlot = function(_, icon)
+            rendered = rendered + 1
+            icon._maintShown = claim
+        end
+        function frame(shown)
+            return { shown = shown, IsShown = function(self) return self.shown end,
+                     Show = function(self) self.shown = true end }
+        end
+    """ + block("local function ShowDefensiveFrame(", "\n--- A slot's spell (interrupt or Threat button)"))
+    lua.execute("""
+        local addon = {
+            defensiveIcons = { {}, {} }, maintenanceIcon = {}, defensiveFrame = frame(true),
+            db = { profile = { defensives = { enabled = true } } },
+        }
+        -- Empty ranked queue, nothing claims the slot: the cluster hides as before.
+        UIRenderer.HideDefensiveIcons(addon)
+        assert(hidden == 2 and rendered == 1 and cleared == 0 and faded == 1)
+        assert(addon.defensiveFrame.shown == false)
+        -- A claim of its own (upkeep, escape, pet heal): the slot renders and the detached
+        -- container comes back for it.
+        claim = true
+        UIRenderer.HideDefensiveIcons(addon)
+        assert(rendered == 2 and cleared == 0 and addon.defensiveFrame.shown == true)
+        UIRenderer.HideDefensiveIcons(addon)
+        assert(faded == 1, "a live slot keeps the container shown")
+        -- Defensives off: the slot clears with the cluster, whatever would claim it.
+        addon.db.profile.defensives.enabled = false
+        UIRenderer.HideDefensiveIcons(addon)
+        assert(rendered == 3 and cleared == 1 and addon.defensiveFrame.shown == false)
+        -- No slot icon (not built): nothing to render, nothing breaks.
+        addon.maintenanceIcon = nil
+        addon.db.profile.defensives.enabled = true
+        UIRenderer.HideDefensiveIcons(addon)
+        assert(rendered == 3 and cleared == 2)
+    """)
+    print("Sustain slot: rendered on its own claims when the ranked defensive queue is empty")
+
+
+def test_interaction_mode_reapplied_after_rebuild() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        UIRenderer = {}
+        function widget()
+            return { mouse = true, EnableMouse = function(self, on) self.mouse = on end,
+                     RegisterForClicks = function() end, Show = function() end, Hide = function() end }
+        end
+    """ + block("function UIRenderer.ResetInteractionMode()", "\nfunction UIRenderer.RenderSpellQueue("))
+    lua.execute("""
+        local profile = { panelInteraction = "clickthrough", maxIcons = 1 }
+        local addon = { mainFrame = widget(), spellIcons = { widget() }, defensiveIcons = { widget() },
+                        defensiveFrame = widget() }
+        UIRenderer.ApplyInteractionMode(addon, profile)
+        assert(addon.spellIcons[1].mouse == false and addon.defensiveFrame.mouse == false)
+        -- A rebuild hands back fresh, mouse-enabled surfaces under the same mode.
+        addon.spellIcons, addon.defensiveIcons, addon.defensiveFrame = { widget() }, { widget() }, widget()
+        UIRenderer.ApplyInteractionMode(addon, profile)
+        assert(addon.spellIcons[1].mouse == true, "the memo holds while nothing was rebuilt")
+        UIRenderer.ResetInteractionMode()
+        UIRenderer.ApplyInteractionMode(addon, profile)
+        assert(addon.spellIcons[1].mouse == false and addon.defensiveIcons[1].mouse == false
+            and addon.defensiveFrame.mouse == false, "rebuilt surfaces get the mode back")
+    """)
+    factory = (ROOT / "UI" / "UIFrameFactory.lua").read_text(encoding="utf-8")
+    start = factory.index("function UIFrameFactory.UpdateFrameSize(")
+    body = factory[start:factory.index("\nend", start)]
+    assert "UIRenderer.ResetInteractionMode()" in body, "the frame rebuild must drop the memo"
+    # A paused display has no render pass to apply it, in combat or out.
+    assert "\n        UIRenderer.ApplyInteractionMode(addon, profile)\n" in body, \
+        "the frame rebuild applies the mode itself, unconditionally"
+    # Startup rebuilds the queue icons directly, after the main frame is made: the mode is
+    # applied where the buttons are born, and the main frame's mouse is on before it is applied.
+    start = factory.index("function UIFrameFactory.CreateSpellIcons(")
+    icons = factory[start:factory.index("\nend\n", start)]
+    assert "UIRenderer.ResetInteractionMode()" in icons and "UIRenderer.ApplyInteractionMode(addon, profile)" in icons, \
+        "new queue icons get the interaction mode back"
+    start = factory.index("function UIFrameFactory.CreateMainFrame(")
+    main = factory[start:factory.index("\nend\n", start)]
+    assert main.index("addon.mainFrame:EnableMouse(true)") < main.index("UIFrameFactory.UpdateFrameSize(addon)"), \
+        "the main frame's mouse is enabled before the mode is applied, not after"
+    print("Interaction mode: re-applied to icons and the detached frame after a rebuild")
+
+
+def test_defensive_glow_arbitrated_once() -> None:
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(PRELUDE)
+    lua.execute(extract_show_defensive_icon(RENDERER))
+    lua.execute("""
+        skipped, glows = nil, 0
+        UIRenderer.UpdateDefensiveVisualState = function(_, _, skipGlow) skipped = skipGlow end
+        UIRenderer.ResolveGlowMode = function() return "none" end
+        function ApplyDefensiveGlow() glows = glows + 1 end
+        local texture = { SetTexture = function() end, Show = function() end,
+                          SetDesaturation = function() end, SetVertexColor = function() end }
+        local addon = { db = { profile = { showFlash = false, showOffGcdDot = false,
+            textOverlays = { hotkey = { show = false } }, defensives = { glowMode = "none" } } } }
+        UIRenderer.ShowDefensiveIcon(addon, 101, false, { iconTexture = texture }, true)
+        assert(skipped == true and glows == 1, "one glow arbitration per shown defensive icon")
+    """)
+    start = RENDERER.index("function UIRenderer.UpdateDefensiveVisualState(")
+    body = RENDERER[start:RENDERER.index("\nend", start)]
+    assert "if UIAnimations and not skipGlow then" in body
+    print("Defensive icon: the glow is arbitrated once, after its flags are set")
+
+
+WOW_STUBS = """
+    libs = {}
+    LibStub = setmetatable({
+        NewLibrary = function(_, name) libs[name] = libs[name] or {}; return libs[name] end,
+    }, { __call = function(_, name) return libs[name] end })
+    now = 100
+    function GetTime() return now end
+    frames = {}
+    function object()
+        local o = { scripts = {}, shown = false, events = {} }
+        setmetatable(o, { __index = function() return function() end end })
+        function o:Show() self.shown = true end
+        function o:Hide() self.shown = false end
+        function o:IsShown() return self.shown end
+        function o:SetScript(key, fn) self.scripts[key] = fn end
+        function o:RegisterEvent(event) self.events[event] = true end
+        function o:RegisterUnitEvent(event, unit) self.events[event] = unit end
+        function o:CreateTexture() return object() end
+        function o:CreateAnimationGroup() return object() end
+        function o:CreateAnimation() return object() end
+        function o:GetFrameLevel() return 0 end
+        function o:SetTimerDuration() self.drives = (rawget(self, "drives") or 0) + 1 end
+        return o
+    end
+    function CreateFrame() local f = object(); frames[#frames + 1] = f; return f end
+    function fire(event)
+        for _, f in ipairs(frames) do
+            if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, "target") end
+        end
+    end
+    casting = nil
+    function UnitCastingInfo() return casting end
+    function UnitChannelInfo() return nil end
+    function UnitCastingDuration() return duration end
+    Enum = { StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 },
+             StatusBarInterpolation = { Immediate = 0 } }
+    childWalks = 0
+    plate = { GetNumChildren = function() return 0 end,
+              GetChildren = function() childWalks = childWalks + 1 end }
+    C_NamePlate = { GetNamePlateForUnit = function() return plate end }
+    onCooldown = {}
+    libs["JustAC-BlizzardAPI"] = {
+        GetTargetCastInterruptState = function() return false, true, false end,
+        IsSecretValue = function() return false end,
+        GetProfile = function() return {} end,
+        IsTargetInterruptWorthy = function() return true end,
+        IsTargetCCImmune = function() return false end,
+        IsUnitCrowdControlled = function() return false end,
+        IsSpellTypeValidForTarget = function() return true end,
+        IsSpellUsable = function() return true end,
+        AbilityInRange = function() return true end,
+    }
+    libs["JustAC-SpellDB"] = { IsInterruptOnCooldown = function(id) return onCooldown[id] == true end }
+"""
+
+
+def tracker_runtime():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(WOW_STUBS)
+    lua.execute((ROOT / "UI" / "UIAnimations.lua").read_text(encoding="utf-8"))
+    lua.execute((ROOT / "UI" / "CastInterruptTracker.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        Tracker = libs["JustAC-CastInterruptTracker"]
+        Anim = libs["JustAC-UIAnimations"]
+        kicks = { { spellID = 1766, type = "kick" } }
+        function evaluate() now = now + 0.1; return Tracker.EvaluateInterrupt(kicks, "kickPrefer", now) end
+    """)
+    return lua
+
+
+def test_cast_bar_rearms_per_cast() -> None:
+    lua = tracker_runtime()
+    lua.execute("""
+        duration = io.stdout   -- any userdata stands in for the engine's duration object
+        local icon = { cachedIconSize = 45, GetFrameLevel = function() return 0 end }
+        Anim.ShowInterruptCastBar(icon)
+        local bar = icon.InterruptCastBar
+        assert(bar and bar.drives == 1 and bar.shown, "armed on first show")
+        Anim.ShowInterruptCastBar(icon)
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.drives == 1, "same cast: armed once, not per pass")
+
+        -- Tab to a second caster with the icon still up: the bar must follow the new cast.
+        local before = Tracker.GetCastEpoch()
+        fire("PLAYER_TARGET_CHANGED")
+        assert(Tracker.GetCastEpoch() ~= before)
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.drives == 2, "a new target re-arms the bar")
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.drives == 2)
+
+        -- The same mob starts its next cast (or channel) while the icon stays up.
+        fire("UNIT_SPELLCAST_START")
+        Anim.ShowInterruptCastBar(icon)
+        fire("UNIT_SPELLCAST_CHANNEL_START")
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.drives == 4, "each cast the target starts re-arms the bar")
+
+        -- The icon hidden without a disarm (the overlay's re-anchor) and shown on a new cast.
+        fire("UNIT_SPELLCAST_START")
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.drives == 5)
+
+        -- No duration object yet: the bar hides and the next pass retries.
+        fire("UNIT_SPELLCAST_START")
+        duration = nil
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.shown == false and icon._castBarArmed == false)
+        duration = io.stdout
+        Anim.ShowInterruptCastBar(icon)
+        assert(bar.drives == 6 and bar.shown)
+
+        Anim.HideInterruptCastBar(icon)
+        assert(bar.shown == false and icon._castBarArmed == false)
+    """)
+    print("Interrupt cast bar: armed once per cast, re-armed on a new target or a new cast")
+
+
+def test_interrupt_suppression_is_per_target() -> None:
+    lua = tracker_runtime()
+    lua.execute("""
+        casting = "Fireball"
+        assert(evaluate().shouldShow == true, "a casting target gets the kick")
+
+        -- A crowd control just landed on this target: the cue stands down for it.
+        Tracker.NotifyCCApplied()
+        assert(evaluate().shouldShow == false)
+        -- A different target mid-cast is a different question.
+        fire("PLAYER_TARGET_CHANGED")
+        local result = evaluate()
+        assert(result.shouldShow == true and result.spellID == 1766,
+            "the suppress window must not follow the player to a new target")
+
+        -- Same for the after-kick debounce: the kick went on cooldown on the old target.
+        onCooldown[1766] = true
+        assert(evaluate().shouldShow == false)
+        local sinceKick = Tracker.DebugSuppression()
+        assert(sinceKick < 1, "the kick stamped its debounce")
+        fire("PLAYER_TARGET_CHANGED")
+        sinceKick = Tracker.DebugSuppression()
+        assert(sinceKick > 1, "a new target clears the after-kick debounce")
+
+        -- Without a target change the window still holds.
+        onCooldown[1766] = false
+        Tracker.NotifyCCApplied()
+        assert(evaluate().shouldShow == false and evaluate().shouldShow == false)
+    """)
+    print("Interrupt cue: the after-kick and after-CC windows end with the target they describe")
+
+
+def test_cast_bar_lookup_waits_for_a_cast() -> None:
+    lua = tracker_runtime()
+    lua.execute("""
+        casting = nil
+        for _ = 1, 5 do assert(evaluate().shouldShow == false) end
+        assert(childWalks == 0, "no nameplate child walk while the target is not casting")
+        casting = "Fireball"
+        assert(evaluate().shouldShow == true and childWalks == 1)
+    """)
+    print("Interrupt tracker: the cast-bar frame walk runs only once a cast is confirmed")
+
+
+def main() -> None:
+    test_range_reuses_resolved_slot()
+    test_slotless_item_usability()
+    test_eating_probe_needs_food_icon()
+    test_casting_feedback_is_one_toggle()
+    test_sustain_slot_on_empty_queue()
+    test_interaction_mode_reapplied_after_rebuild()
+    test_defensive_glow_arbitrated_once()
+    test_cast_bar_rearms_per_cast()
+    test_interrupt_suppression_is_per_target()
+    test_cast_bar_lookup_waits_for_a_cast()
+
+
+if __name__ == "__main__":
+    main()

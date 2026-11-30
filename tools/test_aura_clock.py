@@ -149,6 +149,7 @@ def totem_window():
     lua.execute("""
         now = 100
         function GetTime() return now end
+        function wipe(t) for k in pairs(t) do t[k] = nil end return t end
         secret = {}
         IsSecretValue = function(v) return rawequal(v, secret) end
         Unsecret = function(v) if v == nil or IsSecretValue(v) then return nil end return v end

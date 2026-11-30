@@ -334,6 +334,8 @@ TANK_TREES = {"warrior": ["protection"], "druid": ["feral_bear"], "paladin": ["p
 # Slam is learned at 20). Named here, written out as rank-1 ids.
 EARLY_ARMOR_TREES = {"warrior": {"arms": ["mortal_strike", "slam", "whirlwind", "bloodthirst"]}}
 ITEM_CLASS_WEAPON, ITEM_CLASS_ARMOR = 2, 4
+MAIN_HAND_ATTR3, OFF_HAND_ATTR3 = 0x400, 0x01000000   # the strike uses that hand's weapon
+WEAPON_SLOT_ARMOR = 0xFC0   # armor subclasses 6-11 (shield, libram, idol, totem, sigil, relic): weapon slots
 
 
 def early_armor_spenders():
@@ -383,6 +385,90 @@ def tree_gear(rot):
             if own:
                 out.setdefault(cls, {})[tree] = own
     return out
+
+
+# Proc flags (SpellAuraOptions.ProcTypeMask_0): the aura procs on the owner's own melee hits
+# (white swings 0x4, melee specials 0x10) and on nothing the owner takes (melee, ranged or spell
+# hits taken, periodic damage taken, damage taken).
+PROC_DONE_MELEE = 0x4 | 0x10
+PROC_TAKEN = 0x8 | 0x20 | 0x80 | 0x200 | 0x800 | 0x2000 | 0x8000 | 0x20000 | 0x80000 | 0x100000
+PROC_TRIGGER_AURA, DUMMY_AURA = "42", "4"
+PET_TARGET = "5"   # TARGET_UNIT_PET
+TEMP_ENCHANT_EFFECTS = {"54", "360"}   # ENCHANT_ITEM_TEMPORARY (Forever imbues use 360)
+ENCHANT_COMBAT_SPELL, ENCHANT_EQUIP_SPELL = "1", "3"
+
+
+def weapon_proc_spells(class_ids, names, effects):
+    """Spells whose damage a weapon hit triggers, from the data: the measurement adds their meter
+    damage to the weapon's, so a weapon is valued with everything its hits set off.
+
+    A source is a class ability (a seal, a talent) or a weapon enchant's equip spell (Windfury,
+    Flametongue) whose aura procs on the owner's melee hits and never on hits taken (so Lightning
+    Shield, Thorns and Retribution Aura stay out). Its damage spells are what its proc aura
+    triggers (Seal of Command), what an enchant procs on hit (Frostbrand, poisons), or, for a
+    proc the server scripts behind a dummy aura (Seal of Righteousness, Windfury, Flametongue),
+    the damaging spells of the same name, or of its name with "Weapon" read as "Attack"
+    (Flametongue Attack)."""
+    by_name = {}
+    for sid, name in names.items():
+        by_name.setdefault(name, set()).add(sid)
+    aura_opts = [r for r in cfa.rows("SpellAuraOptions") if r.get("DifficultyID", "0") == "0"]
+    masks = {r["SpellID"]: int(r["ProcTypeMask_0"] or 0) for r in aura_opts}
+    # A proc aura with charges is a buff the hits use up (Sweeping Strikes copies the next five
+    # hits, special attacks included, to a second target), not a property of the weapon.
+    charged = {r["SpellID"] for r in aura_opts if int(r.get("ProcCharges") or 0) > 0}
+    enchants = {r["ID"]: r for r in cfa.rows("SpellItemEnchantment")}
+
+    def damaging(sid):
+        return any(e["Effect"] in DAMAGE_EFFECTS
+                   or (e["Effect"] == DOT_EFFECT and e["EffectAura"] in DOT_AURAS)
+                   for e in effects.get(str(sid), []))
+
+    def weapon_aura(sid):
+        mask = masks.get(str(sid), 0)
+        return bool(mask & PROC_DONE_MELEE) and not mask & PROC_TAKEN and str(sid) not in charged
+
+    def same_name(sid):
+        name = names.get(str(sid), "")
+        found = {s for s in by_name.get(name, ()) if damaging(s)}
+        if not found and name.endswith(" Weapon"):
+            found = {s for s in by_name.get(name[:-len("Weapon")] + "Attack", ()) if damaging(s)}
+        return {int(s) for s in found if int(s) not in class_ids}
+
+    def from_aura(sid):
+        out, dummy = set(), False
+        for e in effects.get(str(sid), []):
+            if e["Effect"] == APPLY_AURA_EFFECT and e["EffectAura"] == PROC_TRIGGER_AURA \
+               and e["EffectTriggerSpell"] not in ("0", "") and damaging(e["EffectTriggerSpell"]):
+                out.add(int(e["EffectTriggerSpell"]))
+            if e["Effect"] == APPLY_AURA_EFFECT and e["EffectAura"] == DUMMY_AURA:
+                dummy = True
+        if not out and dummy:
+            out = same_name(sid)
+        return out
+
+    # Item-applied weapon enchants (poisons on Forever) are cast from items, not learned.
+    item_spells = {int(r["SpellID"]) for r in cfa.rows("ItemEffect") if r["SpellID"].isdigit()}
+    procs = set()
+    for sid in class_ids:
+        if weapon_aura(sid):
+            procs |= from_aura(sid)
+    for sid in class_ids | item_spells:
+        for e in effects.get(str(sid), []):
+            if e["Effect"] not in TEMP_ENCHANT_EFFECTS:
+                continue
+            en = enchants.get(e["EffectMiscValue_0"])
+            if not en:
+                continue
+            for k in range(3):
+                kind, arg = en[f"Effect_{k}"], en[f"EffectArg_{k}"]
+                if arg in ("0", ""):
+                    continue
+                if kind == ENCHANT_COMBAT_SPELL and damaging(arg):
+                    procs.add(int(arg))
+                elif kind == ENCHANT_EQUIP_SPELL and weapon_aura(arg):
+                    procs |= from_aura(arg)
+    return procs
 
 
 def main():
@@ -573,6 +659,34 @@ def main():
         lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
 
+    # Pure buffs on the player's pet (Bestial Wrath): every effect applies an aura to the pet and
+    # triggers nothing. The long-cooldown hold treats them like the player's own (SpellQueue
+    # HoldAutomaticBurst), since the game's self-buff read answers only for the player.
+    pet_auras = set()
+    class_ids = set().union(*(res.by_class[cls][1] for cls in CLASSES))
+    effects = {}   # every SpellEffect row by spell id (string), shared by the passes below
+    for r in cfa.rows("SpellEffect"):
+        effects.setdefault(r["SpellID"], []).append(r)
+    rows_by_spell = {}
+    for r in cfa.rows("SpellEffect"):
+        if r["SpellID"].isdigit() and int(r["SpellID"]) in class_ids and r.get("DifficultyID", "0") == "0":
+            rows_by_spell.setdefault(int(r["SpellID"]), []).append(r)
+    for sid, rs in rows_by_spell.items():
+        if rs and all(r["Effect"] == APPLY_AURA_EFFECT and r["ImplicitTarget_0"] == PET_TARGET
+                      and r["EffectTriggerSpell"] in ("0", "") and r["EffectAura"] != HOT_AURA for r in rs):
+            pet_auras.add(sid)
+    lines.append("local PET_AURAS = {")
+    for sid in sorted(pet_auras):
+        lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
+    lines.append("}")
+
+    # Damage a weapon hit triggers: the measurement credits it to the weapon (CooldownTracking).
+    procs = weapon_proc_spells(class_ids, names, effects)
+    lines.append("local WEAPON_PROCS = {")
+    for sid in sorted(procs):
+        lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
+    lines.append("}")
+
     # Target DoTs, every rank with its own duration: the queue times them from the cast
     # (target debuffs are unreadable in combat) and sinks them while they run.
     dot_ids = {int(r["SpellID"]) for r in cfa.rows("SpellEffect") if r["SpellID"].isdigit()
@@ -602,9 +716,6 @@ def main():
     # my landed applications, since target stacks do not read in combat.
     observed_ids |= target_ranks("stack")
     # Upfront share per id (see NUKE_SHARE): nukes leave the DoT list, frontal DoTs are marked.
-    effects = {}
-    for r in cfa.rows("SpellEffect"):
-        effects.setdefault(r["SpellID"], []).append(r)
 
     def num(x):
         try:
@@ -620,7 +731,6 @@ def main():
                     for e in es if e["Effect"] == DOT_EFFECT and e["EffectAura"] in DOT_AURAS
                     and num(e["EffectAuraPeriod"]) > 0)
         return hit / (hit + ticks) if hit + ticks > 0 else 0.0
-    class_ids = set().union(*(res.by_class[cls][1] for cls in CLASSES))
     dot_ids &= class_ids
     shares = {sid: upfront_share(sid) for sid in dot_ids}
     dot_ids = {sid for sid in dot_ids if shares[sid] < NUKE_SHARE}
@@ -678,6 +788,29 @@ def main():
                 gain = (COMBO_POWER, amount)
         if gain:
             lines.append(f"    [{sid}] = {{{gain[0]}, {gain[1]:g}}},  -- {names.get(str(sid), '?')}")
+    lines.append("}")
+    # Gear a cast needs, every rank: {item class, subclass mask[, hands]} (Backstab's dagger, Arcane
+    # Shot's bow, gun or crossbow, Shield Slam's shield). The queue drops a spell the worn gear rules
+    # out. hands, from SpellMisc Attributes_3, names the weapon the strike uses and so the slot that
+    # must hold the need: 1 main hand (Backstab), 2 off hand (Shank), 3 both (Mutilate); left out,
+    # any weapon slot will do (Whirlwind).
+    # Armor needs are kept only when every subclass is worn in a weapon slot (shield, libram, idol,
+    # totem, sigil, relic: subclasses 6-11), the slots the runtime reads; cloth or plate needs are
+    # passive proficiencies no weapon slot can meet.
+    spell_gear = {}
+    for r in cfa.rows("SpellEquippedItems"):
+        item_class, mask = int(r["EquippedItemClass"] or -1), int(r["EquippedItemSubclass"] or 0)
+        if r["SpellID"].isdigit() and int(r["SpellID"]) in class_ids and mask \
+                and (item_class == ITEM_CLASS_WEAPON
+                     or (item_class == ITEM_CLASS_ARMOR and mask & ~WEAPON_SLOT_ARMOR == 0)):
+            prior = spell_gear.setdefault(int(r["SpellID"]), (item_class, mask))
+            assert prior == (item_class, mask), ("two gear rows", r["SpellID"])
+    lines.append("local SPELL_GEAR = {")
+    for sid in sorted(spell_gear):
+        attr3 = int((misc.get(str(sid)) or {}).get("Attributes_3") or 0)
+        hands = (1 if attr3 & MAIN_HAND_ATTR3 else 0) | (2 if attr3 & OFF_HAND_ATTR3 else 0)
+        need = "%d, %d" % spell_gear[sid] + (", %d" % hands if hands else "")
+        lines.append(f"    [{sid}] = {{{need}}},  -- {names.get(str(sid), '?')}")
     lines.append("}")
     # What a cast does to threat, every rank: "tank" (puts on the effectively-tank aura),
     # "taunt" (on the target), "groupTaunt" (every enemy around: Challenging Shout, a long
@@ -940,6 +1073,7 @@ def main():
         "SpellDB.FOREVER_AREA_DOTS = AREA_DOTS",
         "SpellDB.FOREVER_LANDS_AT_TARGET = LANDS_AT_TARGET",
         "SpellDB.FOREVER_ENERGIZE = ENERGIZE",
+        "SpellDB.FOREVER_SPELL_GEAR = SPELL_GEAR",
         "SpellDB.FOREVER_THREAT_ROLES = THREAT_ROLES",
         "SpellDB.FOREVER_THREAT_ORDER = THREAT_ORDER",
         "SpellDB.FOREVER_TANK_TREES = {"
@@ -955,6 +1089,8 @@ def main():
             "%s = { %s }" % (tree, ", ".join("{%d, %d}" % need for need in needs))
             for tree, needs in sorted(trees.items()))) for cls, trees in sorted(gear.items())) + " }",
         "SpellDB.FOREVER_GAINS_OVER_TIME = GAINS_OVER_TIME",
+        "SpellDB.FOREVER_WEAPON_PROCS = WEAPON_PROCS",
+        "SpellDB.FOREVER_PET_AURAS = PET_AURAS",
         "SpellDB.FOREVER_SELF_AURA_SECONDS = SELF_AURA_SECONDS",
         "Put(SpellDB.CLASS_PETHEAL_DEFAULTS, PET_HEAL, true)",
         "Put(SpellDB.CLASS_PET_REZ_DEFAULTS, PET_REZ, true)",

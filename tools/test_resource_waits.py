@@ -101,6 +101,11 @@ def main():
         for id in waited:
             if id not in waits:
                 assert sk[id] == "resource", (why, "a held spender is a resource wait")
+    # The per-power scratch is reused and wiped each build: a rage wait in one build holds no
+    # rage spender in the next, where only a mana spell waits.
+    hold([78], [2], [6343], f"{{[6343]={res}}}", "{[6343]=1}")
+    got_kept, got_waits, _ = hold([78], [2], [133], f"{{[133]={res}}}", "{[133]=1}")
+    assert got_kept == [78] and got_waits == [133], ("last build's rage wait holds nothing now", got_kept)
     # The reserve: a higher-ranked spender coming off cooldown within two GCDs holds a lower one
     # on the same power only when both cannot be paid (rage income unknowable: none counted).
     lua.execute("""

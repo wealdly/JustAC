@@ -82,6 +82,10 @@ local startsAttackCache = {}   -- [spellID] = does its hotkey button start melee
 -- C_ActionBar slot-based queries), false when behind a macro modifier.
 local slotDirectCache = {}
 local directSpellSlotCache = {}
+-- [spellID] = when its last direct-slot search found nothing. Held for one refresh
+-- interval so an off-bar or macro-only spell is not re-searched on every read; expiring
+-- lets an override or a later item scan still turn a slot direct without a wipe.
+local directSpellMissAt = {}
 -- Item → action slot cache (items are always direct matches on the bar).
 local itemSlotCache = {}
 -- Shared stale-retry stamp for negative-cached item slots (false entries above).
@@ -100,8 +104,11 @@ local scanFallbackSlots   = {}  -- FindSpellInActions fallback slot set (wiped p
 
 -- PERFORMANCE: Rate-limit full hotkey lookups (FindSpellInActions is VERY expensive)
 -- When cache is invalid, we return stale value immediately and only refresh periodically
-local lastHotkeyRefreshTime = 0
-local HOTKEY_REFRESH_INTERVAL = 0.25  -- Refresh stale entries max 4x/sec (enough for responsiveness)
+local lastHotkeyRefreshTime = 0       -- last stale refresh of any spell (cache stats)
+-- [spellID] = its own last stale refresh. Per spell: one shared stamp let a spell that
+-- never has a key take every refresh window, so no other empty entry was ever retried.
+local hotkeyRetryAt = {}
+local HOTKEY_REFRESH_INTERVAL = 0.25  -- Refresh a stale entry max 4x/sec (enough for responsiveness)
 
 -- Track page, form, and override state to detect when keybinds need refresh
 local cachedStateData = {
@@ -124,15 +131,24 @@ local HASH_OVERRIDE       = 1000000
 local HASH_VEHICLE        = 2000000
 local HASH_TEMP_SHAPESHIFT = 4000000
 
+--- One bar-state read. C_ActionBar carries these on both clients; the bare globals are
+--- deprecation fallbacks that exist only while the loadDeprecationFallbacks CVar is on.
+local function ReadBarState(name)
+    local read = C_ActionBar and C_ActionBar[name]
+    if not read then read = _G[name] end
+    if not read then return nil end
+    return read()
+end
+
 local function UpdateCachedState()
-    cachedStateData.page = GetActionBarPage and GetActionBarPage() or 1
-    cachedStateData.bonusOffset = GetBonusBarOffset and GetBonusBarOffset() or 0
+    cachedStateData.page = ReadBarState("GetActionBarPage") or 1
+    cachedStateData.bonusOffset = ReadBarState("GetBonusBarOffset") or 0
     -- FormCache uses reliable iteration; fallback to 0 (caster form) if unavailable
     cachedStateData.form = FormCache and FormCache.GetActiveForm() or 0
-    cachedStateData.hasOverride = HasOverrideActionBar and HasOverrideActionBar() or false
-    cachedStateData.hasVehicle = HasVehicleActionBar and HasVehicleActionBar() or false
-    cachedStateData.hasTemp = HasTempShapeshiftActionBar and HasTempShapeshiftActionBar() or false
-    
+    cachedStateData.hasOverride = ReadBarState("HasOverrideActionBar") or false
+    cachedStateData.hasVehicle = ReadBarState("HasVehicleActionBar") or false
+    cachedStateData.hasTemp = ReadBarState("HasTempShapeshiftActionBar") or false
+
     cachedStateData.hash = cachedStateData.page
         + cachedStateData.bonusOffset * HASH_BONUS_OFFSET
         + cachedStateData.form * HASH_FORM
@@ -278,7 +294,8 @@ local function CalculateActionSlot(buttonID, barType)
     
     if barType == "main" then
         page = cachedStateData.page
-        if cachedStateData.bonusOffset > 0 then
+        -- The game shows the bonus (form) bar only on page 1; a manually chosen page wins.
+        if cachedStateData.bonusOffset > 0 and page == 1 then
             page = 6 + cachedStateData.bonusOffset
         end
     elseif barType == "multibar1" then
@@ -311,16 +328,15 @@ local function GetCachedSlotMapping()
     end
     
     local mapping = {}
-    
-    for buttonID = 1, NUM_ACTIONBAR_BUTTONS do
-        local slot = CalculateActionSlot(buttonID, "main")
-        mapping[slot] = "ACTIONBUTTON" .. buttonID
+
+    -- Page 1's own slots: shown, or the fallback under a form bar. On another page they
+    -- are hidden and the main-bar keys press that page's buttons instead.
+    if cachedStateData.page == 1 then
+        for buttonID = 1, NUM_ACTIONBAR_BUTTONS do
+            mapping[buttonID] = "ACTIONBUTTON" .. buttonID
+        end
     end
-    
-    for buttonID = 1, NUM_ACTIONBAR_BUTTONS do
-        mapping[buttonID] = "ACTIONBUTTON" .. buttonID
-    end
-    
+
     local barMappings = {
         {barType = "multibar1", pattern = "MULTIACTIONBAR1BUTTON"},
         {barType = "multibar2", pattern = "MULTIACTIONBAR2BUTTON"},
@@ -335,6 +351,17 @@ local function GetCachedSlotMapping()
         for buttonID = 1, NUM_ACTIONBAR_BUTTONS do
             local slot = CalculateActionSlot(buttonID, barData.barType)
             mapping[slot] = barData.pattern .. buttonID
+        end
+    end
+
+    -- The shown main bar last: a manually chosen page can share its slots with a
+    -- multi-bar (page 3 is the right bar), and the main-bar keys press what it shows.
+    -- A keyless main-bar command leaves the multi-bar's own command in place.
+    for buttonID = 1, NUM_ACTIONBAR_BUTTONS do
+        local slot = CalculateActionSlot(buttonID, "main")
+        local cmd = "ACTIONBUTTON" .. buttonID
+        if not mapping[slot] or GetCachedBindingKey(cmd) ~= "" then
+            mapping[slot] = cmd
         end
     end
 
@@ -377,18 +404,24 @@ end
 --   InvalidateBindingCache()  → raw binding-key cache, then InvalidateKeybindCache
 --                               (UPDATE_BINDINGS / gamepad change).
 --   InvalidateStateCache()    → slot mapping + spell caches on bar/form changes
---                               (UPDATE_BONUS_ACTIONBAR, UPDATE_SHAPESHIFT_FORM).
+--                               (UPDATE_BONUS_ACTIONBAR, UPDATE_SHAPESHIFT_FORM,
+--                               ACTIONBAR_PAGE_CHANGED).
 --   ActionBarScanner.InvalidateHotkeyCache()  → spell caches only (ACTIONBAR_SLOT_CHANGED).
 --- The spell/item -> slot/hotkey caches, wiped together: every invalidation path
 --- (bindings, bar state, slot change, options) needs all four or a stale slot index
 --- re-caches a wrong hotkey through the transform fast path.
+local spellPresenceCache = {}   -- [spellID] = { kind, label } (GetSpellPresence)
+local ALL_ACTION_SLOTS = 180    -- every bar page and stance bar (BlizzardAPI.GetBarSpells walks the same)
 local function WipeSpellCaches()
     spellHotkeyCacheValid = false
+    wipe(spellPresenceCache)
     wipe(spellHotkeyCache)
     wipe(spellSlotCache)
     wipe(startsAttackCache)
     wipe(slotDirectCache)
     wipe(directSpellSlotCache)
+    wipe(directSpellMissAt)
+    wipe(hotkeyRetryAt)
     wipe(itemSlotCache)
 end
 
@@ -568,15 +601,17 @@ local function FindSpellInActions(spellID, spellName)
     if not cachedStateData.valid then
         UpdateCachedState()
     end
-    local bonusOffset = cachedStateData.bonusOffset
-    
+    -- First slot of what the main bar shows: page 1, a form bar, or a manually chosen page.
+    local formBarStart = CalculateActionSlot(1, "main")
+    local mainBarMoved = formBarStart > 1
+
     -- Form bars replace main bar visually; keybinds follow what's currently shown
     local currentBarSlots = wipe(scanCurrentBarSlots)
     local fallbackSlots = wipe(scanFallbackSlots)
 
-    if bonusOffset > 0 then
-        -- Form bar active: use form slots, keep base slots as fallback
-        local formBarStart = 1 + (6 + bonusOffset - 1) * NUM_ACTIONBAR_BUTTONS
+    if mainBarMoved then
+        -- Form bar active: use form slots, keep base slots as fallback. (On a manually
+        -- chosen page the base slots are unmapped, so nothing falls back to them.)
         for i = formBarStart, formBarStart + 11 do
             if slotMapping[i] then
                 currentBarSlots[i] = true
@@ -598,13 +633,7 @@ local function FindSpellInActions(spellID, spellName)
     -- Multi-bar slots (always visible)
     for slot in pairs(slotMapping) do
         if slot > NUM_ACTIONBAR_BUTTONS then
-            local isFormBarSlot = false
-            if bonusOffset > 0 then
-                local formBarStart = 1 + (6 + bonusOffset - 1) * NUM_ACTIONBAR_BUTTONS
-                if slot >= formBarStart and slot <= formBarStart + 11 then
-                    isFormBarSlot = true
-                end
-            end
+            local isFormBarSlot = mainBarMoved and slot >= formBarStart and slot <= formBarStart + 11
             if not isFormBarSlot then
                 currentBarSlots[slot] = true
             end
@@ -893,12 +922,13 @@ function ActionBarScanner.GetSpellHotkey(spellID)
     local now = GetTime()
 
     if previousValue ~= nil then
-        -- We have a cached value - check if we should refresh
-        if (now - lastHotkeyRefreshTime) < HOTKEY_REFRESH_INTERVAL then
+        -- We have a cached value - check if this spell should refresh
+        if (now - (hotkeyRetryAt[spellID] or 0)) < HOTKEY_REFRESH_INTERVAL then
             -- Too soon to refresh - return stale value (usually correct anyway)
             return previousValue
         end
         -- Mark this refresh time
+        hotkeyRetryAt[spellID] = now
         lastHotkeyRefreshTime = now
     end
 
@@ -996,6 +1026,74 @@ function ActionBarScanner.GetSpellHotkey(spellID)
     end
     spellHotkeyCacheValid = true
     return previousValue or ""
+end
+
+--- Where a spell is when GetSpellHotkey found no key for it:
+---   "key"        a key casts it now (GetSpellHotkey answers)
+---   "otherForm"  a bound macro holds it behind another form or stance; label is that key
+---   "unbound"    it is on a bar (any page), on a button with no key
+---   "absent"     it is on no bar at all
+--- Kept until the hotkey caches are wiped (bars, bindings, macros or forms changed).
+--- For "unbound" the third value is the action slot that holds it, so the icon's tooltip can
+--- say where: "not on my bars" and "on a button with no key" look the same otherwise.
+--- @return string kind, string|nil label, number|nil slot
+function ActionBarScanner.GetSpellPresence(spellID)
+    if not spellID or spellID == 0 then return "key", nil end
+    local hotkey = ActionBarScanner.GetSpellHotkey(spellID)
+    if hotkey ~= "" then return "key", hotkey end
+    local kept = spellPresenceCache[spellID]
+    if kept then return kept.kind, kept.label, kept.slot end
+    local kind, label, where = "absent", nil, nil
+    -- The unbound button GetSpellHotkey remembered.
+    if spellSlotCache[spellID] then kind, where = "unbound", spellSlotCache[spellID] end
+    local info = C_Spell.GetSpellInfo(spellID)
+    local name = info and info.name
+    if name and name ~= "" and MacroParser and MacroParser.MacroHoldsSpell then
+        for slot in pairs(GetCachedSlotMapping()) do
+            if HasAction(slot) and BlizzardAPI.GetActionInfo(slot) == "macro" then
+                local found, modifiers = MacroParser.MacroHoldsSpell(slot, spellID, name)
+                if found then
+                    local baseKey = GetOptimizedKeybind(slot)
+                    if baseKey and baseKey ~= "" then
+                        kind, label, where = "otherForm", FormatHotkeyWithModifiers(AbbreviateKeybind(baseKey), modifiers), nil
+                        break
+                    end
+                    kind, where = "unbound", where or slot
+                end
+            end
+        end
+    end
+    -- A direct placement on a page that is not showing: on a bar, with no key right now.
+    -- Only a slot of the player's own bar pages counts. The game also answers with slots past
+    -- them that no button shows (measured on Forever, 2026-11-29: Fireball, on no bar, was
+    -- reported at slot 200), and a spell there is not on a bar the player can reach.
+    if kind == "absent" and C_ActionBar_FindSpellActionButtons then
+        local base = (FindBaseSpellByID and FindBaseSpellByID(spellID)) or spellID
+        local ok, slots = pcall(C_ActionBar_FindSpellActionButtons, base)
+        if ok and type(slots) == "table" then
+            for i = 1, #slots do
+                local slot = slots[i]
+                if type(slot) == "number" and slot >= 1 and slot <= ALL_ACTION_SLOTS then
+                    kind, where = "unbound", slot
+                    break
+                end
+            end
+        end
+    end
+    -- A macro on a page that is not showing (another stance's bar, main page 2): the walk
+    -- above covers shown buttons only. Every action slot, once, before calling it absent.
+    if kind == "absent" and name and name ~= "" and MacroParser and MacroParser.MacroHoldsSpell then
+        local shown = GetCachedSlotMapping()
+        for slot = 1, ALL_ACTION_SLOTS do
+            if not shown[slot] and HasAction(slot) and BlizzardAPI.GetActionInfo(slot) == "macro"
+               and MacroParser.MacroHoldsSpell(slot, spellID, name) then
+                kind, where = "unbound", slot
+                break
+            end
+        end
+    end
+    spellPresenceCache[spellID] = { kind = kind, label = label, slot = where }
+    return kind, label, where
 end
 
 -- Item hotkey lookup: override → direct bar scan → cast-spell fallback.
@@ -1156,6 +1254,12 @@ function ActionBarScanner.OnSpecialBarChanged()
     InvalidateStateCache()
 end
 
+--- The main bar's page changed (ACTIONBAR_PAGE_CHANGED). The page is part of the cached
+--- bar state, and no bonus-bar or form event comes with a manual page flip.
+function ActionBarScanner.OnBarPageChanged()
+    InvalidateStateCache()
+end
+
 function ActionBarScanner.OnKeybindsChanged()
     local now = GetTime()
 
@@ -1192,6 +1296,9 @@ end
 --------------------------------------------------------------------------------
 
 local activeProcs = {}
+-- [spellID] = the override id its glow also marked active, remembered so the hide clears
+-- that same id: by then the override can have ended and no longer resolve to it.
+local procAliases = {}
 local activeProcsList = {}
 local procListDirty = true
 
@@ -1211,6 +1318,8 @@ function ActionBarScanner.OnProcShow(spellID)
         -- Track override spell too
         local displayID = BlizzardAPI and BlizzardAPI.GetDisplaySpellID and BlizzardAPI.GetDisplaySpellID(spellID)
         if displayID and displayID ~= spellID and displayID > 0 then
+            -- An id already active has its own glow: not this proc's to clear.
+            if not activeProcs[displayID] then procAliases[spellID] = displayID end
             activeProcs[displayID] = true
         end
     end
@@ -1219,12 +1328,21 @@ end
 function ActionBarScanner.OnProcHide(spellID)
     if spellID and spellID > 0 then
         local displayID = BlizzardAPI and BlizzardAPI.GetDisplaySpellID and BlizzardAPI.GetDisplaySpellID(spellID)
-        
+
         if activeProcs[spellID] then
             activeProcs[spellID] = nil
             procListDirty = true
         end
-        
+
+        local alias = procAliases[spellID]
+        if alias then
+            procAliases[spellID] = nil
+            if activeProcs[alias] then
+                activeProcs[alias] = nil
+                procListDirty = true
+            end
+        end
+
         if displayID and displayID ~= spellID and activeProcs[displayID] then
             activeProcs[displayID] = nil
             procListDirty = true
@@ -1312,6 +1430,11 @@ function ActionBarScanner.GetDirectSlotForSpell(spellID)
     if not spellID then return nil end
     local cached = directSpellSlotCache[spellID]
     if cached and DirectSpellSlotMatches(cached, spellID) then return cached end
+    -- A recent miss stands until it expires or the caches are wiped: the search below
+    -- walks every bar spell, and this is read per pool spell per queue build.
+    local now = GetTime()
+    local missAt = directSpellMissAt[spellID]
+    if missAt and (now - missAt) < HOTKEY_REFRESH_INTERVAL then return nil end
     local slot = ActionBarScanner.GetSlotForSpell(spellID)
     if slot and DirectSpellSlotMatches(slot, spellID) then
         directSpellSlotCache[spellID] = slot
@@ -1333,6 +1456,7 @@ function ActionBarScanner.GetDirectSlotForSpell(spellID)
         end
     end
     directSpellSlotCache[spellID] = nil
+    directSpellMissAt[spellID] = now
     return nil
 end
 
@@ -1441,6 +1565,7 @@ local function RebuildDefensiveProcList()
 
     for _, staleID in ipairs(toRemove) do
         activeProcs[staleID] = nil
+        procAliases[staleID] = nil
         procListDirty = true
     end
 

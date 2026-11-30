@@ -1,8 +1,9 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: the On the Move queue stage. While the player moves in combat, attacks that can be
--- cast on the move rise ahead of what needs standing still. Both clients; a custom list and
--- Retail's game pick in slot 1 keep their place.
+-- cast on the move rise ahead of what needs standing still. Both clients, custom lists
+-- included (a cast that needs standing still cannot land while moving); Retail's game pick in
+-- slot 1 keeps its place, and Order Exact keeps the list literal.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua.
 local SUBMAJOR, SUBMINOR = "JustAC-SpellQueue-Movement", 1
 local Sub = LibStub:NewLibrary(SUBMAJOR, SUBMINOR)
@@ -67,7 +68,7 @@ local promoted, others = {}, {}
 --- needs standing still. Each group keeps its order; with nothing to promote the queue is unchanged.
 function SpellQueue._StageOnTheMove(b)
     lastCtx.onTheMove = nil
-    if not b.inCombat or SpellQueue._rotationIsCustom or b.contextOrder == "off"
+    if not b.inCombat or b.contextOrder == "off"
        or not SpellQueue.OnTheMoveEnabled(b.profile) then
         ResetMovement()
         return

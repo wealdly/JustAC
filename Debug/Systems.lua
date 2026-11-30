@@ -11,6 +11,21 @@ local SpellLabel = DebugCommands._Common.SpellLabel
 local ProbeCell = DebugCommands._Common.ProbeCell
 local ProbeLogEmit = DebugCommands._Capture.ProbeLogEmit
 
+--- Adds this file's entries to a session hook (`SystemReads` or `SessionSteppers`): the
+--- session merges every file's reads and steppers onto its single clock. Wrapping keeps
+--- whatever an earlier file registered under the same hook.
+local function ExtendSessionHook(name, add)
+    local prior = DebugCommands[name]
+    DebugCommands[name] = function(...)
+        local out = {}
+        if prior then
+            for key, entry in pairs(prior(...) or {}) do out[key] = entry end
+        end
+        add(out, ...)
+        return out
+    end
+end
+
 --------------------------------------------------------------------------------
 -- Module Diagnostics
 --------------------------------------------------------------------------------
@@ -959,6 +974,29 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
             bestName and ("  best owned: " .. bestName) or "", statTag))
     end
 
+    -- Restock (conjure when the bags hold none): each input the offer reads, so a missing
+    -- suggestion names its cause.
+    if SpellDB.GetRecoveryConjure and Engine.AddRecoveryConjures then
+        for _, pair in ipairs({ { "drink", "manaRecovery" }, { "food", "healthRecovery" } }) do
+            local kind, category = pair[1], pair[2]
+            local item, conjured = SpellDB.GetBestRecoveryItem(kind)
+            local itemName = item and ((C_Item.GetItemInfo(item)) or "?")
+            local conjure = SpellDB.GetRecoveryConjure(kind)
+            addon:Print(string.format("  restock %s: setting %s, conjured count %d, best in bags: %s, conjure known: %s",
+                kind, tostring(Engine.IsRecoveryEnabled(pre.categories, category)),
+                SpellDB.GetConjuredRecoveryCount and SpellDB.GetConjuredRecoveryCount(kind) or -1,
+                item and (itemName .. " (" .. item .. (conjured and ", conjured)" or ")")) or "none",
+                conjure and (SpellLabel(conjure) .. " (" .. conjure .. ")") or "none"))
+        end
+        local eating, eatingKnown = nil, true
+        if SpellDB.GetActiveEatingAura then eating, eatingKnown = SpellDB.GetActiveEatingAura() end
+        local offered = {}
+        Engine.AddRecoveryConjures(offered, pre.categories)
+        addon:Print(string.format("  restock gates: eating %s (known %s), mounted %s; offering %d",
+            tostring(eating ~= nil), tostring(eatingKnown), tostring(IsMounted and IsMounted()),
+            #offered))
+    end
+
     local missing = Engine.GetMissingBuffs(pre.categories)
     addon:Print("---- eligible checklist (before visibility/icon limits) ----")
     if #missing == 0 then
@@ -1330,7 +1368,7 @@ function DebugCommands.PerformanceDiagnostics(addon, subCommand)
 end
 
 --------------------------------------------------------------------------------
--- Maintenance slot recorder (/jac inspect maintlog)
+-- Maintenance slot recorder (a standard-capture stepper)
 --------------------------------------------------------------------------------
 -- Samples tracker state to JustACGlobal so a whole fight can be read off disk instead of
 -- pasted out of chat. Intermittent faults - a tracker stuck "down" for minutes, a bind that
@@ -1353,6 +1391,7 @@ local function MaintLogSample()
     if not (MT and MT.GetState) then return end
     local okS, state, _, inst = pcall(MT.GetState)
     if not okS then return end
+    if IsSecret(inst) then inst = nil end
     local d = (MT.GetBridgeDiag and select(2, pcall(MT.GetBridgeDiag))) or nil
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     local hasDur = "?"
@@ -1368,11 +1407,11 @@ local function MaintLogSample()
     local eff, nc = "-", "-"
     if MT.GetEstimatedCooldown then
         local okE, _, len = pcall(MT.GetEstimatedCooldown)
-        if okE and type(len) == "number" then eff = string.format("%.1f", len) end
+        if okE and type(len) == "number" and not IsSecret(len) then eff = string.format("%.1f", len) end
     end
     if MT.GetProjectedStacks then
         local okN, n = pcall(MT.GetProjectedStacks)
-        if okN and type(n) == "number" then nc = tostring(n) end
+        if okN and type(n) == "number" and not IsSecret(n) then nc = tostring(n) end
     end
     local payload = string.format("%s inst=%s dur=%s eff=%s nc=%s combat=%s b=%s/%s/%s cand=%s",
         tostring(state),
@@ -1385,87 +1424,29 @@ local function MaintLogSample()
         d and tostring(d.bound or 0) or "?",
         d and tostring(d.ambiguous or 0) or "?",
         d and tostring(d.lastCandidates or 0) or "?")
-    -- Change-only: at 10/s a clock-sampled log would be all duplicates and would ring out
-    -- of the interesting window in 40s. Transitions are what a latency question needs.
+    -- Change-only: a clock-sampled log would be all duplicates and would ring out of the
+    -- interesting window. Transitions are what a latency question needs.
     if payload == lastMaintPayload then return end
     lastMaintPayload = payload
     -- Into the one capture log, with the rest of the session.
     ProbeLogEmit(string.format("MAINT %.2f %s", GetTime(), payload))
 end
 
---- /jac inspect maintlog [on|off|clear] - sample maintenance state 10/s, save transitions.
-function DebugCommands.MaintenanceLog(addon, arg)
-    arg = arg and arg:lower() or nil
-    if arg == "off" or (not arg and DebugCommands._maintLog) then
-        if DebugCommands._maintLog then DebugCommands._maintLog:Cancel() end
-        DebugCommands._maintLog = nil
-        addon:Print("maintlog: |cffff6600OFF|r - MAINT rows are in the capture log. |cff888888/reload to save.|r")
-        return
+--- The maintenance recorder runs on the standard capture's clock (`/jac inspect start`):
+--- one change-only sample per session tick, so the rows are transitions with real
+--- timestamps. A failing sample is reported once as a PROBE ERROR row and the recorder sits
+--- out the rest of that session.
+local maintStep = { session = nil, failed = false }
+local function MaintLogStep()
+    local session = DebugCommands._diagnosticSession
+    if maintStep.session ~= session then
+        maintStep.session, maintStep.failed, lastMaintPayload = session, false, nil
     end
-    if not C_Timer or not C_Timer.NewTicker then
-        addon:Print("|cffff6600C_Timer unavailable|r")
-        return
-    end
-    if DebugCommands._maintLog then
-        addon:Print("maintlog: already ON")
-        return
-    end
-    -- 10/s: the reported lag is sub-second, which 1/s sampling cannot resolve at all.
-    -- Cheap because the sample is change-only (see MaintLogSample).
-    lastMaintPayload = nil
-    DebugCommands._maintLog = C_Timer.NewTicker(0.1, function()
-        local ok, err = pcall(MaintLogSample)
-        if not ok then
-            DebugCommands._maintLog:Cancel()
-            DebugCommands._maintLog = nil
-            addon:Print("maintlog: stopped after sample error: " .. SafeSecret(err))
-        end
-    end)
-    addon:Print("maintlog: |cff00ff00ON|r - sampling 10/s, transitions only. Press the buff a few")
-    addon:Print("times (first application AND refreshes), then |cffffff00/jac inspect maintlog off|r and |cffffff00/reload|r.")
-end
-
---- /jac inspect enemies - why does the direct enemy count read what it reads?
---- GetEngagedEnemyCount never counts a nameplate unit whose reads come back secret,
---- which turns a hidden read into a silent zero. This prints each read per
---- plate with its secrecy, so the one that fails is visible. Run it IN COMBAT with a pack.
-function DebugCommands.EnemyCountProbe(addon)
-    local BAPI = LibStub("JustAC-BlizzardAPI", true)
-    local tag = SafeSecret
-    addon:Print(string.format("|cff00ccff== enemy count ==|r  GetEngagedEnemyCount=%s  combat=%s",
-        tostring(BAPI and BAPI.GetEngagedEnemyCount and BAPI.GetEngagedEnemyCount()),
-        tostring(UnitAffectingCombat("player"))))
-    local plates = C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}
-    addon:Print(string.format("  nameplates on screen: %d   (nameplateShowEnemies=%s)",
-        #plates, tostring(GetCVar and GetCVar("nameplateShowEnemies"))))
-    -- Shortest range probe this character knows (melee attacks are 5yd).
-    local SDB = LibStub("JustAC-SpellDB", true)
-    local probeID, probeYards
-    for _, pr in ipairs(SDB and SDB.DebugRangeProbes and SDB.DebugRangeProbes() or {}) do
-        if not probeYards or pr.ref < probeYards then probeID, probeYards = pr.id, pr.ref end
-    end
-    local shown = 0
-    for i = 1, 40 do
-        local u = "nameplate" .. i
-        local ex = UnitExists(u)
-        if ex == nil or (issecretvalue and issecretvalue(ex)) or ex then
-            shown = shown + 1
-            if shown <= 8 then
-                -- Candidate replacement for the threat test: "in combat" + "close enough".
-                -- near = the player's shortest known range probe, asked of THIS unit.
-                local near = "?"
-                if probeID and C_Spell and C_Spell.IsSpellInRange then
-                    near = tag(C_Spell.IsSpellInRange(probeID, u))
-                end
-                addon:Print(string.format("  %-12s exists=%s canAttack=%s threat=%s inCombat=%s near(%s)=%s",
-                    u, tag(ex), tag(UnitCanAttack("player", u)),
-                    tag(UnitThreatSituation and UnitThreatSituation("player", u)),
-                    tag(UnitAffectingCombat(u)), tostring(probeYards), near))
-            end
-        end
-    end
-    if shown == 0 then
-        addon:Print("  |cffff6600no nameplate units at all|r - enemy nameplates are off, or none are in view")
+    if maintStep.failed then return end
+    local ok, err = pcall(MaintLogSample)
+    if not ok then
+        maintStep.failed = true
+        ProbeLogEmit("PROBE ERROR maintLog: " .. SafeSecret(err))
     end
 end
 
@@ -1511,10 +1492,8 @@ end
 --      GetSpellHotkey - the only route that resolves an aura-driven transform - can only
 --      work by iterating that table, so a cache wiped faster than it warms resolves
 --      nothing. Watch `wipes` climbing and `slotEntries` staying near zero.
---   3. REFRESH THROTTLE. `lastHotkeyRefreshTime` is ONE module-level timestamp shared by
---      every spell, so the first lookup each interval consumes the refresh and every other
---      spell is served its stale value - which for a spell cached as "" is "" again.
---      Watch `sinceRefresh` staying pinned below the interval.
+--   3. REFRESH THROTTLE. Fixed 2026-11-27: the retry stamp is per spell now, so one keyless
+--      spell no longer starves the others. `sinceRefresh` is kept as a canary for it.
 --
 -- Run it WHILE the symptom is on screen. Run it again after the channel ends and diff the
 -- two: what CHANGES between them is the cause, and any single reading is just a snapshot.
@@ -1967,11 +1946,64 @@ function DebugCommands.GroupBuffProbe(addon)
 end
 
 --------------------------------------------------------------------------------
--- /jac inspect topoff [off] - watch the between-pulls heal reminder decide.
--- Samples every 0.25s and prints only TRANSITIONS, so a flicker shows up as a
--- pair of lines with a timestamp gap instead of a wall of text. Every input the
--- decision uses is listed side by side, so the oscillating one is obvious.
+-- The between-pulls heal reminder's decision, every input side by side, so the
+-- oscillating one is obvious. The standard capture records it as TOPOFF rows on its
+-- own clock (transitions only); /jac inspect topoff [off] also prints the transitions
+-- to chat live, for standing damaged out of combat and watching what flips the icon.
 --------------------------------------------------------------------------------
+local function TopoffState(addon)
+    local BAPI = LibStub("JustAC-BlizzardAPI", true)
+    local Engine = LibStub("JustAC-PrecombatEngine", true)
+    if not (BAPI and Engine) then return nil end
+    local pre = addon and addon.db and addon.db.profile and addon.db.profile.precombatBuffs
+    local offerTopoff = pre and pre.topoffHeal == true
+    local topoffPct = pre and pre.topoffThreshold
+    -- Ask the engine for the live list, exactly as the defensive queue does.
+    local list = Engine.GetMissingClassBuffs and Engine.GetMissingClassBuffs(offerTopoff, topoffPct,
+        pre and pre.stealth, pre and pre.categories) or {}
+    local offered = Engine.offeredTopoffHeal
+    local inList = false
+    for i = 1, #list do if list[i] == offered then inList = true break end end
+
+    -- Guard THEN call - an `and` chain yields one value and dropped `estimated`, so this
+    -- reported an estimate as though it were a measured percent.
+    local pct, estimated
+    if BAPI.GetPlayerHealthPercentSafe then pct, estimated = BAPI.GetPlayerHealthPercentSafe() end
+    return table.concat({
+        "offer=" .. SafeSecret(offered),
+        "inList=" .. tostring(inList),
+        "full=" .. SafeSecret(BAPI.IsUnitFullHealth and BAPI.IsUnitFullHealth("player")),
+        "below" .. tostring(topoffPct or "?") .. "=" .. SafeSecret(BAPI.IsUnitHealthBelow
+            and topoffPct and BAPI.IsUnitHealthBelow("player", topoffPct)),
+        "sustainedRegen=" .. SafeSecret(BAPI.HasSustainedPlayerHealthActivity and BAPI.HasSustainedPlayerHealthActivity()),
+        "recentEvent=" .. SafeSecret(BAPI.HasRecentPlayerHealthActivity and BAPI.HasRecentPlayerHealthActivity()),
+        "postCombat=" .. SafeSecret(BAPI.IsInPostCombatDowntime and BAPI.IsInPostCombatDowntime()),
+        "allyLowKey=" .. SafeSecret(BAPI.IsUnitLow and BAPI.IsUnitLow("player")),
+        "pct=" .. SafeSecret(pct) .. (estimated and "(est)" or "(exact)"),
+    }, " ")
+end
+
+--- The session stepper: change-only TOPOFF rows, the same rows the chat watcher writes.
+local topoffStep = { session = nil, failed = false, last = nil }
+local function TopoffStep(addon)
+    local session = DebugCommands._diagnosticSession
+    if topoffStep.session ~= session then
+        topoffStep.session, topoffStep.failed, topoffStep.last = session, false, nil
+    end
+    if topoffStep.failed then return end
+    topoffStep.steppedAt = GetTime()
+    local ok, state = pcall(TopoffState, addon)
+    if not ok then
+        topoffStep.failed = true
+        ProbeLogEmit("PROBE ERROR topoff: " .. SafeSecret(state))
+        return
+    end
+    if state and state ~= topoffStep.last then
+        topoffStep.last = state
+        ProbeLogEmit(string.format("%.2f TOPOFF %s", GetTime(), state))
+    end
+end
+
 function DebugCommands.TopoffWatch(addon, arg)
     if DebugCommands._topoffWatch then
         DebugCommands._topoffWatch:SetScript("OnUpdate", nil)
@@ -1983,61 +2015,88 @@ function DebugCommands.TopoffWatch(addon, arg)
         addon:Print("topoff watch: not running")
         return
     end
-
-    local BAPI = LibStub("JustAC-BlizzardAPI", true)
-    local Engine = LibStub("JustAC-PrecombatEngine", true)
-    if not (BAPI and Engine) then addon:Print("topoff watch: modules unavailable") return end
+    if not (LibStub("JustAC-BlizzardAPI", true) and LibStub("JustAC-PrecombatEngine", true)) then
+        addon:Print("topoff watch: modules unavailable")
+        return
+    end
 
     local f = CreateFrame("Frame")
     DebugCommands._topoffWatch = f
     local last, t = nil, 0
-    local function sample(e)
+    f:SetScript("OnUpdate", function(_, e)
         t = t + e
         if t < 0.25 then return end
         t = 0
-        local profile = addon.db and addon.db.profile
-        local offerTopoff = profile and profile.precombatBuffs and profile.precombatBuffs.topoffHeal == true
-        local topoffPct = profile and profile.precombatBuffs and profile.precombatBuffs.topoffThreshold
-        -- Ask the engine for the live list, exactly as the defensive queue does.
-        local list = Engine.GetMissingClassBuffs and Engine.GetMissingClassBuffs(offerTopoff, topoffPct,
-            profile and profile.precombatBuffs and profile.precombatBuffs.stealth,
-            profile and profile.precombatBuffs and profile.precombatBuffs.categories) or {}
-        local offered = Engine.offeredTopoffHeal
-        local inList = false
-        for i = 1, #list do if list[i] == offered then inList = true break end end
-
-        -- Guard THEN call - an `and` chain yields one value and dropped `estimated`, so this
-        -- reported an estimate as though it were a measured percent.
-        local pct, estimated
-        if BAPI.GetPlayerHealthPercentSafe then pct, estimated = BAPI.GetPlayerHealthPercentSafe() end
-        local state = table.concat({
-            "offer=" .. tostring(offered),
-            "inList=" .. tostring(inList),
-            "full=" .. tostring(BAPI.IsUnitFullHealth and BAPI.IsUnitFullHealth("player")),
-            "below" .. tostring(topoffPct or "?") .. "=" .. tostring(BAPI.IsUnitHealthBelow
-                and topoffPct and BAPI.IsUnitHealthBelow("player", topoffPct)),
-            "sustainedRegen=" .. tostring(BAPI.HasSustainedPlayerHealthActivity and BAPI.HasSustainedPlayerHealthActivity()),
-            "recentEvent=" .. tostring(BAPI.HasRecentPlayerHealthActivity and BAPI.HasRecentPlayerHealthActivity()),
-            "postCombat=" .. tostring(BAPI.IsInPostCombatDowntime and BAPI.IsInPostCombatDowntime()),
-            "allyLowKey=" .. tostring(BAPI.IsUnitLow and BAPI.IsUnitLow("player")),
-            "pct=" .. tostring(pct) .. (estimated and "(est)" or "(exact)"),
-        }, " ")
-        if state ~= last then
+        local ok, state = pcall(TopoffState, addon)
+        if not ok then
+            ProbeLogEmit("TOPOFF ERROR: " .. SafeSecret(state))
+            DebugCommands.TopoffWatch(addon, "off")
+            addon:Print("topoff watch: sample failed: " .. SafeSecret(state))
+            return
+        end
+        if state and state ~= last then
             last = state
             addon:Print(string.format("|cff888888[%.1f]|r %s", GetTime() % 1000, state))
-            ProbeLogEmit(string.format("%.2f TOPOFF %s", GetTime(), state))
-        end
-    end
-    f:SetScript("OnUpdate", function(_, e)
-        local ok, err = pcall(sample, e)
-        if not ok then
-            ProbeLogEmit("TOPOFF ERROR: " .. SafeSecret(err))
-            DebugCommands.TopoffWatch(addon, "off")
-            addon:Print("topoff watch: sample failed: " .. SafeSecret(err))
+            -- Write the row unless the capture's own stepper is recording this session.
+            local stepping = topoffStep.session ~= nil and topoffStep.session == DebugCommands._diagnosticSession
+                and not topoffStep.failed and GetTime() - (topoffStep.steppedAt or -math.huge) < 3
+            if not stepping then
+                ProbeLogEmit(string.format("%.2f TOPOFF %s", GetTime(), state))
+            end
         end
     end)
     addon:Print("|cff00ff00topoff watch: ON|r - stand damaged out of combat and watch which value flips with the icon. /jac inspect topoff off")
 end
+
+--------------------------------------------------------------------------------
+-- Interrupt slot state the standard capture records every session: whether the
+-- icon is up, which press it shows, its alpha (secret once the sink has written
+-- it), and the two debounce windows that silence the slot on purpose.
+--------------------------------------------------------------------------------
+local function InterruptCueCell(addon)
+    local icon = addon and addon.interruptIcon
+    if not icon then return nil end
+    -- Visible or not, rather than the exact alpha, so a fade does not write a row per frame.
+    local alphaStatus, _, alphaValue = ProbeRead(function() return icon:GetAlpha() end)
+    local alpha = alphaStatus
+    if alphaStatus == "plain" and type(alphaValue) == "number" then
+        alpha = "0"
+        if alphaValue > 0 then alpha = "visible" end
+    end
+    local shownStatus, shownText = ProbeRead(function() return icon:IsShown() end)
+    local shown = shownStatus
+    if shownStatus == "plain" then shown = shownText end
+    local intHold, ccHold = "?", "?"
+    local CIT = LibStub("JustAC-CastInterruptTracker", true)
+    if CIT and CIT.DebugSuppression then
+        local ok, sinceInt, intWin, sinceCC, ccWin = pcall(CIT.DebugSuppression)
+        if ok and type(sinceInt) == "number" and type(intWin) == "number" then
+            intHold = tostring(sinceInt < intWin)
+        end
+        if ok and type(sinceCC) == "number" and type(ccWin) == "number" then
+            ccHold = tostring(sinceCC < ccWin)
+        end
+    end
+    return string.format("shown=%s spell=%s alpha=%s intHold=%s ccHold=%s",
+        shown, SafeSecret(icon.spellID), alpha, intHold, ccHold)
+end
+
+--- The running addon object, for reads the session schedules without passing one.
+local function MainAddon()
+    local Ace = LibStub("AceAddon-3.0", true)
+    return Ace and Ace.GetAddon and Ace:GetAddon("JustAssistedCombat", true)
+end
+
+ExtendSessionHook("SessionSteppers", function(steppers)
+    steppers.maintLog = MaintLogStep
+    -- Once a second, not every tick: 0.35 to 0.5 ms a step (2026-11-29 captures) for a
+    -- reminder that changes between pulls, never within a quarter second.
+    steppers.topoff = { fn = function() TopoffStep(MainAddon()) end, every = 1 }
+end)
+
+ExtendSessionHook("SystemReads", function(reads, addon)
+    reads.interruptCue = function() return InterruptCueCell(addon or MainAddon()) end
+end)
 
 --------------------------------------------------------------------------------
 -- Character export (offline tooling)

@@ -66,6 +66,37 @@ local INTERRUPT_SOUND_DEBOUNCE  = 0.5
 local lastInterruptEvalTime = -1
 local cachedIntResult = { shouldShow = false, spellID = nil, castBar = nil, interruptMode = nil }
 
+-- Bumped whenever the target's cast becomes a DIFFERENT cast: a new target, or the target
+-- starting a cast, channel or empower. The interrupt cast bar is armed once per cast
+-- (UIAnimations.ShowInterruptCastBar) and re-arms when this changes, on every surface.
+local castEpoch = 0
+
+--- Identity of the cast the target is on; see castEpoch.
+function CastInterruptTracker.GetCastEpoch()
+    return castEpoch
+end
+
+if CreateFrame then
+    local castWatch = CreateFrame("Frame")
+    castWatch:RegisterEvent("PLAYER_TARGET_CHANGED")
+    castWatch:RegisterUnitEvent("UNIT_SPELLCAST_START", "target")
+    castWatch:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "target")
+    -- pcall: safe on a client that does not know the empower event.
+    pcall(castWatch.RegisterUnitEvent, castWatch, "UNIT_SPELLCAST_EMPOWER_START", "target")
+    castWatch:SetScript("OnEvent", function(_, event)
+        castEpoch = castEpoch + 1
+        if event == "PLAYER_TARGET_CHANGED" then
+            -- Both suppress windows describe the target that was just kicked or
+            -- crowd-controlled. Carried to a new target they blanked the whole cue (kick
+            -- and CC alike) for a cast that had nothing to do with them.
+            lastInterruptUsedTime = 0
+            lastCCAppliedTime     = 0
+            lastInterruptShownID  = nil
+            lastInterruptEvalTime = -1   -- the cached verdict was the old target's
+        end
+    end)
+end
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Cast bar discovery. Source-verified frame paths (2026-03-01) covering the Blizzard
 -- default and the common third-party cast-bar / nameplate addons:
@@ -201,7 +232,6 @@ end
 
 local function IsTargetCastInterruptible(nameplate)
     local evtActive, evtInterruptible, evtKnown = BlizzardAPI.GetTargetCastInterruptState()
-    local bar, barSource = FindVisibleCastBar(nameplate)
 
     -- Confirm the cast via API (unless event tracker already says "no cast") - bar or no
     -- bar. A visible bar is not proof: the frame stays shown through its fade-out after
@@ -218,6 +248,9 @@ local function IsTargetCastInterruptible(nameplate)
     if not BlizzardAPI.IsSecretValue(spell) and not spell then
         return false, false, nil, true
     end
+    -- Looked up only once a cast is confirmed: "not casting" is the common state, and the
+    -- frame walk's answer was thrown away by the return above.
+    local bar, barSource = FindVisibleCastBar(nameplate)
     if not bar then barSource = "api" end
 
     -- Event tracker is definitive (real boolean, never secret).

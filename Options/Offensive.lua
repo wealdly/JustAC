@@ -10,6 +10,12 @@ local W = LibStub("JustAC-OptionsWidgets")
 
 local fullyDisabled = W.fullyDisabled
 
+--- Client check at build time, for text that differs by client.
+local function IsForever()
+    local SDB = LibStub("JustAC-SpellDB", true)
+    return (SDB and SDB.IsForever and SDB.IsForever()) == true
+end
+
 local function manaConservationDisabled(addon)
     if fullyDisabled(addon) then return true end
     local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
@@ -33,18 +39,6 @@ local function queueContentGroup(addon)
         name = L["Queue Content"],
         order = 30,
         args = {
-            includeHiddenAbilities = W.toggle(addon, "includeHiddenAbilities", {
-                name = L["Include All Available Abilities"], desc = L["Include All Available Abilities desc"],
-                order = 1, width = "normal", default = true,
-                onSet = function() addon:ForceUpdate() end,
-                disabled = fullyDisabled,
-            }),
-            showSpellbookProcs = W.toggle(addon, "showSpellbookProcs", {
-                name = L["Insert Procced Abilities"], desc = L["Insert Procced Abilities desc"],
-                order = 2, width = "normal", default = true,
-                onSet = function() addon:ForceUpdate() end,
-                disabled = fullyDisabled,
-            }),
             efficiencyMode = W.select(addon, "efficiencyMode", {
                 name = L["Efficiency Mode"], desc = L["Efficiency Mode desc"],
                 order = 4, width = "normal",
@@ -59,8 +53,12 @@ local function queueContentGroup(addon)
                 disabled = manaConservationDisabled,
             }),
             prioritizeOwnTargets = W.toggle(addon, "prioritizeOwnTargets", {
-                name = L["Prioritize Your Own Targets"], desc = L["Prioritize Your Own Targets desc"],
-                order = 5, width = "normal", default = false,
+                name = L["Prioritize Your Own Targets"],
+                -- The burst and damage-over-time holds run only on WoW Forever (they step
+                -- aside for the game's pick); Retail gets only the enemy-count part.
+                desc = IsForever() and L["Prioritize Your Own Targets desc"]
+                    or L["Prioritize Your Own Targets Retail desc"],
+                order = 5, width = "double", default = false,
                 onSet = function() addon:ForceUpdate() end,
                 disabled = fullyDisabled,
             }),
@@ -77,32 +75,15 @@ local function queueContentGroup(addon)
                     addon.db.profile.promoteOnTheMove = val
                     addon:ForceUpdate()
                 end,
-                disabled = function() return fullyDisabled(addon) end,
+                -- Either literal Order choice turns situational moves off, this one included.
+                disabled = function() return fullyDisabled(addon) or addon.db.profile.orderExact == true end,
             },
-            hideItemAbilities = {
-                type = "toggle",
-                name = L["Allow Item Abilities"],
-                desc = L["Allow Item Abilities desc"],
-                order = 3,
-                width = "normal",
-                -- Inverted (toggle shows "Allow", stores "hide") - stays raw.
-                get = function() return not addon.db.profile.hideItemAbilities end,
-                set = function(_, val)
-                    addon.db.profile.hideItemAbilities = not val
-                    addon:ForceUpdate()
-                end,
-                disabled = function() return fullyDisabled(addon) end,
-            },
-            -- The switch-target arrow is not offered: it never fired reliably, because
-            -- "the game re-recommended a DoT that is already up" turned out not to mean
-            -- "spread it" on every spec. The engine still honours profile.showDotSpreadArrow
-            -- for anyone who set it before; nothing sets it now.
             casterFiller = {
                 type = "toggle",
-                name = "Caster Filler (This Spec)",
-                desc = "Suppress melee-weave suggestions - melee abilities and form shifts - from this healer spec's damage filler. For healers who stay at range; Blizzard's own recommendation still adapts to where you stand.",
+                name = L["Caster Filler"],
+                desc = L["Caster Filler desc"],
                 order = 6,
-                width = "normal",
+                width = "double",
                 -- Healer specs only; the melee-weave question doesn't exist elsewhere.
                 hidden = function()
                     local spec = C_SpecializationInfo.GetSpecialization()
@@ -128,16 +109,16 @@ local function queueContentGroup(addon)
     }
 end
 
--- Burst-ready cue triggers. Cross-surface queue content, so it lives with the
--- other content tools on the General sub-tab. The list shows what is in effect: your
--- own triggers, else theorycraft's burst-window markers, else curated class defaults.
--- Editing it makes it yours (Options/SpellLists.lua); Use Defaults hands it back.
-local function burstTriggerGroup(addon)
-    local group = {
+-- Burst-ready cue triggers: its own sub-tab between General and Gap-Closers, since
+-- like Gap-Closers it is a toggle plus a list, and General already holds the priority
+-- list. The list shows what is in effect: your own triggers, else theorycraft's
+-- burst-window markers, else curated class defaults. Editing it makes it yours
+-- (Options/SpellLists.lua); Use Defaults hands it back.
+local function burstTab(addon)
+    local tab = {
         type = "group",
-        inline = true,
         name = L["Burst"],
-        order = 40,
+        order = 2,
         args = {
             -- The cue and the triggers are one feature: the triggers say WHICH cooldowns,
             -- the cue is how they announce themselves. Split across two groups, the cue read
@@ -150,9 +131,9 @@ local function burstTriggerGroup(addon)
             }),
         },
     }
-    SpellLists.Args(addon, "burst", 1, group.args)
+    SpellLists.Args(addon, "burst", 1, tab.args)
     -- Where the list on screen comes from, since it can be any of three.
-    group.args.burstSource = {
+    tab.args.burstSource = {
         type = "description",
         name = function()
             local SQ = LibStub("JustAC-SpellQueue", true)
@@ -165,7 +146,7 @@ local function burstTriggerGroup(addon)
         order = 1.15,
         fontSize = "small",
     }
-    return group
+    return tab
 end
 
 function Offensive.CreateTabArgs(addon)
@@ -180,8 +161,15 @@ function Offensive.CreateTabArgs(addon)
     if generalTab then
         generalTab.name = L["General"]
         generalTab.order = 1
-        generalTab.args.queueContentGroup = queueContentGroup(addon)
-        generalTab.args.burstTriggerGroup = burstTriggerGroup(addon)
+        local content = queueContentGroup(addon)
+        generalTab.args.queueContentGroup = content
+        -- On the Move moves entries rather than adds content, so it sits with the other
+        -- ordering controls, after the Order choice that can turn it off.
+        local ordering = generalTab.args.ordering and generalTab.args.ordering.args
+        if ordering then
+            ordering.promoteOnTheMove, content.args.promoteOnTheMove = content.args.promoteOnTheMove, nil
+            ordering.promoteOnTheMove.order = 4
+        end
     else
         -- Fallback if the Custom Queue module is unavailable: still surface the toggles.
         generalTab = { type = "group", name = L["General"], order = 1,
@@ -196,7 +184,9 @@ function Offensive.CreateTabArgs(addon)
         args = {
             -- Sub-tab 1: General (queue content + custom priority)
             customQueue = generalTab,
-            -- Sub-tab 2: Gap-Closers
+            -- Sub-tab 2: Burst (cue + trigger list)
+            burst = burstTab(addon),
+            -- Sub-tab 3: Gap-Closers
             -- (The Blacklist moved to the Abilities tab as the Visibility setting.)
             gapClosers = (GapClosers and GapClosers.CreateTabArgs) and GapClosers.CreateTabArgs(addon) or nil,
         },

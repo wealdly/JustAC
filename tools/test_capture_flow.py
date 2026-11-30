@@ -38,17 +38,20 @@ def main():
     if not probes.RESEARCH_FILES:
         print("capture flow: research companion absent, skipped")
         return
-    for mode, name in ((None, "general"), ("full", "full")):
+    # "full" was a second mode; it now starts the same standard capture.
+    for mode, name in ((None, "general"), ("full", "general")):
         session, owned, rows, commands = capture(mode)
         assert session.mode == name, session.mode
         # One capture: it runs the passive recorders itself and stops what it started.
-        for logger in ("MaintenanceLog", "EnrageLog", "MobProfileProbe", "PetProfileProbe"):
+        for logger in ("MobProfileProbe", "PetProfileProbe"):
             assert logger in owned, (name, owned)
-        assert "PickLog" not in owned, "the pick logger needs a game pick"
-        for state in ("_maintLog", "_enrageLog", "_mobProfileOn", "_petProfileOn"):
+        # The maintenance and pick recorders are session steppers now, not owned loggers.
+        assert "MaintenanceLog" not in owned and "PickLog" not in owned, owned
+        assert {"maintLog", "pickLog", "topoff"} <= set(commands.SessionSteppers().keys())
+        assert "EnrageLog" not in owned, "EnrageLog is retired"
+        for state in ("_mobProfileOn", "_petProfileOn"):
             assert not commands[state], (name, state, "left running after the session stopped")
-        assert bool(session.ownsAudit) == (name == "full") and bool(session.ownsWatch) == (name == "full"), name
-        assert commands._probeSession is None and commands._foreverWatch is None, "full mode stops what it started"
+        assert commands._foreverWatch is None, "the capture starts no second recorder"
         # Every row belongs to the session: nothing is written before its start row.
         assert rows[0].startswith("DIAGNOSTICS START session=" + session.id), rows[0]
         assert rows[1].startswith("DIAGNOSTICS BUILD session=" + session.id) or not commands._buildStamp, rows[1]
@@ -67,7 +70,7 @@ def main():
             # The standard capture carries the question definitions, so any question can be
             # scored from it afterwards without a focused session.
             assert any(r.startswith("QUESTION DEF") and "stability" in r for r in kept), "definitions ride along"
-    print("capture flow: standard and full sessions own their recorders, lose no rows, archive whole and stay scorable")
+    print("capture flow: the one capture owns its recorders, loses no rows, archives whole and stays scorable")
 
 
 if __name__ == "__main__":

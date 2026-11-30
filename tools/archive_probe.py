@@ -3,7 +3,7 @@
 """Keep capture sessions for later review.
 
 The capture log in SavedVariables is a rolling one: old rows leave as new ones arrive, and
-`/jac inspect audit clear` empties it. This copies each diagnostic session out of it into its
+`/jac inspect stop clear` empties it once the capture has stopped. This copies each diagnostic session out of it into its
 own file, with the context needed to read it later: the client, the JustAC version and the
 deployed build stamp recorded in the session, the game build, the character, and when the
 file it came from was written.

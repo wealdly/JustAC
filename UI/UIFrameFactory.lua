@@ -8,6 +8,7 @@ local ActionBarScanner = LibStub("JustAC-ActionBarScanner", true)
 local UIAnimations = LibStub("JustAC-UIAnimations", true)
 local SpellDB = LibStub("JustAC-SpellDB", true)
 local UIHealthBar = LibStub("JustAC-UIHealthBar", true)
+local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat", true)
 
 -- Hot path cache
 local wipe = wipe
@@ -120,26 +121,15 @@ end
 UIFrameFactory.COOLDOWN_UPDATE_INTERVAL  = 0.08  -- ~12.5Hz: CD swipe / charge widget refresh
 UIFrameFactory.USABILITY_UPDATE_INTERVAL = 0.08  -- ~12.5Hz: usability/resource tint refresh
 
--- Anchor presets for user-configurable text positions
--- Each preset: {ox=xOffset, oy=yOffset, jh=justifyH}
-local HOTKEY_ANCHOR_PRESETS = {
-    TOPRIGHT    = {ox = -2, oy = -2, jh = "RIGHT"},
-    TOPLEFT     = {ox =  2, oy = -2, jh = "LEFT"},
-    TOP         = {ox =  0, oy = -2, jh = "CENTER"},
-    CENTER      = {ox =  0, oy =  0, jh = "CENTER"},
-    BOTTOMRIGHT = {ox = -2, oy =  2, jh = "RIGHT"},
-    BOTTOMLEFT  = {ox =  2, oy =  2, jh = "LEFT"},
-}
-local CHARGE_ANCHOR_PRESETS = {
-    BOTTOMRIGHT = {ox = -4, oy = 4, jh = "RIGHT"},
-    BOTTOMLEFT  = {ox =  4, oy = 4, jh = "LEFT"},
-    BOTTOM      = {ox =  0, oy = 4, jh = "CENTER"},
-}
+-- Fixed label corners, like the game's own action buttons: hotkey top right,
+-- charge count bottom right. Offsets are px in from that corner.
+local HOTKEY_ANCHOR, HOTKEY_OX, HOTKEY_OY = "TOPRIGHT", -2, -2
+local CHARGE_ANCHOR, CHARGE_OX, CHARGE_OY = "BOTTOMRIGHT", -4, 4
 
 -- Apply text overlay settings to a button.
--- overlaysBlock: the textOverlays sub-table (e.g. profile.textOverlays or
--- a merged block from MergeOverlayTextOverlays). Callers extract the correct block.
--- Handles font size (scale × base), color, and anchor for hotkey, cooldown, and charge text.
+-- overlaysBlock: profile.textOverlays, shared by every surface (the nameplate too).
+-- Handles font size (scale × base), color, and the fixed corner for hotkey, cooldown,
+-- and charge text.
 function UIFrameFactory.ApplyTextOverlaySettings(button, size, overlaysBlock)
     local overlays = overlaysBlock
 
@@ -154,14 +144,12 @@ function UIFrameFactory.ApplyTextOverlaySettings(button, size, overlaysBlock)
         -- This repaint clobbers the out-of-range red; the range updater early-returns while
         -- its cached state matches, so force it to repaint on the next pass.
         button.lastOutOfRange = nil
-        local anchor = (cfg and cfg.anchor) or "TOPRIGHT"
-        local preset = HOTKEY_ANCHOR_PRESETS[anchor] or HOTKEY_ANCHOR_PRESETS.TOPRIGHT
         button.hotkeyText:ClearAllPoints()
         -- Anchor to hotkeyFrame (direct parent of hotkeyText) for reliable FontString positioning
-        button.hotkeyText:SetPoint(anchor, button.hotkeyFrame, anchor, preset.ox, preset.oy)
+        button.hotkeyText:SetPoint(HOTKEY_ANCHOR, button.hotkeyFrame, HOTKEY_ANCHOR, HOTKEY_OX, HOTKEY_OY)
         -- Recorded for the modifier-emphasis glow, which places itself from these numbers.
-        button.hotkeyAnchor, button.hotkeyAnchorX, button.hotkeyAnchorY = anchor, preset.ox, preset.oy
-        button.hotkeyText:SetJustifyH(preset.jh)
+        button.hotkeyAnchor, button.hotkeyAnchorX, button.hotkeyAnchorY = HOTKEY_ANCHOR, HOTKEY_OX, HOTKEY_OY
+        button.hotkeyText:SetJustifyH("RIGHT")
     end
 
     -- Cooldown countdown text
@@ -184,12 +172,10 @@ function UIFrameFactory.ApplyTextOverlaySettings(button, size, overlaysBlock)
         button.chargeText:SetFont(STANDARD_TEXT_FONT, fontSize, "OUTLINE")
         local c = cfg and cfg.color
         button.chargeText:SetTextColor((c and c.r) or 1, (c and c.g) or 1, (c and c.b) or 1, (c and c.a) or 1)
-        local anchor = (cfg and cfg.anchor) or "BOTTOMRIGHT"
-        local preset = CHARGE_ANCHOR_PRESETS[anchor] or CHARGE_ANCHOR_PRESETS.BOTTOMRIGHT
         button.chargeText:ClearAllPoints()
         -- Anchor to hotkeyFrame (direct parent of chargeText) for reliable FontString positioning
-        button.chargeText:SetPoint(anchor, button.hotkeyFrame, anchor, preset.ox, preset.oy)
-        button.chargeText:SetJustifyH(preset.jh)
+        button.chargeText:SetPoint(CHARGE_ANCHOR, button.hotkeyFrame, CHARGE_ANCHOR, CHARGE_OX, CHARGE_OY)
+        button.chargeText:SetJustifyH("RIGHT")
     end
 
     -- The maintenance slot's engine-drawn stack count is a SEPARATE font string (it has to
@@ -212,32 +198,6 @@ function UIFrameFactory.ApplyTextOverlaySettingsToIcons(iconList, size, overlays
             UIFrameFactory.ApplyTextOverlaySettings(icon, size, overlaysBlock)
         end
     end
-end
-
---- Build a merged textOverlays block for the nameplate overlay.
---- show/color/anchor are central (profile.textOverlays); only fontScale is
---- per-surface (nameplateOverlay.textOverlays, which declares nothing else -
---- NormalizeSavedData strips any other field on load).
-function UIFrameFactory.MergeOverlayTextOverlays(profile)
-    if not profile then return nil end
-    local central = profile.textOverlays
-    if not central then return nil end
-    local npoOv = profile.nameplateOverlay and profile.nameplateOverlay.textOverlays
-    -- Build a shallow merged table for each sub-key
-    local merged = {}
-    for _, key in ipairs({"hotkey", "cooldown", "charges"}) do
-        local c = central[key]
-        local n = npoOv and npoOv[key]
-        if c then
-            merged[key] = {
-                show      = c.show,
-                fontScale = (n and n.fontScale) or 1.0,
-                color     = c.color,
-                anchor    = c.anchor,
-            }
-        end
-    end
-    return merged
 end
 
 -- Panel interaction helpers.
@@ -273,6 +233,20 @@ UIFrameFactory.TogglePanelLock = TogglePanelLock   -- shared with the minimap bu
 -- Shared hotkey tooltip body for icon OnEnter handlers (queue, defensive, interrupt).
 -- Respects tooltipMode; shows spell/item tooltip plus hotkey and right-click hints.
 -- showBlacklistHint adds the queue-only Shift+Right-click line.
+--- Alt+Right-click on an icon whose spell is on no action bar: stop, or resume, the reminder
+--- for that spell (SpellQueueBars). The spell stays in the queue; hiding it is the blacklist's
+--- job. The same on every icon, so the tooltip's promise holds wherever it is read.
+--- @return boolean handled
+local function ToggleBarReminder(addon, icon, profile)
+    if not IsAltKeyDown() or not icon.spellID or icon.isItem then return false end
+    if icon.spellPresence ~= "absent" and icon.spellPresence ~= "ignored" then return false end
+    local SQ = LibStub("JustAC-SpellQueue", true)
+    if not (SQ and SQ.SetMissingBarIgnored) then return false end
+    SQ.SetMissingBarIgnored(icon.spellID, profile, icon.spellPresence == "absent")
+    if addon.ForceUpdate then addon:ForceUpdate() end
+    return true
+end
+
 local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
     local profile = addon:GetProfile()
     local tooltipMode = profile and profile.tooltipMode or "always"
@@ -321,16 +295,44 @@ local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
                 GameTooltip:AddLine("|cff00ff00Hotkey: " .. hotkey .. "|r")
             end
             GameTooltip:AddLine("|cffffff00Press " .. hotkey .. " to cast|r")
+        elseif icon.spellPresence == "otherForm" then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("|cffaaaaaaOn a key in another stance or form (shown top left)|r")
+        elseif icon.spellPresence == "absent" or icon.spellPresence == "ignored" then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("|cffff6666Not on your action bars|r")
+            if inCombat then
+                GameTooltip:AddLine("|cffaaaaaaLeave combat to drag it onto an action bar|r")
+            elseif IsPanelLocked(profile) then
+                GameTooltip:AddLine("|cffaaaaaaUnlock the panel to drag it onto an action bar|r")
+            else
+                GameTooltip:AddLine("|cff66ff66Drag this icon to an action bar to place it|r")
+                if icon.spellPresence == "ignored" then
+                    GameTooltip:AddLine("|cffaaaaaaReminder off. Alt+Right-click: remind me again|r")
+                else
+                    GameTooltip:AddLine("|cff66ff66Alt+Right-click: stop reminding me about this spell|r")
+                end
+            end
         else
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("|cffff6666No hotkey found|r")
+            -- On a bar after all: say where, or it reads as "not on my bars" with no drag offered.
+            if icon.spellPresence == "unbound" and icon.spellPresenceSlot then
+                -- The slot number only: bar pages are not numbered the way the game names bars.
+                GameTooltip:AddLine(string.format(
+                    "|cffaaaaaaOn an action bar (slot %d), but no key reaches it right now|r",
+                    icon.spellPresenceSlot))
+            end
         end
 
-        if not inCombat then
+        -- Right-click actions are off while locked, so their hints are too.
+        if not inCombat and not IsPanelLocked(profile) then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("|cff66ff66Right-click: Set custom hotkey|r")
             if showBlacklistHint then
-                GameTooltip:AddLine("|cffff6666Shift+Right-click: Remove from queue (blacklist)|r")
+                local hideTip = (L and L["Icon Tip Never Suggest"]) or "Shift+Right-click: Never suggest (undo: %s tab)"
+                local tabName = (L and L["Overrides Tab"]) or "Overrides"
+                GameTooltip:AddLine("|cffff6666" .. string.format(hideTip, tabName) .. "|r")
             end
         end
     end
@@ -457,7 +459,7 @@ if Masque then
 
     -- Re-apply text overlay settings after Masque re-skins (user changes skin).
     -- Masque's Skin_Text repositions HotKey; our ApplyTextOverlaySettings must
-    -- override afterwards to restore user-configured anchors.
+    -- override afterwards to restore the fixed label corners.
     local function OnStandardQueueSkinChanged(Group, Option)
         if Option ~= "SkinID" and Option ~= "Reset" and Option ~= "Disabled" then return end
         local addon = LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat", true)
@@ -609,6 +611,46 @@ end
 --   size         - icon size in pixels
 --   isClickable  - add Pushed/Highlight textures (false for nameplate icons)
 --   isFirstIcon  - use HOTKEY_OFFSET_FIRST instead of HOTKEY_OFFSET_QUEUE
+--- The one look of a word laid over the centre of an icon: "wait", "click", "drag".
+--- Lower case words in the caller's hands; here the font, a size that follows the icon, the
+--- colour and the centring, so every tag reads as the same kind of thing. The size is the
+--- icon's remembered one (never read back from a frame, which can answer secret in combat),
+--- and the width is the icon's so two words wrap onto two lines on a small icon.
+local CENTER_TAG_MIN_FONT, CENTER_TAG_FONT_SCALE = 9, 0.26
+function UIFrameFactory.StyleCenterTag(fontString, iconSize)
+    iconSize = iconSize or 36
+    fontString:SetFont(STANDARD_TEXT_FONT,
+        math_max(CENTER_TAG_MIN_FONT, math_floor(iconSize * CENTER_TAG_FONT_SCALE)), "OUTLINE")
+    fontString:SetTextColor(1, 0.9, 0.2, 1)
+    fontString:SetJustifyH("CENTER")
+    fontString:SetJustifyV("MIDDLE")
+    fontString:SetWidth(iconSize)
+end
+
+--- The shade a "click" or "drag" tag stands on: the icon dimmed under the word, so the word
+--- is what the eye lands on, as it does on the dark wait icon. A texture of `parent` over
+--- the icon `anchor`, hidden until its tag shows.
+--- Geometry is the cooldown swipe's, for the same reason: a square overlay the full size of
+--- the button shows its corners outside the rounded icon and darkens the border art, so it is
+--- inset by the border's width and drawn UNDER the border frame, which then covers its edge.
+--- Its parent must therefore sit below the border (the icon itself, or a click layer one
+--- level above the icon), never the text frame at the top.
+local TAG_SHADE_ALPHA = 0.55
+local TAG_SHADE_INSET = 4   -- as the cooldown swipe's inset in CreateBaseIcon
+function UIFrameFactory.AnchorTagShade(shade, anchor)
+    shade:ClearAllPoints()
+    shade:SetPoint("TOPLEFT", anchor, "TOPLEFT", TAG_SHADE_INSET, -TAG_SHADE_INSET)
+    shade:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -TAG_SHADE_INSET, TAG_SHADE_INSET)
+end
+function UIFrameFactory.CreateTagShade(parent, anchor)
+    -- Sublevel 1: over the icon art (ARTWORK 0), under everything a higher frame draws.
+    local shade = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+    shade:SetColorTexture(0, 0, 0, TAG_SHADE_ALPHA)
+    UIFrameFactory.AnchorTagShade(shade, anchor or parent)
+    shade:Hide()
+    return shade
+end
+
 local function CreateBaseIcon(parent, size, isClickable, isFirstIcon)
     local button = CreateFrame("Button", nil, parent)
     if not button then return nil end
@@ -746,30 +788,9 @@ local function CreateBaseIcon(parent, size, isClickable, isFirstIcon)
     button.hotkeyText = hotkeyText
     button.hotkeyFrame = hotkeyFrame
 
-    -- "Switch target" arrow: shown on slot 1 when AC re-recommends a DoT already
-    -- live on the current target (spread cue). On hotkeyFrame so it sits above the
-    -- border and glow layers. Only ever shown at position 1; created on every
-    -- pooled icon since a frame can occupy position 1 on a later build.
-    local spreadArrow = hotkeyFrame:CreateTexture(nil, "OVERLAY", nil, 7)
-    -- Prefer the bold NPE arrow; fall back to the always-present forward-arrow
-    -- atlas if this client doesn't have it (avoids a blank overlay).
-    local arrowAtlas = "common-icon-forwardarrow"
-    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("NPE_RightArrow") then
-        arrowAtlas = "NPE_RightArrow"
-    end
-    spreadArrow:SetAtlas(arrowAtlas)
-    local arrowSize = math_max(12, math_floor(size * 0.5))
-    spreadArrow:SetSize(arrowSize, arrowSize)
-    spreadArrow:SetPoint("CENTER", button, "CENTER", 0, 0)
-    spreadArrow:Hide()
-    button.spreadArrow = spreadArrow
-
     -- "WAIT" center indicator
     local centerText = hotkeyFrame:CreateFontString(nil, "OVERLAY", nil, 6)
-    centerText:SetFont(STANDARD_TEXT_FONT, math_max(9, math_floor(size * 0.26)), "OUTLINE")
-    centerText:SetTextColor(1, 0.9, 0.2, 1)
-    centerText:SetJustifyH("CENTER")
-    centerText:SetJustifyV("MIDDLE")
+    UIFrameFactory.StyleCenterTag(centerText, size)
     centerText:SetPoint("CENTER", button, "CENTER", 0.5, -0.5)
     centerText:SetText("")
     centerText:Hide()
@@ -1012,12 +1033,15 @@ local function CreateSingleDefensiveButton(addon, profile, index, actualIconSize
         GameTooltip:Hide()
     end)
 
+    UIFrameFactory.EnableSpellPickup(button, addon)
+
     -- Right-click for hotkey override
     button:RegisterForClicks("RightButtonUp")
     button:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
             local profile = addon:GetProfile()
             if IsPanelLocked(profile) then return end
+            if ToggleBarReminder(addon, self, profile) then return end
 
             if self.spellID and not self.isItem then
                 addon:OpenHotkeyOverrideDialog(self.spellID)
@@ -1292,7 +1316,7 @@ local function CreateDefensiveGrabTab(addon)
             if addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
         end,
         addTooltipLines = function()
-            GameTooltip:AddLine("Defensive Panel - Drag to move", 1, 1, 1)
+            GameTooltip:AddLine((L and L["Defensive Icons Drag Tip"]) or "Defensive Icons - drag to move", 1, 1, 1)
             GameTooltip:AddLine("Right-click for options", 0.7, 0.7, 0.7)
         end,
     })
@@ -1588,11 +1612,13 @@ function UIFrameFactory.CreateMainFrame(addon)
     addon.mainFrame = CreateFrame("Frame", "JustACFrame", UIParent)
     if not addon.mainFrame then return end
 
+    -- Mouse on before UpdateFrameSize, which applies the panel interaction mode at its end:
+    -- enabling it afterwards would undo a locked or click-through panel.
+    addon.mainFrame:EnableMouse(true)
     UIFrameFactory.UpdateFrameSize(addon)
 
     ApplySavedPosition(addon, profile)
 
-    addon.mainFrame:EnableMouse(true)
     addon.mainFrame:SetMovable(true)   -- Required: grab tab delegates StartMoving() to mainFrame
     addon.mainFrame:SetClampedToScreen(true)
     
@@ -1672,27 +1698,16 @@ function UIFrameFactory.CreateGrabTab(addon)
             if addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
         end,
         onShiftRightClick = function()
-            -- Safe in combat: only modifies addon db, no restricted API calls
-            local currentProfile = addon:GetProfile()
-            if currentProfile then
-                local nowLocked = TogglePanelLock(currentProfile)
-                local status = nowLocked and "|cffff6666LOCKED|r" or "|cff00ff00UNLOCKED|r"
-                if addon.DebugPrint then addon:DebugPrint("Panel " .. status) end
-            end
+            -- Safe in combat: only modifies addon db. One owner announces and applies it.
+            if addon.TogglePanelLock then addon:TogglePanelLock() end
         end,
         addTooltipLines = function()
-            local currentProfile = addon:GetProfile()
-            local isLocked = IsPanelLocked(currentProfile)
+            -- The handle is hidden while locked, so only the unlocked state is ever read.
             GameTooltip:AddLine("Drag to move", 1, 1, 1)
             GameTooltip:AddLine("Right-click for options", 0.7, 0.7, 0.7)
             GameTooltip:AddLine(" ")
-            if isLocked then
-                GameTooltip:AddLine("|cffff6666Panel Locked|r", 1, 1, 1)
-                GameTooltip:AddLine("Shift+Right-click to unlock", 0.7, 0.7, 0.7)
-            else
-                GameTooltip:AddLine("|cff00ff00Panel Unlocked|r", 1, 1, 1)
-                GameTooltip:AddLine("Shift+Right-click to lock", 0.7, 0.7, 0.7)
-            end
+            GameTooltip:AddLine("|cff00ff00Panel Unlocked|r", 1, 1, 1)
+            GameTooltip:AddLine("Shift+Right-click to lock", 0.7, 0.7, 0.7)
         end,
     })
     if not addon.grabTab then return end
@@ -1729,11 +1744,13 @@ local function WireStandaloneButton(addon, button)
     button:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
+    UIFrameFactory.EnableSpellPickup(button, addon)
     button:RegisterForClicks("RightButtonUp")
     button:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
             local profile = addon:GetProfile()
             if IsPanelLocked(profile) then return end
+            if ToggleBarReminder(addon, self, profile) then return end
             if self.spellID then
                 addon:OpenHotkeyOverrideDialog(self.spellID)
             end
@@ -1888,6 +1905,14 @@ function UIFrameFactory.CreateSpellIcons(addon)
     CreateThreatIcon(addon, profile)
     -- NOTE: CreateDefensiveIcons is called separately from UpdateFrameSize, not here,
     -- so that defensive icon creation is not gated by the mainFrame guard above.
+
+    -- The new buttons are mouse-enabled and registered for clicks: give them the panel
+    -- interaction mode back here, whoever asked for the rebuild (startup calls this directly).
+    local UIRenderer = LibStub("JustAC-UIRenderer", true)
+    if UIRenderer and UIRenderer.ResetInteractionMode then
+        UIRenderer.ResetInteractionMode()
+        UIRenderer.ApplyInteractionMode(addon, profile)
+    end
 end
 
 -- SIMPLIFIED: Pure display-only icons with configuration only
@@ -1919,7 +1944,9 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
             if IsPanelLocked(profile) then return end
 
             if self.spellID then
-                if IsShiftKeyDown() then
+                if ToggleBarReminder(addon, self, profile) then
+                    -- handled: the reminder for a spell on no action bar was turned off or on
+                elseif IsShiftKeyDown() then
                     -- Blacklist: hides the spell from every position (incl. position 1).
                     -- Reordering the fixed queue (positions 2+) is done in the options tab.
                     addon:ToggleSpellBlacklist(self.spellID)
@@ -1928,9 +1955,7 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
                 end
             else
                 if IsShiftKeyDown() then
-                    local nowLocked = TogglePanelLock(profile)
-                    local status = nowLocked and "|cffff6666LOCKED|r" or "|cff00ff00UNLOCKED|r"
-                    if addon.DebugPrint then addon:DebugPrint("Panel " .. status) end
+                    if addon.TogglePanelLock then addon:TogglePanelLock() end
                 else
                     OpenOptions(addon)
                 end
@@ -1951,9 +1976,35 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
         end
     end)
 
+    UIFrameFactory.EnableSpellPickup(button, addon)
+
     RegisterMasque(button, actualIconSize, profile)
 
     return button
+end
+
+--- A shown spell that is on no action bar can be dragged off its icon and dropped on one.
+--- Every icon that takes the mouse offers it: the queue, the defensive icons, the interrupt
+--- and Threat buttons. Where an out-of-combat click layer covers an icon, the layer hands the
+--- drag down to it (UIPrecombatOverlay).
+--- Only then: an icon whose spell has a key, or sits on a bar somewhere, does nothing on a
+--- drag, so the panel behaves as before. The spell id is the queue's own (a plain number),
+--- and the pickup is the spellbook's own call; whether the game allows it in combat is the
+--- game's answer, so a refusal is swallowed and the icon simply stays put. A locked or
+--- click-through panel takes no drag, this one included (Alt-drag moves a click-through panel).
+--- Never in combat: this addon changes action bars out of combat only (ActionBarScanner.PlaceSpells),
+--- and a pickup the game blocked would raise its "interface action failed" notice.
+function UIFrameFactory.EnableSpellPickup(button, addon)
+    button.canPickupSpell = true   -- the renderer marks only icons that offer the drag
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", function(self)
+        if (self.spellPresence ~= "absent" and self.spellPresence ~= "ignored")
+           or not self.spellID or self.isItem then return end
+        if InCombatLockdown() then return end
+        if IsPanelLocked(addon and addon.GetProfile and addon:GetProfile()) then return end
+        if not (C_Spell and C_Spell.PickupSpell) then return end
+        pcall(C_Spell.PickupSpell, self.spellID)
+    end)
 end
 
 function UIFrameFactory.UpdateFrameSize(addon)
@@ -2007,6 +2058,16 @@ function UIFrameFactory.UpdateFrameSize(addon)
         addon.mainFrame:SetSize(firstIconSize, totalLength + grabTabSpacing)
     else
         addon.mainFrame:SetSize(totalLength + grabTabSpacing, firstIconSize)
+    end
+
+    -- The rebuilt icons and detached frame are mouse-enabled again, and the renderer applies
+    -- the interaction mode only on a mode change: drop its memo so they get the mode back.
+    -- Applied here rather than left to the next render pass, which makes the same calls but
+    -- is idle while the display is paused.
+    local UIRenderer = LibStub("JustAC-UIRenderer", true)
+    if UIRenderer and UIRenderer.ResetInteractionMode then
+        UIRenderer.ResetInteractionMode()
+        UIRenderer.ApplyInteractionMode(addon, profile)
     end
 end
 

@@ -56,7 +56,8 @@ function Overlay.CreateTabArgs(addon)
                     -- attackable target's nameplate, so that value is structurally
                     -- identical to "Always" (a legacy saved value reads as Always).
                     queueVisibility = W.select(addon, "nameplateOverlay.queueVisibility", {
-                        name = L["Queue Visibility"], desc = L["Nameplate Queue Visibility desc"],
+                        -- Scope note appended, not merged, so translated tooltips stay intact.
+                        name = L["Queue Visibility"], desc = L["Nameplate Queue Visibility desc"] .. "\n\n" .. L["Overlay Hide Note"],
                         order = 2, width = "double", default = "always",
                         values = {
                             always     = L["Always"],
@@ -77,7 +78,7 @@ function Overlay.CreateTabArgs(addon)
                         disabled = overlayDisabled,
                     }),
                     hideWhenMounted = W.toggle(addon, "nameplateOverlay.hideWhenMounted", {
-                        name = L["Hide When Mounted"], desc = L["Hide When Mounted desc"],
+                        name = L["Hide When Mounted"], desc = L["Hide When Mounted desc"] .. "\n\n" .. L["Overlay Hide Note"],
                         order = 3, width = "full",
                         onSet = function() addon:ForceUpdateAll() end,
                         disabled = overlayDisabled,
@@ -120,7 +121,7 @@ function Overlay.CreateTabArgs(addon)
                         disabled = overlayDisabled,
                     }),
                     opacity = W.range(addon, "nameplateOverlay.opacity", {
-                        name = L["Frame Opacity"], desc = L["Frame Opacity desc"],
+                        name = L["Frame Opacity"], desc = L["Nameplate Frame Opacity desc"],
                         order = 15, width = "normal", min = 0.1, max = 1.0, step = 0.05, default = 1.0,
                         onSet = function() addon:ForceUpdateAll() end,
                         disabled = overlayDisabled,
@@ -154,12 +155,6 @@ function Overlay.CreateTabArgs(addon)
                         order = 12, width = "normal", default = "shared",
                         values = W.GLOW_VALUES_SHARED,
                         sorting = W.GLOW_SORTING_SHARED,
-                        onSet = function() addon:ForceUpdate() end,
-                        disabled = overlayDisabled,
-                    }),
-                    queueDesaturation = W.range(addon, "nameplateOverlay.queueIconDesaturation", {
-                        name = L["Queue Icon Fade"], desc = L["Queue Icon Fade desc"],
-                        min = 0, max = 1.0, step = 0.05, order = 13, width = "normal", default = 0,
                         onSet = function() addon:ForceUpdate() end,
                         disabled = overlayDisabled,
                     }),
@@ -252,7 +247,7 @@ function Overlay.CreateTabArgs(addon)
     }
     -- One reset for the whole surface panel (the former per-sub-tab resets merged).
     tab.args.resetHeader, tab.args.resetDefaults =
-        W.resetButton(990, L["Reset General desc"], function()
+        W.resetButton(990, L["Reset Page desc"]:format(L["Nameplate Overlay"]), function()
             local npo = addon.db.profile.nameplateOverlay
             -- Values come from the real defaults table, never re-typed here: a second
             -- hand-written copy is what let this list drift out of sync with JustAC.lua.
@@ -269,7 +264,6 @@ function Overlay.CreateTabArgs(addon)
             npo.firstIconScale        = D.firstIconScale
             npo.glowMode              = D.glowMode
             npo.showGlow              = nil  -- clear legacy key
-            npo.queueIconDesaturation = D.queueIconDesaturation
             npo.showDefensives       = D.showDefensives
             npo.defensiveDisplayMode  = D.defensiveDisplayMode
             npo.maxDefensiveIcons     = D.maxDefensiveIcons

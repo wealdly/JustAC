@@ -102,10 +102,14 @@ def main():
     # A refused ("immune") self-recast: SENT without SUCCEEDED starts nothing, and a later
     # unrelated success does not pick it up.
     lua.execute('DE.NoteSpellcastSent("Me", "g3", 17); DE.NoteSpellcastSent("Me", "g4", 2061)')
-    check('DE.NoteSpellcastSucceeded("g3") == false and Queue() == "17,2061"')
+    check('DE.NoteSpellcastSucceeded("g4") == false and Queue() == "17,2061"')
 
-    # A confirmed self-shield (any rank) parks it behind ready spells for 15s.
-    lua.execute('DE.NoteSpellcastSent("Me", "g5", 10901)')
+    # A confirmed self-shield (any rank) parks it behind ready spells for 15s. Another press
+    # sent before it succeeds (an off-global ability, a second macro line, an unreadable
+    # one) does not disarm it.
+    lua.execute('DE.NoteSpellcastSent("Me", "g5", 10901); DE.NoteSpellcastSent("Me", "g5b", 2061)')
+    lua.execute('DE.NoteSpellcastSent("Me", "g5c", secret); DE.NoteSpellcastSent("Ally", "g5d", 17)')
+    check('DE.NoteSpellcastSucceeded("g5b") == false and DE.NoteSpellcastSucceeded("g5d") == false')
     check('DE.NoteSpellcastSucceeded("g5") == true')
     check('DE.IsSelfLockedOut(17) and DE.IsSelfLockedOut(10901)')
     check('Queue():sub(1, 4) == "2061"')
@@ -253,7 +257,37 @@ def main():
     check('DE.NoteSpellcastSucceeded("s2") == true and DE.IsSelfLockedOut(1160)')
     lua.execute("within[10] = nil; DE.OnTargetChanged()")
     check('not DE.IsSelfLockedOut(1160)')   # no range read settles it: offered again
+    # A Cooldown Manager icon tracking the shout decides for the current target while the
+    # clock runs, whatever the distance; a silent icon leaves it to the radius rule.
+    lua.execute("""
+        profile.defensives.classSpells.PRIEST_F.defensiveSpells = {1160, 2061}
+        shoutIcon = nil
+        local hotIcon = MT.IsTrackedAuraActive
+        MT.IsTrackedAuraActive = function(id) if id == 1160 then return shoutIcon end return hotIcon(id) end
+        within[10] = false
+        DE.NoteSpellcastSent("", "s3", 6190)   -- any rank holds rank 1's icon
+    """)
+    check('DE.NoteSpellcastSucceeded("s3") == true and DE.IsSelfLockedOut(1160)')
+    lua.execute("shoutIcon = false; now = now + 0.1")
+    check('DE.IsSelfLockedOut(1160)')       # the cast's target: the icon trails the cast
+    lua.execute("shoutIcon = true; now = now + 0.1")
+    check('DE.IsSelfLockedOut(1160)')
+    lua.execute("DE.OnTargetChanged(); now = now + 0.1")   # a far target that has it: held
+    check('DE.IsSelfLockedOut(1160)')
+    lua.execute("shoutIcon = false; DE.OnTargetChanged(); now = now + 0.1")
+    check('not DE.IsSelfLockedOut(1160) and Queue():sub(1, 4) == "1160"')   # a new target without it: offered at once
+    lua.execute("shoutIcon = true; DE.OnTargetChanged(); now = now + 0.1")
+    check('DE.IsSelfLockedOut(1160)')       # back to one that has it: the clock was kept
+    lua.execute("shoutIcon = secret; now = now + 0.1")
+    check('DE.IsSelfLockedOut(1160)')       # silent after a held answer: still held
+    lua.execute("shoutIcon = nil; within[10] = false; DE.OnTargetChanged(); now = now + 0.1")
+    check('not DE.IsSelfLockedOut(1160)')   # silent on a new far target: the radius rule
+    lua.execute('shoutIcon = true; DE.NoteSpellcastSent("", "s4", 1160)')
+    check('DE.NoteSpellcastSucceeded("s4") == true')
+    lua.execute("now = now + 46")
+    check('not DE.IsSelfLockedOut(1160)')   # the clock ends the hold, whatever the icon says
     # A heal over time held on yourself is not dropped by a new target.
+    lua.execute("MT.IsTrackedAuraActive = function(id) if id == 139 then return iconSays end end")
     lua.execute("profile.defensives.classSpells.PRIEST_F.defensiveSpells = {139, 2061}")
     lua.execute('DE.NoteSpellcastSent("Me", "x3", 139)')
     check('DE.NoteSpellcastSucceeded("x3") == true')

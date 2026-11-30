@@ -39,6 +39,12 @@ local OOC_EVENT_DIRTY_THROTTLE = 0.2     -- Coalesce OOC cooldown/usability even
 local lastOOCDirtyEvent = 0
 local OOC_ACTIONBAR_THROTTLE = 0.25      -- Coalesce OOC action-bar churn (cities/macros)
 local lastOOCActionBarEvent = 0
+-- Bar changes not yet invalidated. The out-of-combat throttle swallows events, not their
+-- invalidation: OnUpdateTick replays it once the window closes, or the next processed
+-- event carries it.
+local pendingActionBarFlush = false
+local pendingActionBarMacros = false   -- an event with no single slot: every macro parse
+local pendingActionBarSlots = {}       -- [slot] = true: that slot's macro parses only
 local lastPartyLowCount = 0              -- Edge detector for the party-health handler
 
 -- CVar cache (only needed by OnUpdateTick, but kept here for co-location with the rest)
@@ -79,21 +85,18 @@ local defaults = {
         showFlash = true,                 -- Flash icon on matching key press
         showUsabilityTint = true,         -- Tint icons by state (blue=no resources, gray=unavailable)
         showImportantCastCue = false,     -- Warn when a nearby mob casts an engine-flagged "important" spell
-        showCastingHighlight = true,      -- White border on icon while its spell is actively being cast
-        greyOutWhileCasting = true,       -- Grey out icons while the player is casting or channeling a spell
+        greyOutWhileCasting = true,       -- Casting Feedback: grey other icons while casting or channeling;
+                                          -- the cast spell stays full color with its fill and white border
         firstIconScale = 1.0,
-        queueIconDesaturation = 0,
         frameOpacity = 1.0,            -- Global opacity for entire frame (0.0-1.0)
         hideQueueWhenMounted = false,  -- Hide the queue while mounted
         displayMode = "queue",         -- "disabled" / "queue" / "overlay" / "both"
         queueVisibility = "always",    -- "always", "combatOnly", or "requireHostile"
         hideIn = {},                   -- content kinds the panel is hidden in: hideIn.raid = true (see BlizzardAPI.GetContentType)
-        hideItemAbilities = false,     -- Hide equipped item abilities (trinkets, tinkers)
         panelInteraction = "unlocked",    -- "unlocked", "locked", "clickthrough"
         clickToCastOOC = true,            -- Left-click defensive-queue icons out of combat to cast/use them
         queueOrientation = "LEFT",        -- Queue growth direction: LEFT, RIGHT, UP, DOWN
         targetFrameAnchor = "DISABLED",     -- Anchor to target frame: DISABLED, TOP, BOTTOM, LEFT, RIGHT
-        showSpellbookProcs = true,        -- Show procced spells from spellbook (not just rotation list)
         -- Queue-ordering settings: apply to positions 2+ of both the custom list and
         -- Blizzard's default rotation. All smart ordering off = exact source order.
         orderProcsFirst = true,           -- Surface procced abilities ahead of source order
@@ -103,7 +106,6 @@ local defaults = {
         prioritizeOwnTargets = false,  -- hold burst/DoTs on untagged or others' mobs not on you
         efficiencyManaThreshold = 40,
         efficiencyRecoverySeconds = 10,
-        includeHiddenAbilities = true,    -- Let the pick name abilities with no visible bar button
         blacklistedSpells = {},            -- Per-spec spell blacklist: blacklistedSpells["WARRIOR_1"] = {[spellID] = true}
         hotkeyOverrides = {},             -- Profile-level hotkey display overrides (included in profile copy)
         interruptMode = "kickPrefer",      -- Interrupt reminder mode: "disabled", "kickOnly", "kickPrefer", "ccPrefer"
@@ -123,9 +125,6 @@ local defaults = {
         -- Cue dots on queue icons. showMoveCastDot is deliberately NOT declared here:
         -- nil means "per-spec auto" (ranged/healer on, melee off) - see MoveCastDotEnabled.
         -- promoteOnTheMove is left undeclared for the same reason (SpellQueue.OnTheMoveEnabled).
-        -- Off by default: the arrow keys off AC re-recommending an active DoT, and not
-        -- every spec's rotation re-recommends on those terms - unreliable spec-dependent.
-        showDotSpreadArrow = false,        -- Switch-target arrow on the AC slot when its DoT is already up
         showOffGcdDot = false,             -- Amber dot marking off-GCD (weave-in) abilities
         -- Tank maintenance slot + crowd-control escape (defensive "position 0")
         showMaintenanceSlot = true,        -- Tank mitigation-upkeep slot (tank specs, combat only)
@@ -145,13 +144,13 @@ local defaults = {
         hideCdmUtility = false,            -- Hide the Utility Cooldowns viewer
         hideCdmTrackedBuff = false,        -- Hide the Tracked Buffs viewer
         hideCdmTrackedBar = false,         -- Hide the Tracked Bars viewer
-        -- Text overlay settings: apply universally to all icons (main queue, defensive, nameplate, interrupt)
+        -- Text overlay settings: apply universally to all icons (main queue, defensive, nameplate, interrupt).
+        -- Color has no control (Reset still writes it); positions are fixed: hotkey top right, count bottom right.
         textOverlays = {
             hotkey = {
                 show      = true,
                 fontScale = 1.0,
                 color     = {r = 1, g = 1, b = 1, a = 1},
-                anchor    = "TOPRIGHT",    -- TOPRIGHT, TOPLEFT, TOP, CENTER, BOTTOMRIGHT, BOTTOMLEFT
                 modifierEmphasis = true,   -- Held Shift/Ctrl/Alt: glow the modifier on binds it fires, dim the rest
             },
             cooldown = {
@@ -164,7 +163,6 @@ local defaults = {
                 show      = true,
                 fontScale = 1.0,
                 color     = {r = 1, g = 1, b = 1, a = 1},
-                anchor    = "BOTTOMRIGHT", -- BOTTOMRIGHT, BOTTOMLEFT, BOTTOM
             },
         },
         -- Nameplate Overlay feature (independent queue cluster on target nameplate)
@@ -177,7 +175,6 @@ local defaults = {
             opacity           = 1.0, -- icon opacity (0.1–1.0)
             glowMode          = "shared",
             firstIconScale    = 1.0,
-            queueIconDesaturation = 0,
             queueVisibility   = "always", -- "always", "combatOnly", or "requireHostile"
             hideIn            = {},       -- content kinds the overlay is hidden in (see profile.hideIn)
             hideWhenMounted   = false,
@@ -189,17 +186,10 @@ local defaults = {
             showHealthBar        = true,
             showPetHealthBar     = true,
             showPowerBar         = false,  -- Resource bar (primary power + segmented point resource); anchors to the health bars
-            -- Overlay-specific overrides (icons are smaller, so labels may need different sizing/positioning)
-            textOverlays = {
-                hotkey   = { fontScale = 1.0 },
-                cooldown = { fontScale = 1.0 },
-                charges  = { fontScale = 1.0 },
-            },
         },
         -- Defensives feature (two tiers: self-heals and major cooldowns)
         defensives = {
             enabled = true,
-            showProcs = true,         -- Show procced defensives (Victory Rush, free heals) at any health
             threatCues = false,       -- Forever, opt-in: the Threat button (threat drop / taunt / threat boost)
             emergencyPotionChoice = 0, -- Emergency healing potion pick (0 = automatic/highest)
             position = "SIDE1",       -- SIDE1 (health bar side) or SIDE2 (legacy saved "LEADING" reads as SIDE1)
@@ -213,12 +203,6 @@ local defaults = {
             itemSettings = {},        -- Per-item settings: itemSettings[itemID] = {linkedAura=spellID, combatHide=bool}
             spellSettings = {},       -- Per-spell settings: spellSettings[spellID] = {procPriority=bool, alwaysShow=bool, holdUntilCharged=bool}
             displayMode = "always", -- "healthBased" (show when low), "combatOnly" (always in combat), "always"
-            -- Hold back panic buttons (bubbles / big instant heals / potions) above the
-            -- low-health threshold. ON by default: at 80% health a bubble or a Lay on Hands is
-            -- never the right press, so listing it live is bad advice. Safe to default on only
-            -- since pre-emptive walls were exempted (tier 4 in SpellDB.GetDefenseTier) - before
-            -- that this also parked Shield Wall and friends, which you press BEFORE the hit.
-            hideEmergencyUntilLow = true,
             glowMode = "shared", -- "shared" (follow the top-level glowMode), or its own "all"/"primaryOnly"/"procOnly"/"none"
             detached = false,                                    -- Give defensives their own independent draggable frame
             detachedPosition = { point = "CENTER", x = 0, y = 100 }, -- Saved position of the detached defensive frame
@@ -245,7 +229,6 @@ local defaults = {
         gapClosers = {
             enabled = true,
             farOnly = true,           -- Only suggest when the gap is real (not merely out of melee)
-            showGlow = true,          -- Glow on gap-closer icons (when enabled)
             classSpells = {},         -- Per-spec spell lists: classSpells["WARRIOR_1"] = {100, 6544}
         },
     },
@@ -378,6 +361,28 @@ local function MigrateLegacySettings(profile)
     profile.panelLocked = nil
     -- Retired: the "keep off action bars" declaration changed nothing by itself.
     profile.engineHideIntent = nil
+    -- Retired: the switch-target arrow asked the player to change targets and never
+    -- fired reliably; it has had no control since 5.7.0.
+    profile.showDotSpreadArrow = nil
+    -- Retired: Queue Icon Fade (desaturation for slots 2+); every slot shows full color.
+    profile.queueIconDesaturation = nil
+    if npo then npo.queueIconDesaturation = nil end
+    -- Retired: Show Gap-Closer Glow; the gap closer follows each surface's primary glow.
+    if profile.gapClosers then profile.gapClosers.showGlow = nil end
+    -- Retired: Include Hidden; the game's pick may always name an ability with no
+    -- visible button (Never suggested hides one).
+    profile.includeHiddenAbilities = nil
+    -- Retired: Include Item Abilities; it never reached custom-list items.
+    profile.hideItemAbilities = nil
+    -- Retired: Include Spellbook Procs; Procs first adds glowing procs by itself.
+    profile.showSpellbookProcs = nil
+    if profile.defensives then
+        -- Retired: Include Procced Defensives; Proc Priority off holds back one proc.
+        profile.defensives.showProcs = nil
+        -- Retired: Emergency Heals Wait Until Low Health; Auto always uses each spell's
+        -- own wait (Wait until below: Never keeps one button live).
+        profile.defensives.hideEmergencyUntilLow = nil
+    end
     -- Migrate legacy hotkey show/hide settings → per-queue textOverlays.hotkey.show (one-time)
     -- Main queue: showOffensiveHotkeys → textOverlays.hotkey.show
     -- NOTE: defensives.showHotkeys is deliberately dropped, not migrated - it was a
@@ -434,18 +439,16 @@ local function MigrateLegacySettings(profile)
         end
         profile.defensives.showFlash = nil
     end
-    -- textOverlays: overlay had full parallel copy → central show/color/anchor, keep overlay fontScale
-    if npo and npo.textOverlays then
-        local npoOv = npo.textOverlays
-        -- Strip centralized fields from overlay (show, color, anchor are now central)
-        for _, key in ipairs({"hotkey", "cooldown", "charges"}) do
-            if npoOv[key] then
-                npoOv[key].show = nil
-                npoOv[key].color = nil
-                npoOv[key].anchor = nil
-                -- fontScale stays: the overlay keeps its own label sizing.
-            end
-        end
+    -- textOverlays: the overlay once kept a full parallel copy, then its own font scales.
+    -- Retired: nameplate labels use the central textOverlays (font scale included), so
+    -- the whole overlay block goes. Its values are not copied into the central keys,
+    -- which would change main-queue text the player never touched.
+    if npo then npo.textOverlays = nil end
+    -- Retired: label positions are fixed (hotkey top right, count bottom right).
+    local overlays = profile.textOverlays
+    if overlays then
+        if overlays.hotkey then overlays.hotkey.anchor = nil end
+        if overlays.charges then overlays.charges.anchor = nil end
     end
     -- showHealthBar/showPetHealthBar: General tab fallbacks → defensives owns these
     if profile.showHealthBar == true and profile.defensives and not profile.defensives.enabled then
@@ -559,14 +562,19 @@ local function MigrateSharedGlow(profile)
     end
 end
 
--- Merge the retired split toggles: channel grey-out folded into the casting toggle,
--- range tint folded into the usability tint. An explicit false on either half keeps
--- the merged toggle off (the user disliked the effect; don't force it back on).
+-- Merge the retired split toggles: channel grey-out and the casting highlight folded
+-- into the casting toggle, range tint folded into the usability tint. An explicit false
+-- on either half keeps the merged toggle off (the user disliked the effect; don't force
+-- it back on).
 local function MigrateMergedToggles(profile)
     if profile.greyOutWhileChanneling == false then
         profile.greyOutWhileCasting = false
     end
     profile.greyOutWhileChanneling = nil
+    if profile.showCastingHighlight == false then
+        profile.greyOutWhileCasting = false
+    end
+    profile.showCastingHighlight = nil
     if profile.showRangeTint == false then
         profile.showUsabilityTint = false
     end
@@ -582,6 +590,15 @@ local function MigrateContextOrder(profile)
         profile.contextOrder = "off"
     end
     profile.orderContextAware = nil
+end
+
+-- The Order select offers three of the four combinations of orderExact and
+-- orderSinkCooldowns. The fourth (adapting while unavailable abilities keep their place)
+-- becomes Adapt, the default the select shows for it.
+local function MigrateOrderMode(profile)
+    if not profile.orderExact and profile.orderSinkCooldowns == false then
+        profile.orderSinkCooldowns = true
+    end
 end
 
 -- Migrate legacy nameplateOverlay.showGlow bool → nameplateOverlay.glowMode.
@@ -613,6 +630,7 @@ function JustAC:NormalizeSavedData()
     MigrateDefensiveDisplayMode(profile)
     MigrateOverlayGlowMode(profile)
     MigrateContextOrder(profile)
+    MigrateOrderMode(profile)
     MigrateMergedToggles(profile)
     MigrateSharedGlow(profile)
 end
@@ -742,8 +760,8 @@ function JustAC:OnEnable()
         UNIT_SPELLCAST_SENT          = "OnSpellcastSent",
         UNIT_SPELLCAST_START         = "OnPlayerCastChanged",
         UNIT_SPELLCAST_STOP          = "OnPlayerCastChanged",
-        UNIT_SPELLCAST_DELAYED       = "OnPlayerCastDelayed",
         UNIT_COMBAT                  = "OnPlayerCombatHit",
+        CHAT_MSG_MONSTER_EMOTE       = "OnMonsterEmote",
         UNIT_SPELLCAST_CHANNEL_START = "OnPlayerChannelChanged",
         UNIT_SPELLCAST_CHANNEL_STOP  = "OnPlayerChannelChanged",
         UNIT_PET                     = "OnPetChanged",
@@ -803,8 +821,9 @@ function JustAC:OnEnable()
     uf:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
     uf:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
     if BlizzardAPI and BlizzardAPI.IsForever and BlizzardAPI.IsForever() then
-        uf:RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player")
         uf:RegisterUnitEvent("UNIT_COMBAT", "player")
+        -- An enemy near you starting to flee (SpellQueue.NoteMonsterEmote).
+        uf:RegisterEvent("CHAT_MSG_MONSTER_EMOTE")
     end
     uf:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
     uf:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
@@ -1078,6 +1097,11 @@ function JustAC:RefreshConfig()
     if SpellQueue and SpellQueue.InvalidateBurstTriggers then
         SpellQueue.InvalidateBurstTriggers()
     end
+    -- Forever: Play Style lives on the profile, so the list it picks is chosen again.
+    local RotationImport = LibStub("JustAC-RotationImport", true)
+    if RotationImport and RotationImport.InvalidateLookup then
+        RotationImport.InvalidateLookup()
+    end
     -- FULL rotation invalidation (no keepSetupIfUnchanged): Always Show / Hold Until
     -- Charged pins live on the profile, and the setup pass that resolves them is
     -- skipped for an unchanged spec-level list - a profile switch must force it.
@@ -1103,7 +1127,8 @@ function JustAC:RefreshConfig()
         end
     end
     if UINameplateOverlay then
-        UINameplateOverlay.Destroy(self)
+        -- A rebuild, not a turn-off: keep the forced nameplate settings in place.
+        UINameplateOverlay.Destroy(self, true)
         UINameplateOverlay.Create(self)
     end
 
@@ -1461,7 +1486,7 @@ function JustAC:PLAYER_ENTERING_WORLD()
     -- Re-check whether the standard TargetFrame is active (addons may replace it)
     if TargetFrameAnchor then TargetFrameAnchor.InvalidateCache() end
     -- Re-assert target frame anchor after loading screens (WoW can reset frame positions)
-    if TargetFrameAnchor then TargetFrameAnchor.UpdateTargetFrameAnchor(self) end
+    if TargetFrameAnchor then TargetFrameAnchor.UpdateTargetFrameAnchor(self, true) end
 
     -- Docking state decides whether the target health bar is built at all (it would
     -- duplicate the target frame's own readout), and the re-check above can flip it -
@@ -1578,6 +1603,10 @@ function JustAC:OnCombatEvent(event)
         if BlizzardAPI and BlizzardAPI.PreCacheRotationCooldowns then
             BlizzardAPI.PreCacheRotationCooldowns()
         end
+        -- The defensive list too: a talent or spec event in the fight wiped the same cache.
+        if DefensiveEngine and DefensiveEngine.PreCacheDefensiveCooldowns then
+            DefensiveEngine.PreCacheDefensiveCooldowns(self)
+        end
         -- Check if custom queue is stale (rotation changed since last snapshot)
         if CustomQueueOpts and CustomQueueOpts.CheckStaleNotification then
             CustomQueueOpts.CheckStaleNotification(self)
@@ -1629,6 +1658,9 @@ function JustAC:OnSpecChange(event, unit)
                 end
             end
             self:EnterDisabledMode()
+            -- The General page names a disabled spec; redraw it if the panel is open.
+            local AceConfigRegistry = LibStub("AceConfigRegistry-3.0", true)
+            if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end
             return
         end
 
@@ -1800,6 +1832,9 @@ function JustAC:OnUnitAura(event, unit, updateInfo)
         -- by lastAuraInvalidation - safe even in heavy multi-aura combat.
         if UnitAffectingCombat("player") and self.updateTimeLeft then
             self.updateTimeLeft = 0
+            -- Let that tick build. Inside the queue's own floor it would redraw the old
+            -- list and push the real rebuild a full period out.
+            if SpellQueue and SpellQueue.ForceUpdate then SpellQueue.ForceUpdate() end
         end
     end
 end
@@ -1811,29 +1846,23 @@ function JustAC:OnMacrosUpdated()
     self:ForceUpdate()
 end
 
-function JustAC:OnActionBarChanged(event, slot)
-    local inCombat = UnitAffectingCombat("player")
-    if not inCombat then
-        local now = GetTime()
-        if (now - lastOOCActionBarEvent) < OOC_ACTIONBAR_THROTTLE then
-            spellQueueDirty = true
-            defensiveQueueDirty = true
-            return
-        end
-        lastOOCActionBarEvent = now
-    end
-
+--- Run the invalidation for every bar change noted since the last one, then wake the queue.
+local function ProcessActionBarChanges(self, inCombat)
+    pendingActionBarFlush = false
     -- ACTIONBAR_SLOT_CHANGED fires constantly in cities (dynamic macro icons
     -- re-evaluating). A single-slot change only drops that slot's parsed macros;
     -- hotkey caches are spell-keyed so they're always cleared (a slot change can
     -- move a spell's best keybind), but they rebuild from the warm macro cache.
-    if event == "ACTIONBAR_SLOT_CHANGED" and slot and slot > 0
-        and MacroParser and MacroParser.InvalidateMacroSlot then
-        MacroParser.InvalidateMacroSlot(slot)
-        self:InvalidateCaches({hotkeys = true})
-    else
+    if pendingActionBarMacros or not (MacroParser and MacroParser.InvalidateMacroSlot) then
         self:InvalidateCaches({hotkeys = true, macros = true})
+    else
+        for changedSlot in pairs(pendingActionBarSlots) do
+            MacroParser.InvalidateMacroSlot(changedSlot)
+        end
+        self:InvalidateCaches({hotkeys = true})
     end
+    pendingActionBarMacros = false
+    wipe(pendingActionBarSlots)
     if BlizzardAPI and BlizzardAPI.InvalidateSlotUsabilityCache then
         BlizzardAPI.InvalidateSlotUsabilityCache()
     end
@@ -1847,7 +1876,7 @@ function JustAC:OnActionBarChanged(event, slot)
         spellQueueDirty = true
     else
         -- Forever: the rotation pool IS the action bars (no Assisted Combat), so a
-        -- rearranged bar is a changed pool. OOC only, already throttled above, and the
+        -- rearranged bar is a changed pool. OOC only, already throttled, and the
         -- re-query rebuilds setup only when the list really changed (macro-icon churn).
         if SpellQueue and SpellQueue.InvalidateRotationCache
            and BlizzardAPI and BlizzardAPI.HasGamePick and not BlizzardAPI.HasGamePick() then
@@ -1855,6 +1884,32 @@ function JustAC:OnActionBarChanged(event, slot)
         end
         self:ForceUpdate()
     end
+end
+
+function JustAC:OnActionBarChanged(event, slot)
+    -- A page flip changes which slots the main bar's keys press. Ahead of the throttle:
+    -- the scanner's page state must never be left on the old page.
+    if event == "ACTIONBAR_PAGE_CHANGED" and ActionBarScanner and ActionBarScanner.OnBarPageChanged then
+        ActionBarScanner.OnBarPageChanged()
+    end
+    if event == "ACTIONBAR_SLOT_CHANGED" and slot and slot > 0 then
+        pendingActionBarSlots[slot] = true
+    else
+        pendingActionBarMacros = true
+    end
+    pendingActionBarFlush = true
+
+    local inCombat = UnitAffectingCombat("player")
+    if not inCombat then
+        local now = GetTime()
+        if (now - lastOOCActionBarEvent) < OOC_ACTIONBAR_THROTTLE then
+            spellQueueDirty = true
+            defensiveQueueDirty = true
+            return
+        end
+        lastOOCActionBarEvent = now
+    end
+    ProcessActionBarChanges(self, inCombat)
 end
 
 function JustAC:OnSpecialBarChanged()
@@ -1923,8 +1978,9 @@ function JustAC:OnEncounterStart()
     end
     -- Same 12.0.5 re-randomization affects the DoT tracker's target-debuff instance
     -- IDs; drop them so stale entries can't briefly mis-report a DoT as still live.
-    if DotTracker and DotTracker.Reset then
-        DotTracker.Reset()
+    -- Only the ids: a DoT cast as the pull began keeps its timer (a full reset offered it again).
+    if DotTracker and DotTracker.FlushInstances then
+        DotTracker.FlushInstances()
     end
     -- And the maintenance slot's aura bindings: a stale instance dying reads as the
     -- buff dropping, which is the false "re-press" glow that module guards against.
@@ -2105,6 +2161,7 @@ function JustAC:OnEquipmentChanged(event, slot, hasCurrent)
     local RotationImport = LibStub("JustAC-RotationImport", true)
     if RotationImport and RotationImport.OnGearChanged then RotationImport.OnGearChanged() end
     if SpellQueue and SpellQueue.InvalidateRotationCache then SpellQueue.InvalidateRotationCache() end
+    if SpellQueue and SpellQueue.OnEquipmentChanged then SpellQueue.OnEquipmentChanged() end
     if SpellSearch and SpellSearch.InvalidateSpellbookCache then SpellSearch.InvalidateSpellbookCache() end
     -- A macro's [equipped:] branches decide which spell its key casts.
     self:InvalidateCaches({macros = true, hotkeys = true})
@@ -2128,11 +2185,11 @@ end
 -- and only for spells with a SpellDB.SELF_LOCKOUTS entry. See DefensiveEngine.
 function JustAC:OnSpellcastSent(event, unit, target, castGUID, spellID)
     if unit ~= "player" then return end
-    -- The player's own press is a reason for the first slot to change at once.
-    if SpellQueue and SpellQueue.NoteLeadEvent then SpellQueue.NoteLeadEvent() end
     if DefensiveEngine and DefensiveEngine.NoteSpellcastSent then
         DefensiveEngine.NoteSpellcastSent(target, castGUID, spellID)
     end
+    -- Lets the DoT tracker tell a cast whose target changed before it landed.
+    if DotTracker and DotTracker.NoteCastSent then DotTracker.NoteCastSent(spellID, castGUID) end
 end
 
 function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
@@ -2150,7 +2207,6 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
     end
 
     if BlizzardAPI and BlizzardAPI.NoteOwnCast then BlizzardAPI.NoteOwnCast(spellID) end
-    if SpellQueue and SpellQueue.NoteLeadEvent then SpellQueue.NoteLeadEvent() end
     if SpellQueue and SpellQueue.NoteLandingCast then SpellQueue.NoteLandingCast(spellID) end
     local FightWindow = LibStub("JustAC-FightWindow", true)
     if FightWindow and UnitAffectingCombat("player") then FightWindow.Used(spellID) end
@@ -2171,7 +2227,7 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
     -- to re-surface it, that opener went untimed (leaving combat resets the tracker).
     if (UnitAffectingCombat("player") or (BlizzardAPI and BlizzardAPI.IsForever()))
         and DotTracker and DotTracker.OnCastSucceeded then
-        DotTracker.OnCastSucceeded(spellID)
+        DotTracker.OnCastSucceeded(spellID, castGUID)
     end
 
     -- Arm the maintenance-buff bridge. NOT combat-gated, unlike the DoT tracker: binding the
@@ -2212,7 +2268,7 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
         -- the target as CC-immune, suppressing CC fallbacks (e.g. Blind after Kick).
         if BlizzardAPI and BlizzardAPI.NotifyCCCastOnTarget
             and not (SpellDB and SpellDB.IsInterruptTypeSpell(spellID)) then
-            BlizzardAPI.NotifyCCCastOnTarget()
+            BlizzardAPI.NotifyCCCastOnTarget(spellID)
         end
     end
 
@@ -2244,12 +2300,6 @@ function JustAC:OnPlayerCastChanged(event, unit, castGUID, spellID)
     end
 end
 
-function JustAC:OnPlayerCastDelayed(event, unit)
-    if BlizzardAPI.IsSecretValue(unit) or unit ~= "player" or not UnitAffectingCombat("player") then return end
-    if SpellQueue and SpellQueue.NotePushback then SpellQueue.NotePushback() end
-    self:MarkQueueDirty()
-end
-
 -- A hit on the player (Forever only). Only the action and flag are read; the amount is a secret
 -- value. A hit fully soaked by a shield carries the ABSORB flag: it pushes no cast back, and it
 -- shows a shield is absorbing now, so the unabsorbed hits before it no longer predict pushback.
@@ -2264,6 +2314,14 @@ function JustAC:OnPlayerCombatHit(event, unit, action, flagText)
         return
     end
     if SpellQueue and SpellQueue.NoteIncomingHit and SpellQueue.NoteIncomingHit() then
+        self:MarkQueueDirty()
+    end
+end
+
+-- A creature emote (Forever only): an enemy near you starting to flee lets a point-blank attack
+-- lead for a moment. Only the text is read.
+function JustAC:OnMonsterEmote(event, text)
+    if SpellQueue and SpellQueue.NoteMonsterEmote and SpellQueue.NoteMonsterEmote(text) then
         self:MarkQueueDirty()
     end
 end
@@ -2479,6 +2537,16 @@ local function OnUpdateTick(_, elapsed)
         JustAC.isDragging = false
     end
 
+    -- Replay the invalidation of bar events the out-of-combat throttle swallowed. Stamped
+    -- like a processed event so churn still costs one pass per window.
+    if pendingActionBarFlush then
+        local flushNow = GetTime()
+        if (flushNow - lastOOCActionBarEvent) >= OOC_ACTIONBAR_THROTTLE then
+            lastOOCActionBarEvent = flushNow
+            ProcessActionBarChanges(JustAC, UnitAffectingCombat("player"))
+        end
+    end
+
     -- Early exit: skip all work if UI is completely hidden (saves CPU when mounted, etc.)
     local mainFrame = JustAC.mainFrame
     local mainHidden = not mainFrame or not mainFrame:IsShown()
@@ -2615,7 +2683,7 @@ function JustAC:UpdateFrameSize()
     if UIHealthBar and UIHealthBar.UpdatePowerSize then UIHealthBar.UpdatePowerSize(self) end
     -- Re-apply target frame anchor after resize (SetSize doesn't move the frame, but
     -- the anchor guard IsShown check may not have fired before the first render)
-    if TargetFrameAnchor then TargetFrameAnchor.UpdateTargetFrameAnchor(self) end
+    if TargetFrameAnchor then TargetFrameAnchor.UpdateTargetFrameAnchor(self, true) end
     -- AFTER the anchor pass, never before: whether the target bar gets built at all depends
     -- on targetframe_anchored, and this call is what several config paths (layout reset,
     -- profile switch) rely on to rebuild it. Reading the flag first would build against the

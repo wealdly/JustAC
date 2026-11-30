@@ -5,17 +5,18 @@ Pattern reference, not a current module/API inventory. Start with
 current registration versions, constants, exports and cache invalidation.
 Read only the section needed for the task.
 
+The binding Lua rules (indentation, naming, early returns, `LibStub(..., true)`,
+`pcall`, the `a and b or c` trap, secret values) live in
+[AGENTS.md Lua safety](../AGENTS.md#lua-safety). The examples below illustrate
+them; they do not restate them.
+
 ## Module System (LibStub)
 
 ### Module Registration Pattern
 ```lua
--- MUST: Use at top of every module file
-local ModuleName = LibStub:NewLibrary("JustAC-ModuleName", VERSION_NUMBER)
+-- At the top of every module file
+local ModuleName = LibStub:NewLibrary("JustAC-ModuleName", VERSION)
 if not ModuleName then return end
-
--- Example from SpellQueue.lua
-local SpellQueue = LibStub:NewLibrary("JustAC-SpellQueue", 40)
-if not SpellQueue then return end
 ```
 
 **Version Numbers:**
@@ -26,11 +27,10 @@ if not SpellQueue then return end
 
 ### Module Dependencies
 ```lua
--- MUST: Always check for nil with true parameter
 local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
 local FormCache = LibStub("JustAC-FormCache", true)
 
--- MUST: Validate before use
+-- Validate before use
 if not BlizzardAPI then return end
 if not FormCache or not FormCache.GetActiveForm then return end
 
@@ -77,13 +77,13 @@ return ModuleName
 
 ### Variables
 ```lua
--- SHOULD: camelCase (JustAC standard)
+-- camelCase locals
 local spellQueue = {}
 local lastUpdate = 0
 local cachedFormData = {}
 local bindingKeyCache = {}
 
--- MUST: Constants in UPPER_SNAKE_CASE
+-- UPPER_SNAKE constants
 local MAX_ACTION_SLOTS = 200
 local NUM_ACTIONBAR_BUTTONS = 12
 local CACHE_FLUSH_INTERVAL = 30
@@ -120,43 +120,13 @@ function BlizzardAPI.GetNextCastSpell()
 ```
 
 ### Modules
-```lua
--- MUST: PascalCase with "JustAC-" prefix for LibStub
-"JustAC-SpellDB"
-"JustAC-BlizzardAPI"
-"JustAC-FormCache"
-"JustAC-MacroParser"
-"JustAC-ActionBarScanner"
-"JustAC-RedundancyFilter"
-"JustAC-SpellQueue"
-"JustAC-UIHealthBar"
-"JustAC-UIAnimations"
-"JustAC-UIFrameFactory"
-"JustAC-UIRenderer"
-"JustAC-UINameplateOverlay"
-"JustAC-GapCloserEngine"
-"JustAC-BurstInjectionEngine"
-"JustAC-DefensiveEngine"
-"JustAC-DebugCommands"
-"JustAC-KeyPressDetector"
-"JustAC-TargetFrameAnchor"
-"JustAC-Options"  -- Options/Core.lua (assembly module)
--- Options sub-modules use: JustAC-OptionsGeneral, JustAC-OptionsStandardQueue, etc.
-```
+LibStub IDs are PascalCase with a `JustAC-` prefix, for example `"JustAC-SpellQueue"`
+or `"JustAC-BlizzardAPI"`. The full set is whatever `LibStub:NewLibrary("JustAC-...")`
+registers, loaded in [JustAC.toc](../JustAC.toc) order.
 
 ---
 
 ## Formatting Rules
-
-### Indentation
-```lua
--- MUST: 4 spaces per level, no tabs
-function myFunction()
-    if condition then
-        doSomething()
-    end
-end
-```
 
 ### Spacing
 ```lua
@@ -280,24 +250,19 @@ In raw entries, capture the addon from the enclosing scope
 WoW runs Lua 5.1, which enforces per-function limits AT COMPILE TIME. Exceeding
 one kills the ENTIRE file - it never executes, its `LibStub:NewLibrary` never
 runs, and the only visible symptom is a downstream "module not found" error.
-`tools/luasyntax.py` now counts upvalues per function (transitive, like the
-compiler): it hard-FAILS above 60 and WARNs from 55 up, so run it after every
-edit - the whole codebase currently sits below the warning line.
 
-- **60 upvalues per function** (hit in the field 2026-08: SpellQueue's
-  `GetCurrentSpellQueue` crossed 60 and the whole module vanished; the stage
-  decomposition brought it down to ~21). Every distinct module-local
-  referenced inside a function costs one slot. When adding functionality to a
-  large function, hang new helpers/state off the module table it already
-  captures (`SpellQueue.Foo(...)`, `SpellQueue._field`) instead of new
-  file-locals - module-table access reuses the existing upvalue. Scalars the
-  function sets for a helper to read belong in one state table (`rankState`
-  for the queue build's rank context), not in a row of file-locals. The
-  queue build `CategorizeAndAssembleRotation` reached 60 again in 2026-11 and
-  was brought back to 49 this way. `tools/test_lua_limits.py` fails at the
-  55 warning line for every file the TOC loads, so the margin is enforced.
-- **200 local variables per scope** - same failure mode; large files sit far
-  below this today.
+`python tools/test_lua_limits.py` enforces the margins for every file the TOC
+loads: 60 upvalues per function (hard limit), a warning line at 55, and a warning
+at 195 file-level (main-chunk) locals against the 200 cap. Run it after adding
+locals or upvalues.
+
+- **Upvalues:** every distinct module-local referenced inside a function costs
+  one slot. When growing a large function, hang new helpers and state off the
+  module table it already captures (`SpellQueue.Foo(...)`, `SpellQueue._field`)
+  instead of new file-locals; module-table access reuses the existing upvalue.
+  Scalars a function sets for a helper to read belong in one state table (such
+  as `rankState` for the queue build's rank context), not a row of file-locals.
+- **Locals:** same failure mode; group new file state into a table.
 - The client error (enable `scriptErrors`) names the true line:
   `"function at line N has more than 60 upvalues"`. Trust it over any
   parser's OK.
@@ -306,8 +271,8 @@ edit - the whole codebase currently sits below the warning line.
 
 ### pcall Wrapper Pattern
 ```lua
--- MUST: Wrap APIs that can fail
-function BlizzardAPI.GetNextCastSpell()
+-- Illustrative: guard availability, pcall, validate the result
+local function safeGetNextCastSpell()
     if not C_AssistedCombat or not C_AssistedCombat.GetNextCastSpell then
         return nil
     end
@@ -321,22 +286,17 @@ end
 ```
 
 ### Assisted Combat Special Case
+Use the shared helper instead of raw `GetActionInfo`. `BlizzardAPI.GetActionInfo(slot)`
+returns all nils for an empty slot and for the assisted-combat placeholder (a `"spell"`
+action whose subType or id is `"assistedcombat"`); otherwise it passes the raw values through.
 ```lua
--- MUST: Filter "assistedcombat" string actionType
-local actionType, id = GetActionInfo(slot)
-
--- Check multiple ways
-local isAssistantButton = (actionType == "spell" and type(id) == "string" and id == "assistedcombat")
-local isAssistedCombatAction = C_ActionBar and C_ActionBar.IsAssistedCombatAction and C_ActionBar.IsAssistedCombatAction(slot)
-
-if isAssistantButton or isAssistedCombatAction then
-    return nil  -- Skip this slot
-end
+local actionType, id = BlizzardAPI.GetActionInfo(slot)
+if not actionType then return nil end  -- empty or assisted-combat slot
 ```
 
 ### Form Detection Pattern
 ```lua
--- SHOULD: Cache form data, validate on interval
+-- Illustrative (see FormCache.lua for the real cache): cache, validate on interval
 local function UpdateFormCache()
     local now = GetTime()
     if cachedFormData.valid and (now - cachedFormData.lastUpdate) < 0.1 then
@@ -354,7 +314,7 @@ local function UpdateFormCache()
         end
     end
     
-    cachedFormData.currentFormID = formID
+    cachedFormData.currentStanceIndex = formID
     cachedFormData.lastUpdate = now
     cachedFormData.valid = true
 end
@@ -367,11 +327,11 @@ instance APIs in feature code.
 
 | Question | Helper | Answers |
 |---|---|---|
-| Which combat phase? | `GetCombatPhase()` | `"precombat"`, `"combat"`, `"postcombat"` plus half `"ending"` or `"after"` |
-| Is the fight ending? | `IsFightEnding(enemyCount)` | true only on positive reads; the caller checks combat |
-| Grouped at all? | `IsGrouped()` | true, false, or nil when unknown |
-| Solo, party or raid? | `GetGroupContext()` | `"solo"`, `"party"`, `"raid"`, or nil when unknown |
-| What kind of content? | `GetContentType()` | `"world"`, `"delve"`, `"dungeon"`, `"raid"`, `"pvp"` |
+| Which combat phase? | `BlizzardAPI.GetCombatPhase()` | `"precombat"`, `"combat"`, `"postcombat"` plus half `"ending"` or `"after"` |
+| Is the fight ending? | `BlizzardAPI.IsFightEnding(enemyCount[, pct])` | true only on positive reads; the caller checks combat |
+| Grouped at all? | `BlizzardAPI.IsGrouped()` | true, false, or nil when unknown |
+| Solo, party or raid? | `BlizzardAPI.GetGroupContext()` | `"solo"`, `"party"`, `"raid"`, or nil when unknown |
+| What kind of content? | `BlizzardAPI.GetContentType()` | `"world"`, `"delve"`, `"dungeon"`, `"raid"`, `"pvp"` |
 
 - Post-combat straddles the end of combat. `"ending"` is still in combat: the last engaged
   enemy, not a boss, is confirmed below `FIGHT_ENDING_TARGET_PCT`. `"after"` is the short
@@ -386,12 +346,10 @@ instance APIs in feature code.
 
 ---
 
-## Early Returns (Critical Rule)
+## Early Returns
 
 ```lua
--- MUST: Use early returns, max 3 nesting levels
-
--- GOOD: Early returns
+-- GOOD: Early returns, at most 3 nesting levels
 function processSpell(spellID)
     if not spellID then return nil end
     if spellID == 0 then return nil end
@@ -515,10 +473,10 @@ local hash = page + (bonusOffset * 100) + (formID * 10000)
 Use the three-dash LuaDoc form (`--- @param`), which is what the codebase uses.
 ```lua
 -- SHOULD: Document public API
---- Gets the current spell queue with filters applied
---- @param ignoreBlacklist bool - Skip blacklist filtering
---- @return table - Array of spell IDs
-function SpellQueue.GetCurrentSpellQueue(ignoreBlacklist)
+--- Returns the cached value for a key, rebuilding the cache when stale
+--- @param key string the cache key
+--- @return table|nil the cached value, or nil when unknown
+function MyModule.GetCachedValue(key)
 ```
 
 ---
@@ -615,13 +573,10 @@ end
        return GetHotkeyForSpell(id)
    end
 
--- GOOD: Filter assistant button first
-✓ local actionType, id = GetActionInfo(slot)
-  if actionType == "spell" and type(id) == "string" and id == "assistedcombat" then
-      return nil  -- Skip
-  end
-  if C_ActionBar.IsAssistedCombatAction(slot) then
-      return nil  -- Double-check
+-- GOOD: The shared helper returns nil for the assistant slot
+✓ local actionType, id = BlizzardAPI.GetActionInfo(slot)
+  if actionType == "spell" then
+      return GetHotkeyForSpell(id)
   end
 ```
 
@@ -684,27 +639,24 @@ end
 
 ### Standard Event Registration
 ```lua
--- Core addon uses AceEvent
-self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "OnSpecChanged")
-self:RegisterEvent("UPDATE_SHAPESHIFT_FORM", function()
-    if MacroParser and MacroParser.InvalidateMacroCache then
-        MacroParser:InvalidateMacroCache()
-    end
-    self:ForceUpdate()
-end)
+-- Core addon uses AceEvent with named handler methods
+self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", "OnSpecChange")
+self:RegisterEvent("UPDATE_SHAPESHIFT_FORM", "OnShapeshiftFormChanged")
+
+-- Module functions are dot-called; guard the module and the function
+if MacroParser and MacroParser.InvalidateMacroCache then MacroParser.InvalidateMacroCache() end
 ```
 
 ### Module Event Pattern
 ```lua
--- Modules export functions called by core
+-- Modules export functions called by core (simplified from FormCache.lua)
 function FormCache.OnPlayerLogin()
-    UpdateFormCache()
-    ScanSpellbookForFormSpells()
+    FormCache.InvalidateCache()
+    FormCache.InvalidateSpellMapping()
 end
 
 function ActionBarScanner.OnSpecialBarChanged()
     InvalidateStateCache()
-    InvalidateKeybindCache()
 end
 ```
 
@@ -714,30 +666,17 @@ end
 
 ### Debug Mode Check
 ```lua
--- SHOULD: Use consistent debug mode check
-local function getDebugMode()
-    local addon = LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat", true)
-    if not addon or not addon.db or not addon.db.profile then
-        return false
-    end
-    return addon.db.profile.debugMode or false
-end
-
--- Usage
-local debugMode = getDebugMode()
-if debugMode then
-    print("|cJAC| Cache invalidated:", cacheName)
+Use the shared cached flag; `BlizzardAPI.RefreshDebugMode()` updates it on toggle and
+profile change.
+```lua
+if BlizzardAPI and BlizzardAPI.GetDebugMode() then
+    print("|cff66ccffJAC|r Cache invalidated:", cacheName)
 end
 ```
 
 ### Verification Commands
-```lua
--- SHOULD: Add debug commands for complex systems
--- /jac inspect modules          -- Module health check
--- /jac inspect cooldown [spell] -- Cooldown API diagnostics
--- /jac inspect auras            -- Aura cache state
--- /jac find [spell]             -- Locate spell on bars
-```
+`INSPECT_TOPICS` in [DebugCommands.lua](../DebugCommands.lua) is the probe registry;
+`/jac help` lists the current commands.
 
 ---
 
@@ -785,8 +724,9 @@ and the public/private function pattern in [Module System](#module-system-libstu
 ✓ local Other = LibStub("JustAC-Other", true)  -- Returns nil if missing
 
 -- Nil checking
-❌ if BlizzardAPI.GetSpell() then
-✓ if BlizzardAPI and BlizzardAPI.GetSpell and BlizzardAPI.GetSpell() then
+❌ local info = BlizzardAPI.GetSpellInfo(spellID)
+✓ local info = BlizzardAPI and BlizzardAPI.GetSpellInfo and BlizzardAPI.GetSpellInfo(spellID)
+  if not info then return nil end
 
 -- Nesting
 ❌ if a then
@@ -813,19 +753,15 @@ and the public/private function pattern in [Module System](#module-system-libstu
       end
 
 -- Assistant button
-❌ local type, id = GetActionInfo(slot)  -- id might be "assistedcombat" string!
-✓ local type, id = GetActionInfo(slot)
-  if type == "spell" and type(id) == "string" and id == "assistedcombat" then
-      return nil
-  end
+❌ local actionType, id = GetActionInfo(slot)  -- id might be "assistedcombat"
+✓ local actionType, id = BlizzardAPI.GetActionInfo(slot)
+  if not actionType then return nil end
 ```
 
 ---
 
-## Version History
-
-- **2.5** (2025-11-18): Initial JustAC-specific style guide
-- **2.6** (2026-05-10): 12.0 secret-value conventions; LuaDoc standardized on `--- @param`
+Secret values are not covered here: see [AGENTS.md Lua safety](../AGENTS.md#lua-safety)
+and the [working references](README.md#working-references).
 
 ---
 

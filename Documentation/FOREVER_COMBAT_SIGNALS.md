@@ -116,8 +116,8 @@ temporary shot-cycle readiness pulses. Real range, resource, gate, hold and
 loss-of-control failures still sink it. A usable, confirmed-in-range running
 automatic attack is ongoing damage and cannot alone justify WAIT.
 
-The observed-pushback response retains its five-second window and short-cooldown
-instant preference, but no longer selects weapons separately. The filler comparison
+The observed-pushback response was removed on 2026-11-29 (see the pushback evidence below);
+weapons were never selected by it separately. The filler comparison
 charges each cast its cast time, plus expected pushback, plus its mana cost divided by
 `GetManaRegen` base regeneration (per second) captured with the pre-combat damage baseline
 (the live read was nil in combat on 2026-11-16). Expected pushback comes from the rate of
@@ -129,8 +129,7 @@ start and end together, so `endMS - startMS` never shows the delay.
 An unreadable cost or regeneration leaves the mana part out.
 `weaponComparison` records its baseline, fixed margin, comparable spell, filler
 choice and damage rates. It describes the filler bucket, not an override of a
-protected priority ahead of it. `pushbackComparison` records the instant-response
-decision and choice. Unknown inputs leave the usual priority intact. Automatic
+protected priority ahead of it. Unknown inputs leave the usual priority intact. Automatic
 attack hotkeys accept direct buttons and macros containing only that attack,
 including `/use !Shoot` as well as `/cast !Shoot`.
 Mixed casts/items, sequences and opaque commands do not qualify; explicit hotkey
@@ -255,17 +254,13 @@ range was unknown. This demonstrates that the delay event can be observed in
 this case, not that targeting counts identify attackers or that a finisher
 threshold is justified.
 
-The Forever queue now uses this event for a five-second, refreshable preference for
-confirmed ready, in-range direct-damage instants with base cooldown and charge
-recovery under ten seconds, over an unprotected hardcast or unavailable lead.
-Otherwise the instant can appear behind the existing lead, including when a
-stack-gated hardcast or auto attack leads the queue. Existing priority conditions,
-custom queues, exact order, DoTs and user holds remain respected. Short-cooldown
-damage interrupts are fallback-only, excluded for bosses and player-controlled
-targets, and reserved when the target is casting or has been observed casting
-since selection. Absence of such evidence
-does not prove a target cannot cast, and other attackers may cast. This is a
-heuristic, not a measured DPS or kill-time calculation; Retail is unchanged.
+The Forever queue used this event from 6.3.0 for a five-second preference for a ready
+short-cooldown instant over a hardcast lead. That stage was removed on 2026-11-29: it never
+fired in 19 delayed casts across the saved warlock captures, it chose by cooldown instead of
+list order, and its cases are covered by the `hit` condition (Frost Fire Blast), the interrupt
+filler (`SpellQueue._InterruptFreeForDamage`) and the lists' own order. The queue no longer
+listens for the event; the diagnostic capture still records it. Being hit still counts through
+the player's own hits: the `hit` condition and the pushback term of the weapon comparison.
 
 ### Temporary capture routine
 
@@ -287,14 +282,14 @@ CVars, tracked spells or saved player settings.
 4. `/jac inspect stop`, then `/reload`. Read
    `JustACGlobal.probeLog` and `diagnosticSummary` from the client's SavedVariables.
 
-Plain `/jac inspect start` omits the audit battery; `start full` restores it. After
+`/jac inspect start` runs the audit battery once at the start of the session. After
 the flush, `python tools\analyze_probe.py` scores the questions and compares the
 session with the client's saved baseline, so changed behavior surfaces first. See
 [behavior baseline and the analyzer](DEV_TOOLING.md#behavior-baseline-and-the-analyzer).
 
 Heavy candidates run once per second with independently classified results,
-change-only logging and cache invalidation on context events. The existing
-ten-minute session limit and bounded rolling log still apply. GCD reads are also
+change-only logging and cache invalidation on context events. The session runs until
+stopped and the bounded rolling log still applies. GCD reads are also
 captured synchronously on `SPELL_UPDATE_COOLDOWN`, limited to 120 changed event
 snapshots per combat phase; `signal.gcd.dropped` reports events skipped after
 the cap. `signal.gcd.sample` is the separately sampled comparison. A target
@@ -479,7 +474,7 @@ deduplicates event/type/session combinations within each combat phase, including
 interleaved types, without skipping session tracking or cache invalidation.
 `signal.evidence.suppressed` counts these duplicates separately from capped
 records in `signal.evidence.dropped`; both counters reset at combat phase edges.
-The Research rolling log remains bounded at 32,000 rows. Definitions and early
+The rolling log remains bounded (40,000 rows or 4 MB). Definitions and early
 events can still roll off; a separately saved baseline does not restore missing
 event history. Prefer shorter controlled captures over unlimited output.
 
@@ -539,6 +534,12 @@ state can include a DPS player below the tank on threat; it does not mean the
 enemy is attacking the player. `GetEngagedEnemyCount` counts membership plus
 in-combat plates engaged with the pet or party (see below), not all enemies near
 the player or all members of a group pull.
+
+With enemy nameplates turned off (`nameplateShowEnemies` 0) there are no plate units, the
+count reads 0 in every fight and the queue stays single target. That 0 is indistinguishable
+from a real lone enemy inside the count, so `BlizzardAPI.EnemyNameplatesOff()` reports the
+setting for `/jac inspect validate` and the `targets` line of `/jac why`; queue behavior is
+unchanged (2026-11-26).
 
 The count comes from visible nameplates, so it also falls when plates leave the screen
 (2026-11-20, maintainer's call). Enemies die and join one at a time: a rise, or a fall of one,
@@ -608,6 +609,43 @@ pet/party threat or targeting) and `inCombatOthers`. The research-only fields
 above were retired, and `partythreat` and `enemycount` merged into the `enemies`
 question, so the probe can no longer measure a different rule from the one that ships.
 
+Enemies attacking the player (`BlizzardAPI.GetPlayerAttackerCount`, adopted 2026-11-28 for the
+defensive queue's WAIT): hostile plates in combat whose target is the player. Research
+`targetsOnPlayer` read it with no unreadable plate in three solo Forever captures
+(2026-11-18 warlock 7-8, up to 2; 2026-11-20 warrior 14, up to 3; 2026-11-27 warrior 19, 1).
+In the warrior 14 capture, one attacker left the player at full health 79% of combat time, two
+or more only 4%, and below 50% 64% of the time: the reason enemy mitigation is called on two
+attackers rather than on low health alone. With the pet tanking (warlock) the engaged count read
+3 to 5 while 0 to 2 targeted the player, so the engaged count cannot stand in. Targeting stands
+in for attacking (inference). Unmeasured grouped and on Retail: the helper answers nil off
+Forever, with nameplates off, and on any unreadable plate, and the defensive queue then behaves
+as before. The capture records it as `attackers=` beside `targetsOnPlayer`, and the queue's
+reading as `defensiveCall`. The `defensive` research question scores the WAIT: `EVIDENCE
+defensive` rows on each change of the defensive cluster's first slot in combat (with the raw
+plate count beside the helper, `agree=`) and on each press of a listed defensive (where it
+stood, lit or behind a WAIT, as the press was sent); marks `pack-on-me`, `needed-defensive` and
+`big-hit` check that a pack registers and that a felt need found something lit.
+
+Crowd-controlled enemies (decided 2026-11-27: counted as usual). A polymorphed, trapped,
+feared or shackled enemy stays in combat and on threat lists, so it counts toward area entries
+and packs. Sapped enemies are not in combat and do not count.
+
+- No game read shows it. Measured 2026-11-27 (rogue 14, one Gouge that hit): for its four
+  seconds the gouged plate kept its target and its plate and target loss-of-control counts
+  (`GetActiveLossOfControlDataCountByUnit`) stayed 0. A counted plate with no target also
+  appeared in 4.3% of ordinary combat (warrior 19, packs of up to 8), so "no target" would
+  misfire anyway. The `targetcc` question's target count read 0 in 130 earlier samples.
+- Tracking our own crowd control from the cast (a generated table of spells whose aura
+  `SpellInterrupts.AuraInterruptFlags_0` bit 0x2 ends on damage, timed per enemy GUID in
+  `DotTracker`, left out of the area count) was built and then removed the same day, before any
+  in-game check: the maintainer judged it more harm than help. In groups others break crowd
+  control often, and the tracker could not see that for an enemy that is not our target, so
+  area damage would have been held back from enemies already free. Area play near the player's
+  own crowd control stays the player's call, as the hard limits already give it.
+- Kept from that work: the analyzer's `triggerRow`/`triggerAny` option for `afterMark`
+  checks, which scores a check from rows the standard capture already records instead of
+  typed marks.
+
 ### Combat log and built-in damage meter
 
 The current [combat-log contract][audit-combat-log] marks filtered/unfiltered
@@ -636,6 +674,18 @@ Exorcism/Consecration. Pin a session ID and wait for updates; aggregates have no
 per-cast timeline and cannot distinguish an unused spell from every other
 reason it contributed no damage. Availability and post-combat readability
 still require separate client measurements.
+
+**Weapon value: procs, haste and ramps (2026-11-26).** Three additions, unmeasured in game:
+(1) Damage a melee hit sets off (imbue, seal, poison and damaging talent procs:
+`SpellDB.FOREVER_WEAPON_PROCS`, generated from proc flags and `SpellItemEnchantment`) is credited
+to the weapon from the meter, kept apart from the white hits as a share of their paper damage,
+damped toward none as if 15 more swings had set none off and faded 10% a fight (white hits 30%),
+so one lucky fight moves it little. (2) Each swing is priced over its own `PLAYER_SWING` duration,
+so the melee and ranged ratios are real damage per second over the sheet's, haste included; a
+duration outside half to twice the sheet's swing time prices at the sheet. Cooldown haste (Rapid
+Fire, Blade Flurry) lands in it too and fades over a few fights. (3) A ramping damage over time
+(Bane of Agony, row field 14) is priced on its curve when a run is cut short. Which spell ids the
+meter reports for the procs is not yet confirmed by a capture.
 
 **Measured damage (2026-11-20).** Measured damage is read from the meter after combat only
 (`BlizzardAPI.GetMeasuredDamageRatio`, `BlizzardAPI/CooldownTracking.lua`). Every damage read
@@ -724,6 +774,91 @@ Use the runtime creature-type ID (the current `UnitCreatureType` contract
 returns name and ID), client enum/catalog helpers and `GetGameMessageInfo`
 where applicable; do not copy unverified constants into queue logic.
 No external enum implementation was adopted.
+
+### Logic and hot-path sweep (2026-11-27)
+
+A read-only sweep of the runtime (13 readers, each finding checked by one or two skeptics)
+raised 99 findings; 95 survived and about 77 were distinct. All but a handful were fixed the same
+day, each group reviewed against a pre-fix snapshot. Signal-related changes worth knowing here:
+
+- The swing-speed baseline is not re-read out of combat while a modelled attack-speed buff
+  (Slice and Dice, Blade Flurry, Rapid Fire) may still be up, so a chained pull no longer reads
+  the buff as down. After an equipment change under such a buff it is unknown until a clean read.
+- A form event that changes no form does not invalidate the damage snapshot or the base
+  cooldown cache.
+- A cast's target is stamped at `UNIT_SPELLCAST_SENT` (`DotTracker.NoteCastSent`), so a
+  damage over time whose cast ends after a target swap is not recorded on the new target.
+- The crowd-control immunity learner counts one sighting per attempt, times cast-time
+  crowd control from the cast's end, and skips the "cast continued" check for an entry marked
+  `delayed` in `Data/InterruptAbilities.lua` (Capacitor Totem).
+- The threshold memo is cleared on a target change.
+
+Not reproduced in game. Open: the Protection warrior upkeep "refresh" state needs an in-game
+check (`/jac inspect maintenance`), and the flows the sweep's critic named as untraced (press
+failure and interrupt, the interrupt cue end to end, event order between modules on a target
+change, vehicle and pet bars, items in the queue, the Retail pick path).
+
+### Fragile signals: what happens if they are blocked (2026-11-27)
+
+Two techniques carry much of the combat picture and could be closed by a patch: the engine's
+threshold curve (health, power and duration questions answered through `UnitHealthPercent` /
+`UnitPowerPercent` / duration objects and the zero test) and the Cooldown Manager viewer items
+(`isActive`, cooldown ids, aura instance ids). Validate's `tech.*` and `viewer.*` probes ride every
+standard capture as the `canaryTech` and `canary` keys, so the analyzer's baseline comparison
+reports a block; this records what the queue does then.
+
+- **Threshold curve blocked.** The player's own power reads secret in combat on Forever
+  (1173 of 1173 reads), so there is no plain fallback. A player health read that cannot be
+  answered (`IsThresholdGateAvailable() == false`) marks the technique blocked, and then each
+  resource is read where it rests: mana plentiful (Life Tap, Evocation and Innervate wait for
+  the readable `starved` branch), rage empty (no Heroic Strike or Cleave rage dumps; Bloodrage
+  still fires), the player's health full. Energy and the target's health keep "no opinion"
+  (Adrenaline Rush still fires; the game's own usability decides Execute). A one-off unknown
+  read keeps "no opinion". Chosen by simulation (`forever_sim_bench.py --blocked-thresholds`,
+  every tree at levels 20, 40 and 60, 276 scenarios, mean kill-time change against normal):
+  every condition open +7.5% (casters +12 to +37%), every condition not met +5.4%
+  (Marksmanship +27%, Retribution +18%, Fury +18%), health and power read full +2.7%
+  (warriors +15%), this rule +0.5%. Re-run 2026-11-27 after the adversarial review fixed the
+  bench (`starved` read live, `required` gates not met when blocked, queue placement) and the
+  simulator (Ice Lance by rank): this rule +0.3% mean. The caster elite worst case (+19 to
+  +23%) was the bench reading `starved` as always false; it is now 0 to 2%. The one real cost
+  is Feral (+8%, worst +14%): Shifting Power's energy condition is `required`, so it never
+  fires while blocked. The pet-heal cue needs a positive read. Validate says percentage Hold
+  Until settings cannot hold.
+  Lost with no replacement: execute-range ordering, the fight-ending guard, the global
+  cooldown look-ahead (more first-slot changes), the reserve-for-priority hold, the drink
+  suggestion and efficiency mode.
+- **Cooldown Manager blocked.** Every viewer read is protected: an erroring frame is "no
+  answer", never a failed queue build. A viewer's "inactive" counts only after one of its
+  items has read active this session, so a viewer frozen or never wired up cannot report
+  every aura down (which would re-offer DoTs and buffs right after each cast). Fallbacks:
+  target DoTs and debuffs on our cast plus data duration with miss and immune matching; our
+  own buffs on form, swing speed, remembered expiry, then cast plus data duration. A creature
+  wrongly learned immune is forgotten when our cast on it lands with no immune result, not
+  only when the icon shows the DoT. Procs we never cast have no cast to time from, and the
+  queue does not give an unreadable proc window "no opinion": on Forever an entry whose
+  top-level positive buff condition is not confirmed up (`HasPositiveBuffGate`), like a
+  `delegated` entry, sorts after every entry the queue can time (`leadBarred`,
+  `LEAD_BARRED_PENALTY`). That is already how an untracked proc behaves with the Cooldown
+  Manager working, since nothing else reads such a buff in combat; a block extends it to procs
+  the player tracks there. What lifts such an entry is the game's button glow
+  (`IsSpellProcced` puts a glowing spell in the proc bucket, `ProcGateBlocks` cannot hold it
+  back; Procs first is on by default and adds glowing procs by itself). Glow matched the proc in
+  Retail testing (maintainer, 2026-11-27); on Forever the standard capture records glow events
+  but none has been seen yet. Simulated after the review's fixes (`--placement`, 276
+  scenarios), the queue's placement against proc entries leading while their proc is up (a
+  glow or a tracked proc): Arcane 38% slower (worst 13 to 58%), Marksmanship 4% faster (its
+  gated Sniper Shot never fires in the simulator, which lacks Rapid Killing), Frost 4% and Fury
+  3% slower, every other tree unchanged. So for Arcane the glow, or tracking Missile Barrage in
+  the Cooldown Manager, is worth about a third of kill time; a mage capture should confirm the
+  glow on Forever. Superseded: an earlier version of this section said "no opinion stays" from
+  a bench arm that did not match the queue, and its Arcane 20 and Frost 40 gains (-30 to -40%)
+  were artifacts (the simulator's Ice Lance used its level 60 damage at every level; Arcane
+  Missiles spam won only because the bench does not charge mana). Still uncovered: "not during" conditions on a proc that lights
+  no button (Clearcasting). Accepted: procs we never cast lose their ordering and
+  their "not during" conditions; shields and seals used up early (Ice Barrier, Shield Block,
+  seals if Judgement consumes them) read up until their data duration ends; dispels and early
+  fall-off are unseen until the timer ends.
 
 ## High-value foundations already used
 
@@ -1041,6 +1176,13 @@ marker for either call. Production reads both only for a live attackable target
 and recorded no block; the probe now applies the same rule. In the same live test
 the production swing-range read stayed nil throughout combat while the new sources
 kept `IsTargetWithin(5)` known in melee, the dead zone and shooting range.
+
+Contradicted since: on build 71037 the Research probe recorded blocks on an attackable target
+in combat too (2026-11-20 priest capture), and the live error log through build 71139 holds
+`JustAC tried to call fn()` four times in combat, consistent with production's own range reads.
+Unsettled. Every standard capture now records production's own answers (`canary` fields
+`range.item5`, `range.item10`, `range.interact` beside `range.liveHostile`) and this session's
+blocked calls (`sessionErrors`), so the next capture shows whether these reads answer in combat.
   No melee swing occurred (wand shots only), so the 5-yard item edge is not yet
   compared with real melee reach. Next control: a melee class, auto attack on,
   walking in and out, comparing `refItems` 5-yard with main-hand
@@ -1554,6 +1696,32 @@ dungeon, solo, grouped), kill times stable enough per NPC to separate short and
 long fights, and an explicit fallback to the existing level rule for unseen mobs.
 A profile from an earlier character level or gear set is context, not a verdict.
 
+**Kill-time analysis (2026-11-26, saved profile).** 487 kills counted; the probe keeps
+the last 8 per NPC, so 287 records over 65 NPC types remain, one character at levels 9
+to 18 (227 solo, 60 grouped). The NPC's own history did not predict a solo kill better
+than the level gap: leave-one-out median error 30% for the same NPC, 29% for the same
+NPC at the same player level, 28% for the level gap alone (34% pooled). One NPC's kills
+spread 2 to 3 times between the 10th and 90th percentile. The level gap is graded,
+solo regular mobs (mob level minus player level):
+
+| Gap | Kills | Median | 10th-90th pct | Under 8 s |
+|---|---|---|---|---|
+| -6 | 8 | 4.3 s | 1.0-28.6 s | 75% |
+| -4 | 63 | 9.0 s | 5.5-18.4 s | 33% |
+| -2 | 101 | 12.3 s | 6.6-23.7 s | 17% |
+| 0 | 36 | 17.4 s | 10.5-33.3 s | 0% |
+| +2 | 4 | 15.4 s | 12.9-19.1 s | 0% |
+
+Grouped kills had a median of 7.9 s. The queue's binary fast-fight read (a regular
+enemy at or below the player's level, solo) treats gap -6 and gap 0 alike, although
+their medians differ fourfold. Per-NPC kill memory is therefore not the next step; a
+graded expected kill time from level gap, classification and group state is. Before
+adopting one: captures across more levels and classes, the per-NPC cap raised, and the
+player's class and tree recorded with each kill. Design: KILL_TIME_ESTIMATE_PLAN.md (a local-only research document, not in the repository).
+Probe updated the same day: 30 kills kept per NPC, and each new kill records `mlvl` (the mob's
+level when engaged), `pcls` (player class), `tree` (Forever talent tree) and `enemies` (most
+enemies engaged at once; absent when the count read 0, which means unknown).
+
 ### 7. Classic creature-type immunity rates: reference audit (2026-11-18)
 
 Source: local vMaNGOS `db-sqlite-70e38cd.zip`, `mangos.sqlite`,
@@ -1767,7 +1935,7 @@ attempt to enumerate hidden auras.
    `/jac inspect secrecy` to establish the client's baseline.
 2. Prioritize healing presence/debt, target LoC, then tracked pandemic state.
    Reuse `/jac inspect enginesig`, `/jac inspect cvitems`,
-   `/jac inspect frames` and `/jac inspect forever arm` where they already cover
+   `/jac inspect frames` and `/jac inspect forever` where they already cover
    a leg. Those commands do not implement every experiment above.
 3. Before any new probe implementation, approve its questions and controls.
    Keep output compact and change-only; persist a bounded, debug-gated series

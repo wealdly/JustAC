@@ -14,6 +14,22 @@ local NameplateCastBar = DebugCommands._Common.NameplateCastBar
 local SpellLabel = DebugCommands._Common.SpellLabel
 local ProbeColour = DebugCommands._Common.ProbeColour
 local RotationIds = DebugCommands._Common.RotationIds
+local Common = DebugCommands._Common
+
+--- Adds this file's entries to a session hook (`SystemReads` or `SessionSteppers`): the
+--- session merges every file's reads and steppers onto its single clock. Wrapping keeps
+--- whatever an earlier file registered under the same hook.
+local function ExtendSessionHook(name, add)
+    local prior = DebugCommands[name]
+    DebugCommands[name] = function(...)
+        local out = {}
+        if prior then
+            for key, entry in pairs(prior(...) or {}) do out[key] = entry end
+        end
+        add(out, ...)
+        return out
+    end
+end
 
 --------------------------------------------------------------------------------
 -- One configured health or power threshold, using the production helper.
@@ -294,10 +310,9 @@ function DebugCommands.SecrecyProbe(addon)
           "expect PLAIN - we already ship this" },
         { "UnitHealth('player')", function() return UnitHealth("player") end,
           "expect SECRET in combat" },
-        { "UnitHealthMax('player')", function() return UnitHealthMax("player") end },
-        { "UnitPower('player')", function() return UnitPower("player") end,
-          "expect SECRET in combat" },
-        { "UnitPowerMax('player')", function() return UnitPowerMax("player") end },
+        -- Health and power max, the first helpful aura's timing fields, the party health
+        -- bridge's unit count and absorbs are canary fields (health.*, aura.player1.*,
+        -- party.lowCount), compared every session; this census keeps the rest.
 
         { "-- CURVE FAMILY (we called this closed - verify) --" },
         { "UnitHealthPercent(scaleTo100)", function()
@@ -325,19 +340,6 @@ function DebugCommands.SecrecyProbe(addon)
           "if PLAIN: narrow the band = chooseable threshold = binary search" },
         { "scratch bar texture:IsShown()", function()
             return secrecyScratchBar:GetStatusBarTexture():IsShown() end },
-
-        { "-- AURA TIMING (the pandemic 'close to lapsing' logic rests on this) --" },
-        { "aura[1] table itself", function()
-            return C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL") ~= nil end },
-        { "aura[1].expirationTime", function()
-            local a = C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL"); return a and a.expirationTime end,
-          "RedundancyFilter caches this OOC to compute pandemic - is that still possible?" },
-        { "aura[1].duration", function()
-            local a = C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL"); return a and a.duration end },
-        { "aura[1].applications (stacks)", function()
-            local a = C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL"); return a and a.applications end },
-        { "aura[1].spellId", function()
-            local a = C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL"); return a and a.spellId end },
 
         { "-- AURA INSTANCES (does a stacking buff = N instances or 1 with a counter?) --" },
         { "player HELPFUL instance count", function() return CountPlayerAuraInstances() end,
@@ -392,8 +394,6 @@ function DebugCommands.SecrecyProbe(addon)
           "first branchable MANA signal, if it holds" },
 
         { "-- COMBAT AUDIO ALERTS (needs the accessibility setting + a party) --" },
-        { "CAA partyHealthInfo.unitCount", function()
-            return caa and caa.partyHealthInfo and caa.partyHealthInfo.unitCount end },
         { "CAA unitInfo['player'] present", function()
             return caa and caa.partyHealthInfo and caa.partyHealthInfo.unitInfo
                 and (caa.partyHealthInfo.unitInfo["player"] ~= nil) end },
@@ -418,7 +418,6 @@ function DebugCommands.SecrecyProbe(addon)
           "expect SECRET while an aura is active - do NOT join on this" },
 
         { "-- UNIT API SIBLINGS --" },
-        { "UnitGetTotalAbsorbs('player')", function() return UnitGetTotalAbsorbs("player") end },
         { "UnitGetTotalHealAbsorbs('player')", function() return UnitGetTotalHealAbsorbs("player") end },
         { "UnitStagger('player')", function() return UnitStagger("player") end },
         { "UnitThreatSituation('player','target')", function()
@@ -445,11 +444,9 @@ end
 
 --------------------------------------------------------------------------------
 -- Assumption Validation Suite
--- /jac inspect validate       - one-shot sweep of every load-bearing API read
--- /jac inspect validate arm   - also re-captures on combat enter/exit and holds only
---                               what changed class (readable/secret/sealed); nothing
---                               prints at combat edges
--- /jac inspect validate show  - prints the held combat comparison (also in the probe log)
+-- /jac inspect validate - one-shot sweep of every load-bearing API read. The combat-edge
+-- comparison it used to arm is now the standard capture's `canary` key, read at every edge
+-- and compared by the analyzer.
 -- Every probe is classified: ok:<value> | secret | SEALED (threw) | nil | absent.
 -- Nothing is written or branched on a secret; reads are pcall-guarded.
 --------------------------------------------------------------------------------
@@ -566,6 +563,13 @@ local function BuildValidateProbes()
     -- present plate's hostility and threat are the raw reads; engagedCount is the addon's
     -- count built on them (a secret read silently counts as zero, so watch both).
     local function FirstPlate()
+        -- The session's one cached nameplate pass when it exists (fields plain or nil).
+        if Common.PlateScan then
+            for _, plate in ipairs(Common.PlateScan() or {}) do
+                if plate.exists == true then return plate.unit end
+            end
+            return nil
+        end
         for i = 1, 40 do
             local unit = "nameplate" .. i
             local exists = UnitExists(unit)
@@ -733,6 +737,72 @@ local function BuildValidateProbes()
         add("gate.aura", function() return BAPI.GetFeatureAvailability().auraAccess end)
         add("gate.proc", function() return BAPI.GetFeatureAvailability().procAccess end)
     end
+
+    -- Signals production decides on that nothing above re-checks. Production's own readers
+    -- where one exists, so a canary measures what the queue sees without a new API call.
+    local SDB = LibStub("JustAC-SpellDB", true)
+    -- Three probes read the same snapshot: build it once per frame, not once per probe.
+    local sourcesAt, sources
+    local function rangeSources()
+        local now = GetTime()
+        if sourcesAt ~= now then
+            sourcesAt, sources = now, SDB and SDB.DebugRangeSources and SDB.DebugRangeSources() or {}
+        end
+        return sources
+    end
+    local function rangeTier(yards)
+        for _, tier in ipairs(rangeSources().items or {}) do
+            if tier.yards == yards then
+                if not tier.ready then return "loading" end
+                return tier.r
+            end
+        end
+    end
+    -- Live hostile target: the case where a nil item or interaction read means blocked or
+    -- unreadable rather than "no target".
+    add("range.liveHostile", function()
+        return UnitExists("target") and not UnitIsDeadOrGhost("target") and UnitCanAttack("player", "target")
+    end)
+    add("range.item5", function() return rangeTier(5) end)
+    add("range.item10", function() return rangeTier(10) end)
+    add("range.interact", function() return rangeSources().interact end)
+    add("range.swingHelper", function()
+        return BAPI and BAPI.IsTargetInSwingRange and BAPI.IsTargetInSwingRange(0)
+    end)
+    add("gcd.refSpell", function() return BAPI and BAPI.GetGCDReferenceSpell and BAPI.GetGCDReferenceSpell() end)
+    add("gcd.refStart", function()
+        local ref = BAPI and BAPI.GetGCDReferenceSpell and BAPI.GetGCDReferenceSpell()
+        if not ref then return nil end
+        return C_Spell.GetSpellCooldown(ref).startTime
+    end)
+    add("cd.durationActive", function()
+        return BAPI and BAPI.IsDurationObjectActive
+            and BAPI.IsDurationObjectActive(C_Spell.GetSpellCooldownDuration(sid))
+    end)
+    add("self.identity", function() return UnitIsUnit(UnitName("player"), "player") end)
+    add("pet.happiness", function()
+        if not UnitExists("pet") or not (C_PetInfo and C_PetInfo.GetPetHappiness) then return nil end
+        return (C_PetInfo.GetPetHappiness())
+    end)
+    add("aura.pureSelfAura", function() return SDB and SDB.IsPureSelfAura and SDB.IsPureSelfAura(sid) end)
+    add("meter.available", function()
+        return C_DamageMeter and C_DamageMeter.IsDamageMeterAvailable and (C_DamageMeter.IsDamageMeterAvailable())
+    end)
+    add("meter.enabled", function() return C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("damageMeterEnabled") end)
+    add("viewer.itemIsActive", function()
+        local item = FirstCooldownViewerItem()
+        if not item then return nil end
+        return item.isActive
+    end)
+    add("party.lowCount", function()
+        local mgr = CombatAudioAlertManager ---@diagnostic disable-line: undefined-global
+        local info = mgr and mgr.partyHealthInfo
+        return info and info.unitCount
+    end)
+    add("party.inRange", function()
+        if not UnitExists("party1") then return nil end
+        return UnitInRange("party1")
+    end)
 
     -- TECHNIQUE SELF-TESTS. Everything above measures what the client will TELL us;
     -- these measure whether the mechanisms the addon is BUILT ON still work. That is
@@ -905,12 +975,21 @@ local function PrintStartAttackConflicts(addon)
     end
 end
 
--- Runs all probes; returns snapshot {key -> class} plus ordered key list.
-local function RunValidateSnapshot(addon, printAll)
+--- How many functions C_Secrets exposes; compared with SECRETS_SURFACE_COUNT.
+local function SecretsSurfaceCount()
+    local fnCount = 0
+    if type(C_Secrets) == "table" then
+        for _, v in pairs(C_Secrets) do
+            if type(v) == "function" then fnCount = fnCount + 1 end
+        end
+    end
+    return fnCount
+end
+
+--- Prints every probe, grouped, five to a line.
+local function PrintValidateSnapshot(addon)
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     if BAPI and BAPI.RefreshFeatureAvailability then pcall(BAPI.RefreshFeatureAvailability) end
-    local probes = BuildValidateProbes()
-    local snap, order = {}, {}
     local curGroup, parts
     local function flush()
         if curGroup and parts and #parts > 0 then
@@ -918,66 +997,147 @@ local function RunValidateSnapshot(addon, printAll)
         end
         parts = {}
     end
+    for _, p in ipairs(BuildValidateProbes()) do
+        local key, fn = p[1], p[2]
+        local _, disp = ValidateClassify(fn)
+        local group, rest = key:match("^([^.]+)%.(.+)$")
+        if group ~= curGroup then
+            flush()
+            curGroup = group
+        end
+        parts[#parts + 1] = rest .. "=" .. disp
+        if #parts >= 5 then flush() end
+    end
+    flush()
+end
+
+-- Validate's probes as standard-capture cells, so every session fingerprints them in and out
+-- of combat with or without the Research companion. Each probe is `name=status:` (plain,
+-- secret, nil, err). Values are kept only where they are state rather than churn: booleans and
+-- verdict strings in the groups below, so a predicate or gate flipping shows up while usable,
+-- in-range and clock reads do not rewrite the row every sample. The technique self-tests build
+-- curves and frames, so they refresh only on a combat change or once a minute.
+local CANARY_VALUE_GROUPS = { secrets = true, gate = true, tech = true, bar = true, meter = true,
+    self = true }
+-- Single keys whose value is context for other fields (a nil item read only means blocked
+-- when the target is a live hostile).
+local CANARY_VALUE_KEYS = { ["range.liveHostile"] = true }
+-- Groups where nil is the ordinary answer most of the time (no cast running, no target cast
+-- bar): nil and plain are both reported plain, so the row does not rewrite on every cast while
+-- a secret or erroring read still shows.
+local CANARY_NIL_IS_PLAIN = { cast = true, castbar = true }
+-- The probe list's closures capture the probe spell and slot; rebuild it now and then rather
+-- than every read, so bar changes are picked up without allocating ~100 closures a second.
+-- The C_Secrets surface count rides the same rebuild.
+local CANARY_PROBES_SECONDS = 10
+local CANARY_CACHE_SECONDS = 2   -- 0.6 ms a read (2026-11-29 captures); a combat change reads afresh
+local CANARY_TECH_SECONDS = 60
+local canaryCache = { main = nil, mainAt = -math.huge, tech = nil, techAt = -math.huge, techCombat = nil,
+    probes = nil, probesAt = -math.huge, surface = 0 }
+
+local function CanaryProbes(now)
+    if not canaryCache.probes or now - canaryCache.probesAt >= CANARY_PROBES_SECONDS then
+        canaryCache.probes, canaryCache.probesAt = BuildValidateProbes(), now
+        canaryCache.surface = SecretsSurfaceCount()
+    end
+    return canaryCache.probes
+end
+
+local function CanaryCellFor(probes, wantTech)
+    local parts = {}
     for _, p in ipairs(probes) do
         local key, fn = p[1], p[2]
-        local class, disp = ValidateClassify(fn)
-        snap[key] = class
-        order[#order + 1] = key
-        if printAll then
-            local group, rest = key:match("^([^.]+)%.(.+)$")
-            if group ~= curGroup then
-                flush()
-                curGroup = group
+        local group = key:match("^([^.]+)%.")
+        if (group == "tech") == wantTech then
+            local status, text, v = ProbeRead(fn, 24)
+            if status == "nil" and CANARY_NIL_IS_PLAIN[group] then status = "plain" end
+            local value = ""
+            if status == "plain" and (CANARY_VALUE_GROUPS[group] or CANARY_VALUE_KEYS[key])
+               and (type(v) == "boolean" or type(v) == "string") then
+                value = (text:gsub("%s", "_"))
             end
-            parts[#parts + 1] = rest .. "=" .. disp
-            if #parts >= 5 then flush() end
+            parts[#parts + 1] = key .. "=" .. status .. ":" .. value
         end
     end
-    if printAll then flush() end
-    return snap, order
+    return table.concat(parts, " ")
 end
 
-local function DiffValidate(addon, base, now, order)
-    local changed = 0
-    for _, key in ipairs(order) do
-        if base[key] ~= now[key] then
-            changed = changed + 1
-            addon:Print(string.format("  |cffffff00%s|r: %s -> %s", key,
-                tostring(base[key]), tostring(now[key])))
+--- @param which string "main" or "tech"
+function DebugCommands.CanaryCell(which)
+    local now = GetTime()
+    local combat = UnitAffectingCombat("player") and true or false
+    if which == "tech" then
+        if canaryCache.tech and canaryCache.techCombat == combat and now - canaryCache.techAt < CANARY_TECH_SECONDS then
+            return canaryCache.tech
         end
+        canaryCache.tech = CanaryCellFor(CanaryProbes(now), true)
+        canaryCache.techAt, canaryCache.techCombat = now, combat
+        return canaryCache.tech
     end
-    addon:Print(string.format("  %d probe class change(s); %d held.", changed, #order - changed))
+    -- Keyed on combat like the technique cell, so the read at a combat edge is a fresh one.
+    if canaryCache.main and canaryCache.mainCombat == combat
+       and now - canaryCache.mainAt < CANARY_CACHE_SECONDS then
+        return canaryCache.main
+    end
+    -- The gates are read as production last computed them: forcing a refresh here would put
+    -- the queue on a one-second cadence for as long as a capture runs.
+    local probes = CanaryProbes(now)
+    canaryCache.main = CanaryCellFor(probes, false)
+        .. " secrets.surfaceUnchanged=plain:" .. tostring(canaryCache.surface == SECRETS_SURFACE_COUNT)
+    canaryCache.mainAt, canaryCache.mainCombat = now, combat
+    return canaryCache.main
 end
 
-function DebugCommands.ValidateAssumptions(addon, arg)
-    -- Combat-edge comparisons are held for `validate show` and written to the probe
-    -- log; nothing prints to chat when combat starts or ends.
-    if arg == "show" then
-        local held = DebugCommands._validateHeld
-        if not held or #held == 0 then
-            addon:Print("validate: no combat comparison held; /jac inspect validate arm, then fight")
-            return
-        end
-        for _, line in ipairs(held) do addon:Print(line) end
-        return
-    end
-    local armed = arg == "arm"
-    if armed and DebugCommands._validate then
-        addon:Print("|cffffff00validate already armed (/reload to cancel).|r")
-        return
-    end
+-- The canary on the session's clock: the main cell every two seconds, the technique cell once
+-- a minute, both also read on a combat or context event (the main cell's cache is dropped by a
+-- combat change only, so another event may be answered from it). The caches above keep the same
+-- cadence when a caller reads them every tick.
+ExtendSessionHook("SystemReads", function(reads)
+    reads.canary = { fn = function() return DebugCommands.CanaryCell("main") end,
+        every = CANARY_CACHE_SECONDS, edge = true }
+    reads.canaryTech = { fn = function() return DebugCommands.CanaryCell("tech") end,
+        every = CANARY_TECH_SECONDS, edge = true }
+end)
 
-    addon:Print("===== assumption validation (" .. (armed and "armed" or "one-shot") .. ") =====")
+-- The game's own named addon restrictions (Combat, Encounter, ChallengeMode, PvPMatch, Map,
+-- Chat; same enum on Forever and Retail). The analyzer buckets every key by this set plus the
+-- instance type, and the cell is itself a canary for when restrictions apply.
+function DebugCommands.RestrictionCell()
+    local RA = _G.C_RestrictedActions
+    local types = Enum and Enum.AddOnRestrictionType
+    if not (RA and RA.IsAddOnRestrictionActive and types) then return "unavailable:API" end
+    local names = {}
+    for name in pairs(types) do names[#names + 1] = name end
+    table.sort(names)
+    local parts = {}
+    for _, name in ipairs(names) do
+        local status, text = ProbeRead(function() return RA.IsAddOnRestrictionActive(types[name]) end)
+        parts[#parts + 1] = name .. "=" .. status .. ":" .. (status == "plain" and text or "")
+    end
+    return table.concat(parts, " ")
+end
+
+--- /jac inspect validate: one sweep of every load-bearing API read and technique self-test.
+--- In and out of combat, every session, the same probes ride the standard capture's
+--- `canary` and `canaryTech` keys, which the analyzer compares against the baseline; the
+--- combat-edge battery runs this sweep into the log as well.
+function DebugCommands.ValidateAssumptions(addon)
+    addon:Print("===== assumption validation =====")
     PrintValidateEnv(addon)
     PrintStartAttackConflicts(addon)
+    local platesAPI = LibStub("JustAC-BlizzardAPI", true)
+    if platesAPI and platesAPI.IsThresholdGateAvailable and platesAPI.IsThresholdGateAvailable() == false then
+        addon:Print("  |cffff6666health and power threshold reads are blocked|r: mana reads plentiful, rage"
+            .. " empty and your health full (Life Tap waits until you are out of mana, rage dumps are"
+            .. " left out), and percentage Hold Until settings cannot hold")
+    end
+    if platesAPI and platesAPI.EnemyNameplatesOff and platesAPI.EnemyNameplatesOff() == true then
+        addon:Print("  |cffffff00enemy nameplates are off|r: the enemy count reads 0, so area and"
+            .. " cleave abilities are never suggested (turn on enemy nameplates, V by default)")
+    end
 
     -- Secrecy surface drift check: the one signal that all cached verdicts are stale.
-    local fnCount = 0
-    if type(C_Secrets) == "table" then
-        for _, v in pairs(C_Secrets) do
-            if type(v) == "function" then fnCount = fnCount + 1 end
-        end
-    end
+    local fnCount = SecretsSurfaceCount()
     if fnCount ~= SECRETS_SURFACE_COUNT then
         addon:Print(string.format(
             "|cffff0000C_Secrets surface changed: %d functions (audited at %d) - re-audit all secrecy assumptions!|r",
@@ -997,72 +1157,9 @@ function DebugCommands.ValidateAssumptions(addon, arg)
         .. " SetCooldownFromDurationObject=" .. has(sink.cd, "SetCooldownFromDurationObject")
         .. " C_CurveUtil=" .. has(C_CurveUtil, "EvaluateColorFromBoolean"))
 
-    local base, order = RunValidateSnapshot(addon, true)
-
-    if not armed then
-        addon:Print("Tip: '/jac inspect validate arm' compares combat enter/exit; 'validate show' prints it.")
-        addon:Print("=============================================")
-        return
-    end
-
-    local f = CreateFrame("Frame")
-    DebugCommands._validate = f
-    local armT = GetTime()
-    local held = {}
-    DebugCommands._validateHeld = held
-    local quiet = LogProxy(addon)
-    local logPrint = quiet.Print
-    quiet.Print = function(self, msg)
-        held[#held + 1] = msg
-        logPrint(self, msg)
-    end
-    local combatSnap
-    local pendingCaptureAt
-    local settleCaptureAt
-
-    local function disarm(msg)
-        f:UnregisterAllEvents(); f:SetScript("OnEvent", nil); f:SetScript("OnUpdate", nil)
-        DebugCommands._validate = nil
-        quiet:Print(msg)
-    end
-
-    f:RegisterEvent("PLAYER_REGEN_DISABLED")
-    f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    f:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" then
-            pendingCaptureAt = GetTime() + 0.5  -- let secrecy state settle
-        elseif combatSnap then
-            settleCaptureAt = nil
-            quiet:Print("validate: combat ended - post-combat vs in-combat:")
-            PrintValidateEnv(quiet)
-            local post = RunValidateSnapshot(quiet, false)
-            DiffValidate(quiet, combatSnap, post, order)
-            disarm("validate: done.")
-        end
-    end)
-    f:SetScript("OnUpdate", function()
-        local now = GetTime()
-        if pendingCaptureAt and now >= pendingCaptureAt then
-            pendingCaptureAt = nil
-            quiet:Print("validate: in-combat capture (+0.5s) - changes vs baseline:")
-            PrintValidateEnv(quiet)
-            combatSnap = RunValidateSnapshot(quiet, false)
-            DiffValidate(quiet, base, combatSnap, order)
-            settleCaptureAt = now + 4.5  -- settle check: does anything flip late?
-        end
-        if settleCaptureAt and now >= settleCaptureAt then
-            settleCaptureAt = nil
-            local settled = RunValidateSnapshot(quiet, false)
-            quiet:Print("validate: settle check (~+5s vs +0.5s capture):")
-            DiffValidate(quiet, combatSnap, settled, order)
-            combatSnap = settled  -- exit diff compares against the latest state
-        end
-        if now - armT > 600 then
-            disarm("validate: 10min window ended - disarmed.")
-        end
-    end)
-    if UnitAffectingCombat("player") then pendingCaptureAt = GetTime() end
-    addon:Print("validate: armed for 10 min; fight once, then /jac inspect validate show (also in the probe log)")
+    PrintValidateSnapshot(addon)
+    addon:Print("Tip: the standard capture (/jac inspect start) records these probes every session.")
+    addon:Print("=============================================")
 end
 
 --- /jac inspect secrecymap - one-shot, OOC: per-spell SecrecyLevel from C_Secrets
@@ -1124,15 +1221,28 @@ function DebugCommands.SecrecyMapProbe(addon)
 end
 
 --------------------------------------------------------------------------------
--- The optional research companion replaces this battery with its wider sweep.
+-- THE probe battery: the one runner behind every combat-edge and zone snapshot. It runs the
+-- shipped sweeps, then every method named in DebugCommands.PROBE_BATTERY_EXTRA (the Research
+-- companion appends its sweeps there; a missing method is skipped). Output goes to the
+-- capture log only: snapshots run at combat edges, which must stay quiet in chat.
 --------------------------------------------------------------------------------
+local PROBE_BATTERY = { "ValidateAssumptions", "DurationProbe" }
+
 function DebugCommands.RunProbeBattery(addon, tag, includeStatic)
     local started = debugprofilestop and debugprofilestop()
     local session = DebugCommands._diagnosticSession
+    if session then
+        tag = tag .. " session=" .. tostring(session.id) .. " pull=" .. tostring(session.pulls)
+    end
+    ProbeLogEmit(string.format("===== %s @ %.1f combat=%s dead=%s =====", tag, GetTime(),
+        tostring(UnitAffectingCombat("player") and true or false),
+        tostring(UnitIsDeadOrGhost("player") and true or false)))
     local failures = 0
     local proxy = LogProxy(addon)
-    ProbeLogEmit(string.format("===== %s @ %.1f research=unavailable =====", tag, GetTime()))
+    local ran = {}
     local function run(method)
+        if ran[method] or type(DebugCommands[method]) ~= "function" then return end
+        ran[method] = true
         local ok, err = pcall(DebugCommands[method], proxy)
         if not ok then
             failures = failures + 1
@@ -1140,8 +1250,13 @@ function DebugCommands.RunProbeBattery(addon, tag, includeStatic)
         end
     end
     if includeStatic then run("SecrecyMapProbe") end
-    run("ValidateAssumptions")
-    run("DurationProbe")
+    for _, method in ipairs(PROBE_BATTERY) do run(method) end
+    local extra = DebugCommands.PROBE_BATTERY_EXTRA
+    if type(extra) == "table" then
+        for _, method in ipairs(extra) do
+            if type(method) == "string" then run(method) end
+        end
+    end
     if session then
         session.failures = session.failures + failures
         if started then
@@ -1151,6 +1266,5 @@ function DebugCommands.RunProbeBattery(addon, tag, includeStatic)
             session.batteryMaxMs = math.max(session.batteryMaxMs or 0, elapsed)
         end
     end
-    -- Log only: snapshots run at combat edges, which must stay quiet in chat.
     ProbeLogEmit(string.format("audit: %s snapshot (%d failures, %d log lines)", tag, failures, #ProbeLogStore()))
 end

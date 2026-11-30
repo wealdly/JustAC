@@ -75,7 +75,6 @@ RotationImport.RegisterForever({
         {id=1328618,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1079,op=">",n=3},{t="buff",id=16870,dur=15,neg=true}}},  -- Ferocious Bite
         {id=1079,gates={{t="resource",res="combo_points",op=">=",n=4},{t="debuff",id=1079,neg=true,refresh=true}}},  -- Rip
         {id=1822,gates={{t="debuff",id=1822,neg=true,refresh=true}}},  -- Rake
-        {id=29166,gates={{t="any",g={{t="power",res="mana",op="<=",n=10,ispct=true},{t="starved"}}},{t="buff",id=768},{t="known",id=17056},{t="power",res="energy",op="<=",n=30},{t="all",g={{t="known",id=29166},{t="cd",id=29166}}}},w=true},  -- Innervate
         {id=5221,gates={{t="any",g={{t="any",g={{t="resource",res="combo_points",op="<",n=5},{t="debuff",id=1079,op=">",n=3}}},{t="all",g={{t="power",res="energy",op=">=",n=85},{t="debuff",id=1079,op=">=",n=1.5},{t="buff",id=16870,dur=15,neg=true}}}}}}},  -- Shred
         {id=1082,gates={}},  -- Claw
       },
@@ -112,6 +111,7 @@ RotationImport.RegisterForever({
       st = {
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
+        {id=19574,gates={}},  -- Bestial Wrath
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
         {id=1293241,gates={}},  -- Summon Hawk
@@ -123,6 +123,7 @@ RotationImport.RegisterForever({
       cleave = {
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
+        {id=19574,gates={}},  -- Bestial Wrath
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
         {id=1293241,gates={}},  -- Summon Hawk
@@ -135,6 +136,7 @@ RotationImport.RegisterForever({
       aoe = {
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
+        {id=19574,gates={}},  -- Bestial Wrath
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=1510,gates={{t="targets",op=">=",n=4}}},  -- Volley
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
@@ -191,6 +193,7 @@ RotationImport.RegisterForever({
       st = {
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
+        {id=3045,gates={}},  -- Rapid Fire
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=13795,gates={}},  -- Immolation Trap
         {id=1293241,gates={}},  -- Summon Hawk
@@ -205,6 +208,7 @@ RotationImport.RegisterForever({
       cleave = {
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
+        {id=3045,gates={}},  -- Rapid Fire
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=13795,gates={}},  -- Immolation Trap
         {id=1293241,gates={}},  -- Summon Hawk
@@ -219,6 +223,7 @@ RotationImport.RegisterForever({
       aoe = {
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
+        {id=3045,gates={}},  -- Rapid Fire
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=13795,gates={}},  -- Immolation Trap
         {id=1293241,gates={}},  -- Summon Hawk
@@ -237,6 +242,7 @@ RotationImport.RegisterForever({
     default = "frost",
     arcane = {  -- presets/mage/dps/arcane
       st = {
+        {id=12042,gates={}},  -- Arcane Power
         {id=11366,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="all",g={{t="stack",id=400625,op="=",n=3},{t="cd",id=2136}}}}},  -- Pyroblast
         {id=2136,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="stack",id=400625,op="!=",n=3}}},  -- Fire Blast
         {id=5143,gates={{t="buff",id=400589,dur=15}}},  -- Arcane Missiles
@@ -250,6 +256,7 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=12042,gates={}},  -- Arcane Power
         {id=11366,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="all",g={{t="stack",id=400625,op="=",n=3},{t="cd",id=2136}}}}},  -- Pyroblast
         {id=2136,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="stack",id=400625,op="!=",n=3}}},  -- Fire Blast
         {id=5143,gates={{t="buff",id=400589,dur=15}}},  -- Arcane Missiles
@@ -263,6 +270,7 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=12042,gates={}},  -- Arcane Power
         {id=2120,gates={}},  -- Flamestrike
         {id=1449,gates={{t="near",n=10}},w=true},  -- Arcane Explosion
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=15,ispct=true},{t="starved"}}},{t="any",g={{t="known",id=400624,neg=true},{t="targets",op=">=",n=3}}}},w=true},  -- Evocation
@@ -319,6 +327,7 @@ RotationImport.RegisterForever({
         {id=5143,gates={{t="known",id=400588},{t="buff",id=400589,dur=15}}},  -- Arcane Missiles
         {id=2136,gates={{t="any",g={{t="execute",op="<",pct=20,required=true},{t="hit"}}}}},  -- Fire Blast
         {id=116,gates={}},  -- Frostbolt
+        {id=133,gates={{t="known",id=116,neg=true}}},  -- Fireball
         {id=11426,gates={{t="buff",id=1326891,dur=60,neg=true}},delegated=true},  -- Ice Barrier
         {id=5019,gates={}},  -- Shoot
       },
@@ -329,6 +338,7 @@ RotationImport.RegisterForever({
         {id=5143,gates={{t="known",id=400588},{t="buff",id=400589,dur=15}}},  -- Arcane Missiles
         {id=2136,gates={{t="any",g={{t="execute",op="<",pct=20,required=true},{t="hit"}}}}},  -- Fire Blast
         {id=116,gates={}},  -- Frostbolt
+        {id=133,gates={{t="known",id=116,neg=true}}},  -- Fireball
         {id=11426,gates={{t="buff",id=1326891,dur=60,neg=true}},delegated=true},  -- Ice Barrier
         {id=5019,gates={}},  -- Shoot
       },
@@ -340,6 +350,7 @@ RotationImport.RegisterForever({
         {id=5143,gates={{t="known",id=400588},{t="buff",id=400589,dur=15}}},  -- Arcane Missiles
         {id=2136,gates={{t="any",g={{t="execute",op="<",pct=20,required=true},{t="hit"}}}}},  -- Fire Blast
         {id=116,gates={}},  -- Frostbolt
+        {id=133,gates={{t="known",id=116,neg=true}}},  -- Fireball
         {id=11426,gates={{t="buff",id=1326891,dur=60,neg=true}},delegated=true},  -- Ice Barrier
         {id=5019,gates={}},  -- Shoot
       },
@@ -378,7 +389,6 @@ RotationImport.RegisterForever({
     retribution = {  -- presets/paladin/retribution/default
       st = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
-        {id=1311649,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Fury
         {id=20271,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=879,gates={}},  -- Exorcism
@@ -388,7 +398,6 @@ RotationImport.RegisterForever({
       },
       cleave = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
-        {id=1311649,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Fury
         {id=20271,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=879,gates={}},  -- Exorcism
@@ -398,7 +407,6 @@ RotationImport.RegisterForever({
       },
       aoe = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
-        {id=1311649,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Fury
         {id=20271,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=879,gates={}},  -- Exorcism
@@ -568,7 +576,7 @@ RotationImport.RegisterForever({
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group"}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
-        {id=403,gates={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true}},w=true},  -- Lightning Bolt
+        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true}}}},w=true},  -- Lightning Bolt
         {id=8042,gates={{t="any",g={{t="group",neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
@@ -579,7 +587,7 @@ RotationImport.RegisterForever({
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group"}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
-        {id=403,gates={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true}},w=true},  -- Lightning Bolt
+        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true}}}},w=true},  -- Lightning Bolt
         {id=8042,gates={{t="any",g={{t="group",neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
@@ -591,7 +599,7 @@ RotationImport.RegisterForever({
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
-        {id=403,gates={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true}},w=true},  -- Lightning Bolt
+        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true}}}},w=true},  -- Lightning Bolt
         {id=8042,gates={{t="debuff",id=8050,op=">",n=4}}},  -- Earth Shock
       },
     },
@@ -762,9 +770,10 @@ RotationImport.RegisterForever({
       st = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
         {id=402927,gates={}},  -- Victory Rush
+        {id=6343,gates={{t="any",g={{t="near",n=5,neg=true},{t="flee"}}},{t="near",n=8}},w=true},  -- Thunder Clap
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}}},  -- Sunder Armor
         {id=1719,gates={{t="execute",op="<",pct=20}}},  -- Recklessness
-        {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true}},form=true},  -- Battle Stance
+        {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true},{t="any",g={{t="known",id=12292},{t="known",id=7384},{t="known",id=1310222}}},{t="known",id=1719}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=12294,gates={}},  -- Mortal Strike
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
@@ -782,7 +791,7 @@ RotationImport.RegisterForever({
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}}},  -- Sunder Armor
         {id=1719,gates={{t="execute",op="<",pct=20}}},  -- Recklessness
         {id=12292,gates={}},  -- Sweeping Strikes
-        {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true}},form=true},  -- Battle Stance
+        {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true},{t="any",g={{t="known",id=12292},{t="known",id=7384},{t="known",id=1310222}}},{t="known",id=1719}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=12294,gates={}},  -- Mortal Strike
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
@@ -801,8 +810,8 @@ RotationImport.RegisterForever({
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true,once=true}}},  -- Sunder Armor
         {id=1719,gates={{t="execute",op="<",pct=20}}},  -- Recklessness
         {id=12292,gates={}},  -- Sweeping Strikes
-        {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true}},form=true},  -- Battle Stance
-        {id=2458,gates={{t="targets",op=">=",n=3},{t="power",res="rage",op=">=",n=25},{t="buff",id=2458,neg=true},{t="cd",id=1680}},form=true},  -- Berserker Stance
+        {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true},{t="any",g={{t="known",id=12292},{t="known",id=7384},{t="known",id=1310222}}},{t="known",id=1719}},form=true},  -- Battle Stance
+        {id=2458,gates={{t="targets",op=">=",n=3},{t="power",res="rage",op=">=",n=25},{t="buff",id=2458,neg=true},{t="cd",id=1680},{t="any",g={{t="known",id=1719},{t="known",id=1680}}}},form=true},  -- Berserker Stance
         {id=1680,gates={{t="targets",op=">=",n=3},{t="near",n=8}},w=true},  -- Whirlwind
         {id=7384,gates={}},  -- Overpower
         {id=12294,gates={}},  -- Mortal Strike
@@ -819,17 +828,18 @@ RotationImport.RegisterForever({
       st = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
         {id=402927,gates={}},  -- Victory Rush
+        {id=6343,gates={{t="any",g={{t="near",n=5,neg=true},{t="flee"}}},{t="near",n=8}},w=true},  -- Thunder Clap
         {id=12328,gates={}},  -- Death Wish
         {id=20572,gates={}},  -- Blood Fury
         {id=1259813,gates={{t="known",id=1259813}}},  -- Eureka!
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
-        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40}},form=true},  -- Battle Stance
+        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40},{t="known",id=7384}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true}},form=true},  -- Berserker Stance
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}},tank=11},  -- Sunder Armor
+        {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}},tank=12},  -- Sunder Armor
         {id=78,gates={{t="targets",op="<=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=50},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1240193,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
@@ -844,10 +854,10 @@ RotationImport.RegisterForever({
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
-        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40}},form=true},  -- Battle Stance
+        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40},{t="known",id=7384}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true}},form=true},  -- Berserker Stance
+        {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=40},{t="execute",op="<",pct=20}}}}},  -- Cleave
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
@@ -863,9 +873,9 @@ RotationImport.RegisterForever({
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
-        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40}},form=true},  -- Battle Stance
+        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40},{t="known",id=7384}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
-        {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true}},form=true},  -- Berserker Stance
+        {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=40},{t="execute",op="<",pct=20}}}}},  -- Cleave
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
@@ -873,36 +883,33 @@ RotationImport.RegisterForever({
     },
     protection = {  -- presets/warrior/protection/protection
       st = {
-        {id=2565,gates={{t="buff",id=2565,dur=7,neg=true}}},  -- Shield Block
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
-        {id=1719,gates={}},  -- Recklessness
+        {id=6343,gates={{t="any",g={{t="near",n=5,neg=true},{t="flee"}}},{t="near",n=8}},w=true},  -- Thunder Clap
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
+        {id=2565,gates={{t="buff",id=2565,dur=7,neg=true},{t="near",n=5}}},  -- Shield Block
         {id=23922,gates={}},  -- Shield Slam
         {id=6572,gates={}},  -- Revenge
-        {id=6343,gates={{t="near",n=8}},w=true},  -- Thunder Clap
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=9},  -- Sunder Armor
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=8},  -- Sunder Armor
         {id=78,gates={{t="any",g={{t="power",res="rage",op=">=",n=30},{t="all",g={{t="known",id=6572,neg=true},{t="known",id=23922,neg=true}}}}}},w=true},  -- Heroic Strike
       },
       cleave = {
         {id=2565,gates={{t="buff",id=2565,dur=7,neg=true}}},  -- Shield Block
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
-        {id=1719,gates={}},  -- Recklessness
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
         {id=23922,gates={}},  -- Shield Slam
         {id=6572,gates={}},  -- Revenge
         {id=6343,gates={{t="near",n=8}},w=true},  -- Thunder Clap
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=9},  -- Sunder Armor
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=8},  -- Sunder Armor
         {id=78,gates={{t="any",g={{t="power",res="rage",op=">=",n=30},{t="all",g={{t="known",id=6572,neg=true},{t="known",id=23922,neg=true}}}}}},w=true},  -- Heroic Strike
       },
       aoe = {
         {id=2565,gates={{t="buff",id=2565,dur=7,neg=true}}},  -- Shield Block
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
         {id=6343,gates={{t="targets",op=">=",n=3},{t="near",n=8}},w=true},  -- Thunder Clap
-        {id=1719,gates={}},  -- Recklessness
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
         {id=23922,gates={}},  -- Shield Slam
@@ -1414,9 +1421,11 @@ RotationImport.RegisterForever({
   [930] = {348,2.2,40,45,0.714,4},
   [943] = {109,0.7,26,31,0.714,4},
   [970] = {0,0,18,0,0,6,1,108,0,1.2,18,1,3},
+  [980] = {0,0,8,0,0,6,1,72,0,1.596,24,1,2,1},
   [984] = {60,0.7,22,27,0.714,2},
   [992] = {0,0,26,0,0,6,1,180,0,1.2,18,1,3},
   [1004] = {81,1,30,35,0.714,2},
+  [1014] = {0,0,18,0,0,6,1,120,0,1.596,24,1,2,1},
   [1088] = {58,0.8,20,25,0.857,6},
   [1094] = {32,1.2,20,25,0.2,3,1,60,0,0.65,15,0,3},
   [1106] = {78,1.2,28,33,0.857,6},
@@ -1429,19 +1438,23 @@ RotationImport.RegisterForever({
   [2912] = {113,1.8,20,25,1,7},
   [2941] = {56,1.5,30,35,0.2,3,1,95,0,0.65,15,0,3},
   [2943] = {8,0,10,0,0.107,6},
+  [2944] = {0,0,20,0,0,6,1,128,0,0.8,24,1,3},
   [2948] = {39,0.8,22,26,0.429,3},
   [3044] = {25,0,6,0,0,7},
   [3140] = {77,0.9,18,22,0.857,3,1,12,0,0,8,0,2},
+  [3674] = {0,0,50,0,0,6,1,150,0,1.5,30,1,2},
   [5176] = {15,0.2,1,5,0.429,4},
   [5177] = {21,0.3,6,12,0.486,4},
   [5178] = {30,0.5,14,20,0.571,4},
   [5179] = {37,0.6,22,28,0.571,4},
   [5180] = {45,0.7,30,36,0.571,4},
+  [5570] = {0,0,20,0,0,4,1,48,0,0.948,12,1,2},
   [5614] = {141,1.6,28,33,0.429,2},
   [5615] = {202,2,36,41,0.429,2},
   [5676] = {23,0.6,18,24,0.429,3},
   [6041] = {148,1,32,37,0.714,4},
   [6060] = {94,1.1,38,43,0.714,2},
+  [6217] = {0,0,28,0,0,6,1,168,0,1.596,24,1,2,1},
   [6222] = {0,0,14,19,0,6,1,65,0,1,15,0,3},
   [6223] = {0,0,24,29,0,6,1,132,0,1.2,18,0,3},
   [6353] = {377,1.7,48,54,1,3},
@@ -1517,7 +1530,6 @@ RotationImport.RegisterForever({
   [10472] = {355,1.5,46,51,0.386,5},
   [10473] = {506,1.8,58,63,0.386,5},
   [10605] = {510,3.3,56,61,0.714,4},
-  [10797] = {0,0,10,16,0,7,1,162,0,1.002,6,1,1},
   [10892] = {0,0,42,0,0,6,1,426,0,1.2,18,1,3},
   [10893] = {0,0,50,0,0,6,1,582,0,1.2,18,1,3},
   [10894] = {0,0,58,0,0,6,1,762,0,1.2,18,1,3},
@@ -1535,6 +1547,9 @@ RotationImport.RegisterForever({
   [11668] = {146,2.3,60,65,0.2,3,1,260,0,0.65,15,0,3},
   [11671] = {0,0,44,49,0,6,1,240,0,1.2,18,0,3},
   [11672] = {0,0,54,59,0,6,1,342,0,1.2,18,0,3},
+  [11711] = {0,0,38,0,0,6,1,252,0,1.596,24,1,2,1},
+  [11712] = {0,0,48,0,0,6,1,396,0,1.596,24,1,2,1},
+  [11713] = {0,0,58,0,0,6,1,552,0,1.596,24,1,2,1},
   [12505] = {134,1.7,24,30,1,3,1,56,0,0.6,12,0,3},
   [12522] = {191,2.1,30,36,1,3,1,76,0,0.6,12,0,3},
   [12523] = {245,2.4,36,42,1,3,1,100,0,0.6,12,0,3},
@@ -1556,6 +1571,7 @@ RotationImport.RegisterForever({
   [14285] = {175,0,44,0,0,7},
   [14286] = {220,0,52,0,0,7},
   [14287] = {280,0,60,0,0,7},
+  [14296] = {0,0,60,0,0,6,1,150,0,1.5,30,1,2},
   [14298] = {0,0,26,32,0,3,1,215,0,0,15,1,3},
   [14299] = {0,0,36,42,0,3,1,340,0,0,15,1,3},
   [14300] = {0,0,46,52,0,3,1,510,0,0,15,1,3},
@@ -1578,12 +1594,16 @@ RotationImport.RegisterForever({
   [17923] = {114,1.2,58,64,0.429,3},
   [17924] = {431,1.9,56,62,1,3},
   [17962] = {146,1,40,46,0.429,3},
+  [18265] = {0,0,30,38,0,6,1,110,0,0.5,30,1,3},
   [18809] = {583,4.6,60,66,1,3,1,212,0,0.6,12,0,3},
   [18867] = {80,1,24,30,0.429,6},
   [18868] = {118,1.3,32,38,0.429,6},
   [18869] = {148,1.3,40,46,0.429,6},
   [18870] = {203,1.6,48,54,0.429,6},
   [18871] = {266,1.8,56,62,0.429,6},
+  [18879] = {0,0,38,48,0,6,1,190,0,0.5,30,1,3},
+  [18880] = {0,0,48,58,0,6,1,290,0,0.5,30,1,3},
+  [18881] = {0,0,58,68,0,6,1,410,0,0.5,30,1,3},
   [18930] = {194,1.1,48,54,0.429,3},
   [18931] = {239,1.2,54,60,0.429,3},
   [18932] = {282,1.3,60,66,0.429,3},
@@ -1592,16 +1612,19 @@ RotationImport.RegisterForever({
   [19252] = {28,0,40,0,0.107,6},
   [19253] = {40,0,50,0,0.107,6},
   [19254] = {56,0,60,0,0.107,6},
-  [19296] = {0,0,18,24,0,7,1,300,0,1.002,6,1,1},
-  [19299] = {0,0,26,32,0,7,1,528,0,1.002,6,1,1},
-  [19302] = {0,0,34,40,0,7,1,762,0,1.002,6,1,1},
-  [19303] = {0,0,42,48,0,7,1,1068,0,1.002,6,1,1},
-  [19304] = {0,0,50,56,0,7,1,1440,0,1.002,6,1,1},
-  [19305] = {0,0,58,64,0,7,1,1800,0,1.002,6,1,1},
+  [19276] = {0,0,28,0,0,6,1,232,0,0.8,24,1,3},
+  [19277] = {0,0,36,0,0,6,1,344,0,0.8,24,1,3},
+  [19278] = {0,0,44,0,0,6,1,488,0,0.8,24,1,3},
+  [19279] = {0,0,52,0,0,6,1,656,0,0.8,24,1,3},
+  [19280] = {0,0,60,0,0,6,1,848,0,0.8,24,1,3},
   [24239] = {498,3.1,60,65,0.429,2},
   [24274] = {388,2.7,52,57,0.429,2},
   [24275] = {288,2.4,44,49,0.429,2},
   [24530] = {500,0,60,60,1,3},
+  [24974] = {0,0,30,0,0,4,1,90,0,0.948,12,1,2},
+  [24975] = {0,0,40,0,0,4,1,120,0,0.948,12,1,2},
+  [24976] = {0,0,50,0,0,4,1,150,0,0.948,12,1,2},
+  [24977] = {0,0,60,0,0,4,1,186,0,0.948,12,1,2},
   [25295] = {0,0,60,0,0,4,1,675,0,0,15,1,3},
   [25298] = {533,3.4,60,66,1,7},
   [25304] = {475,3.2,60,64,0.814,5},
@@ -1656,8 +1679,10 @@ RotationImport.RegisterForever({
 }, {
   -- Left out: class abilities a tree's list deliberately drops; the queue keeps them out
   -- wherever that tree's list does not name them, rather than offering an unranked filler.
+  ["DRUID_F"] = {feral={29166}},
   ["MAGE_F"] = {fire={2948}},
-  ["WARRIOR_F"] = {fury={1715},protection={1715,7386}},
+  ["PALADIN_F"] = {retribution={1311649}},
+  ["WARRIOR_F"] = {fury={1715},protection={1715,1719,7386}},
 }, {
   -- Forms a class ability can be cast in (bit form-1, ShapeshiftMask): in a form it leaves
   -- out, an unlisted ability is not offered (casting it would leave the form).

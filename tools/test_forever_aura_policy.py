@@ -164,8 +164,8 @@ def main():
     """)
     assert build() == [78], "solo Protection does not open an ordinary fight with Sunder"
 
-    # Grouped, the tank applies Sunder at once and its own landed stack count paces it,
-    # stopping at the generated maximum.
+    # On an elite (here grouped), the tank applies Sunder at once and its own landed stack count
+    # paces it, stopping at the generated maximum.
     obs.execute("now=70;tracked={};targetGUID='Creature-Group'")
     tracker.Reset()
     queue.execute("""
@@ -173,9 +173,10 @@ def main():
         entries=classes.WARRIOR_F.protection.st;pool={7386,78}
         ranges[7386],ranges[78]=true,true
         BlizzardAPI.IsGrouped=function() return true end
+        UnitClassification=function() return 'elite' end
     """)
     for stacks in range(5):
-        assert build() == [7386], ("group Sunder", stacks)
+        assert build() == [7386], ("elite Sunder", stacks)
         tracker.OnCastSucceeded(7386)
         obs.globals().now += 1
     assert build() == [78], "the generated stack maximum stops further applications"
@@ -183,16 +184,19 @@ def main():
     tracker.Reset()
     tracker.OnCastSucceeded(7386)
     for setup, expected in (
+        # The full stack pays on an elite or a boss only: a regular target dies first, grouped,
+        # in a dungeon or levels above (2026-11-24 simulation).
         ("", False),
-        ("grouped=true", True),
-        ("content='dungeon'", True),
+        ("grouped=true", False),
+        ("content='dungeon'", False),
+        ("delta=3", False),
         ("classification='elite'", True),
-        ("delta=1", True),
-        ("delta=-1", False),
-        ("grouped=nil", False),
-        ("grouped=true;SpellQueue._rotationIsCustom=true", False),
-        ("grouped=true;forever=false", False),
-        ("grouped=true;ctx.stackApplicator=78", False),
+        ("classification='rareelite'", True),
+        ("classification='worldboss'", True),
+        ("classification='rare'", False),
+        ("classification='elite';SpellQueue._rotationIsCustom=true", False),
+        ("classification='elite';forever=false", False),
+        ("classification='elite';ctx.stackApplicator=78", False),
     ):
         queue.execute("""
             grouped=false;content='world';classification='normal';delta=nil

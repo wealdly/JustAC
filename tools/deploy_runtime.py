@@ -32,7 +32,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lua51 import lua51_compile_error  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_RUNTIME = r"<sources>\JustAC-runtime\JustAC"
+# The shared runtime sits beside the checkout: <sources>\JustAC-runtime\JustAC.
+DEFAULT_RUNTIME = str(ROOT.parent / "JustAC-runtime" / "JustAC")
 DEFAULT_CLIENTS = [r"C:\Blizzard\World of Warcraft\_retail_\Interface\AddOns",
                    r"C:\Blizzard\World of Warcraft\_forever_\Interface\AddOns"]
 SKIP_DIRS = {".git", "__pycache__"}

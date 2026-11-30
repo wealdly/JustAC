@@ -16,17 +16,9 @@ sources before using them to change a priority; never copy guide text into the a
 
 ## Scope
 
-JustAC aims for good-enough damage in most situations, not optimal output in every
-scenario. When adapting a guide, keep the general priority and skip what depends on the
-player's situational judgment: kiting and slows, positioning, crowd-control timing,
-encounter or target-type specifics, and fine thresholds the client cannot confirm (for
-example a guide's attack-power breakpoint: pick the branch that fits most play, usually
-levelling). Record what was left out in the tree's notes rather than encoding it.
-
-The damage queue holds damage only, for every tree including tanks and healers: a guide's
-utility presses (slows, roots, mitigation or threat debuffs, healing, crowd control) are left
-out even when the guide puts them in its priority. Debuffs that raise the damage the target
-takes are kept. See [the damage-only queue](../FOREVER_ENGINE_DESIGN.md#damage-only-queue).
+Adapt a guide within the [hard limits](../FOREVER_DPS_PRINCIPLES.md#hard-limits) and
+[what may be in a list](../FOREVER_DPS_PRINCIPLES.md#2-what-may-be-in-a-list). Record what a
+guide asks for that was left out in the tree's notes rather than encoding it.
 
 ## Refreshing the launch summaries
 
@@ -45,7 +37,10 @@ The current generated baseline comes from the MIT-licensed MythicSim Forever pre
 pinned and documented in [FOREVER_ENGINE_DESIGN.md](../FOREVER_ENGINE_DESIGN.md). The
 presets provide a useful level-60 starting point, but are not a complete guide to leveling,
 hybrid builds, or every target-count context. Guide-derived adjustments remain human-reviewed;
-CSV refreshes validate spell data and learnability, not priority quality.
+CSV refreshes validate spell data and learnability, not priority quality. Guides go stale fast,
+so every list must build with `tools/gen_forever_rotations.py`: preset spells no Forever class
+can learn are dropped and reported, while hand-added entries (`EXTRA`, `TANK_ONLY`, `NOT_DPS`)
+or pinned tokens that do not resolve fail the build.
 
 ## Guide-to-archetype workflow
 
@@ -76,16 +71,14 @@ treat a spell-data CSV as evidence for rotation order.
    one coherent archetype over merging lists. A future similarity score may weight signature
    talent matches above incidental point differences, but its inputs, confidence threshold,
    tie-break, and fallback must be defined and tested before it replaces dominant-tree selection.
-6. **Encode and review deliberately.** Put hand-reviewed adjustments in the existing Forever
-   source/generator path with a short rationale and source reference. For a curated list on an
-   existing tree key, add a SimC-syntax pin in `tools/simc-apl-forever/` and map it as
-   `pin:<file stem>` in `tools/gen_forever_rotations.py`; see `paladin_holy.simc` for the
-   pattern. The current generator selects one source per tree and does not implement multiple
-   archetypes or similarity matching. Keep unsupported conditions explicit rather than
-   inventing a signal. Regenerate `Data/Forever/Rotations.lua`, review the generated diff, run
-   `tools/test_forever_rotations.py` and the affected Forever regression tests, then run
-   `tools/check.ps1 Data\Forever\Rotations.lua`. Do not bump versions, build, sync deployed
-   copies, or release as part of this review.
+6. **Encode and review deliberately.** Follow [changing a list](../FOREVER_DPS_PRINCIPLES.md#6-changing-a-list)
+   and [changing a Forever priority list](../DEV_TOOLING.md#changing-a-forever-priority-list).
+   For a curated list on an existing tree key, add a SimC-syntax pin in
+   `tools/simc-apl-forever/` and map it as `pin:<file stem>` in
+   `tools/gen_forever_rotations.py`; see `paladin_holy.simc` for the pattern. The generator
+   selects one source per tree and does not implement multiple archetypes or similarity
+   matching. Do not bump versions, build or release; deploy after validation per
+   [runtime test sync](../DEV_TOOLING.md#runtime-test-sync).
 
 ### Per-archetype note template
 
@@ -132,25 +125,7 @@ Do not equate imported verdicts with final ordering or promote unknowns to truth
 
 ## What the guides change for the engine
 
-1. **Guides go stale fast.** Tiger's Fury removed and Mangle renamed Primal Bite (Oct 1), Fury
-   rework (Oct 1), Slam cooldown raised (Sep 24), Bloodthrill odds doubled (Sep 24). Every
-   list must build cleanly with `tools/gen_forever_rotations.py`, which checks every
-   ability against the current Forever data (exit 1 on one no class can learn).
-2. **Ranks.** New ranks do not replace old ones on action bars, low ranks get less spell power
-   and fewer proc chances. Show the highest known rank, find the hotkey for whatever rank is
-   on the bar (probe H14).
-3. **Swing timer is a real gate.** Baseline Slam resets the swing (18s cooldown; the Arms
-   talent Improved Slam removes the reset); hunter abilities no longer clip Auto Shot.
-4. **Carry-over state.** Combo points stay on a target when you switch (rogue, feral).
-5. **Reactive triggers.** Overpower via dodge or Bloodthrill (main-hand hits on your Rend
-   target), Victory Rush on Victorious, Fingers of Frost / Frostbite for Ice Lance,
-   Maelstrom Weapon at 5 stacks.
-6. **Upkeep changes.** Warlock Curse of Agony / Doom are now Banes and stack with a curse;
-   Judgement no longer consumes the seal.
-7. **Mechanics.** DoTs and HoTs can crit; crits give +100% rage; mana regen is continuous
-   (no 2s ticks) with the five-second rule kept; hit and crit are single stats.
-8. **Level-cap changes.** During the level-30 beta, Mortal Strike, Whirlwind, Shadowform,
-   Shadow Word: Death, Light's Vigil and most capstones were learned past the cap. Recheck
-   each spell against the current client before carrying that conclusion into a launch list.
-9. **Addon rules.** Midnight API with secret values (as measured); built-in damage meter and
-   Cooldown Manager, the latter without spell-rank support yet.
+Mechanic changes shared by every class (ranks, swing timer, combo points, regen, crit rage,
+upkeep rules, the addon environment) are kept in
+[cross-class.md](cross-class.md#combat-mechanic-changes); class-specific changes are in each
+class file's "Forever-specific changes" sections.

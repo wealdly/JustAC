@@ -59,7 +59,7 @@ index 8b0a9ef..a79c212 100644
  		aa.ranged.addWeaponAttack(sim, aa.ranged.unit.RangedSwingSpeed())
  	}
 diff --git a/sim/core/cast.go b/sim/core/cast.go
-index def017d..eebed42 100644
+index def017d..4903617 100644
 --- a/sim/core/cast.go
 +++ b/sim/core/cast.go
 @@ -154,6 +154,8 @@ func (unit *Unit) applySpellPushback() {
@@ -71,6 +71,14 @@ index def017d..eebed42 100644
  		spell.CurCast = spell.DefaultCast
  
  		if config.ModifyCast != nil {
+@@ -269,6 +271,7 @@ func (spell *Spell) makeCastFunc(config CastConfig) CastSuccessFunc {
+ 
+ 		// Hardcasts
+ 		if spell.CurCast.CastTime > 0 {
++			sim.pullCastStarting(spell, target) // local addition (pull_model_local.go)
+ 			if sim.Log != nil && !spell.Flags.Matches(SpellFlagNoLogs) {
+ 				spell.Unit.Log(sim, "Casting %s (Cost = %0.03f, Cast Time = %s, Effective Time = %s)",
+ 					spell.ActionID, max(0, spell.CurCast.Cost), spell.CurCast.CastTime, spell.CurCast.EffectiveTime())
 diff --git a/sim/core/character.go b/sim/core/character.go
 index 768a460..ee3fccd 100644
 --- a/sim/core/character.go
@@ -99,14 +107,15 @@ index 768a460..ee3fccd 100644
  			if sim.CurrentTime < 0 {
  				return
 diff --git a/sim/core/environment.go b/sim/core/environment.go
-index 54424e0..2b6ed1b 100644
+index 54424e0..dae5f3f 100644
 --- a/sim/core/environment.go
 +++ b/sim/core/environment.go
-@@ -287,6 +287,7 @@ func (env *Environment) reset(sim *Simulation) {
+@@ -287,6 +287,8 @@ func (env *Environment) reset(sim *Simulation) {
  	env.resetting = true
  	// Reset primary targets damage taken for tracking health fights.
  	env.Encounter.DamageTaken = 0
 +	env.Encounter.pullEngaged, env.Encounter.PullEngagedAt = false, 0 // local addition (pull_model_local.go)
++	env.Encounter.pullCastStarted, env.Encounter.pullCastStartAt = false, 0
  
  	// Targets need to be reset before the raid, so that players can check for
  	// the presence of permanent target auras in their Reset handlers.
@@ -231,16 +240,19 @@ index 5d5b839..ca5c30b 100644
  }
  
 diff --git a/sim/core/target.go b/sim/core/target.go
-index 04a91eb..911f3dc 100644
+index 04a91eb..6c4702e 100644
 --- a/sim/core/target.go
 +++ b/sim/core/target.go
-@@ -25,6 +25,10 @@ type Encounter struct {
+@@ -25,6 +25,13 @@ type Encounter struct {
  	// In health fight: set to true until we get something to base on
  	DurationIsEstimate bool
  
 +	// LOCAL ADDITION (pull_model_local.go): has the player pulled yet, and when.
 +	pullEngaged   bool
 +	PullEngagedAt time.Duration
++	// Under WOWSIM_PULL_CLOCK=cast: when the first harmful hard cast began.
++	pullCastStarted bool
++	pullCastStartAt time.Duration
 +
  	// Value to multiply by, for damage spells which are subject to the aoe cap.
  	aoeCapMultiplier float64
@@ -784,6 +796,27 @@ index 6fde146..56d3c9f 100644
  		SpellSchool: core.SpellSchoolPhysical,
  		DefenseType: core.DefenseTypeMelee,
  		ProcMask:    core.ProcMaskMeleeMHSpecial,
+diff --git a/sim/druid/starfire.go b/sim/druid/starfire.go
+index 7a5fdc9..ea18ca0 100644
+--- a/sim/druid/starfire.go
++++ b/sim/druid/starfire.go
+@@ -33,6 +33,16 @@ func (druid *Druid) newStarfireSpellConfig(rank int) core.SpellConfig {
+ 	spellId := StarfireSpellId[rank]
+ 	baseDamageLow := StarfireBaseDamage[rank][0]
+ 	baseDamageHigh := StarfireBaseDamage[rank][1]
++	// LOCAL CHANGE (2026-11-27): damage from the client spell tables (1.60.1.71139: rank 1 at 20 is
++	// 102 to 124, growing to the next rank). The values above were 23 to 28% low at every rank. The
++	// coefficient stays 1, the client's.
++	if druid.Env.IsForever() {
++		for i := range levelRanks["starfire"] {
++			if r := &levelRanks["starfire"][i]; r.SpellID == spellId {
++				baseDamageLow, baseDamageHigh = r.DamageRange(0, druid.Level)
++			}
++		}
++	}
+ 	manaCost := StarfireManaCost[rank]
+ 	level := StarfireLevel[rank]
+ 
 diff --git a/sim/druid/swipe.go b/sim/druid/swipe.go
 index 2e4086b..f021a2c 100644
 --- a/sim/druid/swipe.go
@@ -879,6 +912,46 @@ index a9ac6f1..79714a7 100644
  
  	// Forever pays a share of Physical damage rather than Classic's flat amount, so it
  	// scales with the cat's weapon and attack power instead of fading as gear improves.
+diff --git a/sim/hunter/aimed_shot.go b/sim/hunter/aimed_shot.go
+index f0cf8cf..71d6949 100644
+--- a/sim/hunter/aimed_shot.go
++++ b/sim/hunter/aimed_shot.go
+@@ -10,6 +10,17 @@ import (
+ func (hunter *Hunter) getAimedShotConfig(rank int, timer *core.Timer) core.SpellConfig {
+ 	spellId := [7]int32{0, 19434, 20900, 20901, 20902, 20903, 20904}[rank]
+ 	baseDamage := [7]float64{0, 20, 34, 55, 89, 125, 166}[rank]
++	// LOCAL CHANGE (2026-11-27): the flat bonus from the client spell tables (1.60.1.71139: 40, 70,
++	// 115, 185, 260, 350). The values above were about half of them at every rank. No source records
++	// a reason (they arrived in one squashed commit), and no client modifier on Aimed Shot's class
++	// mask halves its damage, so the client value is taken.
++	if hunter.Env.IsForever() {
++		for _, r := range levelRanks["aimed_shot"] {
++			if r.SpellID == spellId {
++				baseDamage = r.Points(0)
++			}
++		}
++	}
+ 	manaCost := [7]float64{0, 75, 115, 160, 210, 260, 310}[rank]
+ 	level := [7]int{0, 20, 28, 36, 44, 52, 60}[rank]
+ 
+diff --git a/sim/hunter/arcane_shot.go b/sim/hunter/arcane_shot.go
+index 03f1846..33552f9 100644
+--- a/sim/hunter/arcane_shot.go
++++ b/sim/hunter/arcane_shot.go
+@@ -17,6 +17,13 @@ func (hunter *Hunter) getArcaneShotConfig(rank int, timer *core.Timer) core.Spel
+ 	rapCoeff := 0.0
+ 	if hunter.Env.IsForever() {
+ 		spellCoeff, rapCoeff = 0, 0.10
++		// LOCAL CHANGE (2026-11-27): the base damage from the client spell tables (1.60.1.71139: 25,
++		// 35, 50, 85, 120, 175, 220, 280). The values above were 20 to 26% lower at every rank.
++		for _, r := range levelRanks["arcane_shot"] {
++			if r.SpellID == spellId {
++				baseDamage = r.Points(0)
++			}
++		}
+ 	}
+ 	manaCost := [9]float64{0, 25, 35, 50, 80, 105, 135, 160, 190}[rank]
+ 	level := [9]int{0, 6, 12, 20, 28, 36, 44, 52, 60}[rank]
 diff --git a/sim/hunter/hunter.go b/sim/hunter/hunter.go
 index 0dd6c1e..56c4a58 100644
 --- a/sim/hunter/hunter.go
@@ -1281,6 +1354,25 @@ index a930851..176206f 100644
  
  	config := hunter.getRaptorStrikeConfig(rank)
  	hunter.RaptorStrike = hunter.GetOrRegisterSpell(config)
+diff --git a/sim/hunter/serpent_sting.go b/sim/hunter/serpent_sting.go
+index 6759ae2..8187562 100644
+--- a/sim/hunter/serpent_sting.go
++++ b/sim/hunter/serpent_sting.go
+@@ -18,6 +18,14 @@ func (hunter *Hunter) getSerpentStingConfig(rank int) core.SpellConfig {
+ 	forever := hunter.Env.IsForever()
+ 	if forever {
+ 		spellCoeff = 0
++		// LOCAL CHANGE (2026-11-27): the base damage per tick from the client spell tables
++		// (1.60.1.71139: 3, 7, 14, 26, 40, 58, 75, 100, 135). The Era values used before were 14 to
++		// 33% lower at every rank.
++		for _, r := range levelRanks["serpent_sting"] {
++			if r.SpellID == spellId {
++				baseDamage = r.Points(0)
++			}
++		}
+ 	}
+ 	manaCost := [10]float64{0, 15, 30, 50, 80, 115, 150, 190, 230, 250}[rank]
+ 	level := [10]int{0, 4, 10, 18, 26, 34, 42, 50, 58, 60}[rank]
 diff --git a/sim/hunter/wing_clip.go b/sim/hunter/wing_clip.go
 index fa99606..a94c4f5 100644
 --- a/sim/hunter/wing_clip.go
@@ -1351,6 +1443,28 @@ index 9e4d4d2..066b983 100644
  	spellCoeff := .429
  	baseManaCost := .15
  	castTime := time.Millisecond * 1500
+diff --git a/sim/mage/ice_lance.go b/sim/mage/ice_lance.go
+index 2cb0eda..6dd4d76 100644
+--- a/sim/mage/ice_lance.go
++++ b/sim/mage/ice_lance.go
+@@ -21,6 +21,17 @@ func (mage *Mage) registerIceLanceSpell() {
+ 	baseDamage := []float64{136, 161}
+ 	spellCoeff := .10
+ 	manaCost := 160.0
++	// LOCAL CHANGE (2026-11-27): the damage and mana cost of the rank the level has, from the
++	// client spell tables (ranks at 20/28/34/42/48/56: base 28/36/45/79/98/145 with per-level
++	// growth). The level 60 rank's 136-161 was used at every level: three to four and a half
++	// times the client's damage below 42. The coefficient stays the simulator's .10. The client's
++	// 8 s category cooldown (category 19, shared with Fire Blast) is NOT applied: guides say Ice
++	// Lance has no cooldown, and which is true in game is unmeasured.
++	if rank := rankFor("ice_lance", mage.Level); rank != nil {
++		low, high := rank.DamageRange(0, mage.Level)
++		baseDamage = []float64{low, high}
++		manaCost = rank.Cost
++	}
+ 
+ 	mage.IceLance = mage.RegisterSpell(core.SpellConfig{
+ 		SpellCode:    SpellCode_MageIceLance,
 diff --git a/sim/mage/mage.go b/sim/mage/mage.go
 index 2d4282e..76471bc 100644
 --- a/sim/mage/mage.go
@@ -1406,6 +1520,26 @@ index 99b9e0e..c0f28d8 100644
  
  	// Paladins get 1 block value per 20 str
  	paladin.PseudoStats.BlockValuePerStrength = 0.05
+diff --git a/sim/priest/holy_fire.go b/sim/priest/holy_fire.go
+index aaeebcd..f06ddd3 100644
+--- a/sim/priest/holy_fire.go
++++ b/sim/priest/holy_fire.go
+@@ -35,6 +35,15 @@ func (priest *Priest) getHolyFireConfig(rank int) core.SpellConfig {
+ 	spellId := HolyFireSpellId[rank]
+ 	baseDamageLow := HolyFireBaseDamage[rank][0]
+ 	baseDamageHigh := HolyFireBaseDamage[rank][1]
++	// LOCAL CHANGE (2026-11-27): the hit from the client spell tables (1.60.1.71139) at the caster's
++	// level. The values above were 5 to 7% off either way (rank 1 high, rank 8 low).
++	if priest.Env.IsForever() {
++		for i := range levelRanks["holy_fire"] {
++			if r := &levelRanks["holy_fire"][i]; r.SpellID == spellId {
++				baseDamageLow, baseDamageHigh = r.DamageRange(0, priest.Level)
++			}
++		}
++	}
+ 	dotDamage := HolyFireDotDamage[rank] / float64(ticks)
+ 	manaCost := HolyFireManaCost[rank]
+ 	level := HolyFireLevel[rank]
 diff --git a/sim/priest/power_word_shield.go b/sim/priest/power_word_shield.go
 index 3e95d26..0409c6d 100644
 --- a/sim/priest/power_word_shield.go
@@ -2168,6 +2302,64 @@ index 3f20c59..471c9fc 100644
  	if isOverload && shaman.Env.IsForever() {
  		damage := chainLightningOverloadDamage[rank]
  		baseDamageLow, baseDamageHigh = damage.rangeAtLevel(shaman.Level)
+diff --git a/sim/shaman/earth_shock.go b/sim/shaman/earth_shock.go
+index b0b45d8..7fd3452 100644
+--- a/sim/shaman/earth_shock.go
++++ b/sim/shaman/earth_shock.go
+@@ -30,6 +30,13 @@ func (shaman *Shaman) newEarthShockSpellConfig(rank int, shockTimer *core.Timer)
+ 	baseDamageLow := EarthShockBaseDamage[rank][0]
+ 	baseDamageHigh := EarthShockBaseDamage[rank][1]
+ 	spellCoeff := EarthShockSpellCoef[rank]
++	// LOCAL CHANGE (2026-11-27): damage from the client spell tables (1.60.1.71139). The beta values
++	// above were 22 to 45% low from rank 3 on.
++	if shaman.Env.IsForever() {
++		if low, high, coefficient, ok := clientDamage("earth_shock", spellId, shaman.Level); ok {
++			baseDamageLow, baseDamageHigh, spellCoeff = low, high, coefficient
++		}
++	}
+ 	manaCost := EarthShockManaCost[rank]
+ 	level := EarthShockLevel[rank]
+ 
+diff --git a/sim/shaman/flame_shock.go b/sim/shaman/flame_shock.go
+index e596a8a..1524acf 100644
+--- a/sim/shaman/flame_shock.go
++++ b/sim/shaman/flame_shock.go
+@@ -39,6 +39,17 @@ func (shaman *Shaman) newFlameShockSpell(rank int, shockTimer *core.Timer) core.
+ 	baseDotDamage := FlameShockBaseDotDamage[rank] / 4 // per tick; the extra Call of Flame ticks add to the total
+ 	baseSpellCoeff := FlameShockBaseSpellCoef[rank]
+ 	dotSpellCoeff := FlameShockDotSpellCoef[rank]
++	// LOCAL CHANGE (2026-11-27): hit and damage per tick from the client spell tables (1.60.1.71139:
++	// hit 25/51/95/164/245/292 growing with level, ticks 7/12/24/42/64/80). The beta values above were
++	// up to half of them from rank 2 on.
++	if shaman.Env.IsForever() {
++		if low, _, coefficient, ok := clientDamage("flame_shock", spellId, shaman.Level); ok {
++			baseDamage, baseSpellCoeff = low, coefficient // the hit has no spread
++		}
++		if perTick, ok := clientTick("flame_shock", spellId); ok {
++			baseDotDamage = perTick
++		}
++	}
+ 	manaCost := FlameShockManaCost[rank]
+ 	level := FlameShockLevel[rank]
+ 
+diff --git a/sim/shaman/frost_shock.go b/sim/shaman/frost_shock.go
+index 4bf42b6..c00c782 100644
+--- a/sim/shaman/frost_shock.go
++++ b/sim/shaman/frost_shock.go
+@@ -30,6 +30,13 @@ func (shaman *Shaman) newFrostShockSpellConfig(rank int, shockTimer *core.Timer)
+ 	baseDamageLow := FrostShockBaseDamage[rank][0]
+ 	baseDamageHigh := FrostShockBaseDamage[rank][1]
+ 	spellCoeff := FrostShockSpellCoef[rank]
++	// LOCAL CHANGE (2026-11-27): damage from the client spell tables (1.60.1.71139). The beta values
++	// above were 30 to 45% low at every rank.
++	if shaman.Env.IsForever() {
++		if low, high, coefficient, ok := clientDamage("frost_shock", spellId, shaman.Level); ok {
++			baseDamageLow, baseDamageHigh, spellCoeff = low, high, coefficient
++		}
++	}
+ 	manaCost := FrostShockManaCost[rank]
+ 	level := FrostShockLevel[rank]
+ 
 diff --git a/sim/shaman/lightning_bolt.go b/sim/shaman/lightning_bolt.go
 index 21a7c73..44066d2 100644
 --- a/sim/shaman/lightning_bolt.go
@@ -2864,6 +3056,20 @@ index 69e8418..626be39 100644
  func (warlock *Warlock) petFromSummon(summon proto.WarlockOptions_Summon) *WarlockPet {
  	switch summon {
  	case proto.WarlockOptions_Imp:
+diff --git a/sim/warlock/shadowburn.go b/sim/warlock/shadowburn.go
+index 47b0ea0..6568dfc 100644
+--- a/sim/warlock/shadowburn.go
++++ b/sim/warlock/shadowburn.go
+@@ -14,7 +14,8 @@ func (warlock *Warlock) registerShadowBurnBaseConfig(rank int, timer *core.Timer
+ 	spellId := [ShadowburnRanks + 1]int32{0, 17877, 18867, 18868, 18869, 18870, 18871}[rank]
+ 	baseDamage := [ShadowburnRanks + 1][]float64{{0}, {65, 74}, {81, 91}, {119, 133}, {147, 164}, {201, 224}, {259, 288}}[rank]
+ 	manaCost := [ShadowburnRanks + 1]float64{0, 105, 130, 190, 245, 305, 365}[rank]
+-	level := [ShadowburnRanks + 1]int{0, 15, 24, 32, 40, 48, 56}[rank]
++	// LOCAL CHANGE (2026-11-27): rank 1 is learned at 20 in the client (SpellLevels 1.60.1.71139), not 15.
++	level := [ShadowburnRanks + 1]int{0, 20, 24, 32, 40, 48, 56}[rank]
+ 
+ 	spellCoeff := 0.429
+ 
 diff --git a/sim/warlock/succubus.go b/sim/warlock/succubus.go
 index cb7b13e..02498ff 100644
 --- a/sim/warlock/succubus.go
@@ -3372,10 +3578,10 @@ index 0000000..94bffe1
 +}
 diff --git a/sim/core/pull_model_local.go b/sim/core/pull_model_local.go
 new file mode 100644
-index 0000000..86f9538
+index 0000000..f8b9029
 --- /dev/null
 +++ b/sim/core/pull_model_local.go
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,116 @@
 +package core
 +
 +import (
@@ -3404,7 +3610,16 @@ index 0000000..86f9538
 +//
 +// ASSUMED: the approach speed (a creature's ordinary run speed), and that the target is pulled
 +// from the player's standing distance.
++//
++// Fight clock (LOCAL ADDITION 2026-11-27): with WOWSIM_PULL_CLOCK set to "cast" the reported
++// length starts when the first harmful hard cast a player or pet aims at an enemy BEGINS, not when
++// the first effect lands. The default ("land", or unset) keeps the clock above. Under the default a
++// 2.5 to 3.5 s cast opener costs nothing on the clock while an instant opener gains nothing; the
++// cast clock charges the opener's cast time to the fight. Only the clock moves: the target still
++// starts its approach when the first effect lands. A cast started before time zero (a pre-pull
++// cast) does not start the clock.
 +var pullModelOn = os.Getenv("WOWSIM_PULL_MODEL") == "1"
++var pullClockAtCast = os.Getenv("WOWSIM_PULL_CLOCK") == "cast"
 +
 +const PullApproachYardsPerSecond = 7.0
 +
@@ -3433,13 +3648,19 @@ index 0000000..86f9538
 +// pullLanded is called when a spell's effects are applied: the first one a player or pet lands
 +// on an enemy once the fight has started is the pull.
 +func (sim *Simulation) pullLanded(spell *Spell, target *Unit) {
++	if !pullModelOn || sim == nil {
++		return
++	}
 +	enc := &sim.Encounter
-+	if !pullModelOn || enc.pullEngaged || enc.EndFightAtHealth <= 0 || sim.CurrentTime < 0 ||
++	if enc.pullEngaged || enc.EndFightAtHealth <= 0 || sim.CurrentTime < 0 ||
 +		target == nil || target.Type != EnemyUnit || spell.Unit.Type == EnemyUnit || spell.Flags.Matches(SpellFlagHelpful) {
 +		return
 +	}
 +	enc.pullEngaged = true
 +	enc.PullEngagedAt = sim.CurrentTime
++	if pullClockAtCast && enc.pullCastStarted && enc.pullCastStartAt < enc.PullEngagedAt {
++		enc.PullEngagedAt = enc.pullCastStartAt
++	}
 +	arrive := sim.CurrentTime
 +	if owner := spell.Unit; owner.Type == PlayerUnit && owner.DistanceFromTarget > MaxMeleeAttackDistance {
 +		arrive += time.Duration(owner.DistanceFromTarget / PullApproachYardsPerSecond * float64(time.Second))
@@ -3451,6 +3672,22 @@ index 0000000..86f9538
 +			OnAction: func(sim *Simulation) { enemy.AutoAttacks.startPull(sim) },
 +		})
 +	}
++}
++
++// pullCastStarting is called when a hard cast begins: under the cast clock, the first harmful one a
++// player or pet aims at an enemy before the pull marks the fight's start.
++func (sim *Simulation) pullCastStarting(spell *Spell, target *Unit) {
++	if !pullModelOn || !pullClockAtCast || sim == nil {
++		return
++	}
++	enc := &sim.Encounter
++	if enc.pullEngaged || enc.pullCastStarted || enc.EndFightAtHealth <= 0 ||
++		sim.CurrentTime < 0 || target == nil || target.Type != EnemyUnit || spell.Unit.Type == EnemyUnit ||
++		spell.Flags.Matches(SpellFlagHelpful) {
++		return
++	}
++	enc.pullCastStarted = true
++	enc.pullCastStartAt = sim.CurrentTime
 +}
 +
 +// pullFightLength is the fight's length for a health-sized fight: from the pull to the kill with
@@ -3932,10 +4169,10 @@ index 0000000..bf5a9b6
 +}
 diff --git a/sim/shaman/level_ranks.go b/sim/shaman/level_ranks.go
 new file mode 100644
-index 0000000..a5327fe
+index 0000000..3f851ae
 --- /dev/null
 +++ b/sim/shaman/level_ranks.go
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,35 @@
 +package shaman
 +
 +// LOCAL ADDITION for levelling analysis; not upstream. Helper over level_ranks_generated.go.
@@ -3953,6 +4190,23 @@ index 0000000..a5327fe
 +		}
 +	}
 +	return 0, 0, 0, false
++}
++
++// clientTick is the current client's damage per tick of the rank with this spell id (its periodic
++// damage effect); ok is false when the generated table does not have it.
++func clientTick(slug string, spellID int32) (perTick float64, ok bool) {
++	for i := range levelRanks[slug] {
++		rank := &levelRanks[slug][i]
++		if rank.SpellID != spellID {
++			continue
++		}
++		for j := range rank.Effects {
++			if rank.Effects[j].Effect == 6 && rank.Effects[j].Aura == 3 {
++				return rank.Effects[j].BasePoints, true
++			}
++		}
++	}
++	return 0, false
 +}
 diff --git a/sim/warlock/level_ranks.go b/sim/warlock/level_ranks.go
 new file mode 100644

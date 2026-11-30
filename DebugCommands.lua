@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Debug Commands Module - Provides diagnostic commands for testing and troubleshooting
-local DebugCommands = LibStub:NewLibrary("JustAC-DebugCommands", 37)
+local DebugCommands = LibStub:NewLibrary("JustAC-DebugCommands", 38)
 if not DebugCommands then return end
 
 --------------------------------------------------------------------------------
@@ -17,11 +17,11 @@ if not DebugCommands then return end
 -- new ones next to the thing they diagnose rather than at the end.
 --------------------------------------------------------------------------------
 local INSPECT_TOPICS = {
-    { "start",       "StartDiagnostics",         "[full|question]", "Start THE capture session; full adds the audit snapshots, a research question id narrows it" },
+    { "start",       "StartDiagnostics",         "[question]", "Start THE capture session (runs until stop); a research question id narrows it" },
     { "questions",   "ResearchQuestions",        "[id]", "Research questions, their controls and marks (Research companion)" },
     { "mark",        "MarkScenario",             "<label>", "Timestamp a scenario control in the running diagnostic session" },
-    { "stop",        "StopDiagnostics",          nil, "Stop session-owned captures; preserve results for /reload" },
-    { "status",      "DiagnosticStatus",         nil, "Show diagnostic session state and recorder ownership" },
+    { "stop",        "StopDiagnostics",          "[clear]", "Stop the capture and keep its results for /reload; clear empties the capture log" },
+    { "status",      "DiagnosticStatus",         nil, "Show the capture's state, its own cost and recorder ownership" },
     { "report",      "DiagnosticReport",         nil, "Summarize the latest diagnostic session" },
     { "modules",     "ModuleDiagnostics",        nil,  "Check module health" },
     { "cooldown",    "TestCooldownAPIs",         "[spell]", "Test cooldown APIs (defaults to AC suggestion)" },
@@ -39,28 +39,24 @@ local INSPECT_TOPICS = {
     { "curses",      "CurseDiagnostics",        nil,  "Cooldown Manager curse aura signals for the current target" },
     { "gates",       "GateDiagnostics",          nil,  "SimC gate layer: buff-window tracker + live gate eval (in combat)" },
     { "simcgates",   "SimcGateProbe",            "[st|aoe|cleave]", "Evaluate this spec's SimC gates live, with their inputs" },
-    { "blank",       "QueueBlankReport",         nil,  "Why the queue last went empty (run right after it vanishes)" },
     { "glows",       "GlowInventory",            nil,  "Inventory frames overlapping the queue (orphan-glow reports)" },
     { "maintenance", "MaintenanceProbe",         nil,  "Can the tank maintenance slot bind its aura exactly? (in combat)" },
-    { "maintlog",    "MaintenanceLog",           "[on|off]", "Maintenance state transitions by hand (the standard capture records them already)" },
-    { "enemies",     "EnemyCountProbe",          nil,  "Why the direct enemy count reads what it reads (run in combat with a pack)" },
     { "overrides",   "OverrideApiDiff",          nil,  "Spellbook walk: where FindSpellOverrideByID and C_Spell.GetOverrideSpell disagree" },
     { "window",      "FightWindowDump",          "[selftest]", "The last abilities the game served and you used this fight, and what they imply" },
-    { "picklog",     "PickLog",                  "[on|off]", "The game's pick + readable facts by hand (the standard capture records them already)" },
     { "topoff",      "TopoffWatch",              "[off]", "Watch the between-pulls heal reminder decide (transitions only)" },
     { "ccdb",        "CCImmunityDB",             "[clear]", "Mob types learned to be CC-immune (persists across sessions)" },
     { "immunedb",    "DotImmunityDB",            "[clear]", "Forever: creatures learned to be immune to a DoT (persists across sessions)" },
     { "identity",    "IdentityProbe",            "[clear]", "Hunt a plain mob identifier: snapshot every readable target surface, diff vs last run" },
-    { "mobprofile",  "MobProfileProbe",          "[arm|off|show|clear]", "Armed by the standard capture. Per-NPC readable profile (type, level, max health) and kill times; plain vs secret reads in and out of combat" },
-    { "petprofile",  "PetProfileProbe",          "[arm|off|show|clear]", "Armed by the standard capture. Your pet's stats per pet level (stats, attack power, damage, armour, health), out of combat, for the offline simulator" },
+    { "mobprofile",  "MobProfileProbe",          "[show|clear]", "Recorded by /jac inspect start. Per-NPC readable profile (type, level, max health) and kill times; plain vs secret reads in and out of combat" },
+    { "petprofile",  "PetProfileProbe",          "[show|clear]", "Recorded by /jac inspect start. Your pet's stats per pet level (stats, attack power, damage, armour, health), out of combat, for the offline simulator" },
     { "timeline",    "EncounterTimelineProbe",   nil,  "Can we see a big hit coming? Boss-mechanic timeline read" },
 
     -- Capability probes: run these when a feature stops working and you need to
     -- know whether the CLIENT changed or the addon did.
     { "cdmlayout",   "CdmLayoutProbe",           "[add <spellID>|add all]", "Forever: can JustAC add the rotation's critical buffs to the Cooldown Manager? (decode/round-trip/active layout; add writes them, then /reload)" },
     { "foreverauras", "ForeverAuraProbe",        nil,  "Forever: every aura route on player/target/pet, plus auras remembered from out of combat" },
-    { "forever",     "ForeverProbe",             "[arm|off|toggle]", "Forever: snapshot of every signal; arm/off/toggle = start full / stop (kept for macros)" },
-    { "validate",    "ValidateAssumptions",      "[arm|show]", "START HERE if something stopped working: every secrecy/API assumption plus a self-test of each technique the addon rides on; arm = quiet combat enter/exit comparison, show = print it" },
+    { "forever",     "ForeverProbe",             nil,  "Forever: snapshot of every signal" },
+    { "validate",    "ValidateAssumptions",      nil,  "START HERE if something stopped working: every secrecy/API assumption plus a self-test of each technique the addon rides on" },
     { "errors",      "ErrorCapture",             "[off|clear|show]", "Capture taint/secret errors (run after a fight)" },
     { "secrecy",     "SecrecyProbe",             nil,  "Measure which combat values read plain vs secret (in AND out of combat)" },
     { "secrecymap",  "SecrecyMapProbe",          nil,  "One-shot OOC: per-spell/power SecrecyLevel exemption dump" },
@@ -90,13 +86,33 @@ local INSPECT_TOPICS = {
     { "aurapanels",  "AuraPanelProbe",           nil,  "Blizzard's own aura panels: is each one live, and what do its buttons expose?" },
     { "audioalerts", "AudioAlertProbe",          nil,  "Combat audio alerts: is it on, and are its stored health/power percents readable?" },
     { "hotkeys",     "HotkeyProbe",              nil,  "Why a queue icon has no keybind (run it WHILE channeling)" },
-    { "enragelog",   "EnrageLog",                "[off]", "Enrage detections by hand (the standard capture records them already)" },
     { "castdiag",    "CastDiagnostics",          nil,  "Arm a one-shot cast-interruptibility probe" },
     { "chargediag",  "ChargeDiagnostics",        "[spell]", "Arm a 60s charge-event/secrecy probe" },
     { "selfcast",    "SelfCastProbe",            nil,  "Arm a capture of own-cast info secrecy (cast + channel something)" },
     { "locwatch",    "LossOfControlWatch",       nil,  "Arm a 10min loss-of-control capture (get CC'd; prints real locType)" },
-    { "audit",       "AuditSession",             "[off|clear]", "Same as start full / stop (kept for macros); clear empties the log" },
 }
+
+--------------------------------------------------------------------------------
+-- The capture session's clock: one ticker drives every read and recorder (Debug/Session.lua).
+-- A recorder that used to run its own ticker registers a step here instead; the session calls
+-- each step(now) from its clock, timed and inside its budget. Each value is a function, or
+-- { fn = step, every = seconds } to run at most that often. A file adding steps wraps this
+-- (DebugCommands.SystemReads, optional, is wrapped the same way):
+--
+--     local baseSteppers = DebugCommands.SessionSteppers
+--     function DebugCommands.SessionSteppers()
+--         local steps = baseSteppers()
+--         steps.maintLog = MaintLogStep
+--         return steps
+--     end
+--
+-- A step named after a legacy logger method the session still starts (MobProfileProbe,
+-- PetProfileProbe) replaces it: the session no longer starts that logger.
+-- Called once per session start, so steps may keep per-session state in their closures.
+--------------------------------------------------------------------------------
+function DebugCommands.SessionSteppers()
+    return {}
+end
 
 --- topic -> method name, for the slash dispatch.
 function DebugCommands.GetInspectTopics()
@@ -125,7 +141,7 @@ end
 --------------------------------------------------------------------------------
 function DebugCommands.ShowHelp(addon)
     addon:Print("Available commands:")
-    addon:Print("/jac - Open options panel")
+    addon:Print("/jac - Open options")
     addon:Print("/jac toggle - Pause/resume display")
     addon:Print("/jac debug - Toggle debug mode")
     addon:Print("/jac reset - Unlock, undock and re-centre the panel (use if you can't find or move it)")

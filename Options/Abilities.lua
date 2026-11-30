@@ -131,9 +131,9 @@ function Controls.AlwaysShow(addon, id, onChange)
 end
 
 --- Proc Priority is the one pin that also acts in the defensive and pet lists.
-function Controls.ProcPriority(addon, id, onChange, name, desc)
-    return Controls.Pin(addon, id, "procPriority", name or L["Proc Priority"],
-        desc or L["Proc Priority desc"], true, onChange)
+function Controls.ProcPriority(addon, id, onChange)
+    return Controls.Pin(addon, id, "procPriority", L["Proc Priority"],
+        L["Proc Priority desc"], true, onChange)
 end
 
 --- An item's settings: an aura that means "already active", and hiding it in combat.
@@ -400,10 +400,12 @@ function Abilities.PutBackOnBars(addon, id)
     Abilities.UpdateAbilitiesOptions(addon)
 end
 
---- Wipe every customization this tab can set for one ability: visibility, queue and item
---- settings, sets, hotkey label, its entries in every priority list, and - if JustAC took
---- it off the action bars - put it back. The index row's x runs this; keeping "everything"
---- in one function means a setting added later is cleared too.
+--- Wipe every customization the index row's badges show for one ability: visibility, queue
+--- and item settings, sets, hotkey label, and - if JustAC took it off the action bars - put
+--- it back. The row's x runs this, so it must clear exactly what that row lists
+--- (CollectCustomizations): a setting added there later is cleared here too. List
+--- membership is not a customization and stays: My List, the defensive, group-help, pet,
+--- gap-closer and burst lists are edited on their own tabs, and have no Undo.
 local function ClearAbility(addon, profile, id)
     local rec = BarRecords(addon, false)
     if rec and rec[id] and not InCombatLockdown() then Abilities.PutBackOnBars(addon, id) end
@@ -434,12 +436,6 @@ local function ClearAbility(addon, profile, id)
     -- same invalidation or the old pin keeps applying until the next list change.
     local SQ = LibStub("JustAC-SpellQueue", true)
     if SQ and SQ.InvalidateRotationCache then SQ.InvalidateRotationCache() end
-    for _, desc in ipairs(Lists().LISTS) do
-        if not (desc.inactive and desc.inactive(addon))
-           and Lists().Remove(addon, desc, id) then
-            desc.after(addon)
-        end
-    end
     addon:ForceUpdateAll()
     local Opt = LibStub("JustAC-Options", true)
     if Opt and Opt.RefreshAllDynamic then Opt.RefreshAllDynamic(addon) end
@@ -533,6 +529,15 @@ local function CollectCustomizations(profile, addon)
     return out
 end
 
+--- The stored visibility level of a spell for the current spec.
+local function VisibilityOf(profile, id)
+    local bl = BlacklistTable(profile, false)
+    local v = bl and bl[id]
+    if v == true then return "everywhere" end
+    if type(v) == "table" then return "queueOnly" end
+    return "normal"
+end
+
 -------------------------------------------------------------------------------
 -- An ability's settings, as the panels its row opens in the index. The list draws them
 -- (ListWidget.BindPanels) inside its own pane: the same tinted strip every list opens under
@@ -568,6 +573,16 @@ local function CardPanels(addon, id)
             if #slots > 0 then return string.format(L["Bars Status On"], SlotNames(slots)) end
             return "|cff888888" .. L["Bars Status Off"] .. "|r"
         end
+        -- No game pick (Forever): no assist to keep off the bars, so the bar status and
+        -- Remove are not offered; a removal already made can still be put back.
+        local function noPick()
+            local BAPI = LibStub("JustAC-BlizzardAPI", true)
+            return BAPI ~= nil and not BAPI.HasGamePick()
+        end
+        -- The middle level adds nothing without a game pick: offered there only while stored.
+        local function offerQueueOnly()
+            return not noPick() or VisibilityOf(profile, id) == "queueOnly"
+        end
         panels[#panels + 1] = {
             title = SpellSearch.SpecHeader(L["Ability Visibility"]),
             lines = {
@@ -576,20 +591,27 @@ local function CardPanels(addon, id)
                     name = L["Ability Visibility"],
                     -- The action-bar advice lives here: shown on its own it nagged players who
                     -- keep a hidden ability on their bars for manual presses.
-                    desc = function() return L["Ability Visibility desc"] .. "\n\n" .. L["Visibility Bar Tip"] end,
-                    values = {
-                        normal     = L["Visibility Normal"],
-                        queueOnly  = L["Visibility Queue Only"],
-                        everywhere = L["Visibility Everywhere"],
-                    },
-                    sorting = { "normal", "queueOnly", "everywhere" },
-                    get = function()
-                        local bl = BlacklistTable(profile, false)
-                        local v = bl and bl[id]
-                        if v == true then return "everywhere" end
-                        if type(v) == "table" then return "queueOnly" end
-                        return "normal"
+                    desc = function()
+                        if noPick() then
+                            -- A stored queueOnly keeps three choices, so explain all three.
+                            if offerQueueOnly() then return L["Ability Visibility desc"] end
+                            return L["Ability Visibility desc No Pick"]
+                        end
+                        return L["Ability Visibility desc"] .. "\n\n" .. L["Visibility Bar Tip"]
                     end,
+                    values = function()
+                        local out = {
+                            normal     = L["Visibility Normal"],
+                            everywhere = L["Visibility Everywhere"],
+                        }
+                        if offerQueueOnly() then out.queueOnly = L["Visibility Queue Only"] end
+                        return out
+                    end,
+                    sorting = function()
+                        if offerQueueOnly() then return { "normal", "queueOnly", "everywhere" } end
+                        return { "normal", "everywhere" }
+                    end,
+                    get = function() return VisibilityOf(profile, id) end,
                     set = function(_, val)
                         local bl = BlacklistTable(profile, true)
                         if not bl then return end
@@ -601,14 +623,17 @@ local function CardPanels(addon, id)
                     end,
                     disabled = function() return not specKey end,
                 } },
-                { { type = "description", name = barText } },
+                { { type = "description", name = barText,
+                    hidden = function() return noPick() and record() == nil end } },
                 { {
                     type = "description",
                     name = function()
                         local _, macros = find()
                         return string.format(L["Bars Status Macro"], SlotNames(macros))
                     end,
+                    -- Same rule as the bar status line it adds to.
                     hidden = function()
+                        if noPick() and record() == nil then return true end
                         local _, macros = find()
                         return #macros == 0
                     end,
@@ -617,7 +642,7 @@ local function CardPanels(addon, id)
                     type = "execute",
                     name = W.risky(L["Bars Remove"]),
                     desc = L["Bars Remove desc"],
-                    hidden = function() return record() ~= nil or #(find()) == 0 end,
+                    hidden = function() return noPick() or record() ~= nil or #(find()) == 0 end,
                     disabled = function() return InCombatLockdown() end,
                     -- The question names every slot it will empty and what changes as a result.
                     confirm = function()
@@ -654,9 +679,8 @@ local function CardPanels(addon, id)
             -- Acts only while your own list is the rotation source; the shared control greys
             -- the "unavailable last" half itself and takes this half as extraDisabled.
             queue[#queue + 1] = SpellSearch.HoldModeControl(addon, id, function()
-                local p = addon.db.profile
-                local sk = GetSpecKey()
-                local cq = sk and p.customQueue and p.customQueue[sk]
+                local SpellDB = LibStub("JustAC-SpellDB", true)
+                local cq = SpellDB and SpellDB.GetCustomList and SpellDB.GetCustomList(addon.db.profile)
                 return not (cq and cq.enabled)
             end, refresh)
         end
@@ -686,7 +710,7 @@ local function CardPanels(addon, id)
             line[slot] = {
                 type = "toggle",
                 name = function() return addon:GetSituationalSetName(slot) end,
-                desc = L["Situational Sets Note"],
+                desc = L["Situational Sets desc"],
                 get = function()
                     local sets = profile.situationalSets and profile.situationalSets[specKey]
                     local st = sets and sets[slot]
@@ -798,6 +822,54 @@ Lists().RegisterView("abilityindex", {
     end,
 })
 
+-- ── Situational sets: named here, beside the card ticks that fill them ──────
+-- Per spec; the keys are bound in Blizzard's Key Bindings UI. Rebuilt on every
+-- refresh because UpdateAbilitiesOptions clears every arg but `info`.
+local function AddSetsSection(addon, args)
+    args.setsHeader = { type = "header", name = SpellSearch.SpecHeader(L["Situational Sets"]), order = 70 }
+    args.setsDesc = { type = "description", name = L["Situational Sets desc"], order = 70.1, fontSize = "medium" }
+    local SQ = LibStub("JustAC-SpellQueue", true)
+    for slot = 1, (SQ and SQ.SET_SLOTS or 3) do
+        args["setName" .. slot] = {
+            type = "input",
+            name = string.format(L["Set Name"], slot),
+            desc = L["Set Name desc"],
+            order = 70.1 + slot * 0.1,
+            width = "normal",
+            get = function()
+                local sk = GetSpecKey()
+                local p = addon:GetProfile()
+                local sets = sk and p and p.situationalSets and p.situationalSets[sk]
+                local s = sets and sets[slot]
+                return s and s.name or ""
+            end,
+            set = function(_, val)
+                local sk = GetSpecKey()
+                local p = addon:GetProfile()
+                if not (sk and p) then return end
+                p.situationalSets = p.situationalSets or {}
+                p.situationalSets[sk] = p.situationalSets[sk] or {}
+                p.situationalSets[sk][slot] = p.situationalSets[sk][slot] or { spells = {} }
+                val = val and val:trim() or ""
+                if val ~= "" then
+                    p.situationalSets[sk][slot].name = val
+                else
+                    p.situationalSets[sk][slot].name = nil
+                end
+                local UIR = LibStub("JustAC-UIRenderer", true)
+                if UIR and UIR.RefreshSetIndicator then UIR.RefreshSetIndicator(addon) end
+                NotifyChange()
+            end,
+        }
+    end
+    args.setsBindHint = {
+        type = "description",
+        name = "|cff888888" .. L["Situational Sets Bind Hint"] .. "|r",
+        order = 70.9,
+        fontSize = "small",
+    }
+end
+
 function Abilities.CreateTabArgs(addon)
     return {
         type = "group",
@@ -845,6 +917,7 @@ function Abilities.UpdateAbilitiesOptions(addon)
     }
     args.customHeader = { type = "header", name = L["Your Customizations"], order = 60 }
     args.indexList = Lists().Control("abilityindex", 61)
+    AddSetsSection(addon, args)
     NotifyChange()
 end
 

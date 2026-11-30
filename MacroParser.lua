@@ -183,8 +183,15 @@ end
 -- used when the client reports one (a macro showing a spell reports the spell id instead);
 -- otherwise every same-named macro is a candidate and the caller keeps the one that casts
 -- the spell it is looking for.
+-- Kept per slot (slotCandidates) until that slot or the macros change: the list depends
+-- only on the slot, yet every (slot, spell) parse asks for it, and the walk below reads
+-- every macro the account has. Callers read the list, never change it.
+local slotCandidates = {}
 local function MacroCandidates(slot, actionText)
-    local out = {}
+    local kept = slotCandidates[slot]
+    if kept and kept.text == actionText then return kept end
+    local out = { text = actionText }
+    slotCandidates[slot] = out
     local okA, aType, id, subType = pcall(GetActionInfo, slot)
     if okA and aType == "macro" and type(id) == "number" and subType ~= "spell" then
         local name, _, body = SafeGetMacroInfo(id)
@@ -215,12 +222,14 @@ end
 function MacroParser.InvalidateMacroCache()
     wipe(parsedMacroCache)
     wipe(spellOverrideCache)
+    wipe(slotCandidates)
 end
 
 --- Drop cached parses for a single action slot (ACTIONBAR_SLOT_CHANGED).
 --- Cache keys are "slot_spellID_spec". spellOverrideCache is untouched:
 --- a slot change can't alter spell overrides.
 function MacroParser.InvalidateMacroSlot(slot)
+    slotCandidates[slot] = nil
     local prefix = slot .. "_"
     local len = #prefix
     for key in pairs(parsedMacroCache) do
@@ -300,6 +309,21 @@ end
 -- A non-nil callback return stops the walk and is returned.
 local CLAUSE_COMMANDS = { ["/cast"] = true, ["/use"] = true }
 local LIST_COMMANDS = { ["/castsequence"] = true, ["/castrandom"] = true, ["/userandom"] = true }
+-- The client's own names for these commands, read from its SLASH_<FAMILY><n> strings: the
+-- aliases (/spell casts like /cast) and, on a translated client, the local words. A macro
+-- written with one of them holds its spell just the same.
+local function AddClientAliases(into, family)
+    for i = 1, 20 do
+        local alias = rawget(_G, "SLASH_" .. family .. i)
+        if type(alias) ~= "string" then break end
+        into[GetLowercase(alias)] = true
+    end
+end
+AddClientAliases(CLAUSE_COMMANDS, "CAST")
+AddClientAliases(CLAUSE_COMMANDS, "USE")
+AddClientAliases(LIST_COMMANDS, "CASTSEQUENCE")
+AddClientAliases(LIST_COMMANDS, "CASTRANDOM")
+AddClientAliases(LIST_COMMANDS, "USERANDOM")
 
 -- "/startattack [conditions]" starts the Attack spell (6603) under those conditions, so it
 -- reads as a cast of Attack, by its localized name.
@@ -469,7 +493,9 @@ end
 -- this moment, not which key the spell is on. Drifts as Blizzard adds
 -- conditionals - deliberately NOT SecureCmdOptionParse, which answers "what fires
 -- right now" and would blank/churn a static keybind display.
-local function EvaluateConditions(conditionString, currentSpec, currentForm)
+-- anyForm: read form and stance conditions as met. The question is then "is the spell on
+-- this key in some form", for a spell no key casts in the current one.
+local function EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
     local modifiers = {}
     local allConditionsMet = true
     local formMatched = false
@@ -523,7 +549,9 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm)
         -- first colon rather than by name, which is what lets one arm serve both.
         elseif trimmed:match("^noform") or trimmed:match("^nostance") then
             local formList = trimmed:match(":([%d/]+)")
-            if formList then
+            if anyForm then
+                -- met in some other form
+            elseif formList then
                 for formStr in formList:gmatch("([^/]+)") do
                     if tonumber(formStr) == currentForm then
                         allConditionsMet = false
@@ -537,9 +565,11 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm)
             if not allConditionsMet then break end
 
         elseif trimmed:match("^form") or trimmed:match("^stance") then
-            local match = false
+            local match = anyForm == true
             local formList = trimmed:match(":([%d/]+)")
-            if formList then
+            if match then
+                -- met in that form
+            elseif formList then
                 for formStr in formList:gmatch("([^/]+)") do
                     if tonumber(formStr) == currentForm then
                         match = true
@@ -585,7 +615,8 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm)
     return allConditionsMet, modifiers, formMatched, requiresModifier
 end
 
-function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellName)
+--- @param anyForm boolean|nil true reads form and stance conditions as met (see EvaluateConditions)
+function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellName, anyForm)
     if not macroBody or not targetSpellID or not targetSpellName or targetSpellName == "" then 
         return false, nil 
     end
@@ -622,7 +653,7 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                     -- modifier decides, so [mod:shift][] is a plain press of the key.
                     conditionsMet = false
                     for _, conditionString in ipairs(conditionGroups) do
-                        local groupMet, groupMods, _, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm)
+                        local groupMet, groupMods, _, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
                         if groupMet and (not conditionsMet or not groupReq) then
                             conditionsMet = true
                             modifiers = groupMods
@@ -645,6 +676,33 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
     if bestMatch then
         return true, bestMatch.modifiers
     end
+    return false, nil
+end
+
+--- Does the macro on this slot cast the spell in SOME form or stance? For a spell that no
+--- key casts in the current one: a warrior's stance-swapping macro holds Revenge behind
+--- [stance:2], so in Battle Stance the same key reaches it on the second press. Kept with
+--- the other parses of the slot (dropped when the slot or the macros change): the scanner's
+--- own answer is wiped far more often, in bursts while bars update in combat.
+--- @return boolean found, table|nil modifiers
+function MacroParser.MacroHoldsSpell(slot, targetSpellID, targetSpellName)
+    if not slot or not targetSpellID or not targetSpellName or targetSpellName == "" then return false, nil end
+    local cacheKey = slot .. "_" .. targetSpellID .. "_anyform"
+    local kept = parsedMacroCache[cacheKey]
+    if kept ~= nil then
+        if kept == false then return false, nil end
+        return true, kept
+    end
+    local actionText = SafeGetActionText(slot)
+    if not actionText or actionText == "" then return false, nil end
+    for _, c in ipairs(MacroCandidates(slot, actionText)) do
+        local ok, mods = MacroParser.ParseMacroForSpell(c.body, targetSpellID, targetSpellName, true)
+        if ok then
+            parsedMacroCache[cacheKey] = mods or {}
+            return true, mods
+        end
+    end
+    parsedMacroCache[cacheKey] = false
     return false, nil
 end
 

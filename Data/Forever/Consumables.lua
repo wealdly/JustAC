@@ -100,6 +100,7 @@ SpellDB.RegisterPrecombatBuffs({
         { id = 250067, buff = 1248421, stat = "intellect" },  -- Bat Hachee
         { id = 250070, buff = 1248422, stat = "strength" },  -- Bear Bruscitti
         { id = 13810, buff = 18125, stat = "strength" },  -- Blessed Sunfruit
+        { id = 250081, buff = 1248406, stat = "stamina" },  -- Clam Linguine
         { id = 21023, buff = 25661, stat = "stamina" },  -- Dirge's Kickin' Chimaerok Chops
         { id = 250069, buff = 1248420, stat = "agility" },  -- Flank au Poivre
         { id = 13933, buff = 1249520, stat = "spellpower" },  -- Lobster Stew
@@ -128,6 +129,7 @@ SpellDB.RegisterPrecombatBuffs({
         { id = 249869, buff = 1249927, stat = "healing" },  -- Sunny Tea
         { id = 18045, buff = 1248420, stat = "agility" },  -- Tender Wolf Steak
         { id = 287973, buff = 1248420, stat = "agility" },  -- Tender Wolf Steak
+        { id = 16766, buff = 1248406, stat = "stamina" },  -- Undermine Clam Chowder
         { id = 4457, buff = 1248421, stat = "intellect" },  -- Barbecued Buzzard Wing
         { id = 250074, buff = 1248422, stat = "strength" },  -- Bear Brisket
         { id = 274971, buff = 1249520, stat = "spellpower" },  -- Briny Seafood Stew
@@ -145,7 +147,7 @@ SpellDB.RegisterPrecombatBuffs({
         { id = 249868, buff = 1249927, stat = "healing" },  -- Triage Tea
         { id = 3664, buff = 1248420, stat = "agility" },  -- Crocolisk Gumbo
         { id = 3665, buff = 1248406, stat = "stamina" },  -- Curiously Tasty Omelet
-        { id = 5527, buff = 19708, stat = "stamina" },  -- Goblin Deviled Clams
+        { id = 5527, buff = 1248406, stat = "stamina" },  -- Goblin Deviled Clams
         { id = 3666, buff = 1248406, stat = "stamina" },  -- Gooey Spider Cake
         { id = 3727, buff = 1248420, stat = "agility" },  -- Hot Lion Chops
         { id = 5480, buff = 1248422, stat = "strength" },  -- Lean Venison
@@ -162,6 +164,7 @@ SpellDB.RegisterPrecombatBuffs({
         { id = 3220, buff = 1248422, stat = "strength" },  -- Blood Sausage
         { id = 250080, buff = 1248406, stat = "stamina" },  -- Breakfast Omelette
         { id = 12213, buff = 1248406, stat = "stamina" },  -- Carrion Surprise
+        { id = 5526, buff = 1248406, stat = "stamina" },  -- Clam Chowder
         { id = 2684, buff = 1248420, stat = "agility" },  -- Coyote Steak
         { id = 2683, buff = 1248421, stat = "intellect" },  -- Crab Cake
         { id = 5479, buff = 1248406, stat = "stamina" },  -- Crispy Lizard Tail
@@ -179,6 +182,7 @@ SpellDB.RegisterPrecombatBuffs({
         { id = 249872, buff = 1249926, stat = "spirit" },  -- Slimy Smoothie
         { id = 250077, buff = 1248421, stat = "intellect" },  -- Twice-Spiced Raptor Slice
         { id = 2888, buff = 1248422, stat = "strength" },  -- Beer Basted Boar Ribs
+        { id = 5525, buff = 1248406, stat = "stamina" },  -- Boiled Clams
         { id = 6290, buff = 1249519, stat = "attackpower" },  -- Brilliant Smallfish
         { id = 2682, buff = 1248421, stat = "intellect" },  -- Cooked Crab Claw
         { id = 12224, buff = 1248421, stat = "intellect" },  -- Crispy Bat Wing
@@ -245,16 +249,17 @@ SpellDB.RegisterPrecombatBuffs({
 })
 SpellDB.RegisterEatingAuras({
     430, 431, 432, 433, 434, 435, 833, 1127, 1129, 1131, 1133, 1135,
-    1137, 2639, 5004, 5006, 5007, 6410, 7737, 10256, 18124, 21149, 22734, 24005,
-    24869, 25660, 25695, 25696, 25990, 26260, 26261, 26401, 26402, 29008, 29055, 29073,
-    468767, 1225771, 1269354, 1312719, 1330734,
+    1137, 2639, 5004, 5007, 6410, 7737, 10256, 18124, 21149, 22734, 24005, 24869,
+    25660, 25695, 25696, 25990, 26260, 26261, 26401, 26402, 29008, 29055, 29073, 468767,
+    1225771, 1269354, 1312719, 1330734,
 })
--- Recovery: amount = health / mana one use restores; best owned and usable wins.
+-- Recovery: amount = health / mana one use restores; best owned and usable wins,
+-- conjured (free) items first.
 SpellDB.RegisterRecoveryItems({
     food = {
         { id = 19301, amount = 22050, level = 51 },  -- Alterac Manna Biscuit
         { id = 262433, amount = 22050, level = 0 },  -- Ketharas' Hyjal Stew
-        { id = 22895, amount = 15900, level = 55 },  -- Conjured Cinnamon Roll
+        { id = 22895, amount = 15900, level = 55, conjured = true },  -- Conjured Cinnamon Roll
         { id = 21023, amount = 12750, level = 45, wellfed = true },  -- Dirge's Kickin' Chimaerok Chops
         { id = 20031, amount = 12750, level = 55 },  -- Essence Mango
         { id = 238638, amount = 12750, level = 55, wellfed = true },  -- Filet o' Flank
@@ -264,8 +269,8 @@ SpellDB.RegisterRecoveryItems({
         { id = 250070, amount = 10740, level = 45, wellfed = true },  -- Bear Bruscitti
         { id = 21031, amount = 10740, level = 45 },  -- Cabbage Kimchi
         { id = 278122, amount = 10740, level = 45 },  -- Carrot Salad
-        { id = 250081, amount = 10740, level = 45 },  -- Clam Linguine
-        { id = 8076, amount = 10740, level = 45 },  -- Conjured Sweet Roll
+        { id = 250081, amount = 10740, level = 45, wellfed = true },  -- Clam Linguine
+        { id = 8076, amount = 10740, level = 45, conjured = true },  -- Conjured Sweet Roll
         { id = 19225, amount = 10740, level = 45 },  -- Deep Fried Candybar
         { id = 8953, amount = 10740, level = 45 },  -- Deep Fried Plantains
         { id = 8948, amount = 10740, level = 45 },  -- Dried King Bolete
@@ -300,7 +305,7 @@ SpellDB.RegisterRecoveryItems({
         { id = 18635, amount = 6960, level = 35 },  -- Bellara's Nutterbar
         { id = 13546, amount = 6960, level = 25 },  -- Bloodbelly Fish
         { id = 16971, amount = 6960, level = 40, wellfed = true },  -- Clamlette Surprise
-        { id = 8075, amount = 6960, level = 35 },  -- Conjured Sourdough
+        { id = 8075, amount = 6960, level = 35, conjured = true },  -- Conjured Sourdough
         { id = 13927, amount = 6960, level = 35, wellfed = true },  -- Cooked Glossy Mightfish
         { id = 19306, amount = 6960, level = 35 },  -- Crunchy Frog
         { id = 4599, amount = 6960, level = 35 },  -- Cured Ham Steak
@@ -331,12 +336,12 @@ SpellDB.RegisterRecoveryItems({
         { id = 21552, amount = 6960, level = 35 },  -- Striped Yellowtail
         { id = 18045, amount = 6960, level = 35, wellfed = true },  -- Tender Wolf Steak
         { id = 287973, amount = 6960, level = 1, wellfed = true },  -- Tender Wolf Steak
-        { id = 16766, amount = 6960, level = 35 },  -- Undermine Clam Chowder
+        { id = 16766, amount = 6960, level = 35, wellfed = true },  -- Undermine Clam Chowder
         { id = 4457, amount = 4374, level = 25, wellfed = true },  -- Barbecued Buzzard Wing
         { id = 250074, amount = 4374, level = 25, wellfed = true },  -- Bear Brisket
         { id = 274971, amount = 4374, level = 25, wellfed = true },  -- Briny Seafood Stew
         { id = 260623, amount = 4374, level = 25 },  -- Candied Fruit Sampler
-        { id = 1487, amount = 4374, level = 25 },  -- Conjured Pumpernickel
+        { id = 1487, amount = 4374, level = 25, conjured = true },  -- Conjured Pumpernickel
         { id = 4607, amount = 4374, level = 25 },  -- Delicious Cave Mold
         { id = 6807, amount = 4374, level = 0 },  -- Frog Leg Stew
         { id = 278120, amount = 4374, level = 25 },  -- Fruit Platter
@@ -364,7 +369,7 @@ SpellDB.RegisterRecoveryItems({
         { id = 16169, amount = 4374, level = 25 },  -- Wild Ricecake
         { id = 1119, amount = 2760, level = 0 },  -- Bottled Spirits
         { id = 4593, amount = 2760, level = 15 },  -- Bristle Whisker Catfish
-        { id = 1114, amount = 2760, level = 15 },  -- Conjured Rye
+        { id = 1114, amount = 2760, level = 15, conjured = true },  -- Conjured Rye
         { id = 3664, amount = 2760, level = 15, wellfed = true },  -- Crocolisk Gumbo
         { id = 3665, amount = 2760, level = 15, wellfed = true },  -- Curiously Tasty Omelet
         { id = 5478, amount = 2760, level = 15 },  -- Dig Rat Stew
@@ -396,8 +401,8 @@ SpellDB.RegisterRecoveryItems({
         { id = 3220, amount = 1218, level = 5, wellfed = true },  -- Blood Sausage
         { id = 250080, amount = 1218, level = 5, wellfed = true },  -- Breakfast Omelette
         { id = 12213, amount = 1218, level = 5, wellfed = true },  -- Carrion Surprise
-        { id = 5526, amount = 1218, level = 5 },  -- Clam Chowder
-        { id = 1113, amount = 1218, level = 5 },  -- Conjured Bread
+        { id = 5526, amount = 1218, level = 5, wellfed = true },  -- Clam Chowder
+        { id = 1113, amount = 1218, level = 5, conjured = true },  -- Conjured Bread
         { id = 2684, amount = 1218, level = 5, wellfed = true },  -- Coyote Steak
         { id = 2683, amount = 1218, level = 5, wellfed = true },  -- Crab Cake
         { id = 5479, amount = 1218, level = 5, wellfed = true },  -- Crispy Lizard Tail
@@ -406,8 +411,8 @@ SpellDB.RegisterRecoveryItems({
         { id = 12238, amount = 1218, level = 5 },  -- Darkshore Grouper
         { id = 17119, amount = 1218, level = 5 },  -- Deeprun Rat Kabob
         { id = 2687, amount = 1218, level = 5, wellfed = true },  -- Dry Pork Ribs
-        { id = 268912, amount = 1218, level = 5, wellfed = true },  -- Expiring Crab Cake
-        { id = 268913, amount = 1218, level = 5, wellfed = true },  -- Expiring Crocolisk Steak
+        { id = 268912, amount = 1218, level = 5, wellfed = true, conjured = true },  -- Expiring Crab Cake
+        { id = 268913, amount = 1218, level = 5, wellfed = true, conjured = true },  -- Expiring Crocolisk Steak
         { id = 5476, amount = 1218, level = 5 },  -- Fillet of Frenzy
         { id = 5066, amount = 1218, level = 5 },  -- Fissure Plant
         { id = 4541, amount = 1218, level = 5 },  -- Freshly Baked Bread
@@ -417,6 +422,7 @@ SpellDB.RegisterRecoveryItems({
         { id = 2287, amount = 1218, level = 5 },  -- Haunch of Meat
         { id = 252029, amount = 1218, level = 5 },  -- Hippogryph Flank
         { id = 17406, amount = 1218, level = 5 },  -- Holiday Cheesewheel
+        { id = 3663, amount = 1218, level = 1, wellfed = true },  -- Murloc Fin Soup
         { id = 252030, amount = 1218, level = 5 },  -- Pungent Skycheddar
         { id = 252032, amount = 1218, level = 5 },  -- Red Delicious Stormapple
         { id = 4605, amount = 1218, level = 5 },  -- Red-speckled Mushroom
@@ -432,7 +438,7 @@ SpellDB.RegisterRecoveryItems({
         { id = 733, amount = 1218, level = 5 },  -- Westfall Stew
         { id = 16166, amount = 306, level = 1 },  -- Bean Soup
         { id = 2888, amount = 306, level = 1, wellfed = true },  -- Beer Basted Boar Ribs
-        { id = 5525, amount = 306, level = 1 },  -- Boiled Clams
+        { id = 5525, amount = 306, level = 1, wellfed = true },  -- Boiled Clams
         { id = 278119, amount = 306, level = 1 },  -- Bread with Butter
         { id = 6290, amount = 306, level = 1, wellfed = true },  -- Brilliant Smallfish
         { id = 11584, amount = 306, level = 0, wellfed = true },  -- Cactus Apple Surprise
@@ -440,7 +446,7 @@ SpellDB.RegisterRecoveryItems({
         { id = 17344, amount = 306, level = 1 },  -- Candy Cane
         { id = 2679, amount = 306, level = 1 },  -- Charred Wolf Meat
         { id = 7808, amount = 306, level = 1, wellfed = true },  -- Chocolate Square
-        { id = 5349, amount = 306, level = 1 },  -- Conjured Muffin
+        { id = 5349, amount = 306, level = 1, conjured = true },  -- Conjured Muffin
         { id = 2682, amount = 306, level = 1, wellfed = true },  -- Cooked Crab Claw
         { id = 12224, amount = 306, level = 1, wellfed = true },  -- Crispy Bat Wing
         { id = 19223, amount = 306, level = 1 },  -- Darkmoon Dog
@@ -457,7 +463,6 @@ SpellDB.RegisterRecoveryItems({
         { id = 7097, amount = 306, level = 1 },  -- Leg Meat
         { id = 6316, amount = 306, level = 5 },  -- Loch Frenzy Delight
         { id = 7806, amount = 306, level = 1, wellfed = true },  -- Lollipop
-        { id = 3663, amount = 306, level = 1, wellfed = true },  -- Murloc Fin Soup
         { id = 263512, amount = 306, level = 5, wellfed = true },  -- Pincer Bites
         { id = 5095, amount = 306, level = 5, wellfed = true },  -- Rainbow Fin Albacore
         { id = 5057, amount = 306, level = 1 },  -- Ripe Watermelon
@@ -479,43 +484,43 @@ SpellDB.RegisterRecoveryItems({
         { id = 11109, amount = 150, level = 1 },  -- Special Chicken Feed
     },
     drink = {
-        { id = 231778, amount = 25500, level = 55 },  -- Mountain Spring Water
+        { id = 231778, amount = 25500, level = 55, conjured = true },  -- Mountain Spring Water
         { id = 19301, amount = 22050, level = 51 },  -- Alterac Manna Biscuit
         { id = 13724, amount = 22050, level = 45 },  -- Enriched Manna Biscuit
         { id = 20031, amount = 22050, level = 55 },  -- Essence Mango
         { id = 262433, amount = 22050, level = 0 },  -- Ketharas' Hyjal Stew
-        { id = 8079, amount = 21000, level = 55 },  -- Conjured Crystal Water
+        { id = 8079, amount = 21000, level = 55, conjured = true },  -- Conjured Crystal Water
         { id = 18300, amount = 21000, level = 55 },  -- Hyjal Nectar
-        { id = 8078, amount = 14670, level = 45 },  -- Conjured Sparkling Water
+        { id = 8078, amount = 14670, level = 45, conjured = true },  -- Conjured Sparkling Water
         { id = 8766, amount = 14670, level = 45 },  -- Morning Glory Dew
         { id = 287964, amount = 14670, level = 1 },  -- Morning Glory Dew
         { id = 249870, amount = 14670, level = 45, wellfed = true },  -- Sage's Tea
         { id = 249876, amount = 14670, level = 45, wellfed = true },  -- Wicked Smoothie
         { id = 19300, amount = 9960, level = 35 },  -- Bottled Winterspring Water
-        { id = 8077, amount = 9960, level = 35 },  -- Conjured Mineral Water
+        { id = 8077, amount = 9960, level = 35, conjured = true },  -- Conjured Mineral Water
         { id = 1645, amount = 9960, level = 35 },  -- Moonberry Juice
         { id = 249875, amount = 9960, level = 35, wellfed = true },  -- Spicy Smoothie
         { id = 249869, amount = 9960, level = 35, wellfed = true },  -- Sunny Tea
         { id = 249874, amount = 6723, level = 25, wellfed = true },  -- Calcified Smoothie
-        { id = 3772, amount = 6723, level = 25 },  -- Conjured Spring Water
+        { id = 3772, amount = 6723, level = 25, conjured = true },  -- Conjured Spring Water
         { id = 4791, amount = 6723, level = 25 },  -- Enchanted Water
         { id = 10841, amount = 6723, level = 25 },  -- Goldthorn Tea
         { id = 1708, amount = 6723, level = 25 },  -- Sweet Nectar
         { id = 249868, amount = 6723, level = 25, wellfed = true },  -- Triage Tea
         { id = 9451, amount = 4176, level = 15 },  -- Bubbling Water
-        { id = 2136, amount = 4176, level = 15 },  -- Conjured Purified Water
+        { id = 2136, amount = 4176, level = 15, conjured = true },  -- Conjured Purified Water
         { id = 19299, amount = 4176, level = 15 },  -- Fizzy Faire Drink
         { id = 1205, amount = 4176, level = 15 },  -- Melon Juice
         { id = 249873, amount = 4176, level = 15, wellfed = true },  -- Mrrggl Smrrthle
         { id = 249867, amount = 4176, level = 15, wellfed = true },  -- Root Tea
         { id = 17404, amount = 2184, level = 5 },  -- Blended Bean Brew
-        { id = 2288, amount = 2184, level = 5 },  -- Conjured Fresh Water
+        { id = 2288, amount = 2184, level = 5, conjured = true },  -- Conjured Fresh Water
         { id = 252027, amount = 2184, level = 5 },  -- Gustberry Juice
         { id = 1179, amount = 2184, level = 5 },  -- Ice Cold Milk
         { id = 249866, amount = 2184, level = 5, wellfed = true },  -- Royal Tea
         { id = 249872, amount = 2184, level = 5, wellfed = true },  -- Slimy Smoothie
         { id = 3448, amount = 1470, level = 0 },  -- Senggin Root
-        { id = 5350, amount = 756, level = 1 },  -- Conjured Water
+        { id = 5350, amount = 756, level = 1, conjured = true },  -- Conjured Water
         { id = 252031, amount = 756, level = 1 },  -- Crisp Spring Water
         { id = 249865, amount = 756, level = 1, wellfed = true },  -- Peace Tea
         { id = 159, amount = 756, level = 1 },  -- Refreshing Spring Water
@@ -550,6 +555,28 @@ SpellDB.RegisterRecoveryItems({
         { id = 3530, amount = 161, level = 0 },  -- Wool Bandage
         { id = 2581, amount = 114, level = 0 },  -- Heavy Linen Bandage
         { id = 1251, amount = 66, level = 0 },  -- Linen Bandage
+    },
+})
+-- Conjures: class spells that create a recovery item, the best product first.
+SpellDB.RegisterRecoveryConjures({
+    food = {
+        28612,  -- Conjure Food: Conjured Cinnamon Roll
+        10145,  -- Conjure Food: Conjured Sweet Roll
+        10144,  -- Conjure Food: Conjured Sourdough
+        6129,  -- Conjure Food: Conjured Pumpernickel
+        990,  -- Conjure Food: Conjured Rye
+        597,  -- Conjure Food: Conjured Bread
+        587,  -- Conjure Food: Conjured Muffin
+    },
+    drink = {
+        468766,  -- Conjure Water: Mountain Spring Water
+        10140,  -- Conjure Water: Conjured Crystal Water
+        10139,  -- Conjure Water: Conjured Sparkling Water
+        10138,  -- Conjure Water: Conjured Mineral Water
+        6127,  -- Conjure Water: Conjured Spring Water
+        5506,  -- Conjure Water: Conjured Purified Water
+        5505,  -- Conjure Water: Conjured Fresh Water
+        5504,  -- Conjure Water: Conjured Water
     },
 })
 SpellDB.RegisterHealingItems({

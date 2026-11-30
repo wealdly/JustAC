@@ -110,6 +110,8 @@ function BlizzardAPI.InvalidateSlotUsabilityCache()
     if BlizzardAPI.InvalidateBarSpells then BlizzardAPI.InvalidateBarSpells() end
 end
 
+local actionBarScanner   -- resolved on first use: the scanner loads after this file
+
 --- Returns the action bar usability state for a spell, or nil if unavailable.
 --- Uses only an identity-confirmed direct spell/item slot, or a matching assisted pick.
 --- Falls back to assisted combat slot when spell isn't on the player's bars.
@@ -117,10 +119,14 @@ end
 --- @param spellID number
 --- @return boolean|nil usable, boolean|nil notEnoughMana, string source, number|nil slot
 function BlizzardAPI.GetActionBarUsability(spellID)
-    local ABS = LibStub("JustAC-ActionBarScanner", true)
+    local ABS = actionBarScanner
+    if not ABS then
+        ABS = LibStub("JustAC-ActionBarScanner", true)
+        actionBarScanner = ABS
+    end
     if not ABS or not ABS.GetDirectSlotForSpell then return nil, nil, "scanner unavailable" end
     local slot = ABS.GetDirectSlotForSpell(spellID)
-    local source = "direct"
+    local assisted = false
 
     -- Assisted combat slot fallback: if the spell isn't on any bar but matches
     -- the current assistant recommendation, use that slot for usability checks.
@@ -131,7 +137,7 @@ function BlizzardAPI.GetActionBarUsability(spellID)
         local displayID = BlizzardAPI.GetDisplaySpellID(spellID)
         if nextCast and (nextCast == spellID or nextCast == displayID) then
             slot = ABS.GetAssistedCombatSlot()
-            source = "assisted"
+            assisted = true
         end
     end
 
@@ -139,10 +145,10 @@ function BlizzardAPI.GetActionBarUsability(spellID)
 
     -- Prefer event-driven cache (ACTION_USABLE_CHANGED)
     local cached = slotUsabilityCache[slot]
-    local usable, noMana
+    local usable, noMana, source
     if cached then
         usable, noMana = cached.usable, cached.noMana
-        source = source .. " event"
+        if assisted then source = "assisted event" else source = "direct event" end
     else
         if not C_ActionBar or not C_ActionBar.IsUsableAction then
             return nil, nil, "action API unavailable", slot
@@ -156,7 +162,7 @@ function BlizzardAPI.GetActionBarUsability(spellID)
             end
             return nil, nil, "action query failed", slot
         end
-        source = source .. " query"
+        if assisted then source = "assisted query" else source = "direct query" end
     end
     if BlizzardAPI.IsSecretValue(usable) or type(usable) ~= "boolean" then usable = nil end
     if BlizzardAPI.IsSecretValue(noMana) or type(noMana) ~= "boolean" then noMana = nil end

@@ -56,13 +56,14 @@ local BLUE, RED = ListWidget.BLUE, ListWidget.RED
 -- Model
 --------------------------------------------------------------------------------
 local function Addon() return LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat", true) end
+--- The key your list is stored under: the spec on Retail, the talent tree on Forever.
 local function SpecKey()
     local SpellDB = LibStub("JustAC-SpellDB", true)
-    return SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey() or nil
+    return SpellDB and SpellDB.GetCustomListKey and (SpellDB.GetCustomListKey()) or nil
 end
 local function CustomQueueFor(profile)
-    local specKey = SpecKey()
-    return specKey and profile and profile.customQueue and profile.customQueue[specKey] or nil
+    local SpellDB = LibStub("JustAC-SpellDB", true)
+    return SpellDB and SpellDB.GetCustomList and (SpellDB.GetCustomList(profile)) or nil
 end
 
 --- Which source the QUEUE is using right now. Deliberately independent of `orderExact`:
@@ -164,6 +165,13 @@ function PriorityList.StartFrom(addon, source)
     PriorityList.Changed(addon)
 end
 
+--- One key per ability whatever its rank (Forever): a list saved at rank 4 already holds the
+--- rank 5 a tab shows once you train it. Identity on retail and for items.
+local function RankFamily(id)
+    local RI = LibStub("JustAC-RotationImport", true)
+    return RI and RI.RankBase(id) or id
+end
+
 --- Add everything the source lists that your own list has not got yet, at the end, in
 --- the order the source has them. Your own order is left alone, and nothing is removed,
 --- so there is nothing to confirm and nothing to undo.
@@ -171,12 +179,12 @@ function PriorityList.MergeFrom(addon, source)
     local cq = CustomQueueFor(addon and addon:GetProfile())
     if not (cq and cq.spells) then return 0 end
     local have = {}
-    for _, id in ipairs(cq.spells) do have[id] = true end
+    for _, id in ipairs(cq.spells) do have[RankFamily(id)] = true end
     local added = 0
     for _, row in ipairs(PriorityList.Rows(addon, source)) do
-        if not have[row.id] and not row.upkeep then
+        if not have[RankFamily(row.id)] and not row.upkeep then
             cq.spells[#cq.spells + 1] = row.id
-            have[row.id] = true
+            have[RankFamily(row.id)] = true
             added = added + 1
         end
     end
@@ -216,6 +224,27 @@ function PriorityList.IsUpkeep(spellID)
     local RF = LibStub("JustAC-RedundancyFilter", true)
     if RF and RF.IsUpkeepSpell then return RF.IsUpkeepSpell(spellID) end
     return false
+end
+
+--- May the list tools OFFER this ability: seeding a list, merging, the new-abilities notice and
+--- the source previews? The same rules the automatic queue keeps its pool to: a class ability,
+--- not upkeep, no reserved (non-damage) role, and on Forever one the installed tree's list names,
+--- or a weapon attack. A list's own entries are never judged by this; search adds anything.
+local suggestRI, suggestDB   -- resolved on first use: both load before the options
+function PriorityList.IsSuggestable(spellID)
+    if not spellID then return false end
+    if spellID < 0 then return true end   -- items reach a list only by hand
+    if PriorityList.IsUpkeep(spellID) then return false end
+    suggestRI = suggestRI or LibStub("JustAC-RotationImport", true)
+    suggestDB = suggestDB or LibStub("JustAC-SpellDB", true)
+    local RI, SpellDB = suggestRI, suggestDB
+    if RI and not RI.IsClassAbility(spellID) then return false end
+    if SpellDB and SpellDB.IsReservedRole(spellID) then return false end
+    -- IsNamed answers true wherever there is no Forever list to ask (retail).
+    if RI and not RI.IsNamed(spellID) then
+        return SpellDB ~= nil and SpellDB.IsWeaponAttack(spellID)
+    end
+    return true
 end
 
 --- Remove upkeep abilities from a stored list. Older lists were snapshotted from the
@@ -272,8 +301,10 @@ function PriorityList.Rows(addon, source)
     --- to mean the same thing whichever source happens to be live.
     local function poolFor(src)
         local out, have = {}, {}
+        -- Only what the tools may offer: on Forever the pool is every learned class spell,
+        -- taunts and stances included, which the automatic queue would never show.
         for _, id in ipairs((BAPI.GetRotationSpells and BAPI.GetRotationSpells(src == "blizzard")) or {}) do
-            if not PriorityList.IsUpkeep(id) then
+            if PriorityList.IsSuggestable(id) then
                 out[#out + 1] = id
                 have[id] = true
                 local base = BAPI.ResolveSpellID and BAPI.ResolveSpellID(id)
@@ -288,7 +319,7 @@ function PriorityList.Rows(addon, source)
         if src ~= "blizzard" and RI and RI.GetInsertable then
             for _, raw in ipairs(RI.GetInsertable() or {}) do
                 local id = (BAPI.ResolveKnownSpellID and BAPI.ResolveKnownSpellID(raw)) or raw
-                if id and not have[id] and not PriorityList.IsUpkeep(id) then
+                if id and not have[id] and PriorityList.IsSuggestable(id) then
                     out[#out + 1] = id
                     have[id] = true
                 end
@@ -312,15 +343,18 @@ function PriorityList.Rows(addon, source)
 
     -- Every source except the baseline itself is shown as movement against it. An id the
     -- game does not list at all has no baseline position, so it reads as added.
-    local known = (source ~= "blizzard") and {} or nil
+    -- With no game pick (Forever) there is no game order to move against: the pool's order
+    -- is only where the spells were found. Every tab then shows its rank in the tree's list.
+    local noPick = not BAPI.HasGamePick()
+    local known = (source ~= "blizzard" and not noPick) and {} or nil
     if known then
-        for _, id in ipairs(poolFor("blizzard")) do known[id] = true end
+        for _, id in ipairs(poolFor("blizzard")) do known[RankFamily(id)] = true end
     end
     -- Theorycraft rank, counted over the rows on screen for the same reason.
     local rankOf = PositionsIn(ids, "simc")
     local shownKnown, shownAt = {}, {}
     for _, id in ipairs(ids) do
-        if not known or known[id] then
+        if not known or known[RankFamily(id)] then
             shownKnown[#shownKnown + 1] = id
             if shownAt[id] == nil then shownAt[id] = #shownKnown end
         end
@@ -337,7 +371,7 @@ function PriorityList.Rows(addon, source)
         local move
         if base then
             move = base[id] and (base[id] - shownAt[id]) or "new"
-        elseif rec and rec.rank then
+        elseif rec and rec.rank and not noPick then
             move = i - rankOf[id]   -- same subtraction, same sign, read from the baseline
         end
         out[i] = {
@@ -626,6 +660,8 @@ local Tooltip, MakeButton = ListWidget.Tooltip, ListWidget.MakeButton
 --- One tab, in Blizzard's own options-tab art - the same three-slice the Ace tab container
 --- uses, so the strip belongs to the panel instead of imitating it.
 local TAB_PAD = 22
+-- Left to right. Kept as a list because the strip re-chains whenever a tab hides.
+local TAB_ORDER = { "blizzard", "simc", "custom" }
 
 --- One tab: an opaque fill and a border on three sides. The open side faces the pane.
 local function MakeTab(parent, label)
@@ -679,24 +715,44 @@ local function MakeTab(parent, label)
     return tab
 end
 
+--- Chain the shown tabs left to right from the pane's corner, so a hidden tab (the game's
+--- order on Forever, the tree's when there is no tree data) leaves no gap.
+local function AnchorTabs(widget)
+    local prev
+    for _, key in ipairs(TAB_ORDER) do
+        local tab = widget.tabs[key]
+        if tab and tab:IsShown() then
+            tab:ClearAllPoints()
+            if prev then
+                tab:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 3, 0)
+            else
+                tab:SetPoint("BOTTOMLEFT", widget.body, "TOPLEFT", 8, -3)
+            end
+            prev = tab
+        end
+    end
+end
+
 --- An entry's settings, for the strip under the open row. The same controls its Abilities
---- card shows; only the Proc Priority wording is this list's own, and it greys while the
---- ordering option it depends on is off.
+--- card shows, under the same names; Proc Priority greys while the ordering option it
+--- depends on is off, and Hold Until while your list is not in use.
 local function RowControls(addon, id)
     local Abilities = LibStub("JustAC-OptionsAbilities", true)
     local SpellSearch = LibStub("JustAC-OptionsSpellSearch", true)
     local C = Abilities and Abilities.Controls
     if not C then return nil end
     local function changed() PriorityList.Changed(addon) end
-    local proc = C.ProcPriority(addon, id, changed,
-        L["Custom Queue Procs First"], L["Custom Queue Procs First desc"])
+    local proc = C.ProcPriority(addon, id, changed)
     proc.disabled = function()
         local profile = addon:GetProfile()
         return (profile and profile.orderProcsFirst == false) or false
     end
     local out = { C.AlwaysShow(addon, id, changed), proc }
     if SpellSearch and SpellSearch.HoldModeControl then
-        out[#out + 1] = SpellSearch.HoldModeControl(addon, id, nil, changed)
+        out[#out + 1] = SpellSearch.HoldModeControl(addon, id, function()
+            local cq = CustomQueueFor(addon:GetProfile())
+            return not (cq and cq.enabled)
+        end, changed)
     end
     return out
 end
@@ -788,10 +844,10 @@ function methods:Refresh()
     -- before an Undo from the old one could paste its list over this one.
     NoteEdit(self.addon)
     local profile = self.addon:GetProfile()
-    -- Forever: no game pick, so the game's own order is not a source. Its tab greys out
+    -- Forever: no game pick, so the game's own order is not a source. Its tab is hidden
     -- and a remembered view of it falls back to the live source.
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
-    local noPick = BAPI and BAPI.HasGamePick and not BAPI.HasGamePick()
+    local noPick = BAPI and not BAPI.HasGamePick()
     if noPick and PriorityList.view == "blizzard" then PriorityList.view = nil end
     local source, live = self:Source(), PriorityList.LiveSource(profile)
     local cq = CustomQueueFor(profile)
@@ -803,23 +859,38 @@ function methods:Refresh()
     local leads = source == "custom" and haveList and leadMode == "mylist"
     local editable = (source == "custom") and not self.disabled
 
-    for key, tab in pairs(self.tabs) do
-        tab:SetShown(key ~= "simc" or PriorityList.HasSimc())
-        tab:SetLabel(key == "custom"
-            and string.format("%s (%d)", tab.baseLabel, PriorityList.CountFor(self.addon))
-            or tab.baseLabel)
+    -- With no game pick the theorycraft tab IS your talent tree's list: name the tree.
+    local treeName
+    if noPick then
+        local RI = LibStub("JustAC-RotationImport", true)
+        treeName = RI and RI.FollowingTreeName and RI.FollowingTreeName() or nil
+    end
+    for _, key in ipairs(TAB_ORDER) do
+        local tab = self.tabs[key]
+        tab:SetShown((key ~= "simc" or PriorityList.HasSimc()) and not (noPick and key == "blizzard"))
+        local label = tab.baseLabel
+        if key == "custom" then
+            label = string.format("%s (%d)", tab.baseLabel, PriorityList.CountFor(self.addon))
+        elseif key == "simc" and treeName then
+            label = treeName
+        end
+        tab:SetLabel(label)
         tab.liveDot:SetShown(key == live)   -- before SetSelected: it re-centres around the dot
         tab:SetSelected(key == source)
-        local unused = noPick and key == "blizzard"
-        tab:SetEnabled(not unused)
-        tab:SetAlpha(unused and 0.4 or 1)
-        Tooltip(tab, (unused and L["Not used in WoW Forever"])
-            or (key == live and L["Priority Tab Live"]) or L["Priority Tab View"])
+        local tip = (key == live) and L["Priority Tab Live"] or L["Priority Tab View"]
+        -- The tree tab: say where the tree is chosen.
+        if noPick and key == "simc" and treeName then
+            tip = tip .. "|n|n" .. L["Priority Tab Tree Tip"]
+        end
+        Tooltip(tab, tip)
     end
+    AnchorTabs(self)
 
     -- Position 1. The row the whole panel exists to explain, in the three states the lead
     -- setting can put it in: the game's outright, contested by your list, or the game's
-    -- except while it waits.
+    -- except while it waits. No game pick (Forever): no row, the list starts at 1.
+    local pinH = noPick and 0 or PIN_H
+    self.pin:SetShown(not noPick)
     local pinTitle, pinNote, pinGold = L["Priority Pin Blizzard"], L["Priority Pin Blizzard Note"], false
     if leads then
         pinTitle, pinNote, pinGold = L["Priority Pin Contested"], L["Priority Pin Contested Note"], true
@@ -837,10 +908,10 @@ function methods:Refresh()
     local rows = PriorityList.Rows(self.addon, source)
     for i = 1, #rows do
         local id = rows[i].id
-        rows[i].num = i + 1   -- position 1 is the pinned row above
+        rows[i].num = noPick and i or i + 1   -- with a pin, position 1 is the row above
         if id > 0 then rows[i].controls = function() return RowControls(self.addon, id) end end
     end
-    local _, detailShown = ListWidget.PlaceRows(self, rows, -(TAB_H + HEAD_H + PIN_H + 4), editable,
+    local _, detailShown = ListWidget.PlaceRows(self, rows, -(TAB_H + HEAD_H + pinH + 4), editable,
         function(row, data)
             row.cond:SetText(data.cond or "")
             row.cond:SetTextColor(unpack(data.upkeep and GOLD or INK_DIM))
@@ -862,8 +933,8 @@ function methods:Refresh()
         end)
 
     -- Two ways to take one of the orders you did not write into a list of your own.
-    -- Export replaces the whole thing and asks first; Merge only adds what is missing
-    -- and never needs to. Both collapse to one wide Export before there is a list to
+    -- Replace swaps in the whole thing and asks first; Merge only adds what is missing
+    -- and never needs to. Both collapse to one wide Copy to My List before there is a list to
     -- protect, which is also where the long label fits and is most needed.
     -- An empty list is the one thing that cannot be used: the queue would fall back to the
     -- game's pool while every label claimed otherwise. That tab keeps its hint instead.
@@ -879,6 +950,9 @@ function methods:Refresh()
     self.undo:SetShown(not self.disabled and source == "custom"
         and PriorityList.CanUndo())
 
+    self.emptyNote:ClearAllPoints()
+    self.emptyNote:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 8, -(TAB_H + HEAD_H + pinH + 6))
+    self.emptyNote:SetPoint("RIGHT", self.frame, "RIGHT", -8, 0)
     self.emptyNote:SetShown(source == "custom" and not haveList)
     self.emptyNote:SetText(L["Priority Empty Hint"])
 
@@ -888,11 +962,18 @@ function methods:Refresh()
     if #rows > 0 then
         self.head.rank:ClearAllPoints()
         self.head.rank:SetPoint("RIGHT", self.head, "RIGHT", -56, 0)
-        self.head.rank:SetText(source == "blizzard" and L["Priority Head Rank"] or L["Priority Head Move"])
+        -- No game pick: the ranks are the tree's own, so the tree names the column.
+        local rankHead = L["Priority Head Move"]
+        if noPick and treeName then
+            rankHead = treeName
+        elseif source == "blizzard" or noPick then
+            rankHead = L["Priority Head Rank"]
+        end
+        self.head.rank:SetText(rankHead)
     end
 
     -- +10: the pane's own top and bottom border insets.
-    self:SetHeight(TAB_H + HEAD_H + PIN_H + 10 + (#rows * ROW_H)
+    self:SetHeight(TAB_H + HEAD_H + pinH + 10 + (#rows * ROW_H)
         + (detailShown and DETAIL_H or 0) + ((#rows == 0) and 28 or 4))
     self.refreshing = nil
 end
@@ -928,17 +1009,14 @@ local function Constructor()
     -- Tab strip: the source the queue is using. Selecting a tab SWITCHES to it. There
     -- is no separate commit step: the player opened this to change what the queue
     -- does, and a preview that needed a second click made every edit look inert.
-    local defs = {
-        { "blizzard", L["Priority Tab Blizzard"] },
-        { "simc", L["Priority Tab Simc"] },
-        { "custom", L["Priority Tab Custom"] },
+    local labels = {
+        blizzard = L["Priority Tab Blizzard"],
+        simc = L["Priority Tab Simc"],
+        custom = L["Priority Tab Custom"],
     }
-    local prev
-    for _, def in ipairs(defs) do
-        local key, label = def[1], def[2]
+    for _, key in ipairs(TAB_ORDER) do
+        local label = labels[key]
         local tab = MakeTab(frame, label)
-        tab:SetPoint("BOTTOMLEFT", prev or body, prev and "BOTTOMRIGHT" or "TOPLEFT",
-            prev and 3 or 8, prev and 0 or -3)
         tab:SetFrameLevel(math.max(0, body:GetFrameLevel() - 1))
         -- A tab is a LOOK. Players open the game's order to read it, not to hand the
         -- queue back to it, so switching is its own button (Use This Order, below).
@@ -949,8 +1027,8 @@ local function Constructor()
         end)
         tab.baseLabel = label
         widget.tabs[key] = tab
-        prev = tab
     end
+    AnchorTabs(widget)
 
     -- Beside the tabs, so it reads as "the one I am looking at". Only there while that tab
     -- is not already what the queue follows.

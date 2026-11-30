@@ -78,10 +78,11 @@ local function FlashEnabled(addon)
         and not (profile and profile.showFlash == false)
 end
 
---- Flash one icon and stamp the press time slot-1 renderers hold their display on.
-local function Flash(icon, now)
-    StartFlash(icon)
+--- Stamp the press time slot-1 renderers hold their display on, and flash the icon when
+--- the flash is enabled. The hold never depends on the cosmetic flash option.
+local function Flash(icon, now, flash)
     icon.lastPressTime = now
+    if flash then StartFlash(icon) end
 end
 
 -- Held-key label emphasis: icons whose key is DOWN light their whole hotkey label until
@@ -148,7 +149,7 @@ local function MatchAndFlash(addon, normalizedKey, hasAnyModifier, rawKey)
         if not (gracedSpellID and icon.spellID == gracedSpellID and not icon._flashGraced) then
             kept = kept + 1
             iconsToFlash[kept] = icon
-            if flash then Flash(icon, now) end
+            Flash(icon, now, flash)
         end
         icon._flashGraced = nil
     end
@@ -160,7 +161,8 @@ end
 --- route). Called from the player's UNIT_SPELLCAST_SUCCEEDED.
 function KPD.FlashSpell(addon, spellID)
     if not spellID or (issecretvalue and issecretvalue(spellID)) then return end
-    if not FlashEnabled(addon) then return end
+    if not (UIFrameFactory and UIFrameFactory.icons) then return end
+    local flash = FlashEnabled(addon)
     local display = BlizzardAPI and BlizzardAPI.GetDisplaySpellID
         and BlizzardAPI.GetDisplaySpellID(spellID) or spellID
     local now = GetTime()
@@ -174,7 +176,7 @@ function KPD.FlashSpell(addon, spellID)
                     or (BlizzardAPI and BlizzardAPI.GetDisplaySpellID
                         and BlizzardAPI.GetDisplaySpellID(id) == spellID)
             end
-            if hit then Flash(icon, now) end
+            if hit then Flash(icon, now, flash) end
         end
     end
 end

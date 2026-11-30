@@ -114,6 +114,8 @@ Disagreements:
 - No numbers on how much Bloodthrill uptime you can expect.
 
 - **Default queue (2026-11-20):** the first Sunder Armor goes out at once on ordinary targets only once a main weapon spender is learned (Slam at 20; Mortal Strike, Whirlwind or Bloodthirst also count). Before that its rage and global cooldown buy nothing back, and it waits like other slow payoffs for an elite, a higher-level enemy or a fight of 20 seconds. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300): at level 14 kills are 3 to 19% faster on targets up to three levels below, now matching the list without Sunder; at 20 and 30 nothing changes, Sunder still 7 to 11% faster there. A level 14 capture showed most targets one to five levels below, dying 5 to 13 seconds after the first press, each taking a Sunder. Keyed on the learned spender (`FOREVER_EARLY_ARMOR_TREES` names them), not on level. Not checked in game.
+- **Default queue (2026-11-24):** the execute-phase Battle Stance entry (the source's return to Battle Stance once Recklessness is on cooldown) needs Recklessness learned. The queue reads an unlearned spell as on cooldown, so before Recklessness it sent any warrior on the Arms list, a Defensive Stance player included, into Battle Stance on every low target. Generated rule: a stance swap gated on another spell's cooldown also needs that spell learned. Not measurable offline (the bench fights Arms in Battle Stance); not checked in game.
+- **Not changed (2026-11-24):** Heroic Strike from 50 rage instead of 90 was 4 to 7% faster at 20 to 24 (Slam is learned then, which holds Heroic Strike at 90, but the list only offers Slam with Improved Slam), equal from 30 and up to 1.6% slower on elites, within noise. Left as it is; revisit with in-game kills at 20 to 29.
 
 ---
 
@@ -121,12 +123,13 @@ Disagreements:
 
 ### Launch rotation (Icy Veins, added 2026-11-04)
 
-Source: https://www.icy-veins.com/wow-forever/fury-warrior-melee-dps-pve-rotation-cooldowns-abilities (read 2026-11-16).
+Source: https://www.icy-veins.com/wow-forever/fury-warrior-melee-dps-pve-rotation-cooldowns-abilities (read 2026-11-16; rechecked 2026-11-26 after its 2026-11-16 Reckless Swings update, see the last bullet).
 Paraphrased priority; the beta-era notes below are historical.
 
 - Single target: buffs and debuffs (Battle Shout, Sunder Armor if yours; Demoralizing Shout and Thunder Clap only when needed and uncovered), then Whirlwind whenever ready (also in execute), Bloodthirst (pool 30 rage without delaying Whirlwind), Execute below 20%, Overpower (switch to Battle Stance under 25 rage), Spearing Strike if talented, Rend in Battle Stance, Hamstring with spare rage, Heroic Strike only with excess rage.
 - Execute phase: Bloodthirst ahead of Execute only above 2,000 attack power; otherwise Execute first.
 - AoE: Whirlwind, Bloodthirst between Whirlwinds, Execute without delaying Whirlwind, Cleave instead of Heroic Strike with a second enemy.
+- Rechecked 2026-11-26: after Execute the page now lists Reckless Swings (when you need more Rage, have health to spare and can keep attacking) and Berserker Rage (when you need more Rage; talented to give 10), in single target and AoE; Heroic Strike only above 65 Rage. JustAC's Fury list has Reckless Swings with no condition and Heroic Strike at 50 Rage; both are open research items (the simulator has no Reckless Swings).
 
 **Sources** (plus W-BLZ, W-DEV, W-IVO, W-MOO, W-KLC, W-WT, W-PUG, W-FB)
 
@@ -169,6 +172,7 @@ Disagreement: wowtbc puts Execute above Bloodthirst (endgame framing). Icy says 
 - **Bloodthirst**: no longer heals, gives +10% move speed for 10 s, base damage + AP ratio. **Oct 1: AP ratio back to 45% (was 35%).** Blood Craze no longer procs from Bloodthirst (Oct 1). wow.gg says it does, which is stale.
 - **Enrage**: can now trigger from taking any damage (official). wow.gg says it triggers from dealing a damaging attack, which is likely a translation error.
 - **Death Wish**: +20% physical damage, fear immunity, and +5% damage taken (instead of the old armor and resist penalty). 3 min cooldown, 30 s [Icy, wow.gg].
+- **Raging Blows** is Fury's 16-point milestone talent [W-BLZ].
 - Flurry's attack-speed bonus is 5% lower. Precision is a new hit talent. Booming Voice no longer changes shout duration (that is baseline now).
 - Stale claims to ignore: W-MOO's "Boundless Rage" and "Raging Blows makes Whirlwind use the off-hand" (both changed on Oct 1). W-IVO's "Raging Blows" -3 cost is current. wow.gg's "Unbridled Wrath raises max rage" is a garble.
 
@@ -177,6 +181,8 @@ Disagreement: wowtbc puts Execute above Bloodthirst (endgame framing). Icy says 
 - Nobody covers Bloodthirst vs Whirlwind priority or Heroic Strike rage thresholds under normalized rage at 60.
 - Nobody covers how Execute and Bloodthirst interact in the execute phase.
 - Whether dual-wield or 2H is better after Oct 1: untested.
+
+- **Default queue (2026-11-24):** Berserker Stance only once Whirlwind, the list's one Berserker-only attack, is learned (36). From 30 to 35 the stance left Fury without Rend and Overpower windows for nothing: kills were 10% faster without it solo and 9% on a level 30 dungeon boss; from 36 the swap pays (10% slower without it). Generated rule: a stance swap needs a learned attack in the list that only that stance can use (`SpellShapeshift`). Heroic Strike from 90 rage instead of 50 was slower at 20 to 24 and equal later: not changed. Simulation of 2026-11-24 (client 1.60.1, `average` gear, 4 batches of 300). Not checked in game.
 
 ---
 
@@ -201,13 +207,15 @@ From 16 (Shield Block) onward, consensus across Icy, KallTorak, Oli and wowtbc:
 2. Charge. With Vanguard you can Charge from Defensive Stance and keep the rage you banked (still only out of combat).
 3. **Shield Block on cooldown.** Press it right before hits land [Oli]. Two blocks with Shield Specialization refund its rage and give two Revenge procs [Icy]. KallTorak opens Charge > Shield Block for a guaranteed early Revenge, then one Sunder.
 4. **Revenge whenever it is lit.** Icy calls it the hardest hitter at 5 rage.
-5. Thunder Clap and Demoralizing Shout up. Icy and Oli say on hard mobs or multi-mob pulls only; wowtbc and KallTorak say keep both up. The queue treats Thunder Clap as damage: after Shield Slam and Revenge on one or two targets (leaving it out cost 6 to 15% at every level, 2026-11-20 simulation) and first against a pack.
+5. Thunder Clap and Demoralizing Shout up. Icy and Oli say on hard mobs or multi-mob pulls only; wowtbc and KallTorak say keep both up. The queue treats Thunder Clap as damage: after Shield Slam and Revenge on two targets (2 to 10% more damage at 20 to 60) and first against a pack. On one target it is offered only past melee reach but within its 8 yards (every warrior tree, 2026-11-24: an enemy fleeing or still closing, where no melee attack reaches and a gun or bow cannot fire inside 8 yards; a game rule and a player report, not simulated), and for 4 seconds after a creature's "attempts to run away in fear!" emote while you are in combat (`SpellQueue.NoteMonsterEmote`; measured plain in combat, open world and dungeons, 51 emotes 2026-11-23 and 24; it names no unit, so which enemy and how far is an inference from the player's report; English text only). First in-game check (2026-11-24, level 17, solo): both emote-led Thunder Claps hit the fleeing target. In one, Shield Block's re-press took the first slot from it inside the window; Shield Block now waits in the single-target list while the enemy is out of melee reach (nothing is hitting you), and keeps its place against several enemies. In melee it is left out (2026-11-24 simulation, `average` gear, 4 batches of 300, shield in Defensive Stance): without it kills were equal on regular targets at 10 to 30, 4 to 11% faster at 40 to 60, and 3 to 10% faster on elites and bosses at every level from 14, with more threat on the target. Known cost: a regular target in a group, dead in 4 to 6 seconds, dies 9 to 20% later at 20 and 30 (equal at 16, 40 and 60), since Thunder Clap's instant hit beats rage that has no time to pay back. The 2026-11-20 run that found the opposite had no Shield Block in the list; its rage and Revenge procs now buy more than Thunder Clap. Shield Block at 16 is where the single-target play changes most; the change was checked on both sides of it. Not checked in game.
 6. Rend on targets that will live.
-7. Sunder Armor: Icy and Oli say stop under 50% HP while leveling, but stack 5 on elites and bosses. wowtbc keeps 5 stacks. The queue places one application after Shield Slam, Revenge and Rend, stacks it to five on elites, higher-level enemies, groups and dungeons, and leaves it out against packs of three or more (2026-11-18 simulation, shield in Defensive Stance). Solo against an ordinary target it waits like any slow payoff, since its threat buys nothing alone, and no tree applies it to a dying last enemy (2026-11-23 capture: Sunder at every solo pull and on a dying target).
+7. Sunder Armor: Icy and Oli say stop under 50% HP while leveling, but stack 5 on elites and bosses. wowtbc keeps 5 stacks. The queue places one application after Shield Slam, Revenge and Rend, stacks it to five on elites and bosses only (2026-11-24: on regular targets, grouped or a few levels above, they die before five applications pay), and leaves it out against packs of three or more (2026-11-18 simulation, shield in Defensive Stance). Solo against an ordinary target it waits like any slow payoff, since its threat buys nothing alone, and no tree applies it to a dying last enemy (2026-11-23 capture: Sunder at every solo pull and on a dying target). Rechecked 2026-11-27: a solo level 19 Protection capture (targets 11 to 18, normal) never showed Sunder first while the player pressed it 11 times, 10 of them out of rage. In the simulator, offering one application on regular solo targets changed kill time by -1 to +1% at 20 and 30 (noise), and the five-stack rule on elites is worth 4 to 10%. No change.
 8. Victory Rush when lit (Oli: skip it above 90% HP).
 9. Shield Slam (when talented, deep tree) as burst threat [wowtbc, wow.gg].
 10. Heroic Strike (or Cleave) only with excess rage. Oli: only below 50% HP, and Sunder first because of Improved Sunder.
 11. Shield Bash for interrupts. Disarm a dangerous melee mob [KallTorak].
+
+JustAC (2026-11-26): Protection's list leaves Recklessness to the player. It needs Berserker Stance, so a tank would leave Defensive Stance for a 30 min self-buff.
 
 wowtbc order: Defensive Stance + Battle Shout > Bloodrage > 5 Sunders > Thunder Clap > Demoralizing Shout > Shield Block vs physical > Heroic Strike on excess > Shield Slam > Revenge > Sunder.
 
@@ -225,7 +233,7 @@ Note: KallTorak says Overpower shares a cooldown with Revenge, so weaving to Bat
 - **Shield Block**: rotational, not emergency (2 blocks within 7 s, 5 s cooldown, +75% block). [W-IVO, W-KLC]
 - **JustAC (2026-11-24):** Protection's list presses Shield Block on cooldown, ahead of its attacks. It was left to the defensive side as mitigation, but its blocks are the tree's rage (Shield Specialization) and its Revenge. Simulated at 20 to 60 (`average` gear, 3 batches of 300), kills were 2 to 21% faster solo and grouped and never slower (rage per fight up by a third at 40). Not checked in game.
 - **In game (2026-11-24, level 16, grouped as Tank, Shield Specialization 5/5):** rage ran short (189 out-of-rage failures, mostly Sunder Armor and Thunder Clap) and Sunder Armor led only once while the player pressed it 27 times. Simulated at 16 to 20 grouped (`average` gear, 3 batches of 300): dropping Shield Block cost 20 to 27% threat and 5 to 23% damage, so it stays; Sunder Armor ahead of Thunder Clap raised threat on the main target 3 to 10% but cost up to 12% damage on short fights and adds nothing to a second enemy, so the order stays. The tank's threat on one target was about twice a damage dealer's of the level.
-- **Last Stand** (talent): emergency panic button. Now a **3 min** cooldown [KallTorak, wow.gg]. Gives 30% max HP for 20 s [kami]. Icy skips it at 30. KallTorak: do not die with it unused.
+- **Last Stand** (talent): emergency panic button. Now a **3 min** cooldown [KallTorak, wow.gg]. Gives 30% max HP for 20 s [kami]. Icy skips it at 30. KallTorak: do not die with it unused. A beta bug that kept your health percentage instead of granting the full bonus was fixed (noted 2026-10-07, source not recorded).
 - **Shield Wall** (28): 60% damage reduction for 12 s, 15 min baseline. Improved Shield Wall (2 points) takes off up to 11 min, so about 4 min [W-IVO, W-KLC]. Use it on over-pulls or dangerous bosses.
 - Retaliation (20, 15 min): big melee pulls. Disarm against hard-hitting melee. Concussion Blow (talent) as a utility stun. Intimidating Shout (22) when a pull breaks.
 - Racials worth timing [KallTorak]: Elune's Light or Blood Fury or Berserking on the pull for threat; Stoneform against physical burst.
@@ -260,7 +268,7 @@ Note: KallTorak says Overpower shares a cooldown with Revenge, so weaving to Bat
 | R-PUG | powerupgaming | (W-PUG) | talent change list | Sep 14 | OK (thin) |
 | R-ZK | zockify | https://www.zockify.com/forever/rogue/ | overview ("specs coming soon") | Sep 15 | OK (thin) |
 
-No official Blizzard Rogue deep dive exists yet. The series has covered Hunter, Druid, Priest, Warrior and Paladin so far (lfcarry says the same).
+No official Blizzard Rogue deep dive exists as of 2026-10-07. The series has covered Hunter, Druid, Priest and Warrior so far (lfcarry says the same); Paladin had only the BlizzCon changelist.
 
 ### Rogue baseline changes that affect every tree
 - **Combo points no longer reset when you change target.** They stay on the old target until you start building on a new one. You cannot move them to a new target. [R-MOO, R-IVO guides, mobalytics leveling]
@@ -270,8 +278,9 @@ No official Blizzard Rogue deep dive exists yet. The series has covered Hunter, 
 - **Windfury disagreement:** mobalytics leveling says do not put poison on the main hand alongside Windfury Totem (they do not stack). R-WT says poisons now stack with sharpening stones and Windfury.
 - Rogues can use 1H axes [R-MOO, R-WT, R-ZK]. New poison types exist [R-WT]. R-ZK claims Sap no longer breaks Stealth (single source, unverified).
 - Key levels: Slice and Dice 10, Expose Armor 14, **Ambush 18**, poisons 20, Hemorrhage 30 (Subtlety talent) [R-MTH, Icy Sub].
+- No new defensive buttons found; the Human, Gnome and Dwarf racials matter most [R-MOO, 2026-09-18].
 - **No rogue tank** exists: no source publishes one, and lfcarry and mythicsim state there are only three DPS specs.
-- **Default queue (2026-11-17):** Assassination and Combat open from stealth with Ambush ahead of Garrote and Cheap Shot, following the Method and Warcraft Tavern leveling guides (both read 2026-11-17; Tavern undated and beta-era). Without a main-hand dagger the game reports Ambush unusable and Garrote leads. Subtlety keeps its sim placement.
+- **Default queue (2026-11-17):** Assassination and Combat open from stealth with Ambush ahead of Garrote and Cheap Shot, following the Method and Warcraft Tavern leveling guides (both read 2026-11-17; Tavern undated and beta-era). Without a main-hand dagger the game reports Ambush unusable and Garrote leads. Subtlety keeps its sim placement. Cheap Shot stays as the stealth opener when Garrote cannot be used (decided 2026-11-26): its 2 combo points feed the first finisher, though it deals no damage itself. The simulator has no Cheap Shot, so this is not measured.
 
 ---
 
@@ -493,9 +502,10 @@ remain unknown. These API results still require live controls before automatic m
 With the optional research companion, `/jac inspect forever` reports the candidate and
 `/jac inspect start` captures change-only `signal.rogueArchetype` samples through the existing
 shared recorder. Output includes `diagnosticOnly=true`, `liveVerified=false` and
-`selection=unchanged`. Multiple candidate families report `ambiguous-overlap`; no signature
-reports `insufficient-signature`, not a guessed leveling build. A single observed family is
-only `candidate-only`, not a validated build match.
+`selection=unchanged`. Multiple candidate families report `ambiguous-overlap`; otherwise any
+secret, failed or missing signature read reports `unknown-signature`; no signature reports
+`insufficient-signature`, not a guessed leveling build. A single observed family is only
+`candidate-only`, not a validated build match.
 
 Required controls before selection work:
 

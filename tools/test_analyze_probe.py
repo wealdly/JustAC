@@ -73,6 +73,10 @@ def test_registry_is_valid():
                     assert check[field] in keys, f"{q['id']}.{check['name']}: {field} not captured"
             if check.get("row"):
                 assert check["row"] in rows, f"{q['id']}.{check['name']}: row needs its audit sampler"
+            if check.get("triggerRow"):
+                assert check["kind"] == "afterMark", f"{q['id']}.{check['name']}: triggerRow is for afterMark"
+                assert not check.get("mark"), f"{q['id']}.{check['name']}: a mark or a trigger row, not both"
+                assert check["triggerRow"] in rows, f"{q['id']}.{check['name']}: trigger row needs its sampler"
             for label in [check.get("mark")] + list(check.get("resetMarks", [])):
                 if label:
                     assert label in marks, f"{q['id']}.{check['name']}: mark not declared"
@@ -116,7 +120,7 @@ def sample(t, epoch, **keys):
 
 def capture(body, stop=True):
     rows = ["older row", "DIAGNOSTICS START session=S1 t=0.000 question=t limit=1200",
-            "DIAGNOSTICS KEYS session=S1 keys=combat,queueContext,health"] + HEADER + body
+            "DIAGNOSTICS KEYS session=S1 keys=combat,queueContext,health,probeCost"] + HEADER + body
     if stop:
         rows.append("DIAGNOSTICS STOP session=S1 samples=1 changes=1 pulls=1 failures=0 t=99.000 marks=1")
     return rows
@@ -159,6 +163,69 @@ def test_clean_capture_meets_controls():
     assert checks["tally"]["counts"] == {"cooldown-manager": 1, "estimate": 1}
     assert 0.5 < checks["share"]["share"] < 0.9
     assert question["verdict"] == "CONTROLS MET"
+
+
+def test_implies_allows_for_late_reads():
+    """A probe over its budget reads keys late: an implies contradiction shorter than the
+    lateness recorded for that stretch is transient, a longer one still counts."""
+    def cost(t, late, window=60):
+        return [f"DIAG session=S1 sample=1 elapsed={t:.2f} t={t:.3f} epoch=1 SAMPLE pull=1",
+                f"  probeCost=plain:window={window} avgMsPerSec=3.0 maxLateSec={late} deferred=9"]
+
+    def implies(rows):
+        _, _, checks = score(rows, stop=False)
+        return checks["implies"]
+
+    def body(late, hold=2, epochs=None):
+        """Execute with high health seen at `hold` samples a second apart (a sample row precedes
+        its keys), then low health: the disagreement spans hold - 1 seconds."""
+        rows = sample(1, 1, combat="plain:true", queueContext="plain:execute=false", health="plain:high")
+        rows += sample(2, 1, queueContext="plain:execute=true")
+        for t in range(3, 2 + hold):
+            rows += sample(t, epochs[t] if epochs else 1, combat="plain:true")
+        rows += sample(2 + hold, 1, health="plain:low")
+        # A sample row precedes its keys: the next one sees the low health.
+        rows += sample(3 + hold, 1, combat="plain:true")
+        return rows + (cost(60, late) if late is not None else [])
+
+    check = implies(body(None))
+    assert check["contradictions"] == 1 and check["transient"] == 0 and "lateness" not in check, \
+        "no lateness recorded: two samples of execute with high health, as before"
+    check = implies(body("0.0"))
+    assert check["contradictions"] == 1 and "lateness" not in check, "on time: unchanged"
+    check = implies(body("4.5"))
+    assert check["contradictions"] == 0 and check["transient"] == 1, \
+        "reads up to 4.5s late: a 1s disagreement is the health key not read yet"
+    assert check["lateness"] == 4.5
+    assert "reads ran up to 4.5s late" in ap._format_check(check)
+    assert implies(body("4.5", hold=8))["contradictions"] == 1, "it outlasted the lateness: a contradiction"
+    assert implies(body("1.0", hold=3))["contradictions"] == 1, "two seconds against one: a contradiction"
+    assert implies(body("2.0", hold=3))["contradictions"] == 0, "the rounded lateness itself is not outlasted"
+
+    # Lateness belongs to its own cost window: a spike ten minutes later hides nothing here.
+    spike = body(None, hold=8) + cost(60, "0.0") + cost(660, "45.0")
+    assert implies(spike)["contradictions"] == 1, "a later window's lateness does not reach back"
+    # After the last reported window the session's worst stands in.
+    tail = cost(0.5, "45.0", window=0) + body(None, hold=8)
+    assert implies(tail)["contradictions"] == 0, "unreported tail: judged against the session's worst"
+
+    # A streak that is still open when the capture ends is reported, not dropped.
+    rows = sample(1, 1, combat="plain:true", queueContext="plain:execute=false", health="plain:high")
+    rows += sample(2, 1, queueContext="plain:execute=true") + sample(3, 1, combat="plain:true")
+    rows += cost(3.5, "4.5", window=3) + sample(4, 1, combat="plain:true")
+    check = implies(rows)
+    assert check["contradictions"] == 0 and check["transient"] == 1, "open at the end: transient"
+    # A new target mid-streak closes it: one sample on the old target is transient.
+    rows = sample(1, 1, combat="plain:true", queueContext="plain:execute=false", health="plain:high")
+    rows += sample(2, 1, queueContext="plain:execute=true") + sample(3, 1, combat="plain:true")
+    rows += sample(4, 2, combat="plain:true") + sample(5, 2, combat="plain:true")
+    rows += sample(6, 2, health="plain:low") + sample(7, 2, combat="plain:true")
+    check = implies(rows)
+    assert check["contradictions"] == 1 and check["transient"] == 1, \
+        "the new target's two samples count; the old target's single sample is transient"
+    # A damaged lateness field is ignored, never a crash.
+    assert implies(body(None) + cost(60, "4.5."))["contradictions"] in (0, 1)
+    assert implies(body(None) + cost(60, "."))["contradictions"] == 1
 
 
 def test_contradictions_and_reset_marks():
@@ -248,9 +315,11 @@ def test_release_explained_by_target_cast():
 
 
 def general_capture(session_id, combat_values, ooc_value="plain:plain:true", extra_key=True, failures=0,
-                    baseline=True):
-    rows = [f"DIAGNOSTICS START session={session_id} t=0.000 question=all mode=general limit=1200",
-            f"DIAGNOSTICS KEYS session={session_id} keys=combat,build,probe,extra"]
+                    baseline=True, listed=None, keys_row=True):
+    listed = extra_key if listed is None else listed
+    rows = [f"DIAGNOSTICS START session={session_id} t=0.000 question=all mode=general limit=1200"]
+    if keys_row:
+        rows.append(f"DIAGNOSTICS KEYS session={session_id} keys=combat,build,probe" + (",extra" if listed else ""))
     tag = "BASELINE" if baseline else "SAMPLE"
     rows += [f"DIAG session={session_id} sample=1 elapsed=0 t=0.000 epoch=0 {tag} pull=0",
              "  combat=plain:false", "  build=plain:1.0", f"  probe={ooc_value}"]
@@ -300,7 +369,8 @@ def test_compare_detects_behavior_changes():
     assert secret[0][0] == "CHANGED", "most significant differences come first"
     missing = ap.compare(base, fp(general_capture("E", ["plain:plain:y"] * 2, extra_key=False)))
     assert ("LOST", "extra: no longer recorded") in missing
-    evicted = ap.compare(base, fp(general_capture("F", ["plain:plain:y"] * 2, extra_key=False, baseline=False)))
+    evicted = ap.compare(base, fp(general_capture("F", ["plain:plain:y"] * 2, extra_key=False, baseline=False,
+                                                  listed=True)))
     assert ("LOST", "extra: no longer recorded") not in evicted, "evicted keys are not reported as lost"
     quiet = ap.compare(base, fp(general_capture("G", ["secret:<secret>"])))
     assert not any(level == "CHANGED" and "[combat]" in text for level, text in quiet), \
@@ -445,6 +515,27 @@ def test_fight_wide_marks():
     assert checks["window"]["hits"] == 0, "a fixed window misses a mark typed before the pull"
 
 
+def test_after_trigger_row():
+    """Recorded rows stand in for a mark: any listed field picks the trigger rows."""
+    rows = ["DIAGNOSTICS START session=S8 t=0.000 question=all mode=general limit=1200",
+            "DIAGNOSTICS KEYS session=S8 keys=combat,count",
+            "QUESTION DEF session=S8 q=m title=M keys=count rows=cast audit= marks=",
+            "QUESTION CONTROL session=S8 q=m name=c key=count lacks=n=0",
+            "QUESTION CHECK session=S8 q=m name=cc kind=afterMark key=count lacks=n=0 within=2"
+            " triggerRow=EVIDENCE%20cast%20 triggerAny=base=118,base=5782",
+            "DIAG session=S8 sample=1 elapsed=0 t=100.000 epoch=0 BASELINE pull=0",
+            "  combat=plain:true", "  count=plain:n=0",
+            "EVIDENCE cast session=S8 t=101.000 epoch=0 UNIT_SPELLCAST_SUCCEEDED spell=plain:12824 base=118",
+            "DIAG session=S8 sample=2 elapsed=2 t=102.000 epoch=0 SAMPLE pull=1", "  count=plain:n=1",
+            "DIAG session=S8 sample=3 elapsed=3 t=103.000 epoch=0 SAMPLE pull=1", "  count=plain:n=0",
+            "EVIDENCE cast session=S8 t=104.000 epoch=0 UNIT_SPELLCAST_SUCCEEDED spell=plain:1180 base=1180",
+            "EVIDENCE cast session=S8 t=110.000 epoch=0 UNIT_SPELLCAST_SUCCEEDED spell=plain:5782 base=5782",
+            "EVIDENCE cast session=S8 t=120.000 epoch=0 UNIT_SPELLCAST_SUCCEEDED spell=plain:1181 base=1181",
+            "DIAGNOSTICS STOP session=S8 samples=3 changes=3 pulls=1 failures=0 t=130.000 marks=0"]
+    check = ap.analyze_session(ap.split_sessions(rows)[0])["questions"][0]["checks"][0]
+    assert (check["hits"], check["already"], check["misses"]) == (1, 0, 1), check
+
+
 def test_ratio_counts_rows_per_rows():
     rows = ["DIAGNOSTICS START session=S7 t=0.000 question=stability mode=question limit=1200",
             "DIAGNOSTICS KEYS session=S7 keys=combat",
@@ -454,33 +545,206 @@ def test_ratio_counts_rows_per_rows():
             " has=event=flip,combat=true per=event=press,combat=true",
             "QUESTION CHECK session=S7 q=s name=nothing kind=ratio row=EVIDENCE%20flip%20"
             " has=event=flip per=event=never",
+            "QUESTION CHECK session=S7 q=s name=spellPerPress kind=ratio row=EVIDENCE%20flip%20"
+            " has=event=flip,combat=true lacks=to=wait per=event=press,combat=true",
             "DIAG session=S7 sample=1 elapsed=0 t=100.000 epoch=0 BASELINE pull=1", "  combat=plain:true",
             "EVIDENCE flip session=S7 t=101.000 epoch=0 event=press spell=100 lead=100 match=true combat=true",
             "EVIDENCE flip session=S7 t=101.100 epoch=0 event=flip from=100 to=200 gap=1.000 back=false combat=true",
             "EVIDENCE flip session=S7 t=101.200 epoch=0 event=flip from=200 to=100 gap=0.100 back=true combat=true",
             "EVIDENCE flip session=S7 t=102.000 epoch=0 event=press spell=100 lead=100 match=true combat=true",
             "EVIDENCE flip session=S7 t=102.500 epoch=0 event=flip from=100 to=300 gap=1.300 back=false combat=true",
+            "EVIDENCE flip session=S7 t=102.600 epoch=0 event=flip from=300 to=wait:nil gap=0.100 back=false"
+            " combat=true pair=300>wait:nil",
+            "EVIDENCE flip session=S7 t=103.100 epoch=0 event=flip from=wait:nil to=400 gap=0.500 back=false"
+            " combat=true pair=wait:nil>400",
             "EVIDENCE flip session=S7 t=130.000 epoch=0 event=flip from=300 to=none gap=27.500 back=false combat=false",
             "DIAGNOSTICS STOP session=S7 samples=1 changes=1 pulls=1 failures=0 t=140.000 marks=0"]
     checks = {c["name"]: c for c in ap.analyze_session(ap.split_sessions(rows)[0])["questions"][0]["checks"]}
-    assert checks["perPress"] == {"name": "perPress", "kind": "ratio", "numerator": 3, "denominator": 2,
-                                  "ratio": 1.5}, checks["perPress"]
+    assert checks["perPress"] == {"name": "perPress", "kind": "ratio", "numerator": 5, "denominator": 2,
+                                  "ratio": 2.5}, checks["perPress"]
+    assert checks["spellPerPress"]["numerator"] == 4, "WAIT taking the slot is not a change of answer"
     assert checks["nothing"]["ratio"] is None, "no denominator rows: no ratio"
-    assert ap._format_check(checks["perPress"]) == "perPress: 1.5 (3 per 2)"
-    assert ap._format_check(checks["nothing"]) == "nothing: n/a (4 per 0)"
+    assert ap._format_check(checks["perPress"]) == "perPress: 2.5 (5 per 2)"
+    assert ap._format_check(checks["nothing"]) == "nothing: n/a (6 per 0)"
+
+
+def context_capture(session_id, samples, keys="combat,instanceType,restrictions,probe,canary"):
+    """samples: list of (t, [key lines]) or (t, [key lines], tag); the first is the BASELINE
+    sample."""
+    rows = [f"DIAGNOSTICS START session={session_id} t=0.000 question=all mode=general limit=1200",
+            f"DIAGNOSTICS KEYS session={session_id} keys={keys}"]
+    for index, (t, lines, *given) in enumerate(samples):
+        tag = given[0] if given else ("BASELINE" if index == 0 else "SAMPLE")
+        rows.append(f"DIAG session={session_id} sample={index + 1} elapsed={t} t={t}.000 epoch=1 {tag} pull=1")
+        rows += ["  " + line for line in lines]
+    end = samples[-1][0] + 10
+    rows += [f"DIAGNOSTICS KEYS session={session_id} keys={keys}",
+             f"DIAGNOSTICS STOP session={session_id} samples=9 changes=9 pulls=1 failures=0 t={end}.000 marks=0"]
+    return rows
+
+
+def world_fight(session_id, probe="plain:plain:x", canary="secrets.ShouldAurasBeSecret=plain:true cd.start=plain:"):
+    return context_capture(session_id, [
+        (0, ["canary=plain:secrets.ShouldAurasBeSecret=plain:false cd.start=plain:", "combat=plain:false",
+             "instanceType=plain:none", "probe=plain:plain:x", "restrictions=plain:Combat=plain:false"]),
+        # Edge sample: canary sorts before combat but belongs to the fight.
+        (20, ["canary=plain:" + canary, "combat=plain:true", "restrictions=plain:Combat=plain:true"]),
+        (40, ["probe=" + probe]),
+        (60, ["probe=plain:plain:y"]),
+        (80, ["combat=plain:false", "restrictions=plain:Combat=plain:false"]),
+    ])
+
+
+def fp_of(rows):
+    return ap.analyze_session(ap.split_sessions(rows)[0])["fingerprint"]
+
+
+def test_context_buckets_and_edge_booking():
+    base = fp_of(world_fight("B"))
+    assert base["recorded"] == ["canary", "combat", "instanceType", "probe", "restrictions"]
+    assert "secrets.ShouldAurasBeSecret=true" in base["keys"]["canary"]["combat"]["values"], \
+        "an edge sample's keys are booked to the context the sample ends in"
+    assert base["contexts"]["combat"] >= 60
+    raid = fp_of(context_capture("R", [
+        (0, ["combat=plain:false", "instanceType=plain:raid", "probe=plain:plain:x",
+             "restrictions=plain:Combat=plain:false Encounter=plain:false"]),
+        (20, ["combat=plain:true", "probe=secret:<secret>",
+              "restrictions=plain:Combat=plain:true Encounter=plain:true"]),
+        (60, ["probe=secret:<secret>"]),
+        (80, ["combat=plain:false", "restrictions=plain:Combat=plain:false Encounter=plain:false"]),
+    ]))
+    assert "combat raid+Encounter" in raid["keys"]["probe"]
+    diff = ap.compare(base, raid)
+    assert not [d for d in diff if d[0] == "CHANGED"], "an unbaselined context is never compared"
+    assert any(level == "NEW CONTEXT" and "[combat raid+Encounter]" in text for level, text in diff), diff
+    merged = ap.merge_baseline(base, raid)
+    assert "combat" in merged["keys"]["probe"] and "combat raid+Encounter" in merged["keys"]["probe"], \
+        "accepting a raid session keeps the open-world contexts it did not play"
+    again = ap.compare(merged, raid)
+    assert not any(level == "NEW CONTEXT" for level, _ in again)
+
+
+def test_checkpoint_restates_without_counting():
+    """A CHECKPOINT writes each key's last cell again without reading it. Out of combat it can
+    repeat a cell from the fight, which must not be booked as an out-of-combat read."""
+    fight = [
+        (0, ["combat=plain:false", "instanceType=plain:none", "probe=plain:plain:x",
+             "restrictions=plain:Combat=plain:false"]),
+        (20, ["combat=plain:true", "probe=secret:<secret>", "restrictions=plain:Combat=plain:true"]),
+        (80, ["combat=plain:false", "restrictions=plain:Combat=plain:false"]),
+    ]
+    plain = fp_of(context_capture("P", fight))
+    restated = fp_of(context_capture("C", fight + [
+        (90, ["combat=plain:false", "instanceType=plain:none", "probe=secret:<secret>",
+              "restrictions=plain:Combat=plain:false"], "CHECKPOINT")]))
+    assert restated["keys"] == plain["keys"], "a checkpoint adds no changes, classes or values"
+    events = ap.build_timeline(ap.split_sessions(context_capture("C", fight + [
+        (90, ["combat=plain:false"], "CHECKPOINT")]))[0])
+    for spec in ({"kind": "implies", "key": "probe", "has": "nothing"},):
+        ap._check_implies(spec, events, [])   # every check reads a checkpoint sample without error
+    assert not [d for d in ap.compare(plain, restated) if d[0] == "CHANGED"], ap.compare(plain, restated)
+
+
+def test_degraded_reads_values_and_new_fields():
+    base = fp_of(world_fight("B"))
+    nil = ap.compare(base, fp_of(world_fight("N", probe="nil:nil")))
+    assert any(level == "CHANGED" and text.startswith("probe [combat]: now reads nil") for level, text in nil), nil
+    flipped = ap.compare(base, fp_of(world_fight(
+        "V", canary="secrets.ShouldAurasBeSecret=plain:false cd.start=plain:")))
+    assert any(level == "CHANGED" and "secrets.ShouldAurasBeSecret: now false" in text
+               for level, text in flipped), flipped
+    churn = ap.compare(base, fp_of(world_fight(
+        "C", canary="secrets.ShouldAurasBeSecret=plain:true cd.start=plain:")))
+    assert not [d for d in churn if d[0] == "CHANGED"], churn
+    newfield = ap.compare(base, fp_of(world_fight(
+        "F", canary="secrets.ShouldAurasBeSecret=plain:true cd.start=plain: range.item5=nil: blockedFn=err:blocked")))
+    assert any(level == "CHANGED" and "blockedFn: reads err (new field)" in text for level, text in newfield), newfield
+    assert not any(status == "secret" for _, status in ap.field_statuses("plain:id=12 x=1"))
+    assert ("id", "secret") in ap.field_statuses("plain:[1] id=<secret> mode=2")
+    assert ("state", "secret") in ap.field_statuses("plain:state=secret lead=1")
+
+
+def test_share_dominance():
+    base = fp_of(context_capture("B", [
+        (0, ["combat=plain:false", "probe=plain:plain:a"]),
+        (20, ["combat=plain:true", "probe=secret:<secret>"])] +
+        [(40 + 2 * i, [f"probe=plain:plain:{i}"]) for i in range(12)] +
+        [(80, ["combat=plain:false"])], keys="combat,probe"))
+    cur = fp_of(context_capture("S", [
+        (0, ["combat=plain:false", "probe=plain:plain:a"]),
+        (20, ["combat=plain:true", "probe=secret:<secret>"]),
+        (40, ["probe=plain:plain:b"]),
+        (60, ["probe=secret:<secret>"]),
+        (61, ["probe=plain:plain:c"]),
+        (62, ["probe=secret:<secret>"]),
+        (63, ["probe=secret:<secret>"]),
+        (64, ["probe=secret:<secret>"]),
+        (80, ["combat=plain:false"])], keys="combat,probe"))
+    diff = ap.compare(base, cur)
+    assert any(level == "CHANGED" and "now mostly secret" in text for level, text in diff), diff
+
+
+def test_merge_and_short_contexts():
+    base = fp_of(world_fight("B"))
+    # A session with plenty of open-world combat and three seconds in a dungeon fight.
+    brief = fp_of(context_capture("P", [
+        (0, ["combat=plain:false", "instanceType=plain:none", "probe=plain:plain:x",
+             "restrictions=plain:Combat=plain:false"]),
+        (10, ["combat=plain:true", "probe=plain:plain:y"]),
+        (70, ["instanceType=plain:party", "probe=nil:nil"]),
+        (73, ["combat=plain:false", "instanceType=plain:none"]),
+    ]))
+    assert "combat party" in brief["keys"]["probe"] and "combat party" not in ap.played_contexts(brief)
+    diff = ap.compare(ap.merge_baseline(base, fp_of(world_fight("W"))), brief)
+    assert not any("[combat party]" in text for _, text in diff), "a few seconds in a context are not compared"
+    dungeon = {"version": 2, "keys": {"probe": {"combat party": {"changes": 95, "classes": {"plain": 95},
+                                                                 "fields": {}, "values": {}}},
+                                      "build": {"ooc": {"changes": 1, "classes": {"plain": 1},
+                                                        "fields": {}, "values": {}}}},
+               "contexts": {"combat party": 300.0, "ooc": 50.0}}
+    merged = ap.merge_baseline(dungeon, brief)
+    assert merged["keys"]["probe"]["combat party"]["changes"] == 95, "an unplayed context keeps the old baseline"
+    assert merged["contexts"]["combat party"] == 300.0
+    assert merged["keys"]["build"]["ooc"]["changes"] == 1, "a key that wrote no row keeps its baseline bucket"
+    assert "combat" in merged["keys"]["probe"], "played contexts come from the session"
+
+
+def test_version_one_baseline_loads():
+    import json
+    work = tempfile.mkdtemp()
+    old = fp_of(general_capture("V1", ["plain:plain:x raw=plain:true", "plain:plain:y raw=plain:false"]))
+    for key in old["keys"].values():
+        for bucket in key.values():
+            bucket.pop("values", None)
+    for name in ("recorded", "contexts"):
+        old.pop(name)
+    old["version"] = 1
+    with open(ap.baseline_path(work, "custom"), "w", encoding="utf-8") as handle:
+        json.dump(old, handle)
+    loaded = ap.load_baseline(work, "custom")
+    assert loaded is not None, "version 1 baselines still load"
+    cur = fp_of(general_capture("V2", ["secret:<secret>", "plain:plain:y raw=plain:false"]))
+    diff = ap.compare(loaded, cur)
+    assert any(level == "CHANGED" and text.startswith("probe [combat]: now reads secret") for level, text in diff), diff
+    merged = ap.merge_baseline(loaded, cur)
+    assert merged["version"] == 2 and "combat" in merged["keys"]["probe"]
 
 
 def main():
     for test in (test_registry_is_valid, test_clean_capture_meets_controls,
-                 test_contradictions_and_reset_marks, test_combat_exit_releases_latches,
+                 test_contradictions_and_reset_marks, test_implies_allows_for_late_reads,
+                 test_combat_exit_releases_latches,
                  test_legacy_capture_uses_registry, test_release_explained_by_target_cast,
                  test_fingerprint_classes, test_compare_detects_behavior_changes,
                  test_baseline_accept_and_compare_end_to_end, test_followed_by_independent_evidence,
-                 test_fight_wide_marks, test_stats_summarize_numeric_fields,
-                 test_tally_honors_has_and_lacks, test_ratio_counts_rows_per_rows):
+                 test_fight_wide_marks, test_after_trigger_row, test_stats_summarize_numeric_fields,
+                 test_tally_honors_has_and_lacks, test_ratio_counts_rows_per_rows,
+                 test_context_buckets_and_edge_booking, test_checkpoint_restates_without_counting,
+                 test_degraded_reads_values_and_new_fields,
+                 test_share_dominance, test_merge_and_short_contexts, test_version_one_baseline_loads):
         test()
     print("analyze probe: registry validity, capture parsing, controls, checks, verdicts, legacy captures,"
-          " evidence explanations, fingerprints, baseline comparison, accept flow and independent follow-up evidence passed")
+          " evidence explanations, fingerprints, baseline comparison, accept flow, independent follow-up evidence, row-triggered checks, context buckets, degraded reads, tracked values, share dominance, per-context merge and version 1 baselines passed")
 
 
 if __name__ == "__main__":

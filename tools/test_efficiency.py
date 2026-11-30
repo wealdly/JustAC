@@ -42,7 +42,16 @@ def check_options():
             return libs['JustAC-OptionsOffensive'].CreateTabArgs(addon)
                 .args.customQueue.args.queueContentGroup.args
         end
+        -- Burst is its own sub-tab between General and Gap-Closers, not a box on General.
+        local t=libs['JustAC-OptionsOffensive'].CreateTabArgs(addon).args
+        assert(t.burst and t.burst.type=='group' and not t.burst.inline, 'Burst is a sub-tab')
+        assert(t.customQueue.order<t.burst.order and t.burst.order<3, 'Burst sits between General and Gap-Closers')
+        assert(t.burst.args.burstCueGlow and t.burst.args.burstSource, 'Burst keeps its cue and source line')
+        assert(t.customQueue.args.burstTriggerGroup==nil, 'General no longer holds the Burst box')
         local c=Controls()
+        -- Long labels get a double-width row so the explaining part is not cut off.
+        assert(c.prioritizeOwnTargets.width=='double', 'Prioritize Your Own Targets: double width')
+        assert(c.casterFiller.width=='double', 'Hide Melee Suggestions (This Spec): double width')
         assert(c.efficiencyMode.get()=='off')
         assert(c.efficiencyManaThreshold==nil and c.efficiencyRecoverySeconds==nil)
         assert(addon.db.profile.efficiencyManaThreshold==nil)
@@ -84,6 +93,17 @@ def check_options():
         assert(c.efficiencyMode.disabled())
         assert(addon.db.profile.efficiencyManaThreshold==55)
         assert(addon.db.profile.efficiencyRecoverySeconds==15)
+        disabled=false
+        -- Prioritize Your Own Targets: the burst and DoT holds run only on WoW Forever,
+        -- so Retail's tooltip names only the enemy-count part (no SpellDB here: Retail).
+        local own=Controls().prioritizeOwnTargets
+        assert(own.name=='Prioritize Your Own Targets')
+        assert(own.desc=='Prioritize Your Own Targets Retail desc', own.desc)
+        libs['JustAC-SpellDB']={IsForever=function() return false end}
+        assert(Controls().prioritizeOwnTargets.desc=='Prioritize Your Own Targets Retail desc')
+        libs['JustAC-SpellDB']={IsForever=function() return true end}
+        assert(Controls().prioritizeOwnTargets.desc=='Prioritize Your Own Targets desc')
+        libs['JustAC-SpellDB']=nil
     """)
 
 
@@ -111,6 +131,35 @@ def check_attack_equipment():
             IsEquippedItemType=function(name) return equipped[name]==true end,
         }
         C_Spell_IsSpellUsable=function() return true,false end
+        gear={}   -- the Forever spell data's gear needs: [spellID] = {item class, subclass mask}
+        LibStub=function(name)
+            if name=='JustAC-SpellDB' then
+                return {GetSpellGear=function(id) local g=gear[id]; if g then return g[1],g[2],g[3] end end}
+            end
+        end
+        now=1
+        GetTime=function() return now end
+        worn={}   -- [slot] = {id, class, subclass} | 'secret'
+        GetInventoryItemID=function(_,slot)
+            local w=worn[slot]
+            if w=='secret' then return secret end
+            return w and w[1]
+        end
+        C_Item.GetItemInfoInstant=function(id)
+            for _,w in pairs(worn) do
+                if type(w)=='table' and w[1]==id then return id,nil,nil,nil,nil,w[2],w[3] end
+            end
+        end
+        wipe=function(t) for k in pairs(t) do t[k]=nil end end
+        passiveMemo={}
+        bit={lshift=function(a,n) return a*2^n end, band=function(a,b)
+            local r,p=0,1
+            while a>0 and b>0 do
+                if a%2==1 and b%2==1 then r=r+p end
+                a,b,p=math.floor(a/2),math.floor(b/2),p*2
+            end
+            return r
+        end}
     """)
     lua.execute(source[source.index("local attackWeaponTypes"):])
     start = source.index("function BlizzardAPI.IsSpellUsable(")
@@ -157,9 +206,90 @@ def check_attack_equipment():
         C_Item.IsEquippedItemType=nil
         assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==nil)
         C_Item.IsEquippedItemType=query
+        -- The localized subclass name is constant: read once, equipment still read live.
+        local readName=C_Item.GetItemSubClassInfo
+        nameReads=0
+        C_Item.GetItemSubClassInfo=function(...) nameReads=nameReads+1; return readName(...) end
+        equipped={['localized Wand']=true}
+        assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==true)
+        equipped={}
+        assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==false and nameReads==0)
+    """)
+    # Every other spell's gear comes from the spell data and rules it out only on a confirmed miss.
+    # It is asked live with usability, never cached with the learned state: lists built from
+    # learned spells (interrupts, the options search) keep the spell while its gear is off.
+    lua.execute("""
+        -- Backstab (main hand), Shield Slam, Arcane Shot, Shank (off hand), Mutilate (both), Whirlwind (any)
+        gear={[53]={2,32768,1}, [23922]={4,64}, [3044]={2,262156}, [1329283]={2,173555,2},
+              [399956]={2,32768,3}, [1680]={2,173555}}
+        local function tick() now=now+1 end
+        local function out(id) return BlizzardAPI.IsGearRuledOut(id) end
+        assert(out(686)==false and BlizzardAPI.HasRequiredAttackWeapon(686)==true, 'no gear need')
+        worn={[16]={100,2,15}}   -- main-hand dagger
+        tick()
+        assert(out(53)==false and BlizzardAPI.IsSpellUsable(53,false)==true)
+        assert(out(23922)==true, 'no shield worn')
+        local usable, notEnough, why = BlizzardAPI.IsSpellUsable(23922,true)
+        assert(usable==false and notEnough==false and why=='required gear')
+        assert(BlizzardAPI.IsSpellAvailable(23922)==true, 'still learned: the learned cache never holds gear')
+        assert(out(3044)==true, 'no bow, gun or crossbow')
+        worn={[16]={101,2,7}, [17]={102,4,6}, [18]={104,2,3}}   -- sword, shield, gun
+        tick()
+        assert(out(53)==true and BlizzardAPI.IsSpellUsable(53,true)==false, 'a sword is not a dagger')
+        assert(out(23922)==false and out(3044)==false)
+        worn={[16]={101,2,7}, [17]={105,2,15}}   -- sword main hand, dagger off hand
+        tick()
+        assert(out(53)==true, 'a main-hand strike needs the dagger in the main hand')
+        assert(BlizzardAPI.HasEquippedItemClass(2,32768)==true, 'the any-slot read still sees the dagger')
+        assert(out(1329283)==false, 'Shank strikes with the off-hand weapon')
+        assert(out(399956)==true, 'Mutilate needs a dagger in both hands')
+        worn={[16]={106,2,15}, [17]={105,2,15}}   -- two daggers
+        tick()
+        assert(out(399956)==false and out(53)==false)
+        worn={[16]={101,2,7}}   -- sword, empty off hand
+        tick()
+        assert(out(1329283)==true, 'no off-hand weapon: no Shank')
+        assert(out(1680)==false, 'Whirlwind takes any weapon slot')
+        worn={[17]={105,2,15}}   -- off-hand weapon only
+        tick()
+        assert(out(1680)==false and out(53)==true and out(1329283)==false)
+        worn={[16]={101,2,7}, [17]={102,4,6}}   -- sword and shield
+        tick()
+        assert(out(1329283)==true, 'a shield is no off-hand weapon')
+        worn={}
+        tick()
+        assert(out(53)==true, 'nothing worn')
+        -- An unreadable slot with no match is unknown: the spell stays.
+        worn={[16]='secret'}
+        tick()
+        assert(BlizzardAPI.HasEquippedItemClass(2,32768)==nil)
+        assert(out(53)==false and BlizzardAPI.IsSpellUsable(53,false)==true)
+        worn={[16]={103,2,15}}
+        assert(BlizzardAPI.HasEquippedItemClass(2,32768)==nil, 'one read per frame')
+        BlizzardAPI.ClearAvailabilityCache()
+        assert(BlizzardAPI.HasEquippedItemClass(2,32768)==true, 'an equipment change reads again')
+        local spellDB=LibStub
+        LibStub=function() return nil end
+        spellDBRef=nil
+        worn={}
+        tick()
+        assert(out(53)==false, 'no spell data: allowed')
+        LibStub=spellDB
+        spellDBRef=nil
+        gear={}
+    """)
+    # A fresh load has no name yet: an unreadable name is unknown and is asked again.
+    lua.execute(source[source.index("local attackWeaponTypes"):])
+    lua.execute("""
+        local readName=C_Item.GetItemSubClassInfo
         C_Item.GetItemSubClassInfo=function() return secret end
         assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==nil)
         assert(BlizzardAPI.IsSpellAvailable(5019)==false)
+        C_Item.GetItemSubClassInfo=readName
+        equipped={['localized Wand']=true}
+        assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==true and nameReads==1)
+        assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==true and nameReads==1)
+        equipped={}
         C_Item=nil
         assert(BlizzardAPI.HasRequiredAttackWeapon(5019)==nil)
         assert(BlizzardAPI.IsSpellAvailable(6603)==true)
@@ -284,6 +414,7 @@ def check_eligibility_binding():
             return {{slot=8,id=679},{slot=9,id=678}}
         end
         BlizzardAPI.HasRequiredAttackWeapon=function() return true end
+        BlizzardAPI.IsGearRuledOut=function() return false end
         BlizzardAPI.GetDisplaySpellID=function(id) return id end
         ActionBarScanner.GetSlotForSpell=function() return 7 end
         overrides={}
@@ -293,6 +424,8 @@ def check_eligibility_binding():
         end
         function GetItemSpell() return 'item spell',999 end
         directSpellSlotCache={}
+        directSpellMissAt={}
+        HOTKEY_REFRESH_INTERVAL=0.25
         itemSlotCache={[100]=10}
         C_ActionBar={IsUsableAction=function() return false,false end}
         function C_Spell_IsSpellUsable() return true,false end
@@ -318,6 +451,7 @@ def check_eligibility_binding():
         lua.execute(usabilitySource)
         lua.execute("""
             wipe(directSpellSlotCache)
+            wipe(directSpellMissAt)
             ActionBarScanner.GetSlotForSpell=function() return 7 end
             assert(ActionBarScanner.GetDirectSlotForSpell(679)==8, 'macro must not mask direct slot')
             assert(ActionBarScanner.GetDirectSlotForSpell(678)==9, 'explicit rank needs its own slot')
@@ -334,6 +468,13 @@ def check_eligibility_binding():
             slots[8]={'spell',123}
             assert(ActionBarScanner.GetDirectSlotForSpell(679)==nil, 'cached identity must be rechecked')
             slots[8]={'spell',679}
+            local barWalks,barSpells=0,BlizzardAPI.GetBarSpells
+            BlizzardAPI.GetBarSpells=function() barWalks=barWalks+1 return barSpells() end
+            assert(ActionBarScanner.GetDirectSlotForSpell(679)==nil and barWalks==0,
+                'a recent miss stands without another bar walk')
+            clock=clock+HOTKEY_REFRESH_INTERVAL
+            assert(ActionBarScanner.GetDirectSlotForSpell(679)==8 and barWalks==1, 'a miss expires and is searched again')
+            BlizzardAPI.GetBarSpells=barSpells
             assert(ActionBarScanner.GetDirectSlotForSpell(999)==10, 'macro cannot mask direct item')
             ActionBarScanner.GetSlotForSpell=function(id) if id==999 then return 10 end return 7 end
             assert(ActionBarScanner.GetDirectSlotForSpell(999)==10, 'item abilities remain supported')
@@ -410,7 +551,7 @@ def check_engaged_count():
         end
         function Count(setup)
             group,plates,forever={},{},true; assert(loadstring(setup))(); now=now+1
-            return BlizzardAPI.GetEngagedEnemyCount()
+            return (BlizzardAPI.GetEngagedEnemyCount())
         end
     """)
     lua.execute(source[start:end])
@@ -456,9 +597,9 @@ def check_engaged_count():
     assert lua.globals().total == 2
     assert (b.plates, b.hostile, b.threat, b.widened, b.others, b.unknown) == (6, 4, 1, 1, 1, 2),         "the diagnostics breakdown comes from the same scan as the count"
     lua.execute("group,plates={},{}; plates[1]={hostile=true,threat={player=0}}; now=now+1")
-    first = lua.eval("BlizzardAPI.GetEngagedEnemyCount()")
+    first = lua.eval("(BlizzardAPI.GetEngagedEnemyCount())")
     lua.execute("plates[2]={hostile=true,threat={player=0}}; now=now+0.1")
-    assert lua.eval("BlizzardAPI.GetEngagedEnemyCount()") == first == 1, "short cache"
+    assert lua.eval("(BlizzardAPI.GetEngagedEnemyCount())") == first == 1, "short cache"
     # "Prioritize Your Own Targets": another player's mob not attacking you does not count.
     lua.execute("""
         own=false
@@ -590,7 +731,7 @@ def main():
     stage_start = source.index("local function PushbackRead(")
     stage_end = source.index("\n--- Stage G", stage_start)
     forever = (ROOT / "SpellQueueForever.lua").read_text(encoding="utf-8")
-    forever = forever[forever.index("local lastPushbackAt"):]
+    forever = forever[forever.index("-- Unabsorbed hits on the player"):]
     lua.execute("Upkeep = Upkeep or { DRAINING_POWER = {} }\n"
                 + aura_clock_source(ROOT)
                 + source[costs_start:costs_end] + "\n"

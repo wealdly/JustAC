@@ -311,7 +311,9 @@ end
 -- Returns a name-function for a class-colored, spec-suffixed inline header.
 -- label: already-localized middle text, e.g. L["Defensive Priority List"].
 -------------------------------------------------------------------------------
-function SpellSearch.SpecHeader(label)
+--- `treeScoped`: the list belongs to the chosen Play Style tree on Forever (the custom
+--- priority list), so the header names that tree; on automatic the list is the class's.
+function SpellSearch.SpecHeader(label, treeScoped)
     return function()
         local className, playerClass = UnitClass("player")
         local classColor = playerClass and RAID_CLASS_COLORS and RAID_CLASS_COLORS[playerClass]
@@ -322,7 +324,25 @@ function SpellSearch.SpecHeader(label)
             local _, name = C_SpecializationInfo.GetSpecializationInfo(specIndex)
             specName = name
         end
-        return "|c" .. colorCode .. (className or L["Unknown"]) .. "|r " .. label .. " (" .. (specName or "?") .. ")"
+        local forever = SpellDB and SpellDB.IsForever and SpellDB.IsForever()
+        if treeScoped and (forever or not specName) then
+            -- The spec call names the class on Forever, so only a chosen tree is a name there.
+            -- A chosen tree is the one followed (Bear Form is still named Feral).
+            local RI = LibStub("JustAC-RotationImport", true)
+            specName = nil
+            if RI and RI.GetChosenTree and RI.GetChosenTree() then
+                specName = RI.FollowingTreeName()
+            end
+        end
+        local head = "|c" .. colorCode .. (className or L["Unknown"]) .. "|r " .. label
+        -- WoW Forever keys these lists by class, so the class name already says it all:
+        -- no "Druid Priority (Druid)" and no "(?)", whatever the spec call returns there.
+        if not treeScoped and forever then
+            return head
+        end
+        -- A class-wide list (automatic Play Style) has nothing to name.
+        if treeScoped and not specName then return head end
+        return head .. " (" .. (specName or "?") .. ")"
     end
 end
 
@@ -486,7 +506,7 @@ local function HoldModeOptions(spellID)
 end
 
 --- One spell's Hold Until dial, as a settings-strip control. `extraDisabled` (optional)
---- ORs onto the shared "Unavailable last is off" greying; `onChange` (optional) runs after a
+--- ORs onto the shared "Order is Exactly as written" greying; `onChange` (optional) runs after a
 --- pick, for a surface that has to redraw itself.
 function SpellSearch.HoldModeControl(addon, spellID, extraDisabled, onChange)
     return {

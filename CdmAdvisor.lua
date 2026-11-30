@@ -125,7 +125,8 @@ local function R1(id)
 end
 
 --- The buffs and debuffs the installed rotation list depends on: every buff and DoT condition
---- (Battle Shout upkeep, buff windows, Rend), plus the attack-speed buffs judged from swings.
+--- (Battle Shout upkeep, buff windows, Rend), the aura that lifts a rear-attack requirement,
+--- plus the attack-speed buffs judged from swings.
 function CdmAdvisor.CriticalSpells()
     local RI = LibStub("JustAC-RotationImport", true)
     local set = {}
@@ -140,6 +141,8 @@ function CdmAdvisor.CriticalSpells()
             local rec = RI.GetEntry(id, tier)
             if rec then walk(rec.gates) end
         end
+        local rear = SpellDB and SpellDB.GetForeverRearRequirement and SpellDB.GetForeverRearRequirement(id)
+        if type(rear) == "table" and rear.aura then set[R1(rear.aura)] = true end
     end
     for id in pairs(SpellDB and SpellDB.HASTE_BUFFS or {}) do set[id] = true end
     return set
@@ -538,6 +541,15 @@ local function Say(msg)
     if a and msg then a:Print(msg) end
 end
 
+--- Every popup of this module goes up through here: above JustAC's own windows. The options
+--- window sits a strata over the game's popups, so a plain StaticPopup_Show from one of its
+--- buttons (or a prompt that fires while it is open) opened behind it, unseen.
+local function Popup(which, text, data)
+    local Factory = LibStub("JustAC-UIFrameFactory", true)
+    if Factory and Factory.ShowPopupAbove then return Factory.ShowPopupAbove(which, data, text) end
+    return StaticPopup_Show(which, text, nil, data)
+end
+
 local function BulkAvailable()
     local CV, C, F = C_CooldownViewer, Enum.CooldownViewerCategory, Enum.CooldownSetSpellFlags
     if not (CV and CV.GetLayoutData and CV.SetLayoutData and CV.GetCooldownViewerCategorySet
@@ -557,11 +569,67 @@ local function Listed(info)
     return type(info.flags) == "number" and not info.isInvisible
 end
 
+--- The auras JustAC reads off a Cooldown Manager icon, as one test per spell. The prompts offer
+--- only these: an icon nothing reads is a new icon on the player's screen for no gain. One line
+--- per reader (each asks MaintenanceTracker.IsTrackedAuraActive), so a new reader adds a line:
+---   rotation conditions, rear-attack exemptions and attack-speed buffs (CriticalSpells;
+---   BuffWindowEvidence), and DoTs and maintained target auras (DotTracker): both read the
+---   Cooldown Manager on WoW Forever only;
+---   heals over time, enemy-weakening debuffs and self-lockout auras held by the defensive queue,
+---   precombat preparation buffs, and the spec's maintenance defensives.
+--- Ids are matched as the tracker matches them (MaintenanceTracker Matches): an entry's cast or
+--- aura id as listed, or its aura at rank base.
+local function UsedTest()
+    local critical, exact, base = {}, {}, {}
+    local forever = Forever()
+    if forever then critical = CdmAdvisor.CriticalSpells() end
+    local function note(e)
+        if type(e) ~= "table" then return end
+        if e.cast then exact[e.cast] = true end
+        if e.aura then exact[e.aura] = true; base[R1(e.aura)] = true end
+    end
+    if SpellDB then
+        local specKey = SpellDB.GetSpecKey and SpellDB.GetSpecKey()
+        for _, e in pairs(specKey and SpellDB.SELF_LOCKOUTS and SpellDB.SELF_LOCKOUTS[specKey] or {}) do
+            note(e)
+        end
+        for _, e in ipairs(SpellDB.GetMaintenanceDefensives and SpellDB.GetMaintenanceDefensives() or {}) do
+            note(e)
+        end
+    end
+    return function(id)
+        if type(id) ~= "number" or Secret(id) then return false end
+        if critical[R1(id)] or exact[id] or base[R1(id)] then return true end
+        if not SpellDB then return false end
+        if forever and SpellDB.IsTargetDot and SpellDB.IsTargetDot(id) then return true end
+        if forever and SpellDB.IsTrackedTargetAura and SpellDB.IsTrackedTargetAura(id) then return true end
+        if SpellDB.GetPureHotDuration and SpellDB.GetPureHotDuration(id) then return true end
+        if SpellDB.GetEnemyMitigationDuration and SpellDB.GetEnemyMitigationDuration(id) then return true end
+        if SpellDB.PREPARATION_BUFF_MEMBERS and SpellDB.PREPARATION_BUFF_MEMBERS[id] then return true end
+        return false
+    end
+end
+
+--- Is any spell of this entry (the ids the tracker indexes it under) read by JustAC?
+local function EntryUsed(info, isUsed)
+    if isUsed(info.spellID) or isUsed(info.overrideSpellID)
+       or isUsed(info.overrideTooltipSpellID) or isUsed(info.linkedSpellID) then
+        return true
+    end
+    local linked = info.linkedSpellIDs
+    if type(linked) == "table" and not Secret(linked) then
+        for i = 1, #linked do if isUsed(linked[i]) then return true end end
+    end
+    return false
+end
+
 --- Every movable aura entry under this layout (nil = Default): the "Not displayed" ones (sorted),
---- the learned ones (set: cooldownID -> true) and each one's spell for names (cooldownID -> id).
+--- the learned ones (set: cooldownID -> true), each one's spell for names (cooldownID -> id),
+--- the ones JustAC reads (set) and how many entries were listed at all.
 local function ScanAuras(layout)
     local CV, C = C_CooldownViewer, Enum.CooldownViewerCategory
     local hidden, learned, spells, seen = {}, {}, {}, {}
+    local used, listed, isUsed = {}, 0, UsedTest()
     for _, cat in ipairs({ C.TrackedBuff, C.TrackedBar }) do
         local ok, ids = pcall(CV.GetCooldownViewerCategorySet, cat, true)
         if ok and type(ids) == "table" and not Secret(ids) then
@@ -570,6 +638,8 @@ local function ScanAuras(layout)
                     seen[cid] = true
                     local okI, info = pcall(CV.GetCooldownViewerCooldownInfo, cid)
                     if okI and Listed(info) then
+                        listed = listed + 1
+                        if EntryUsed(info, isUsed) then used[cid] = true end
                         if not Secret(info.isKnown) and info.isKnown == true then learned[cid] = true end
                         local spell = info.overrideSpellID
                         if Secret(spell) or type(spell) ~= "number" then spell = info.spellID end
@@ -584,7 +654,7 @@ local function ScanAuras(layout)
         end
     end
     table.sort(hidden)
-    return hidden, learned, spells
+    return hidden, learned, spells, used, listed
 end
 
 --- The cooldown IDs the settings list as "Not displayed" under this layout (nil = Default).
@@ -628,9 +698,9 @@ local function JacLayout(data, tag)
     return layout, id, data[FIELD_NAMES] and data[FIELD_NAMES][id], rec
 end
 
---- What tracking every hidden buff (or only those in `only` = { [cooldownID] = true }) would do
---- now, without writing: a plan { data, tag, layout, id, name, prev, cids, target }, or nil and
---- why not.
+--- What tracking every hidden buff (or only those in `only` = { [cooldownID] = true }, or with
+--- `only` = "used" only the ones JustAC reads) would do now, without writing: a plan
+--- { data, tag, layout, id, name, prev, cids, target }, or nil and why not.
 function CdmAdvisor.PlanTrackHidden(only)
     if not BulkAvailable() then return nil, L["CDM state unavailable"] end
     if not (GetCVarBool and GetCVarBool("cooldownViewerEnabled")) then return nil, L["CDM state disabled"] end
@@ -653,7 +723,8 @@ function CdmAdvisor.PlanTrackHidden(only)
         plan.prev = activeID or false
     end
     plan.cids, plan.learned, plan.learnedCount = {}, {}, 0
-    local hidden, learned = ScanAuras(plan.layout)
+    local hidden, learned, _, used = ScanAuras(plan.layout)
+    if only == "used" then only = used end
     for _, cid in ipairs(hidden) do
         if not only or only[cid] then
             plan.cids[#plan.cids + 1] = cid
@@ -778,9 +849,9 @@ function CdmAdvisor.ConfirmTrackHidden()
     if not ok then Say(why); return end
     local plan, whyNot = CdmAdvisor.PlanTrackHidden()
     if not plan then Say(whyNot); return end
-    StaticPopup_Show("JUSTAC_CDM_TRACK_HIDDEN",
+    Popup("JUSTAC_CDM_TRACK_HIDDEN",
         L["CDM track hidden confirm"]:format(PanelName(plan.target), plan.name, plan.learnedCount, #plan.cids),
-        nil, plan.learned)
+        plan.learned)
 end
 
 function CdmAdvisor.RunTrackHidden(only)
@@ -806,12 +877,14 @@ end
 -- ── Prompts ─────────────────────────────────────────────────────────────────
 -- Both clients, short, out of combat, and only two kinds:
 --   * once per spec, the first time this runs: the Cooldown Manager is off -> offer to turn it on
---     (kept invisible, or shown) and track every hidden buff; on -> offer to track the buffs it
---     hides (and to make its panels invisible);
+--     (kept invisible, or shown); on -> offer to track the buffs it hides;
 --   * after that, only when a newly learned skill brings a buff the Cooldown Manager hides.
--- Every prompt can add all. "Not now" is not asked again for the same buffs; "Don't ask again"
--- (or the options dropdown) stops them. Turning the Cooldown Manager on writes a game-wide
--- setting, so it is only ever the player's click (MaintenanceTracker.SetCooldownManagerEnabled).
+-- Only buffs JustAC reads are offered (UsedTest); every hidden buff is the options button.
+-- Every prompt that adds also offers to make the Cooldown Manager's panels invisible, unless
+-- they already are: most players do not use it and want no new icons on their screen.
+-- "Not now" is not asked again for the same buffs; "Don't ask again" (or the options dropdown)
+-- stops them. Turning the Cooldown Manager on writes a game-wide setting, so it is only ever
+-- the player's click (MaintenanceTracker.SetCooldownManagerEnabled).
 
 StaticPopupDialogs["JUSTAC_CDM_RELOAD"] = {
     text = "%s",
@@ -823,7 +896,7 @@ StaticPopupDialogs["JUSTAC_CDM_RELOAD"] = {
 
 --- The layout loads on /reload; offer it now with `message` (already formatted).
 function CdmAdvisor.OfferReload(message)
-    StaticPopup_Show("JUSTAC_CDM_RELOAD", message)
+    Popup("JUSTAC_CDM_RELOAD", message)
 end
 
 --- "detect" (prompt for new hidden buffs) or "manual". The old "Don't ask again" means manual.
@@ -846,6 +919,32 @@ function CdmAdvisor.SetMode(mode)
 end
 
 local CDM_HIDE_KEYS = { "hideCdmEssential", "hideCdmUtility", "hideCdmTrackedBuff", "hideCdmTrackedBar" }
+
+local function Profile()
+    local a = Addon()
+    return a and a.db and a.db.profile
+end
+
+--- Has the player let JustAC make every Cooldown Manager panel invisible?
+function CdmAdvisor.PanelsHidden()
+    local profile = Profile()
+    if not profile then return false end
+    for _, key in ipairs(CDM_HIDE_KEYS) do
+        if not profile[key] then return false end
+    end
+    return true
+end
+
+--- Make every panel invisible (they keep working), or show them all again.
+function CdmAdvisor.SetPanelsHidden(hide)
+    local profile = Profile()
+    if not profile then return end
+    for _, key in ipairs(CDM_HIDE_KEYS) do profile[key] = hide and true or false end
+    local MT = LibStub("JustAC-MaintenanceTracker", true)
+    if MT and MT.ApplyViewerVisibility then MT.ApplyViewerVisibility(profile) end
+end
+
+local function PanelsShown() return not CdmAdvisor.PanelsHidden() end
 
 --- Turn the Cooldown Manager on for JustAC (game setting + "let JustAC manage it"), and with
 --- `hide` make every panel invisible (they keep working). Returns true, or false after saying why.
@@ -871,9 +970,11 @@ local function EnableCooldownManager(hide)
     return true
 end
 
-local function AddAll(enable, hide)
+--- A prompt's answer: with `enable` turn the Cooldown Manager on first (and with `hide` make its
+--- panels invisible), then add `only` (a cooldownID set), or every hidden buff JustAC reads.
+local function AddUsed(enable, hide, only)
     if enable and not EnableCooldownManager(hide) then return end
-    CdmAdvisor.RunTrackHidden()
+    CdmAdvisor.RunTrackHidden(only or "used")
 end
 
 local function NeverAsk() CdmAdvisor.SetMode("manual") end
@@ -882,7 +983,7 @@ local function NeverAsk() CdmAdvisor.SetMode("manual") end
 -- fourth button falls through to OnCancel. Each returns nil so the dialog closes; a follow-up
 -- popup (reload) opens once this one has closed.
 local function Then(enable, hide)
-    return function() C_Timer.After(0, function() AddAll(enable, hide) end) end
+    return function() C_Timer.After(0, function() AddUsed(enable, hide) end) end
 end
 
 StaticPopupDialogs["JUSTAC_CDM_OFF"] = {
@@ -898,13 +999,16 @@ StaticPopupDialogs["JUSTAC_CDM_OFF"] = {
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
+-- DisplayButton2 (GameDialog.lua ShouldHideButton, both clients): no hide button once the panels
+-- are invisible already.
 StaticPopupDialogs["JUSTAC_CDM_INTRO"] = {
     text = L["CDM intro prompt"],
-    button1 = L["CDM add all"],
-    button2 = L["CDM add all hide"],
+    button1 = L["CDM add"],
+    button2 = L["CDM add hide"],
     button3 = L["Not now"],
     button4 = L["Don't ask again"],
     selectCallbackByIndex = true,
+    DisplayButton2 = PanelsShown,
     OnButton1 = Then(false, false),
     OnButton2 = Then(true, true),
     OnButton4 = NeverAsk,
@@ -927,17 +1031,18 @@ end
 StaticPopupDialogs["JUSTAC_CDM_NEW"] = {
     text = L["CDM new prompt"],
     button1 = L["CDM add"],
-    button2 = L["CDM add all"],
+    button2 = L["CDM add hide"],
     button3 = L["Not now"],
     button4 = L["Don't ask again"],
     selectCallbackByIndex = true,
+    DisplayButton2 = PanelsShown,
     OnButton1 = function(_, only)
         shownNew, reloadDue = nil, false
-        C_Timer.After(0, function() CdmAdvisor.RunTrackHidden(only) end)
+        C_Timer.After(0, function() AddUsed(false, false, only) end)
     end,
-    OnButton2 = function()
+    OnButton2 = function(_, only)
         shownNew, reloadDue = nil, false
-        C_Timer.After(0, function() AddAll(false, false) end)
+        C_Timer.After(0, function() AddUsed(true, true, only) end)
     end,
     OnButton3 = function() shownNew = nil; ReofferReload() end,
     OnButton4 = function() shownNew = nil; NeverAsk(); ReofferReload() end,
@@ -984,25 +1089,39 @@ function CdmAdvisor.MaybePrompt()
     r.seen = r.seen or {}
     local on = GetCVarBool and GetCVarBool("cooldownViewerEnabled")
     if not on then
-        -- One offer to turn it on, per character (the setting is game-wide).
+        -- One offer to turn it on, per character (the setting is game-wide), and only once a
+        -- learned skill has a buff JustAC would read there. A catalog that lists nothing while
+        -- the Cooldown Manager is off tells us nothing, so then it is offered as before.
         if not r.offeredOn then
+            local _, learnedOff, _, usedOff, listedOff = ScanAuras(nil)
+            local wanted = listedOff == 0
+            for cid in pairs(usedOff) do
+                if learnedOff[cid] then wanted = true; break end
+            end
+            if not wanted then return end
             r.offeredOn = true
             r.intro[tag] = true
-            StaticPopup_Show("JUSTAC_CDM_OFF")
+            Popup("JUSTAC_CDM_OFF")
         end
         return
     end
     local data, why = LoadData()
     if why == "unreadable" then return end
-    local hidden, learned, spells = ScanAuras(data and CdmAdvisor.ActiveLayout(data))
+    local hidden, learned, spells, used = ScanAuras(data and CdmAdvisor.ActiveLayout(data))
     local seen = r.seen[tag]
     local fresh, freshSet = {}, {}
     for _, cid in ipairs(hidden) do
-        if learned[cid] and not (seen and seen[cid]) then fresh[#fresh + 1] = cid; freshSet[cid] = true end
+        if learned[cid] and used[cid] and not (seen and seen[cid]) then
+            fresh[#fresh + 1] = cid; freshSet[cid] = true
+        end
     end
     -- What is learned now is the baseline: later only a newly learned hidden buff prompts.
+    -- Only the ones JustAC reads are noted, so a buff a later list starts to read is still new
+    -- (not on a character whose baseline was taken before this rule: it noted every buff).
     r.seen[tag] = seen or {}
-    for cid in pairs(learned) do r.seen[tag][cid] = true end
+    for cid in pairs(learned) do
+        if used[cid] then r.seen[tag][cid] = true end
+    end
     -- Its first prompt already went (the offer to turn the Cooldown Manager on): baseline only.
     if not seen and r.intro[tag] then return end
     if #fresh == 0 then
@@ -1011,7 +1130,7 @@ function CdmAdvisor.MaybePrompt()
     end
     if not r.intro[tag] then
         r.intro[tag] = true
-        StaticPopup_Show("JUSTAC_CDM_INTRO", #fresh)
+        Popup("JUSTAC_CDM_INTRO", #fresh)
         return
     end
     -- Fold in what the open prompt already offers, then show one prompt for all of it.
@@ -1028,7 +1147,7 @@ function CdmAdvisor.MaybePrompt()
         reloadDue = true
     end
     shownNew = freshSet
-    StaticPopup_Show("JUSTAC_CDM_NEW", table.concat(names, ", "), nil, freshSet)
+    Popup("JUSTAC_CDM_NEW", table.concat(names, ", "), freshSet)
 end
 
 do

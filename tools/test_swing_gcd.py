@@ -105,6 +105,7 @@ def main():
         function GetTime() return now end
         BlizzardAPI = {}
         IsSecretValue = function() return false end
+        function wipe(t) for k in pairs(t) do t[k] = nil end return t end
         function PlainDamageNumber(v) return type(v) == "number" and v == v end
         function geterrorhandler() return function() end end
         gcdStart, gcdDur, lastSeen, casts = 0, 0, nil, {}
@@ -153,8 +154,205 @@ def main():
         assert(SpellQueue._OneGCD() == 1.304, "the brief-wait window follows the measured GCD")
     """)
     print("One GCD: measured length for the brief-wait window, unhasted 1.5s until seen")
+
+    # The time until the next press: 0 off the GCD, the GCD left, or one GCD during ranged auto
+    # attack (a due shot included) or a cast.
+    w_end = queue.index("\nend\n", queue.index("function SpellQueue._NextActWindow(")) + len("\nend\n")
+    gcd_start = query.index("function BlizzardAPI.GetGCDRemaining(")
+    gcd_end = query.index("\nend\n", query.index("function BlizzardAPI.GetGCDInfo(")) + len("\nend\n")
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        BlizzardAPI, SpellQueue, seen = {}, {}, 1.304
+        now, offGCD, shot, casting = 100, {}, nil, nil
+        cdStart, cdDur, SECRET = 0, 0, {}
+        function GetTime() return now end
+        function BlizzardAPI.GetGCDLength() return seen end
+        function BlizzardAPI.IsOffGCDSpell(id) return offGCD[id] == true end
+        function BlizzardAPI.GetSwingRemaining(kind) assert(kind == 2); return shot end
+        function BlizzardAPI.GetGCDReferenceSpell() return 61304 end
+        function UnitCastingInfo(unit) assert(unit == "player"); return casting end
+        local IsSecretValue = function(v) return v == SECRET end
+        local C_Spell_GetSpellCooldown = function() return {startTime = cdStart, duration = cdDur} end
+    """ + query[gcd_start:gcd_end] + queue[o_start:w_end])
+    lua.execute("""
+        local W = SpellQueue._NextActWindow
+        assert(W(6572, now) == 0, "no GCD, no shot, no cast: 0")
+        cdStart, cdDur, now = 99.855, 1.5, 100.406           -- 0.949 s of GCD left
+        assert(math.abs(W(6572, now) - 0.949) < 1e-9, "the GCD left")
+        offGCD[2565], shot, casting = true, 1.2, "Smite"
+        assert(W(2565, now) == 0, "an off-GCD spell is pressed now, GCD and shot or not")
+        casting = nil
+        assert(W(6572, now) == 1.304, "a ranged shot in progress: one GCD, as before")
+        shot = 0
+        assert(W(6572, now) == 1.304, "a shot due but not yet fired is still the auto attack: one GCD")
+        shot = nil
+        assert(math.abs(W(6572, now) - 0.949) < 1e-9, "no ranged auto attack: the GCD left")
+        shot, casting = nil, SECRET
+        assert(W(6572, now) == 1.304, "a cast in progress (even a secret name): one GCD")
+        casting, seen = nil, nil
+        shot = 0.5
+        assert(W(6572, now) == 1.5, "one GCD is the unhasted 1.5s until one is seen")
+        shot, cdStart, cdDur = nil, SECRET, SECRET
+        assert(W(6572, now) == 0, "a secret GCD read answers 0")
+    """)
+    print("Next press window: 0 off the GCD, the GCD left, one GCD during a shot or cast, 0 when secret")
+
+    # Ready by the next press: the window shrinks with the GCD while the threshold behind the
+    # cooldown read moves in tenths, so a cooldown ending near the GCD's end must not answer
+    # yes and no in turn. One yes holds for that GCD.
+    r_end = queue.index("\nend\n", queue.index("function SpellQueue._CooldownEndsByNextPress(")) + len("\nend\n")
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        BlizzardAPI, SpellQueue, seen = {}, {}, 1.5
+        now, offGCD, shot, casting = 100, {}, nil, nil
+        cdStart, cdDur, SECRET, cdEnds, asked = 0, 0, {}, 0, 0
+        function GetTime() return now end
+        function wipe(t) for k in pairs(t) do t[k] = nil end end
+        function BlizzardAPI.GetGCDLength() return seen end
+        function BlizzardAPI.IsOffGCDSpell(id) return offGCD[id] == true end
+        function BlizzardAPI.GetSwingRemaining(kind) return shot end
+        function BlizzardAPI.GetGCDReferenceSpell() return 61304 end
+        function UnitCastingInfo(unit) return casting end
+        -- The real read: the threshold is rounded to tenths, the remainder is not.
+        function BlizzardAPI.CooldownEndsWithin(id, seconds)
+            asked = asked + 1
+            if cdEnds <= now then return true end
+            if seconds <= 0 then return nil end
+            return cdEnds - now < math.floor(seconds * 10 + 0.5) / 10
+        end
+        local IsSecretValue = function(v) return v == SECRET end
+        local C_Spell_GetSpellCooldown = function() return {startTime = cdStart, duration = cdDur} end
+    """ + query[gcd_start:gcd_end] + queue[o_start:r_end])
+    lua.execute("""
+        local R = SpellQueue._CooldownEndsByNextPress
+        local function flips(offset)
+            cdStart, cdDur = cdStart + 10, 1.5          -- a fresh GCD each run
+            cdEnds = cdStart + cdDur + offset
+            local last, count, final = nil, 0, nil
+            for step = 0, 36 do                         -- one build per 40 ms across the GCD
+                now = cdStart + step * 0.04
+                local got = R(6572, now) == true
+                if last ~= nil and got ~= last then count = count + 1 end
+                last, final = got, got
+            end
+            return count, final
+        end
+        for _, offset in ipairs({0, -0.02, 0.02, -0.06, 0.04}) do
+            local count = flips(offset)
+            assert(count <= 1, "cooldown ending " .. offset .. " s from the GCD's end: " .. count .. " changes")
+        end
+        local count, final = flips(0.5)
+        assert(count == 0 and final == false, "a cooldown ending well after the GCD is never ready by the press")
+        count, final = flips(-0.5)
+        assert(final == true and count <= 1, "one ending well before it is")
+        -- A yes belongs to its GCD: the next GCD asks again.
+        cdStart, cdDur = cdStart + 10, 1.5
+        cdEnds, now = cdStart + 0.5, cdStart + 0.1
+        assert(R(6572, now) == true)
+        cdStart = cdStart + 1.5
+        cdEnds, now = cdStart + 6, cdStart + 0.1
+        assert(R(6572, now) == false, "a new GCD (the spell was pressed) drops the old yes")
+        -- A yes is dropped when the cooldown starts again inside the same GCD.
+        cdStart, cdDur = cdStart + 10, 1.5
+        cdEnds, now = cdStart + 0.3, cdStart + 0.1
+        assert(R(6572, now) == true)
+        cdEnds, now = cdStart + 30, cdStart + 0.4
+        assert(R(6572, now) == false, "pressed again without a new GCD: no longer ready by the next press")
+        -- No GCD running: nothing is held, the read answers each time.
+        cdStart, cdDur, cdEnds, now = 0, 0, 500, 400
+        asked = 0
+        R(6572, now); R(6572, now)
+        assert(asked == 2, "without a GCD the answer is read fresh")
+    """)
+    print("Ready by next press: at most one change per GCD near the GCD's end, reset by a new GCD")
     return 0
 
 
+def test_ready_by_gcd_end_holds():
+    """BlizzardAPI.IsSpellReady's "cooldown ends by GCD end" answer changes at most once in one GCD,
+    even for a cooldown that ends a few hundredths after the GCD does (capture 2026-11-29)."""
+    source = (ROOT / "BlizzardAPI" / "CooldownTracking.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+
+    def chunk(first, last):
+        start = source.index(first)
+        return source[start:source.index(last, start) + len(last)]
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        BlizzardAPI = {}
+        now, gcdEnd, cdEnd = 0, 0, {}
+        function GetTime() return now end
+        function wipe(t) for k in pairs(t) do t[k] = nil end end
+        C_Spell = { GetSpellCooldownDuration = function(id, ignoreGCD)
+            local finish = id == 61304 and gcdEnd or cdEnd[id]
+            if not finish or finish <= now then return nil end
+            return { left = finish - now }
+        end }
+        function BlizzardAPI.GetGCDReferenceSpell() return 61304 end
+        function BlizzardAPI.IsDurationBelowSeconds(dur, seconds) return dur.left <= seconds end
+        local function DurationObjectActive(dur) return dur ~= nil end
+        local function IsOffGCD() return false end
+        local function IsSecretValue() return false end
+        local rotationImport = false
+        offGcd = {}
+        function BlizzardAPI.IsOffGCDSpell(id) return offGcd[id] == true end
+        function BlizzardAPI.GetGCDInfo() return 0, 0 end
+    """ + chunk("local gcdBySpell = {}", "local readyByGcdHeld, readyByGcdStep = {}, nil\n")
+        + chunk("function BlizzardAPI.NoteCastGCD(spellID)", "\nend\n")
+        + chunk("local LOOKAHEAD_STEPS = ", "local LOOKAHEAD_MEMO = 0.1")
+        + "\n" + chunk("local function GCDLookahead()", "\nend\n")
+        + chunk("local function ReadyByGCDEnd(spellID)", "\nend\n")
+        + """
+        function Answer(id) return ReadyByGCDEnd(id) end
+    """)
+    answer = lua.globals().Answer
+
+    def changes(cd_after_gcd, spell=8198, gcd=1.5, start=100.0):
+        """Answers through one GCD, a read every 40 ms; the spell's cooldown ends
+        cd_after_gcd seconds after the GCD does."""
+        lua.execute("gcdEnd = %r; cdEnd[%d] = %r" % (start + gcd, spell, start + gcd + cd_after_gcd))
+        seen, t = [], start
+        while t < start + gcd - 0.001:
+            lua.execute("now = %r" % t)
+            seen.append(bool(answer(spell)))
+            t += 0.04
+        return sum(1 for a, b in zip(seen, seen[1:]) if a != b), seen
+
+    for i, late in enumerate((0.016, 0.09, 0.2, 0.39)):
+        flips, seen = changes(late, start=1000.0 + 10 * i)
+        assert flips <= 1, "cooldown %.3fs after the GCD: %d changes %s" % (late, flips, seen)
+        if late <= 0.2:
+            assert seen[-1], "a cooldown just past the GCD's end reads ready and stays ready"
+    flips, seen = changes(-0.3, start=2000.0)
+    assert all(seen[:25]), "a cooldown ending before the GCD is ready for as long as it runs"
+    flips, seen = changes(2.5, start=3000.0)
+    assert flips == 0 and not seen[0], "a cooldown well past the GCD never reads ready"
+
+    # The next GCD starts clean. The new cooldown is under the longest step, so only dropping
+    # the hold answers no: a rising step does it here ...
+    changes(0.05, start=4000.0)
+    lua.execute("now = 4001.7; gcdEnd = 4002.7; cdEnd[8198] = 4003.2")
+    assert not answer(8198), "a new GCD (the step rose) drops the previous one's yes"
+    # ... and our own cast does it when nothing was asked late in the last GCD (the spell's
+    # cooldown ended early in it, so the step seen last is the new GCD's own).
+    lua.execute("now = 7000.0; gcdEnd = 7001.0; cdEnd[8198] = 7000.2")
+    lua.execute("now = 7000.03")
+    assert answer(8198), "held early in the GCD"
+    lua.execute("now = 7001.0; gcdEnd = 7002.0; cdEnd[8198] = 7002.5; BlizzardAPI.NoteCastGCD(8198)")
+    assert not answer(8198), "our own cast on the GCD drops the previous GCD's yes"
+    # A cast off the global cooldown starts no new GCD and keeps this GCD's answers.
+    lua.execute("now = 8000.0; gcdEnd = 8001.5; cdEnd[8198] = 8001.55; offGcd[2565] = true")
+    assert answer(8198)
+    lua.execute("now = 8000.75; BlizzardAPI.NoteCastGCD(2565)")
+    assert answer(8198), "an off-GCD cast keeps the held yes (the step alone would say no here)"
+    # A cooldown that starts again inside the same GCD (its answer was yes) drops the yes.
+    lua.execute("now = 9000.0; gcdEnd = 9001.5; cdEnd[8198] = 9001.55")
+    assert answer(8198), "held from the first read of this GCD"
+    lua.execute("now = 9000.5; cdEnd[8198] = 9008.0")
+    assert not answer(8198), "a restarted cooldown is not held ready"
+    print("Ready by GCD end: one change of the answer per GCD at most")
+
+
 if __name__ == "__main__":
+    test_ready_by_gcd_end_holds()
     raise SystemExit(main())

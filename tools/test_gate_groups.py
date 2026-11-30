@@ -141,6 +141,11 @@ def check_automatic_burst():
         ("b.inCombat=false;b.ctxEnemies=3", True),
         ("b.contextOrder='off'", False), ("SpellQueue._rotationIsCustom=true", False),
         ("selfBuff=false", False), ("selfBuff=nil", False), ("selfBuff=secret", False),
+        # A pure buff on the pet (Bestial Wrath) is held like one on the player; not when the
+        # self-buff read is secret.
+        ("selfBuff=false;SpellDB.IsPurePetAura=function() return true end", True),
+        ("selfBuff=false;SpellDB.IsPurePetAura=function() return true end;classification='elite'", False),
+        ("selfBuff=secret;SpellDB.IsPurePetAura=function() return true end", False),
         ("seconds=119", False), ("seconds=120", True),
         ("seconds=0", False), ("seconds=secret", False),
         ("BlizzardAPI.PeekBaseCooldownSeconds=function() error('denied') end", False),
@@ -229,6 +234,7 @@ def check_automatic_burst():
             LONG_FIGHT_SECONDS=20;targetFightStartedAt=nil
             pick=false;target=true;SpellQueue._rotationIsCustom=false;SpellQueue._lowValueTarget=nil
             BlizzardAPI.PeekBaseCooldownSeconds=function() return seconds end
+            SpellDB.IsPurePetAura=nil
         """ + setup)
         assert lua.eval("HoldAutomaticBurst(1259799,b)") == expected, setup
     print("Automatic burst hold: %d cases passed" % len(cases))
@@ -387,7 +393,11 @@ def main():
     lua.execute(extract("CompareOp", SRC.read_text(encoding="utf-8")))
     lua.execute(extract("ResourceGateHolds", SRC.read_text(encoding="utf-8")))
     lua.execute(extract("IsStackPayoffContext", SRC.read_text(encoding="utf-8")))
+    lua.execute(extract("DotFloorExempt", SRC.read_text(encoding="utf-8")))
     lua.execute(extract("DotWontStart", SRC.read_text(encoding="utf-8")))
+    rests = next(l for l in SRC.read_text(encoding="utf-8").splitlines() if l.startswith("local RESTS_BELOW"))
+    lua.execute(rests.replace("local ", "", 1))
+    lua.execute(extract("ThresholdGateBlocks", SRC.read_text(encoding="utf-8")))
     lua.execute(extract("GateVerdict", SRC.read_text(encoding="utf-8")))
     lua.execute("castOnlyBuffSeen = {}")
     run = lua.eval("function(src) return assert(load(src))() end")
@@ -398,6 +408,83 @@ def main():
         BlizzardAPI.IsTotemSlotOccupied = function() return occupied end
     """)
     signal_cases = 0
+    # The full Sunder stack pays on an elite or a boss only, whatever the group or level gap.
+    lua.execute("""
+        stackClass = 'normal'
+        UnitClassification = function() return stackClass end
+        BlizzardAPI.IsGrouped = function() return true end
+        BlizzardAPI.GetContentType = function() return 'dungeon' end
+        BlizzardAPI.GetTargetLevelDelta = function() return 3 end
+    """)
+    for cls, expected in (("normal", False), ("rare", False), ("trivial", False),
+                          ("elite", True), ("rareelite", True), ("worldboss", True)):
+        lua.globals().stackClass = cls
+        assert run("return IsStackPayoffContext()") is expected, ("stack payoff", cls)
+        signal_cases += 1
+    lua.execute("UnitClassification = function() error('denied') end")
+    assert run("return IsStackPayoffContext()") is False, "unreadable classification: no stacking"
+    signal_cases += 1
+    # Distance: "within" may be unsettled (no opinion); "beyond" (neg) needs a settled read.
+    lua.execute("SpellDB = SpellDB or {}; withinRead = nil; SpellDB.IsTargetWithin = function() return withinRead end")
+    for read, near, beyond in ((True, True, False), (False, False, True), (None, None, False)):
+        lua.globals().withinRead = read
+        assert run('return GateVerdict({t="near",n=5}, ctx)') is near, ("near", read)
+        assert run('return GateVerdict({t="near",n=5,neg=true}, ctx)') is beyond, ("beyond", read)
+        signal_cases += 2
+    # A gap closer in flight (Charge, Intercept): "beyond" is the distance being closed, not
+    # proof. The landing predicate always gets a number (nil would clear the landing).
+    lua.execute("""
+        now, landing, fleeing = 100, false, nil
+        function GetTime() return now end
+        SpellQueue._LandingInFlight = function(t)
+            assert(type(t) == "number", "the landing check always gets the time")
+            return landing
+        end
+        SpellQueue._FleeingNearby = function() return fleeing end
+    """)
+    for landing in (False, True):
+        lua.globals().landing = landing
+        for read, near, beyond in ((True, True, False), (False, False, not landing), (None, None, False)):
+            lua.globals().withinRead = read
+            assert run('return GateVerdict({t="near",n=5}, ctx)') is near, ("near in flight", landing, read)
+            assert run('return GateVerdict({t="near",n=5,neg=true}, ctx)') is beyond, ("beyond", landing, read)
+            assert run('return GateVerdict({t="near",n=8,neg=true}, ctx)') is beyond, ("beyond 8", landing, read)
+            signal_cases += 3
+    # Thunder Clap's single-target gate: beyond melee reach, or an enemy fleeing.
+    tc_gate = 'return GateVerdict({t="any",g={{t="near",n=5,neg=true},{t="flee"}}}, ctx)'
+    lua.globals().withinRead = False
+    for landing, flee, expected in ((True, True, True), (True, None, False),
+                                    (False, None, True), (False, True, True)):
+        lua.globals().landing, lua.globals().fleeing = landing, flee
+        assert run(tc_gate) is expected, ("Thunder Clap gate", landing, flee)
+        signal_cases += 1
+    # The real landing state (SpellQueueForever.lua), against a yards-aware range read.
+    forever = (SRC.parent / "SpellQueueForever.lua").read_text(encoding="utf-8")
+    l_start = forever.index("-- Look-ahead: a spell that carries the player to the target")
+    l_end = forever.index("--- A melee-reach ability", l_start)
+    lua.execute("""
+        distance = 6
+        SpellDB.IsTargetWithin = function(yards) return distance <= yards end
+        SpellDB.LandsAtTarget = function(id) return id == 100 end
+        SpellDB.GetEnergize = function() return nil end
+    """ + forever[l_start:l_end])
+    beyond5 = 'return GateVerdict({t="near",n=5,neg=true}, ctx)'
+    lua.execute("now = 100; SpellQueue.NoteLandingCast(100)")
+    assert run(beyond5) is False, "Charge in flight at 6 yards: not beyond"
+    lua.execute("distance = 4")
+    assert run("return SpellQueue._LandingInFlight(GetTime())") is False, "arrived: the landing clears"
+    lua.execute("distance = 6")
+    assert run(beyond5) is True, "back out at 6 yards after landing: beyond again"
+    lua.execute("SpellQueue.NoteLandingCast(100); now = 103.01")
+    assert run(beyond5) is True, "a Charge that never landed stops counting after 3 s"
+    signal_cases += 4
+    lua.execute("""
+        SpellQueue._LandingInFlight, SpellQueue.NoteLandingCast = nil, nil
+        SpellQueue._ClearLanding, SpellQueue._PendingGain = nil, nil
+        SpellQueue._FleeingNearby, fleeing = nil, nil
+        function GetTime() return 0 end
+        SpellDB.IsTargetWithin = function() return withinRead end
+    """)
     for count in (0, 1, 2, 3, 4, 5):
         lua.globals().enemies = count
         assert run('return GateVerdict({t="targets",op=">=",n=4}, ctx)') == (count >= 4)
@@ -430,9 +517,33 @@ def main():
         lua.globals().beingHit = hit
         assert run('return GateVerdict({t="hit"}, ctx)') is expected, ("hit", hit)
         signal_cases += 1
+    lua.execute("fleeing = nil; SpellQueue._FleeingNearby = function() return fleeing end")
+    for flee, expected in ((True, True), (False, False), (None, False)):
+        lua.globals().fleeing = flee
+        assert run('return GateVerdict({t="flee"}, ctx)') is expected, ("flee", flee)
+        signal_cases += 1
+    lua.execute("SpellQueue._FleeingNearby = nil")
+    assert run('return GateVerdict({t="flee"}, ctx)') is False, "no flee signal: nobody fleeing"
+    signal_cases += 1
     lua.execute("SpellQueue._BeingHit = nil")
     assert run('return GateVerdict({t="hit"}, ctx)') is False, "no hit signal: not being hit"
     signal_cases += 1
+    # Known: at any rank. A learned rank 2 can leave rank 1 unknown to the spellbook read, and a
+    # gate names rank 1 (Frost's Fireball stands in only until Frostbolt is learned).
+    lua.execute("""
+        knownIDs, highest = {}, nil
+        savedBook, savedImport = C_SpellBook, RotationImport
+        C_SpellBook = { IsSpellKnown = function(id) return knownIDs[id] == true end }
+        RotationImport = { HighestKnownRank = function() return highest end }
+    """)
+    for setup, expected, why in (("knownIDs, highest = {}, nil", False, "no rank learned"),
+                                 ("knownIDs, highest = {[116]=true}, 116", True, "rank 1 learned"),
+                                 ("knownIDs, highest = {[205]=true}, 205", True, "only rank 2 reads known")):
+        lua.execute(setup)
+        assert run('return GateVerdict({t="known",id=116}, ctx)') is expected, why
+        assert run('return GateVerdict({t="known",id=116,neg=true}, ctx)') is (not expected), why
+        signal_cases += 2
+    lua.execute("C_SpellBook, RotationImport = savedBook, savedImport")
     print(f"Forever signal gates: {signal_cases} cases passed")
     lua.execute("gateCtx={}; BlizzardAPI.IsForever=function() return not hasPick end")
     source = SRC.read_text(encoding="utf-8")
@@ -464,7 +575,18 @@ def main():
     assert run('return (SimcGateBlocks({{t="targets",op=">=",n=3}},nil,nil,nil,false))') is True
     lua.execute("enemies=3")
     assert run('return (SimcGateBlocks({{t="targets",op=">=",n=3}},nil,nil,nil,false))') is False
-    print("Resource pooling policy: 18 checks passed")
+    # The proc veto (third return) is worked out only when the caller asks for it: only an
+    # entry showing a proc reads it. The first two returns do not depend on the ask.
+    veto = lua.eval("""function(ask)
+        local a, b, c = SimcGateBlocks({{t="targets",op=">=",n=3}}, nil, nil, nil, false, nil, nil, nil, nil, ask)
+        return {a, b, c}
+    end""")
+    lua.execute("enemies=2")
+    assert list(veto(True).values()) == [True, False, True], "a confirmed target-count veto holds over a proc"
+    assert list(veto(None).values()) == [True, False, False], "not asked: not evaluated"
+    lua.execute("enemies=3")
+    assert list(veto(True).values()) == [False, False, False]
+    print("Resource pooling policy: 21 checks passed")
 
     ON = '{t="stealth"}'            # holds only while stealthed
     OFF = '{t="stealth",neg=true}'  # holds only while NOT stealthed
@@ -582,6 +704,20 @@ BlizzardAPI.IsTargetBoss = function() return isBoss end
         if got != want:
             bad += 1
             print("  FAIL dot below=%s boss=%s pick=%s got %s, want %s  (%s)" % (below, boss, pick, got, want, why))
+    # An elite keeps its DoTs going like a boss: that share of its health outlasts them.
+    lua.execute("targetBelow, isBoss, hasPick = {[35]=true}, false, false; "
+                "UnitClassification = function() return eliteClass end")
+    for cls, want in (("elite", None), ("rareelite", None), ("worldboss", None),
+                      ("normal", False), ("rare", False)):
+        lua.globals().eliteClass = cls
+        got = run('return GateVerdict({t="dot",id=772}, ctx)')
+        if got != want:
+            bad += 1
+            print("  FAIL dot on a dying %s target: got %s, want %s" % (cls, got, want))
+    lua.execute("UnitClassification = function() error('denied') end")
+    if run('return GateVerdict({t="dot",id=772}, ctx)') is not False:
+        bad += 1
+        print("  FAIL dot: an unreadable classification must keep the dying-target floor")
     # A short group fight (grouped, normal target, no pack): no over-time DoT on a healthy
     # target, while one with a big upfront hit still goes out.
     lua.execute("""SpellDB = { IsFrontalDot = function(id) return id == 8921 end }
@@ -697,6 +833,16 @@ BlizzardAPI.GetAuraStackAtLeast = function() return true end
         ("castOnlyBuffSeen, playerStacks = {}, 0",
          '{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true,tgt=true}', False,
          "a target stack is never waived"),
+        # Generator rule 10: stacks unreadable in combat, so the instant cast they make stands in.
+        ("castOnlyBuffSeen, playerStacks = {[408505]=true}, nil; castMs = {[403]=0}",
+         '{t="any",g={%s,{t="cast",id=403,op="<=",n=0,required=true}}}' % maelstrom, True,
+         "stacks unreadable, Lightning Bolt instant: five stacks"),
+        ("castOnlyBuffSeen, playerStacks = {[408505]=true}, nil; castMs = {[403]=2500}",
+         '{t="any",g={%s,{t="cast",id=403,op="<=",n=0,required=true}}}' % maelstrom, False,
+         "stacks unreadable, a full cast: not yet"),
+        ("castOnlyBuffSeen, playerStacks = {[408505]=true}, nil; castMs = {}",
+         '{t="any",g={%s,{t="cast",id=403,op="<=",n=0,required=true}}}' % maelstrom, False,
+         "both unreadable: still required"),
     ]
     for setup, gate, want, why in cast_only:
         lua.execute(setup)
@@ -704,6 +850,33 @@ BlizzardAPI.GetAuraStackAtLeast = function() return true end
         if got != want:
             bad += 1
             print("  FAIL cast-only %s: got %s, want %s  (%s)" % (setup, got, want, why))
+    # The latch lasts only as long as the buff's source can: a gear change releases it, so a
+    # shaman who drops the engraving gets Lightning Bolt back as a normal full-length cast, and
+    # one who still has it is noted again with the next stack.
+    queue_src = SRC.read_text(encoding="utf-8")
+    gear_start = queue_src.index("function SpellQueue.OnEquipmentChanged(")
+    lua.execute("wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end end")
+    lua.execute(queue_src[gear_start:queue_src.index("\nend", gear_start) + len("\nend")])
+    # The gear handler's full rotation invalidation releases it as well; a target swap's
+    # (keepSetupIfUnchanged) does not.
+    full_start = queue_src.index("function SpellQueue.InvalidateRotationCache(")
+    lua.execute(queue_src[full_start:queue_src.index("\nend", full_start) + len("\nend")])
+    bolt ='{t="any",g={%s,{t="cast",id=403,op="<=",n=0,required=true}}}' % maelstrom
+    for setup, want, why in (
+        ("castOnlyBuffSeen, playerStacks = {[408505]=true}, 0; castMs = {[403]=2500}", False,
+         "seen this session, no stacks, a full cast: held"),
+        ("SpellQueue.OnEquipmentChanged()", True, "gear changed and no stacks confirmed: a normal cast again"),
+        ("playerStacks = 1", False, "a stack seen again: the requirement is back"),
+        ("playerStacks = 0", False, "and it stays"),
+        ("SpellQueue.InvalidateRotationCache(true)", False, "a target swap keeps what was seen"),
+        ("SpellQueue.InvalidateRotationCache()", True, "a full invalidation (gear, talents) releases it"),
+        ("playerStacks = 1", False, "and a stack seen again brings the requirement back"),
+    ):
+        lua.execute(setup)
+        got = run("return GateVerdict(%s, ctx)" % bolt)
+        if got != want:
+            bad += 1
+            print("  FAIL cast-only release %s: got %s, want %s  (%s)" % (setup, got, want, why))
     # Target stacks unreadable: my own counted applications answer (Sunder Armor).
     lua.execute("ownStacks = nil; DotTracker.GetOwnStacks = function() return ownStacks end")
     sunder = '{t="stack",id=7386,op="<",n=1,tgt=true}'
@@ -719,11 +892,39 @@ BlizzardAPI.GetAuraStackAtLeast = function() return true end
         if got != want:
             bad += 1
             print("  FAIL own stacks %s: got %s, want %s  (%s)" % (stacks, got, want, why))
+    # On an elite the applicator's own "below one" gate asks for the full stack, through one
+    # scratch gate kept on the context table (this runs per entry per build: no table per call).
+    lua.execute("""
+        savedDB, savedClass, savedExists = SpellDB, UnitClassification, UnitExists
+        SpellDB = { IsDelayedPayoff = function() return true end, GetStackingMax = function() return 5 end }
+        UnitClassification = function() return 'elite' end
+        UnitExists = function() return true end
+        ctx.stackApplicator, ownStacks = 7386, 2
+        sunderGate = {t="stack",id=7386,op="<",n=1,tgt=true}
+    """)
+    full = run("return GateVerdict(sunderGate, ctx)")
+    scratch = lua.eval("ctx.stackScratch")
+    again = run("return GateVerdict(sunderGate, ctx)")
+    if not (full is True and again is True and scratch is not None
+            and lua.eval("ctx.stackScratch == ...", scratch) and lua.eval("ctx.stackScratch.n") == 5
+            and lua.eval("sunderGate.n") == 1):
+        bad += 1
+        print("  FAIL full-stack gate: got %s/%s, scratch n=%s, source n=%s" % (
+            full, again, lua.eval("ctx.stackScratch and ctx.stackScratch.n"), lua.eval("sunderGate.n")))
+    lua.execute("ownStacks = 5")
+    if run("return GateVerdict(sunderGate, ctx)") is not False:
+        bad += 1
+        print("  FAIL full-stack gate: five of mine up should not ask for more")
+    lua.execute("SpellDB, UnitClassification, UnitExists = savedDB, savedClass, savedExists; "
+                "ctx.stackApplicator = nil")
     lua.execute("DotTracker.GetOwnStacks = nil")
     lua.execute("BlizzardAPI.IsUnitHealthBelow = nil")
     # Life Tap's "starved" leaf (Forever): among the build's known mana spells none usable and
-    # one short of mana. NoteManaStarved is the real function, the game's answers are stubbed.
+    # one short of mana. NoteManaStarved and the scan are the real functions, the game's answers
+    # are stubbed. The scan runs when a build's first `starved` gate asks, never before.
     src = SRC.read_text(encoding="utf-8")
+    scan_start = src.index("function SpellQueue._ScanManaStarved(")
+    scan = src[scan_start:src.index("\nend", scan_start) + len("\nend")]
     lua.execute("""
 manaCostCache = {}
 cost = {}         -- spellID -> mana cost
@@ -732,8 +933,12 @@ known = {}
 function IsPlayerSpell(id) return known[id] == true end
 C_Spell = { GetSpellPowerCost = function(id) return cost[id] and { { type = 0, cost = cost[id] } } or {} end }
 BlizzardAPI.IsSecretValue = function() return false end
-BlizzardAPI.IsSpellUsable = function(id) local u = usableOf[id] or {true, false}; return u[1], u[2] end
-""" + extract("CostsMana", src) + "\n" + extract("NoteManaStarved", src))
+usableReads = 0
+BlizzardAPI.IsSpellUsable = function(id)
+    usableReads = usableReads + 1
+    local u = usableOf[id] or {true, false}; return u[1], u[2]
+end
+""" + extract("CostsMana", src) + "\n" + extract("NoteManaStarved", src) + "\n" + scan)
     starved = [
         # pick, known/cost/usable setup, expected verdict
         ("false", "known={[686]=true,[348]=true,[1454]=true}; cost={[686]=25,[348]=25}; "
@@ -749,11 +954,18 @@ BlizzardAPI.IsSpellUsable = function(id) local u = usableOf[id] or {true, false}
     ]
     for pick, setup, want, why in starved:
         lua.execute("hasPick = %s; manaCostCache = {}; %s" % (pick, setup))
-        lua.execute("NoteManaStarved({686, 348, 1454})")
+        lua.execute("usableReads = 0; NoteManaStarved({686, 348, 1454})")
+        if lua.eval("usableReads") != 0:
+            bad += 1
+            print("  FAIL starved: the list was scanned before any gate asked  (%s)" % why)
         got = run('return GateVerdict({t="starved"}, ctx)')
         if got != want:
             bad += 1
             print("  FAIL starved got %s, want %s  (%s)" % (got, want, why))
+        reads = lua.eval("usableReads")
+        if run('return GateVerdict({t="starved"}, ctx)') != want or lua.eval("usableReads") != reads:
+            bad += 1
+            print("  FAIL starved: a second gate in the same build scanned the list again  (%s)" % why)
     # The cd leaf on Forever: a spell not learned yet reads as unavailable (on cooldown), so
     # "Serpent Sting while Aimed Shot is on cooldown" holds for a hunter without Aimed Shot.
     lua.execute("onCd = {}; BlizzardAPI.IsSpellOnCooldown = function(id) return onCd[id] == true end")
@@ -771,12 +983,57 @@ BlizzardAPI.IsSpellUsable = function(id) local u = usableOf[id] or {true, false}
         if got != want:
             bad += 1
             print("  FAIL cd %s got %s, want %s  (%s)" % (gate, got, want, why))
+    # Health and power thresholds with the engine's curve technique working, and blocked (a
+    # future patch): blocked, each resource is read where it rests (mana plentiful, rage empty,
+    # the player's health full); energy and the target's health keep "no opinion".
+    lua.execute("""
+        powerBelow, healthBelow, gateAvail = nil, nil, true
+        SpellQueue.PowerGateThreshold = function(g) return g.n, 0 end
+        BlizzardAPI.IsUnitPowerBelow = function() return powerBelow end
+        BlizzardAPI.IsUnitHealthBelow = function() return healthBelow end
+        BlizzardAPI.IsThresholdGateAvailable = function() return gateAvail end
+        UnitExists = function() return true end
+        UnitCanAttack = function() return true end
+        stealthed = true
+    """)
+    threshold = [
+        # setup, gate, expected, why
+        ("powerBelow=true", '{t="power",res="mana",op="<",n=10,ispct=true}', True, "readable: below holds"),
+        ("powerBelow=false", '{t="power",res="mana",op="<",n=10,ispct=true}', False, "readable: above blocks"),
+        ("powerBelow=nil", '{t="power",res="mana",op="<",n=10,ispct=true}', None,
+         "a one-off unknown read: no opinion, as before"),
+        ("gateAvail=false", '{t="power",res="mana",op="<",n=10,ispct=true}', False,
+         "blocked: mana plentiful, Life Tap's low-mana condition is not met"),
+        ("gateAvail=false", '{t="power",res="mana",op=">=",n=20,ispct=true}', True,
+         "blocked: a mana floor for spending holds"),
+        ("gateAvail=false", '{t="power",res="rage",op=">=",n=90}', False,
+         "blocked: rage empty, no rage dump"),
+        ("gateAvail=false", '{t="power",res="rage",op="<",n=10}', True,
+         "blocked: rage empty, Bloodrage's condition holds"),
+        ("gateAvail=false", '{t="power",res="energy",op="<",n=59}', None,
+         "blocked: energy keeps no opinion (Adrenaline Rush)"),
+        ("gateAvail=false", '{t="health",op=">",pct=50}', True, "blocked: the player's health reads full"),
+        ("gateAvail=false", '{t="execute",op="<",pct=20}', None,
+         "blocked: the target's health keeps no opinion (the game's usability decides Execute)"),
+        ("gateAvail=false",
+         '{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="stealth"}}}', True,
+         "an any group's readable branch still decides"),
+        ("gateAvail=false",
+         '{t="power",res="energy",op="<",n=50,required=true}', False, "required: unchanged"),
+    ]
+    for setup, gate, want, why in threshold:
+        lua.execute("powerBelow, healthBelow, gateAvail = nil, nil, true; " + setup)
+        got = run("return GateVerdict(%s, ctx)" % gate)
+        if got != want:
+            bad += 1
+            print("  FAIL threshold %s got %s, want %s  (%s)" % (gate, got, want, why))
+    lua.execute("stealthed = false; gateAvail = true")
     bad += check_coverage()
     bad += check_automatic_burst()
     bad += check_dying_long_casts()
     bad += check_forever_lockout_readiness()
     bad += check_tank_lift()
-    print("gate groups: %d case(s), %d failure(s)" % (len(cases) + 2 + len(swing) + len(buff) + len(dot) + len(starved) + len(cd), bad))
+    print("gate groups: %d case(s), %d failure(s)" % (len(cases) + 2 + len(swing) + len(buff) + len(dot) + len(starved) + len(cd) + len(threshold), bad))
     return 1 if bad else 0
 
 

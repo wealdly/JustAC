@@ -137,9 +137,11 @@ def main():
         prior = 8 if spell in (5019, 75, 6603) else 3
         return (damped * (count + prior) - prior) / count
 
-    def fight(session, casts=(), shots=0, spells=None, update_after=True, swings=0, off=0, after=()):
+    def fight(session, casts=(), shots=0, spells=None, update_after=True, swings=0, off=0, after=(),
+              swing_time=2.0):
         """One fight: casts, shots and melee swings, the meter notifying `session` in combat, then
-        the end. `after` are casts during the fight (a next-swing attack lands with its swing)."""
+        the end. `after` are casts during the fight (a next-swing attack lands with its swing).
+        `swing_time`: each main-hand swing's duration (the sheet's is 2.0; shorter is hasted)."""
         g.inCombat = False
         g.now = g.now + 2
         B.RefreshDamageBaseline()
@@ -149,7 +151,7 @@ def main():
         for _ in range(shots):
             lua.execute('Fire("PLAYER_SWING", 1.5, 2)')
         for _ in range(swings):
-            lua.execute('Fire("PLAYER_SWING", 2.0, 0)')
+            lua.execute('Fire("PLAYER_SWING", %g, 0)' % swing_time)
         for _ in range(off):
             lua.execute('Fire("PLAYER_SWING", 2.0, 1)')
         for spell in after:
@@ -276,6 +278,25 @@ def main():
     check("groupedSkipped=3" in B.GetMeasuredDamageReport(), ("skipped fights reported", B.GetMeasuredDamageReport()))
     fight(63, shots=10, spells=[(75, 240)])   # the 18-22 wand from above: 20 a shot
     check(abs((ratio(5019) or 0) - 1.2) < 1e-9, ("a solo fight is measured", ratio(5019)))
+    # One session over a skipped pull and a counted one: the skipped pull's damage is in the
+    # session's total, so that session is not split for the attack.
+    B._ResetMeasuredDamage()
+    lua.execute("""
+        meterReads = 0
+        local read = C_DamageMeter.GetCombatSessionSourceFromID
+        C_DamageMeter.GetCombatSessionSourceFromID = function(...)
+            meterReads = meterReads + 1
+            return read(...)
+        end
+        grouped = true
+    """)
+    fight(64, shots=10, spells=[(75, 150)])
+    check(g.meterReads == 0, ("a session with only a skipped fight is not read", g.meterReads))
+    lua.execute("grouped = false")
+    fight(64, shots=10, spells=[(75, 350)])
+    check(ratio(5019) is None, ("a session shared with a skipped fight is not measured", ratio(5019)))
+    fight(65, shots=10, spells=[(75, 240)])
+    check(abs((ratio(5019) or 0) - 1.2) < 1e-9, ("the next session is measured as usual", ratio(5019)))
 
     # Melee: white swings in both hands, priced per hand, measured as the meter's 6603.
     B._ResetMeasuredDamage()
@@ -294,6 +315,35 @@ def main():
     fight(41, swings=10, after=[284, 284], spells=[(6603, 8 * 15), (284, 200)])
     check(abs((ratio(6603) or 0) - 1.0) < 1e-9, ("next-swing attacks leave the white count", ratio(6603)))
     check(ratio(284) is None, "a next-swing attack is not priced as a spell")
+    # Damage a weapon hit sets off (here a Flametongue proc, 10444) is the weapon's, measured
+    # apart and damped toward none: 10 swings priced 15 each (150), white hits 150 (1.0) and the
+    # proc 75. One fight: the proc's share counts as if 15 more swings had set none off,
+    # 75 / (150 + 225) = 0.2, so melee reads 1.2, not 1.5.
+    B._ResetMeasuredDamage()
+    lua.execute('LibStub("JustAC-SpellDB").FOREVER_WEAPON_PROCS = { [10444] = true }')
+    fight(45, swings=10, spells=[(6603, 150), (10444, 75)])
+    check(abs((used(6603) or 0) - 1.2) < 1e-9, ("one fight's proc counts for little", used(6603)))
+    # The same proc rate held over ten fights builds up: earlier fights fade by 10% a fight, the
+    # weighted swings reach 65.1, and the share reaches 0.5 * 65.1 / (65.1 + 15) = 0.406.
+    for k in range(9):
+        fight(60 + k, swings=10, spells=[(6603, 150), (10444, 75)])
+    count = sum(10 * 0.9 ** k for k in range(10))
+    want = 1.0 + 0.5 * count / (count + 15)
+    check(abs((used(6603) or 0) - want) < 1e-9, ("a proc that holds up builds its share", used(6603), want))
+    B._ResetMeasuredDamage()
+    fight(46, shots=10, spells=[(75, 150), (10444, 75)])
+    check(ratio(6603) is None, ("a proc with no swing credits no melee", ratio(6603)))
+    lua.execute('LibStub("JustAC-SpellDB").FOREVER_WEAPON_PROCS = nil')
+    # Haste (Flurry): 10 swings of 1.4s on a 2.0s weapon, 15 each. The weapon did 150 in 14s
+    # where the sheet prices 7.5 a second: priced by their real time the swings cost 105, so
+    # melee measures 150 / 105 = 1.43, its real damage per second over the sheet's.
+    B._ResetMeasuredDamage()
+    fight(47, swings=10, swing_time=1.4, spells=[(6603, 150)])
+    check(abs((ratio(6603) or 0) - 150 / 105) < 1e-9, ("faster swings count", ratio(6603)))
+    # A duration far from the sheet's (over twice it) is no haste change: priced at the sheet.
+    B._ResetMeasuredDamage()
+    fight(48, swings=10, swing_time=5.0, spells=[(6603, 150)])
+    check(abs((ratio(6603) or 0) - 1.0) < 1e-9, ("an implausible swing time prices at the sheet", ratio(6603)))
     # Too few swings: none yet.
     B._ResetMeasuredDamage()
     fight(42, swings=5, spells=[(6603, 75)])
@@ -350,6 +400,18 @@ def main():
     dot_fight(57, [(0, 589, "A"), (4, 589, "A"), (8, 589, "A")], 12, [(589, 18)])
     check(abs((ratio(589) or 0) - 1.2) < 1e-9, ("a cut-short run is priced by its whole ticks", ratio(589)))
     lua.execute("estimates[589][13] = nil")
+    # A ramping damage over time (Bane of Agony: 72 over 24s, a tick every 2s, field 14): each
+    # run recast after 10s has ticked 5 of 12 times, 4 half ticks and 1 whole one, a quarter of
+    # the total, 18 (even ticks would price 30). Three runs: 54; the meter saw 54.
+    B._ResetMeasuredDamage()
+    lua.execute("estimates[980] = {0, 0, 1, 0, 0, 6, 1, 72, 0, 0, 24, 1, 2, 1}")
+    dot_fight(58, [(0, 980, "A"), (10, 980, "A"), (20, 980, "A")], 30, [(980, 54)])
+    check(abs((ratio(980) or 0) - 1.0) < 1e-9, ("a ramping run cut short is priced on its curve", ratio(980)))
+    # Run to their end, the ramp deals the whole total like even ticks: 3 x 72 = 216.
+    B._ResetMeasuredDamage()
+    dot_fight(59, [(0, 980, "A"), (24, 980, "A"), (48, 980, "A")], 72, [(980, 216)])
+    check(abs((ratio(980) or 0) - 1.0) < 1e-9, ("a full ramping run is its whole total", ratio(980)))
+    lua.execute("estimates[980] = nil")
     # Holy Fire (50 hit, 20 over 8s) at 0, 4 and 8, the fight ending at 10: 60 + 60 + 55 = 175.
     dot_fight(51, [(0, 14914, "A"), (4, 14914, "A"), (8, 14914, "A")], 10, [(14914, 175)])
     check(abs((ratio(14914) or 0) - 1.0) < 1e-9, ("a hit and its damage over time, cut by the fight's end", ratio(14914)))

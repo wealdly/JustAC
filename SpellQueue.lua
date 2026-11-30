@@ -31,6 +31,7 @@ local function UnitExists(unit)
     return not (ok and not BlizzardAPI.IsSecretValue(dead) and dead == true)
 end
 local UnitCanAttack = UnitCanAttack
+local UnitCastingInfo = UnitCastingInfo ---@diagnostic disable-line: undefined-global
 local UnitClassification = UnitClassification ---@diagnostic disable-line: undefined-global
 local wipe = wipe
 local type = type
@@ -114,12 +115,6 @@ function SpellQueue.FilterHealerTail(list, profile)
     end
     return list
 end
--- True when Blizzard's position-1 pick is a maintained DoT that is already live on
--- the current target (and not in its refresh window) - i.e. AC wants it applied
--- ELSEWHERE, so the renderer shows a "switch target" arrow on the slot. Recomputed
--- each build; read by UIRenderer via IsDotSpreadActive().
-local dotSpreadActive = false
-
 -- Lazy-resolved references for gap-closer injection (loads after SpellQueue in TOC)
 local cachedGapCloserEngine = nil
 local cachedAddon = nil
@@ -210,7 +205,7 @@ local proccedSpells = {}
 local normalSpells = {}
 local cooldownSpells = {}
 local sunkSet = {}   -- [displayID] = true for this build's cooldownSpells (burst cue veto)
-local unavailableTier = {}   -- [displayID]: 2 = unmet class-resource prerequisite, 3 = wasted press
+local unavailableTier = {}   -- [displayID]: 2 = long cooldown, 3 = unmet prerequisite, 4 = wasted press
 local queueProbeEnabled = false
 local queueProbeEntries = {}
 
@@ -284,22 +279,23 @@ local cachedRotationList = nil
 --- setting: the game (the default and the safe answer), your own list's first ready
 --- entry, or an ability the GAME itself has given evidence for while it waits.
 --- Pre-dropdown saves carried a boolean; it reads as the middle answer.
+--- Returns the effective answer, then the stored one (what the dropdown shows).
 function SpellQueue.LeadMode(profile)
     -- Forever: there is no game pick to own slot 1, so a list always leads - and the
     -- "mylist" rule keeps what we cannot time (unreadable conditions, unlisted bar
     -- utility) behind everything we can.
-    if BlizzardAPI.HasGamePick and not BlizzardAPI.HasGamePick() then return "mylist" end
-    local specKey = SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
-    local cq = specKey and profile and profile.customQueue and profile.customQueue[specKey]
-    if not cq then return "off" end
+    if BlizzardAPI.HasGamePick and not BlizzardAPI.HasGamePick() then return "mylist", "mylist" end
+    local cq = SpellDB and SpellDB.GetCustomList and SpellDB.GetCustomList(profile)
+    if not cq then return "off", "off" end
     local mode = cq.leadMode
     if mode == nil and cq.myListLeads == true then mode = "mylist" end
     if mode == "mylist" then
         -- Leading with a list needs a list that is actually in use.
         local usable = cq.enabled and cq.spells and #cq.spells > 0
-        return usable and "mylist" or "off"
+        return usable and "mylist" or "off", "mylist"
     end
-    return mode == "safe" and "safe" or "off"
+    if mode == "safe" then return "safe", "safe" end
+    return "off", "off"
 end
 
 local rotationSetupForced = true
@@ -438,13 +434,24 @@ function SpellQueue.ToggleSpellBlacklist(spellID)
     local spellName = spellInfo and spellInfo.name or "Unknown"
 
     local addon = LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat", true)
+    -- Said out loud in the panel's own words: the icon is gone, so this is the only feedback.
+    local AceLocale = LibStub("AceLocale-3.0", true)
+    local L = AceLocale and AceLocale:GetLocale("JustAssistedCombat", true)
+    local message
     if blacklist[spellID] then
+        -- Also clears an "Only as the game's pick" entry shown in the first slot.
         blacklist[spellID] = nil
-        if addon and addon.DebugPrint then addon:DebugPrint("Unblacklisted: " .. spellName) end
+        if L then
+            message = string.format(L["Suggested Again Chat"], spellName, L["Visibility Normal"])
+        end
     else
         blacklist[spellID] = true
-        if addon and addon.DebugPrint then addon:DebugPrint("Blacklisted: " .. spellName) end
+        if L then
+            message = string.format(L["Never Suggested Chat"], spellName,
+                L["Visibility Everywhere"], L["Overrides Tab"])
+        end
     end
+    if message and addon and addon.Print then addon:Print(message) end
 
     local Options = LibStub("JustAC-Options", true)
     if Options and Options.UpdateBlacklistOptions and addon then
@@ -504,6 +511,9 @@ local function PassesRotationFilters(spellID, profile, sourceID)
     local result = (BlizzardAPI.IsSpellAvailable(spellID)
             or (sourceID and sourceID ~= spellID and BlizzardAPI.IsSpellAvailable(sourceID)) or false)
        and not reserved
+       -- Usability is skipped here, so the worn-gear need is asked on its own: Backstab without
+       -- a dagger or Shield Slam without a shield is no press at all, not one cooling down.
+       and not (BlizzardAPI.IsGearRuledOut and BlizzardAPI.IsGearRuledOut(spellID))
        and not (totemSlot and BlizzardAPI.IsTotemSlotOccupied(totemSlot) ~= false)
        and SpellQueue.ResolvePetRecoveryPick(spellID, profile.spellBlacklist) == spellID
        and (not RedundancyFilter or not RedundancyFilter.IsSpellRedundant(spellID, profile))
@@ -531,9 +541,11 @@ local function ProcPriorityEnabled(spellID, profile)
         return false
     end
     local chain = RotationImport and RotationImport.RankChain(spellID)
-    for i = 1, #(chain or {}) do
-        local ss = settings[chain[i]]
-        if ss and ss.procPriority == false then return false end
+    if chain then
+        for i = 1, #chain do
+            local ss = settings[chain[i]]
+            if ss and ss.procPriority == false then return false end
+        end
     end
     return true
 end
@@ -628,7 +640,7 @@ end
 --- Evaluate whether the spell queue should be visible based on profile settings.
 --- Returns true if queue should be shown, or false plus the reason it is hidden. A blanked
 --- queue looks identical whichever branch produced it, and "my queue vanished" is only
---- actionable with the branch name attached - /jac inspect blank prints the last one.
+--- actionable with the branch name attached - the standard capture's queueBlank key records it.
 local function EvaluateQueueVisibility(profile, inCombat)
     -- These are the STANDARD queue's visibility settings, but they gate the shared
     -- build that also feeds the nameplate overlay. With the standard surface off, its
@@ -708,7 +720,7 @@ local function AddSpellbookProcs(rotationList, b)
     wipe(state.active)
     wipe(state.only)
     b.spellbookProcs, b.spellbookProcOnly = state.active, state.only
-    if not profile.showSpellbookProcs or b.bypassProcs or profile.orderProcsFirst == false then
+    if b.bypassProcs or profile.orderProcsFirst == false then
         return rotationList
     end
     local spellbookProcs = ActionBarScanner and ActionBarScanner.GetSpellbookProccedSpells and ActionBarScanner.GetSpellbookProccedSpells()
@@ -725,7 +737,6 @@ local function AddSpellbookProcs(rotationList, b)
            and (not SpellDB or SpellDB.IsOffensiveSpell(procSpellID))
            and (ActionBarScanner.GetSpellHotkey(procSpellID) or "") ~= ""
            and not SpellQueue.IsSpellBlacklisted(procSpellID, blacklist)
-           and not (b.hideItems and BlizzardAPI.IsItemSpell(displayID))
            and ProcPriorityEnabled(procSpellID, profile)
            and PassesSpellFilters(procSpellID, profile) then
             state.active[displayID] = true
@@ -771,9 +782,11 @@ local RANK_SINK = 9   -- uncastable (melee, target out of range): trails everyth
 -- A target this low is a few globals from dead: no point pooling for it (TargetPointCap).
 -- The same line as BlizzardAPI.IsFightEnding, which decides the wasted-cooldown guard.
 local DYING_TARGET_PCT = BlizzardAPI.FIGHT_ENDING_TARGET_PCT
--- Below this a non-boss target is too close to death for a DoT to tick out (WoW Forever's
+-- Below this a regular target is too close to death for a DoT to tick out (WoW Forever's
 -- shortest, Rend rank 1, runs 9s). Higher than DYING_TARGET_PCT: a DoT needs the target to
--- outlive it, a cooldown only needs it alive.
+-- outlive it, a cooldown only needs it alive. An elite or a boss (IsStackPayoffContext,
+-- IsTargetBoss) is exempt: there this share of its health still outlasts the DoT (2026-11-26
+-- simulation: up to 40% faster elite kills for DoT trees, never more than 0.4 s slower).
 local DOT_MIN_TARGET_PCT = 35
 -- WoW Forever: a normal (not boss, elite or pack) target while grouped dies too fast for a
 -- DoT that does its damage over time; set once per build by the context stage.
@@ -784,8 +797,8 @@ local shortGroupFight = false
 -- this; a DoT that already ran on this target may be renewed, since the target outlived it.
 local FAST_DOT_MIN_TARGET_PCT = 70
 local fastSoloFight = false
--- WoW Forever keeps the list stable: a wait that ends within one global cooldown (the GCD,
--- a lockout after a shot, an auto-repeat timer) keeps an entry's place instead of sinking it.
+-- WoW Forever keeps the list stable: a wait that ends by the time the player can next press
+-- (SpellQueue._NextActWindow) keeps an entry's place instead of sinking it.
 -- One GCD is the length last measured in game (BlizzardAPI.GetGCDLength, haste included);
 -- the unhasted 1.5s stands in until one has been seen, as it did before the measurement.
 local UNHASTED_GCD_SECONDS = 1.5
@@ -793,6 +806,55 @@ function SpellQueue._OneGCD()
     local gcd = BlizzardAPI.GetGCDLength and BlizzardAPI.GetGCDLength()
     if gcd then return gcd end
     return UNHASTED_GCD_SECONDS
+end
+--- Seconds until the player can next press spellID: the window a wait must end within to keep
+--- its place. An off-GCD spell is pressed now (0). While ranged auto attack runs (Auto Shot or a
+--- wand) or a hard cast runs, one GCD, as before: the shot lockout or the cast holds the next
+--- press about that long. Otherwise what is left of the running GCD (0 with none, or when the
+--- read is secret). A wait longer than this would show a press the game rejects.
+function SpellQueue._NextActWindow(spellID, now)
+    if BlizzardAPI.IsOffGCDSpell and BlizzardAPI.IsOffGCDSpell(spellID) then return 0 end
+    -- Any ranged swing reading, 0 included: a shot that is due but not yet fired (or held while
+    -- moving) is still the running auto attack, so the window stays put instead of dipping.
+    local shot = BlizzardAPI.GetSwingRemaining and BlizzardAPI.GetSwingRemaining(2)
+    -- The cast name is only checked against nil, never compared, so a secret one is safe.
+    if shot ~= nil or (UnitCastingInfo and UnitCastingInfo("player") ~= nil) then
+        return SpellQueue._OneGCD()
+    end
+    return BlizzardAPI.GetGCDRemaining(now)
+end
+-- Spells whose cooldown was read as ending by the next press, for the running GCD (keyed on
+-- its start time). The window shrinks with the GCD while the threshold behind the read moves
+-- in tenths of a second, so a cooldown ending within a step of the GCD would otherwise answer
+-- yes and no in turn all through it. Cooldown and GCD run down together, so one yes holds
+-- until that GCD ends: at most one change of the answer per press.
+local pressReadyGCD, pressReady = nil, {}
+--- Does spellID's cooldown end by the time the player can next press? true / false / nil
+--- (unanswerable), as BlizzardAPI.CooldownEndsWithin over SpellQueue._NextActWindow.
+function SpellQueue._CooldownEndsByNextPress(spellID, now)
+    now = now or GetTime()
+    local gcd
+    if BlizzardAPI.GetGCDInfo then
+        local start, duration = BlizzardAPI.GetGCDInfo()
+        if type(start) == "number" and type(duration) == "number" and duration > 0
+           and start + duration > now then
+            gcd = start
+        end
+    end
+    if gcd ~= pressReadyGCD then
+        wipe(pressReady)
+        pressReadyGCD = gcd
+    end
+    if gcd and pressReady[spellID] then
+        -- Held only while the cooldown still ends within a whole GCD, a threshold that does
+        -- not move: a cooldown that started again since (the spell was pressed without a
+        -- new GCD) drops the yes.
+        if BlizzardAPI.CooldownEndsWithin(spellID, SpellQueue._OneGCD()) ~= false then return true end
+        pressReady[spellID] = nil
+    end
+    local ends = BlizzardAPI.CooldownEndsWithin(spellID, SpellQueue._NextActWindow(spellID, now))
+    if gcd and ends == true then pressReady[spellID] = true end
+    return ends
 end
 -- When the fight against the current target began (the first in-combat build since the
 -- target was chosen); a fight this long is worth a long cooldown or a slow payoff.
@@ -1076,7 +1138,7 @@ local function IsSpenderSpell(spellID)
     local verdict = false
     if C_Spell and C_Spell.GetSpellPowerCost then
         local ok, costs = pcall(C_Spell.GetSpellPowerCost, spellID)
-        if ok and type(costs) == "table" then
+        if ok and type(costs) == "table" and not BlizzardAPI.IsSecretValue(costs) then
             for i = 1, #costs do
                 local c = costs[i]
                 local amt = c and c.cost
@@ -1107,13 +1169,28 @@ do
     end
 end
 
+-- Spells whose plain cost table had no point-resource row: spellID -> when to read it again.
+-- The read allocates a table and runs per entry per build. Whether an effect can drop or add
+-- a row is unverified, so the answer expires instead of lasting until SPELLS_CHANGED. Module
+-- fields, not locals: this chunk sits near Lua 5.1's 200-local cap.
+SpellQueue._noPointCost = {}
+SpellQueue._NO_POINT_COST_SECONDS = 5
+
 local function MissingMinimumResource(spellID, count, resource)
     local powerType = resource and resourcePowerTypes[resource]
     if count == nil or not powerType or not (C_Spell and C_Spell.GetSpellPowerCost) then return false end
+    local readAt = SpellQueue._noPointCost[spellID]
+    if readAt and GetTime() < readAt then return false end
     local ok, costs = pcall(C_Spell.GetSpellPowerCost, spellID)
     if not ok or BlizzardAPI.IsSecretValue(costs) or type(costs) ~= "table" then return false end
+    local pointRow = false   -- a point-resource row, or one that cannot be ruled out
     for i = 1, #costs do
         local c = costs[i]
+        if BlizzardAPI.IsSecretValue(c) or type(c) ~= "table"
+           or BlizzardAPI.IsSecretValue(c.type) or type(c.type) ~= "number"
+           or DISCRETE_POWER[c.type] then
+            pointRow = true
+        end
         if not BlizzardAPI.IsSecretValue(c) and type(c) == "table"
            and not BlizzardAPI.IsSecretValue(c.type) and c.type == powerType
            and not BlizzardAPI.IsSecretValue(c.minCost) and type(c.minCost) == "number"
@@ -1123,6 +1200,9 @@ local function MissingMinimumResource(spellID, count, resource)
            and count < c.minCost then
             return true
         end
+    end
+    if not pointRow then
+        SpellQueue._noPointCost[spellID] = GetTime() + SpellQueue._NO_POINT_COST_SECONDS
     end
     return false
 end
@@ -1140,10 +1220,18 @@ local tieredSpenderCache = {}   -- spellID -> Enum.PowerType of its tiered cost 
 local function TieredSpenderType(spellID)
     local cached = tieredSpenderCache[spellID]
     if cached then return cached end
+    local readAt = SpellQueue._noPointCost[spellID]
+    if readAt and GetTime() < readAt then return nil end
     local ok, costs = pcall(C_Spell.GetSpellPowerCost, spellID)
     if not ok or type(costs) ~= "table" or BlizzardAPI.IsSecretValue(costs) then return nil end
+    local pointRow = false   -- a point-resource row, or one that cannot be ruled out
     for i = 1, #costs do
         local c = costs[i]
+        if BlizzardAPI.IsSecretValue(c) or type(c) ~= "table"
+           or BlizzardAPI.IsSecretValue(c.type) or type(c.type) ~= "number"
+           or DISCRETE_POWER[c.type] then
+            pointRow = true
+        end
         if type(c) == "table" and not BlizzardAPI.IsSecretValue(c.type) and DISCRETE_POWER[c.type]
            and not BlizzardAPI.IsSecretValue(c.cost) and not BlizzardAPI.IsSecretValue(c.minCost)
            and type(c.cost) == "number" and type(c.minCost) == "number"
@@ -1153,6 +1241,10 @@ local function TieredSpenderType(spellID)
             tieredSpenderCache[spellID] = c.type
             return c.type
         end
+    end
+    -- A row that reads non-tiered is never final (above); no point row at all is, for a while.
+    if not pointRow then
+        SpellQueue._noPointCost[spellID] = GetTime() + SpellQueue._NO_POINT_COST_SECONDS
     end
     return nil
 end
@@ -1204,7 +1296,7 @@ end
 function SpellQueue.GetHoldResource(spellID)
     if not (spellID and C_Spell and C_Spell.GetSpellPowerCost) then return nil end
     local ok, costs = pcall(C_Spell.GetSpellPowerCost, spellID)
-    if not ok or type(costs) ~= "table" then return nil end
+    if not ok or type(costs) ~= "table" or BlizzardAPI.IsSecretValue(costs) then return nil end
     local cont
     for i = 1, #costs do
         local c = costs[i]
@@ -1266,6 +1358,11 @@ end
 --- never blocks - an unevaluable gate must keep the entry's delegated behaviour
 --- rather than bury it on a guess.
 --- `.deficit` inverts the sense: "lots of room left" IS "the level is low".
+-- Where each value rests, as "is it below any line": read in place of a threshold the engine can
+-- no longer answer (GateVerdict). Mana refills to full, rage decays to empty, health rests full.
+-- Energy and the target's health are absent: they keep "no opinion" (measured, see GateVerdict).
+local RESTS_BELOW = { health = false, mana = false, rage = true }
+
 local function ThresholdGateBlocks(g, below)
     if below == nil then return false end
     local wantBelow
@@ -1328,22 +1425,23 @@ end
 
 SpellQueue._StackHolds = StackHolds            -- diagnostics (/jac inspect simcgates)
 
+-- The full stack of a slow armor-style debuff (Sunder Armor) pays only on a target that lives
+-- through it: an elite or a boss, grouped or solo. A regular target dies before five
+-- applications pay back their global cooldowns and rage, even in a group or one to three levels
+-- above (2026-11-24 simulation: Arms 20 to 70% slower on grouped regular targets at 30 to 60,
+-- every warrior tree 5 to 14% slower solo against higher levels from 40). Most dungeon trash is
+-- elite, so dungeons keep stacking through the classification.
 local function IsStackPayoffContext()
-    if BlizzardAPI.IsGrouped and BlizzardAPI.IsGrouped() == true then return true end
-    if BlizzardAPI.GetContentType then
-        local ok, content = pcall(BlizzardAPI.GetContentType)
-        if ok and not BlizzardAPI.IsSecretValue(content)
-           and (content == "dungeon" or content == "raid") then return true end
-    end
     local ok, classification = pcall(UnitClassification, "target")
-    if ok and not BlizzardAPI.IsSecretValue(classification)
+    return ok and not BlizzardAPI.IsSecretValue(classification)
        and (classification == "elite" or classification == "rareelite"
-            or classification == "worldboss") then return true end
-    if BlizzardAPI.GetTargetLevelDelta then
-        local delta = BlizzardAPI.GetTargetLevelDelta()
-        if type(delta) == "number" and delta >= 1 then return true end
-    end
-    return false
+            or classification == "worldboss")
+end
+
+--- An elite or a boss outlives a damage over time spell, so the dying-target floor
+--- (DOT_MIN_TARGET_PCT) never holds one back on it.
+local function DotFloorExempt()
+    return IsStackPayoffContext() or (BlizzardAPI.IsTargetBoss and BlizzardAPI.IsTargetBoss()) == true
 end
 
 -- Stealth gate (`stealthed.rogue`, or a SimC variable that is purely stealth states). The
@@ -1363,8 +1461,8 @@ end
 --- either way, because the engine answers it outright.
 local gateCtx = {}   -- reused: this runs per entry per build and must not allocate
 
--- Forever: are the list's mana spells all unaffordable right now? Set once per build (before the
--- entries are judged) by NoteManaStarved; nil = no answer (retail, or nothing that costs mana).
+-- Forever: are the list's mana spells all unaffordable right now? Answered once per build, when
+-- its first `starved` gate asks; nil = no answer (retail, or nothing that costs mana).
 local buildStarved
 local manaCostCache = {}   -- spellID -> true / false (plain reads only)
 
@@ -1386,9 +1484,19 @@ end
 --- none is usable and at least one is short of power (IsSpellUsable's insufficientPower, plain on
 --- Forever in combat). What Life Tap waits for: the 10%-of-mana line in the sims misses a level-6
 --- warlock whose Shadow Bolt costs a fifth of the bar.
+--- The scan runs on the first `starved` gate a build evaluates: few lists carry one, and without
+--- one nothing reads the answer. NoteManaStarved only notes the build's list.
 local function NoteManaStarved(rotationList)
     buildStarved = nil
+    SpellQueue._starvedList = nil
     if BlizzardAPI.HasGamePick() then return end
+    SpellQueue._starvedList = rotationList
+end
+
+function SpellQueue._ScanManaStarved()
+    local rotationList = SpellQueue._starvedList
+    SpellQueue._starvedList = nil
+    if not rotationList then return end
     local short = false
     for i = 1, #rotationList do
         local id = rotationList[i]
@@ -1402,7 +1510,7 @@ local function NoteManaStarved(rotationList)
 end
 
 --- Applications, not aura prerequisites (Forever): a DoT that does its damage over time is not
---- started where it cannot tick out, in a short group fight or on a non-boss target already below
+--- started where it cannot tick out, in a short group fight or on a regular target already below
 --- DOT_MIN_TARGET_PCT. A big upfront hit (frontal) still pays, but on a dying target a cast-time
 --- spell must be mostly its hit: the cast costs more than a part-hit returns. In a fast solo fight
 --- a first application has a higher floor, and only a spell that is mostly its hit skips it. A DoT
@@ -1421,7 +1529,7 @@ local function DotWontStart(id)
     if not frontal and (shortGroupFight or SpellQueue._lowValueTarget == "others") then return true end
     if BlizzardAPI.IsUnitHealthBelow and UnitExists("target")
        and BlizzardAPI.IsUnitHealthBelow("target", DOT_MIN_TARGET_PCT) == true
-       and not (BlizzardAPI.IsTargetBoss and BlizzardAPI.IsTargetBoss()) then
+       and not DotFloorExempt() then
         local hitPays = frontal
         if frontal and not (SpellDB.IsMostlyUpfrontDot and SpellDB.IsMostlyUpfrontDot(id)) then
             local cast = BlizzardAPI.GetCastSeconds and BlizzardAPI.GetCastSeconds(BlizzardAPI.GetDisplaySpellID(id))
@@ -1464,17 +1572,29 @@ local function GateVerdict(g, ctx)
     if t == "known" then
         -- Forever lists: a talent / rank check (Improved Slam). IsPlayerSpell is static.
         if not (g.id and C_SpellBook.IsSpellKnown) then return nil end
-        return (g.neg == true) ~= (C_SpellBook.IsSpellKnown(g.id) and true or false)
+        -- Known at any rank: a gate names rank 1, and a learned rank 2 can leave rank 1 unknown
+        -- to this read (RotationImport.GetRotationGated). A talent has no chain and reads as is.
+        local known = C_SpellBook.IsSpellKnown(g.id) and true or false
+        if not known and RotationImport and RotationImport.HighestKnownRank then
+            known = RotationImport.HighestKnownRank(g.id) ~= nil
+        end
+        return (g.neg == true) ~= known
     end
-    if t == "starved" then return buildStarved end
+    if t == "starved" then
+        if SpellQueue._starvedList then SpellQueue._ScanManaStarved() end
+        return buildStarved
+    end
     if t == "unconfirmed" then return false end
     -- Being hit: a cast started now expects pushback (SpellQueue._BeingHit, our own hits).
     if t == "hit" then return SpellQueue._BeingHit ~= nil and SpellQueue._BeingHit() == true end
+    -- An enemy near you just started to flee (SpellQueue._FleeingNearby, a creature emote).
+    if t == "flee" then return SpellQueue._FleeingNearby ~= nil and SpellQueue._FleeingNearby() == true end
     if t == "targets" then
         local count = BlizzardAPI.GetEngagedEnemyCount and BlizzardAPI.GetEngagedEnemyCount()
-        if not count then return false end
+        if type(count) ~= "number" then return false end   -- helper missing; the count is never nil
         -- Zero is "no visible enemy has us on its threat list": the first second of a pull,
-        -- or the enemy fighting us has no nameplate. That is no evidence of a pack, so it
+        -- the enemy fighting us has no nameplate, or enemy nameplates are off
+        -- (BlizzardAPI.EnemyNameplatesOff, reported by validate). That is no evidence of a pack, so it
         -- reads as one enemy, as the context choice already does: "at least N" still
         -- fails, "fewer than 3" and "at most 1" hold. Measured 2026-11-18: every in-combat
         -- drop to zero in nine sessions came from a count of one.
@@ -1489,17 +1609,33 @@ local function GateVerdict(g, ctx)
     end
     if t == "near" then
         -- Target within g.n yards (point-blank AoE: Arcane Explosion, Hellfire, Blast Wave).
-        -- SpellDB.IsTargetWithin: true / false, nil when no range probe settles it.
+        -- SpellDB.IsTargetWithin: true / false, nil when no range probe settles it. `neg`:
+        -- confirmed beyond g.n yards (Thunder Clap past melee reach, against a fleeing enemy).
+        -- An unsettled read is no opinion for "within", but never proof of "beyond".
         local within = SpellDB and SpellDB.IsTargetWithin and SpellDB.IsTargetWithin(g.n)
+        if g.neg then
+            if within ~= false then return false end
+            -- While a gap closer carries the player in (SpellQueue._LandingInFlight: Charge,
+            -- Intercept), "beyond" is the distance being closed, not proof: Thunder Clap would
+            -- flash in slot 1 for the flight and drop back on arrival. Always pass the time:
+            -- a nil clock clears the landing.
+            if SpellQueue._LandingInFlight and SpellQueue._LandingInFlight(GetTime()) then return false end
+            return true
+        end
         if within == nil then return nil end
-        return within
+        return within ~= false
     end
     if t == "cast" then
         -- The spell's current cast time in seconds, highest known rank, read fresh (a proc that
         -- makes it instant changes it between builds): GetSpellInfo castTime is plain. Unknown
         -- or secret is no opinion.
-        if not (g.id and BlizzardAPI.GetCastSeconds) then return nil end
-        return CompareOp(BlizzardAPI.GetCastSeconds(BlizzardAPI.GetDisplaySpellID(g.id)), g.op, g.n)
+        -- A required one (standing in for a stack count, Maelstrom Weapon) is not met unread.
+        local holds
+        if g.id and BlizzardAPI.GetCastSeconds then
+            holds = CompareOp(BlizzardAPI.GetCastSeconds(BlizzardAPI.GetDisplaySpellID(g.id)), g.op, g.n)
+        end
+        if holds == nil and g.required then return false end
+        return holds
     end
     if t == "swing" then
         -- Time to the next auto attack (Forever's PLAYER_SWING tracker): Rapid Fire just
@@ -1546,6 +1682,21 @@ local function GateVerdict(g, ctx)
         end
         if below == nil then
             if g.required then return false end
+            -- The player always has health to read, so when even that cannot be answered the
+            -- engine's threshold technique itself is blocked (a future patch), not this one
+            -- read, and every such condition is unknown all the time. Each resource is then
+            -- read where it rests: mana as plentiful (a low-mana entry such as Life Tap or
+            -- Evocation waits for the readable `starved` branch), rage as empty (a rage dump such
+            -- as Heroic Strike or Cleave is not offered), and the player's health as full.
+            -- Energy and the target's health keep "no opinion". Measured 2026-11-27 in the
+            -- simulator over every tree at levels 20, 40 and 60: +0.5% kill time on average,
+            -- against +7.5% with every condition open and +5.4% with every one not met.
+            if BlizzardAPI.IsThresholdGateAvailable and BlizzardAPI.IsThresholdGateAvailable() == false then
+                local resting
+                if t == "health" then resting = RESTS_BELOW.health
+                elseif t == "power" and g.res then resting = RESTS_BELOW[g.res] end
+                if resting ~= nil then return not ThresholdGateBlocks(g, resting) end
+            end
             return nil
         end
         return not ThresholdGateBlocks(g, below)
@@ -1573,7 +1724,13 @@ local function GateVerdict(g, ctx)
            and SpellDB.GetStackingMax and IsStackPayoffContext() then
             local maxStacks = SpellDB.GetStackingMax(g.id)
             if type(maxStacks) == "number" and maxStacks > g.n then
-                stackGate = {id = g.id, op = g.op, n = maxStacks}
+                -- One scratch gate per context table: this path must not allocate per build.
+                stackGate = ctx.stackScratch
+                if not stackGate then
+                    stackGate = {}
+                    ctx.stackScratch = stackGate
+                end
+                stackGate.id, stackGate.op, stackGate.n = g.id, g.op, maxStacks
             end
         end
         local holds
@@ -1737,8 +1894,7 @@ local function ProcGateBlocks(g, ctx)
         local occupied = BlizzardAPI.IsTotemSlotOccupied(g.slot)
         if occupied == nil or BlizzardAPI.IsSecretValue(occupied) then return false end
     elseif g.t == "dot" then
-        if not (BlizzardAPI.IsUnitHealthBelow and UnitExists("target")
-            and not (BlizzardAPI.IsTargetBoss and BlizzardAPI.IsTargetBoss())) then
+        if not (BlizzardAPI.IsUnitHealthBelow and UnitExists("target")) or DotFloorExempt() then
             return false
         end
     elseif g.t == "near" and not (SpellDB and SpellDB.IsTargetWithin) then
@@ -1760,7 +1916,8 @@ end
 --- Second return: a top-level "at least N points" gate is what blocks - more points
 --- are the prerequisite, so the builder that makes them should come first.
 --- Third return: a confirmed contextual veto that a proc glow must not override.
-local function SimcGateBlocks(gates, resCount, resName, resMax, skipResource, pointCap, skipRefresh, readCache, applicator)
+--- procVeto: evaluate the third return; only an entry showing a proc reads it.
+local function SimcGateBlocks(gates, resCount, resName, resMax, skipResource, pointCap, skipRefresh, readCache, applicator, procVeto)
     if not gates then return false, false end
     gateCtx.resCount, gateCtx.resName, gateCtx.resMax = resCount, resName, resMax
     gateCtx.skipResource, gateCtx.strict = skipResource and true or false, false
@@ -1777,7 +1934,7 @@ local function SimcGateBlocks(gates, resCount, resName, resMax, skipResource, po
                 pointsShort = true
             end
         end
-        if ProcGateBlocks(g, gateCtx) then procBlocked = true end
+        if procVeto and ProcGateBlocks(g, gateCtx) then procBlocked = true end
     end
     return blocked, pointsShort, procBlocked
 end
@@ -1913,13 +2070,23 @@ function SpellQueue._IsForeverOpener(spellID, simcRec, b)
     return IsLiveAttackableTarget()
 end
 
--- Requirements that only shorten a cast (castOnly) mean nothing before the pull.
+-- Requirements that only shorten a cast (castOnly) mean nothing before the pull. An `any` that
+-- holds one (Maelstrom Weapon's stacks, or the instant cast they make) is that same requirement.
+local function CastOnlyGate(g)
+    if g.castOnly then return true end
+    if g.t ~= "any" or not g.g then return false end
+    for i = 1, #g.g do
+        if g.g[i].castOnly then return true end
+    end
+    return false
+end
+
 local openerGates = {}
 function SpellQueue._OpenerGates(gates)
     wipe(openerGates)
     local n = 0
     for i = 1, #gates do
-        if not gates[i].castOnly then n = n + 1; openerGates[n] = gates[i] end
+        if not CastOnlyGate(gates[i]) then n = n + 1; openerGates[n] = gates[i] end
     end
     if n == #gates then return gates end
     if n == 0 then return nil end
@@ -1962,7 +2129,11 @@ function SpellQueue._KeepOneOpener(b, count)
         end
     end
     for k = 1, count do
-        if k ~= opener then normalRank[pullSlots[k]] = base[k] end
+        if k ~= opener then
+            local slot = pullSlots[k]
+            normalRank[slot] = base[k]
+            SpellQueue._placedRank[normalSpells[slot]] = base[k]   -- the key it now sorts with
+        end
     end
     b.pullOpenerID = normalSpells[pullSlots[opener]]
 end
@@ -2079,7 +2250,12 @@ local function HoldAutomaticBurst(spellID, b)
     end
     if not (SpellDB and SpellDB.IsPureSelfAura and BlizzardAPI.PeekBaseCooldownSeconds) then return false end
     local auraOk, selfBuff = pcall(SpellDB.IsPureSelfAura, spellID)
-    if not auraOk or BlizzardAPI.IsSecretValue(selfBuff) or selfBuff ~= true then return false end
+    -- An unreadable answer is no evidence either way. A pure buff on the pet (Bestial Wrath) is
+    -- held like one on the player.
+    if not auraOk or BlizzardAPI.IsSecretValue(selfBuff) then return false end
+    if selfBuff ~= true and not (SpellDB.IsPurePetAura and SpellDB.IsPurePetAura(spellID) == true) then
+        return false
+    end
     local cooldownOk, seconds = pcall(BlizzardAPI.PeekBaseCooldownSeconds, spellID)
     if not cooldownOk or BlizzardAPI.IsSecretValue(seconds)
        or type(seconds) ~= "number" or seconds < 120 then return false end
@@ -2195,11 +2371,16 @@ end
 SpellQueue._waitRank = {}
 -- displayID -> rank of each wait held only by its cooldown this build.
 SpellQueue._cooldownRank = {}
+-- displayID -> the rank each normal-bucket entry was sorted with this build (the slot 2
+-- forecast compares a cooldown wait against it on the same scale).
+SpellQueue._placedRank = {}
 -- A spender coming off cooldown within this many GCDs reserves its cost (the guides' "pool rage
 -- as Mortal Strike comes off cooldown", Thunder Clap in a pack). A module field, not a local:
 -- this chunk sits near Lua 5.1's 200-local cap.
 SpellQueue._RESERVE_GCDS = 2
 SpellQueue._reserveID = {}   -- scratch for _HoldForPriority, overwritten per power each build
+SpellQueue._holdBest = {}    -- scratch: power -> best (lowest) rank among its resource waits
+SpellQueue._holdSoon = {}    -- scratch: power -> rank of the best spender coming off cooldown
 
 --- A priority list means what it says on a shared resource too: a lower-priority spender does
 --- not take the resource a higher-priority one needs. Thunder Clap (20 rage) above Heroic
@@ -2214,8 +2395,10 @@ SpellQueue._reserveID = {}   -- scratch for _HoldForPriority, overwritten per po
 --- @return normalCount, cooldownCount
 function SpellQueue._HoldForPriority(normal, ranks, normalCount, waits, waitCount, sunk, tiers)
     local waitRank, cooldownRank = SpellQueue._waitRank, SpellQueue._cooldownRank
-    local best        -- power -> best (lowest) rank among its resource waits
-    local soonRank    -- power -> rank of the best spender coming off cooldown
+    local best, soonRank = SpellQueue._holdBest, SpellQueue._holdSoon
+    wipe(best)
+    wipe(soonRank)
+    local anyHold = false   -- either table has an entry
     local soonID = SpellQueue._reserveID   -- power -> that spender
     local window      -- the reserve horizon, read once a spender off cooldown asks for it
     for i = 1, waitCount do
@@ -2223,7 +2406,7 @@ function SpellQueue._HoldForPriority(normal, ranks, normalCount, waits, waitCoun
         if (tiers[id] or 1) == 1 and sunk[id] == "resource" and waitRank[id] then
             local power = SpellQueue._ContinuousCost(id)
             if power then
-                best = best or {}
+                anyHold = true
                 if not best[power] or waitRank[id] < best[power] then best[power] = waitRank[id] end
             end
         -- With a game pick (Retail) the game times its own pooling; the reserve is for lists alone.
@@ -2232,21 +2415,21 @@ function SpellQueue._HoldForPriority(normal, ranks, normalCount, waits, waitCoun
             window = window or SpellQueue._RESERVE_GCDS * SpellQueue._OneGCD()
             local power = SpellQueue._ContinuousCost(id)
             if power and BlizzardAPI.CooldownEndsWithin(id, window) == true then
-                soonRank = soonRank or {}
+                anyHold = true
                 if not soonRank[power] or cooldownRank[id] < soonRank[power] then
                     soonRank[power], soonID[power] = cooldownRank[id], id
                 end
             end
         end
     end
-    if not (best or soonRank) then return normalCount, waitCount end
+    if not anyHold then return normalCount, waitCount end
     local kept = 0
     for i = 1, normalCount do
         local id, rank = normal[i], ranks[i]
         local power, cost = SpellQueue._ContinuousCost(id)
-        local held = power and best and best[power] and rank > best[power]
+        local held = power and best[power] and rank > best[power]
         -- Held for a spender coming off cooldown only when both cannot be paid.
-        if not held and power and soonRank and soonRank[power] and rank > soonRank[power] then
+        if not held and power and soonRank[power] and rank > soonRank[power] then
             held = SpellQueue._AffordableWithin(soonID[power], window, cost) == false
         end
         if held then
@@ -2325,7 +2508,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
     -- 18-positional-argument era.
     local profile, blacklist = b.profile, b.blacklist
     local addedSpellIDs, recommendedSpells = b.addedSpellIDs, b.recommendedSpells
-    local spellCount, maxIcons, hideItems = b.spellCount, b.maxIcons, b.hideItems
+    local spellCount, maxIcons = b.spellCount, b.maxIcons
     local bypassProcs = b.effectiveBypassProcs
     local ctxArch, ctxRange, ctxRole = b.ctxArch, b.ctxRange, b.ctxRole
     local ctxExecute, ctxOutOfMelee, ctxDying = b.ctxExecute, b.ctxOutOfMelee, b.ctxDying
@@ -2414,7 +2597,6 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                 if displayID and formBase then addedSpellIDs[formBase] = true end
                 local alwaysShow = pinnedAlwaysShow[spellID]
                 if displayID and not SpellQueue._IsLeftOut(displayID, spellID, b)
-                   and not (hideItems and BlizzardAPI.IsItemSpell(displayID))
                    and (PassesRotationFilters(displayID, profile, formBase or spellID)
                         or (alwaysShow and BlizzardAPI.IsSpellAvailable(displayID))) then
                     -- The proc overlay is Blizzard's NeverSecret "press this now" signal,
@@ -2428,7 +2610,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     -- refunds too: isActive is false the moment any charge is banked.
                     local ready = BlizzardAPI.IsSpellReady(displayID)
                     if ready == false and not BlizzardAPI.HasGamePick() and BlizzardAPI.CooldownEndsWithin
-                       and BlizzardAPI.CooldownEndsWithin(displayID, SpellQueue._OneGCD()) == true then
+                       and SpellQueue._CooldownEndsByNextPress(displayID, b.now) == true then
                         ready = true
                     end
                     -- "Hold Until" dial (charged / points / percent): treat a held ability
@@ -2466,10 +2648,11 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     if (simcRec and simcRec.delegated) or IsSpenderSpell(displayID) then
                         starved = notEnough and true or false
                     end
-                    -- Affordable within one GCD: keeps its place, as a cooldown ending within one
-                    -- GCD does above, instead of yielding to a cheaper press for one GCD.
+                    -- Affordable by the time the player can next press: keeps its place, as a
+                    -- cooldown ending by then does above, instead of yielding to a cheaper press.
                     if starved and not BlizzardAPI.HasGamePick()
-                       and SpellQueue._AffordableWithin(displayID, SpellQueue._OneGCD()) == true then
+                       and SpellQueue._AffordableWithin(displayID,
+                           SpellQueue._NextActWindow(displayID, b.now)) == true then
                         starved = false
                     end
                     if b.weaponFillerID and SpellQueue._weaponFillers.dps[displayID] and notEnough then
@@ -2520,11 +2703,14 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     -- On a dying target a next-swing attack lands only with the swing; with that
                     -- swing more than a global cooldown away an instant finishes the target first.
                     -- And while another next-swing attack is queued, this one would only replace it.
-                    local swingLate = nextSwing and contextOrder ~= "off" and not SpellQueue._rotationIsCustom
+                    -- Whether a press can land is not an ordering choice: these sink any list's
+                    -- entry, as cooldown and range do; only exact order keeps it in place.
+                    local swingRules = nextSwing and contextOrder ~= "off"
+                    local swingLate = swingRules
                         and ((b.ctxDying == true and SpellQueue._SwingFarOff())
                              or (b.queuedSwingID ~= nil and b.queuedSwingID ~= displayID))
-                    local meleeUnconfirmed = nextSwing and contextOrder ~= "off"
-                        and not SpellQueue._rotationIsCustom and abilityRange ~= true
+                    local meleeUnconfirmed = swingRules
+                        and abilityRange ~= true
                         and not (abilityRange == nil and b.nearMeleeHint
                                  and ready == true and usable == true and not notEnough)
                     -- Keep a pull cue ahead of self buffs, but not ahead of a confirmed
@@ -2572,8 +2758,13 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     if pullSpell and gates then gates = SpellQueue._OpenerGates(gates) end
                     local gateBlocked, pointsShort, procGateBlocked = false, false, false
                     if simcRec then
+                        -- Last argument: the proc veto is read only by the proc bucket below,
+                        -- for a ready, affordable entry showing a proc.
                         gateBlocked, pointsShort, procGateBlocked = SimcGateBlocks(gates, resCount, resName, resMax,
-                            dialSet, PointGateCap(displayID, resName, ctxPointCap), alwaysShow, readCache, displayID)
+                            dialSet, PointGateCap(displayID, resName, ctxPointCap), alwaysShow, readCache, displayID,
+                            not bypassProcs and ready and not starved
+                                and (BlizzardAPI.IsSpellProcced(displayID)
+                                     or (b.spellbookProcs and b.spellbookProcs[displayID])))
                     elseif simcCtx == "st" and contextOrder ~= "off" and not SpellQueue._rotationIsCustom
                        and not alwaysShow and RotationImport and RotationImport.IsWideOnly
                        and RotationImport.IsWideOnly(displayID) then
@@ -2586,20 +2777,21 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     local leadBarred = leadsMode and spellID ~= pickID and displayID ~= pickDisplay
                         and (not simcRec or simcRec.delegated
                              or (HasPositiveBuffGate(simcRec.gates) and not windowUp))
+                    -- Every reason the press is barred that waiting on its cooldown or cost does
+                    -- not explain. The buckets below each add their own wait and range terms.
+                    local blocked = held or locLocked or missingResource or burstHeld or castBarred
                     local probeBucket
                     if runningToggle and displayID ~= b.weaponFillerID then
                         addedSpellIDs[spellID], addedSpellIDs[displayID] = nil, nil
                         probeBucket = "running"
                         b.droppedToggle = true
                     elseif not b.targetSetupID and ready == true and usable == true and not notEnough
-                       and not held and not locLocked and not missingResource and not burstHeld
-                       and not castBarred and not gateBlocked and not runningSwing
+                       and not blocked and not gateBlocked and not runningSwing
                        and abilityRange == true and SpellQueue._IsTargetSetupOpener(displayID, b) then
                         b.targetSetupID = displayID
                         probeBucket = "targetSetup"
                         anyTimeable = true
-                    elseif not bypassProcs and ready and not starved and not held and not locLocked
-                       and not castBarred and not missingResource and not burstHeld
+                    elseif not bypassProcs and ready and not starved and not blocked
                        and not meleeUnconfirmed and not runningSwing and not swingLate
                        and (not sinkCooldowns or not outOfRange)
                        and (not (b.spellbookProcOnly and b.spellbookProcOnly[displayID])
@@ -2623,9 +2815,10 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         addedSpellIDs[spellID], addedSpellIDs[displayID] = nil, nil
                     -- A pull opener is a hit nothing can push back, not a sustained filler:
                     -- the wand comparison resumes once combat starts.
-                    elseif b.weaponFillerID and not pullSpell and not starved and not held and not locLocked
-                       and not missingResource and not burstHeld and not gateBlocked and not castBarred
-                       and not outOfRange
+                    -- The chosen weapon's range was settled for this build when it was chosen
+                    -- (a shot just fired reads out of range for a frame).
+                    elseif b.weaponFillerID and not pullSpell and not starved and not blocked
+                       and not gateBlocked and (not outOfRange or displayID == b.weaponFillerID)
                        and (not leadBarred or displayID == AUTO_ATTACK_SPELL or displayID == 5019 or displayID == 75)
                        and SpellQueue._AddWeaponFiller(displayID, rankOf(spellID, simcRec), ready, simcRec, b) then
                         probeBucket = "filler"
@@ -2634,12 +2827,11 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                        and SpellQueue._BuffUpBeyondFight(simcRec.gates, readCache) then
                         addedSpellIDs[spellID], addedSpellIDs[displayID] = nil, nil
                         probeBucket = "buffUp"
-                    elseif sinkCooldowns and (not ready or starved or held or locLocked or missingResource or burstHeld
+                    elseif sinkCooldowns and (not ready or starved or blocked
                            or runningSwing   -- running/queued: shown with its timer
                            or meleeUnconfirmed
                            or swingLate
                            or gateBlocked
-                           or castBarred
                            or (outOfRange and not positioningOpener and not pullSpell)
                            or (not alwaysShow and readCache.DotActive(displayID))) then
                         -- On cooldown / uncastable / DoT already live on target: sink to
@@ -2651,16 +2843,33 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         -- "resource": ready and waiting only on its cost (see _OrderResourceWaits).
                         -- A blocked condition (Heroic Strike's own rage threshold above its cost)
                         -- is not a cost: that wait does not lead when the cost is met.
-                        if starved and ready == true and not (held or locLocked or missingResource
-                           or burstHeld or castBarred or outOfRange or runningSwing or gateBlocked) then
+                        if starved and ready == true
+                           and not (blocked or outOfRange or runningSwing or gateBlocked) then
+                            -- Ranked as it will sort once affordable: a lead-barred entry
+                            -- does not hold cheaper spenders back for a place it will not take.
                             sunkSet[displayID] = "resource"
                             SpellQueue._waitRank[displayID] = rankOf(spellID, simcRec)
+                                + (leadBarred and LEAD_BARRED_PENALTY or 0)
                         else
                             sunkSet[displayID] = true
-                            if not ready and not (starved or held or locLocked or missingResource or burstHeld
-                               or castBarred or outOfRange or runningSwing or gateBlocked
-                               or meleeUnconfirmed or swingLate) then
+                            if not ready and not (starved or blocked or outOfRange or runningSwing
+                               or gateBlocked or meleeUnconfirmed or swingLate) then
                                 SpellQueue._cooldownRank[displayID] = rankOf(spellID, simcRec)
+                                    + (leadBarred and LEAD_BARRED_PENALTY or 0)
+                                -- A cooldown confirmed to outlast the reserve window (two GCDs,
+                                -- the question _HoldForPriority asks) is not what comes next: it
+                                -- trails the waits that may clear sooner, in a tier of its own ahead
+                                -- of the condition waits (it still clears by waiting). Before, waits kept list
+                                -- order, so Bloodrage with most of a minute left sat behind WAIT
+                                -- ahead of the Shield Block that led next (2026-11-29 captures:
+                                -- the entry behind WAIT matched the next lead in 0 of 20 waits).
+                                -- Lists alone, and an unknown answer keeps its place.
+                                if contextOrder ~= "off" and not BlizzardAPI.HasGamePick()
+                                   and BlizzardAPI.CooldownEndsWithin
+                                   and BlizzardAPI.CooldownEndsWithin(displayID,
+                                       SpellQueue._RESERVE_GCDS * SpellQueue._OneGCD()) == false then
+                                    unavailableTier[displayID] = 2
+                                end
                             end
                         end
                         SpellQueue._NoteAuraClock(displayID, simcRec and simcRec.gates, readCache)
@@ -2668,8 +2877,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         -- of an actionable spell or when melee reach is unknown.
                         if BlizzardAPI.IsForever() and contextOrder ~= "off" and b.ctxOutOfMelee
                            and SpellDB.IsForeverRangedFiller(displayID) and ready == false
-                           and usable == true and not notEnough and not held and not locLocked
-                           and not missingResource and not gateBlocked and not castBarred
+                           and usable == true and not notEnough and not blocked and not gateBlocked
                            and abilityRange == true
                            and not runningSwing
                            and IsLiveAttackableTarget() then
@@ -2683,8 +2891,8 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         -- trails the cooldown and cost waits that do: slot 1 names what comes next.
                         if contextOrder ~= "off"
                            and ((held and (holdPoints[spellID] or holdPoints[displayID]))
-                                or missingResource or pointsShort or castBarred or gateBlocked) then
-                            unavailableTier[displayID] = 2
+                                or missingResource or castBarred or gateBlocked) then
+                            unavailableTier[displayID] = 3
                         end
                         -- No game pick only (Forever): the list leads there, so slot 1 is the
                         -- first sunk entry when nothing is ready. Wasted presses trail waits.
@@ -2701,7 +2909,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                                 -- conditions and short of a cost, it waits like any other.
                                 or (simcRec and simcRec.w and gateBlocked)
                                 or (not alwaysShow and readCache.DotActive(displayID))) then
-                            unavailableTier[displayID] = 3
+                            unavailableTier[displayID] = 4
                         end
                     else
                         normalCount = normalCount + 1
@@ -2727,6 +2935,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                             end
                             b.pullOpenerID = displayID
                         end
+                        SpellQueue._placedRank[displayID] = normalRank[normalCount]
                         if not leadBarred then anyTimeable = true end
                     end
                     if queueProbeEnabled then
@@ -2832,10 +3041,11 @@ local function CategorizeAndAssembleRotation(rotationList, b)
     end
     b.foreverWaitEligible = BlizzardAPI.IsForever() and sinkCooldowns and contextOrder ~= "off"
         and spellCount == 0 and (cooldownCount > 0 or b.droppedToggle == true)
-    -- Regeneration/cooldown waits precede unmet class-resource prerequisites. Wasted
-    -- presses (an active buff/DoT, a running Attack, or a range failure) trail both.
+    -- Cost and short cooldown waits, then long cooldowns, then unmet class-resource
+    -- prerequisites. Wasted presses (an active buff/DoT, a running Attack, or a range failure)
+    -- trail them all.
     SpellQueue._OrderResourceWaits(cooldownSpells, cooldownCount, unavailableTier, sunkSet)
-    for pass = 1, 3 do
+    for pass = 1, 4 do
         for i = 1, cooldownCount do
             if spellCount >= maxIcons then break end
             local id = cooldownSpells[i]
@@ -2876,6 +3086,10 @@ end
 --- survives into the next fight (evade-reset mobs return at full health).
 function SpellQueue._ClearSituationMemory()
     executeLatch = false
+    -- What an out-of-combat build would reset (_StageContext, the weapon comparison): with
+    -- the queue hidden out of combat no such build runs.
+    targetFightStartedAt, combatStartedAt = nil, nil
+    if SpellQueue._ResetWeaponPhase then SpellQueue._ResetWeaponPhase() end
     SpellQueue.ResetNearMeleeHint()
     if FightWindow then FightWindow.Reset() end
 end
@@ -2883,10 +3097,10 @@ end
 --- New target: whatever the old one revealed about its health no longer applies.
 function SpellQueue.OnTargetChanged()
     executeLatch = false
-    SpellQueue.NoteLeadEvent()
     if SpellQueue._ResetWeaponPhase then SpellQueue._ResetWeaponPhase() end
     targetFightStartedAt = nil
     SpellQueue.ResetNearMeleeHint()
+    if SpellQueue._ClearLanding then SpellQueue._ClearLanding() end   -- a charge was at the old target
     if FightWindow then FightWindow.TargetChanged() end
 end
 
@@ -3148,7 +3362,6 @@ SpellQueue._PassesRotationFilters = PassesRotationFilters
 SpellQueue._HeldByUserHold = HeldByUserHold
 SpellQueue._IsLiveAttackableTarget = IsLiveAttackableTarget
 SpellQueue._CostsMana = CostsMana
-SpellQueue._GatesConfirmed = GatesConfirmed
 SpellQueue._PlaceQueueSpell = PlaceQueueSpell
 SpellQueue._PushbackRead = PushbackRead
 SpellQueue._PushbackReady = PushbackReady
@@ -3274,7 +3487,7 @@ end
 function SpellQueue._StageFightEndRefresh(b, rotationList)
     lastCtx.fightEndRefreshID = nil
     if not (b.inCombat and b.ctxDying == true and BlizzardAPI.IsForever())
-       or BlizzardAPI.HasGamePick() or SpellQueue._rotationIsCustom or b.contextOrder == "off"
+       or SpellQueue._rotationIsCustom or b.contextOrder == "off"
        or not (rotationList and RotationImport and RotationImport.GetEntry) then return end
     if not IsLiveAttackableTarget() then return end
     local fightAge = combatStartedAt and b.now and b.now - combatStartedAt
@@ -3466,72 +3679,28 @@ function SpellQueue.IsSafeLead(spellID)
     return safeLeadID ~= nil and spellID == safeLeadID
 end
 
---- Incumbent advantage for the first slot (the stable output principle). The queue is rebuilt
---- many times a second, and a read that flickers for a build or two (a cost met and lost, an
---- enemy entering and leaving the count, a target at the edge of melee) used to change the
---- first slot each time. With the hold, once the build's first slot differs from the shown one
---- it must keep differing for the hold time before the shown one gives way. Released at once
---- by what matters: the player's own cast or a new target (SpellQueue.NoteLeadEvent), a proc
---- on the challenger, the shown entry leaving the queue, and the end of combat. Lists alone:
---- with a game pick the first slot is the game's.
---- TRIAL: off unless profile.leadHoldSeconds is a positive number, while its effect on flips
---- per press is measured (the stability capture marks held builds as leadHeld).
-SpellQueue._leadHold = {}
-SpellQueue._LEAD_EVENT_SECONDS = 0.5   -- how long an event keeps releasing the next change
-
-function SpellQueue.NoteLeadEvent()
-    SpellQueue._leadHold.eventAt = GetTime()
-end
-
-function SpellQueue._StageLeadHold(b)
-    local hold = SpellQueue._leadHold
-    local lead, now = lastSpellIDs[1], b.now
-    local seconds = b.profile and b.profile.leadHoldSeconds
-    lastCtx.leadHeld = nil
-    local held = false
-    if type(seconds) == "number" and seconds > 0 and b.inCombat and type(now) == "number"
-       and lead ~= nil and hold.shown ~= nil and lead ~= hold.shown and not BlizzardAPI.HasGamePick() then
-        local at
-        for i = 2, #lastSpellIDs do
-            if lastSpellIDs[i] == hold.shown then at = i break end
-        end
-        local eventAt = hold.eventAt
-        hold.lostAt = hold.lostAt or now
-        held = at ~= nil and now - hold.lostAt < seconds
-            and not (eventAt ~= nil and now - eventAt <= SpellQueue._LEAD_EVENT_SECONDS)
-            and not (lead > 0 and BlizzardAPI.IsSpellProcced and BlizzardAPI.IsSpellProcced(lead) == true)
-        if held then
-            -- The shown entry keeps the first slot and the challenger follows.
-            table.remove(lastSpellIDs, at)
-            table.insert(lastSpellIDs, 1, hold.shown)
-            lastCtx.leadHeld = true
-        end
-    end
-    if not held then hold.shown, hold.lostAt = lead, nil end
-end
-
 --- Stage H - finalize: blank-episode bookkeeping, pet-summon dedup, and the
 --- copy into lastSpellIDs (the shared return buffer).
 function SpellQueue._StageForeverWait(b)
     local queue = b.recommendedSpells
-    local function queuedSwingAt()
-        for i = 1, b.spellCount do
-            local id = queue[i]
-            if type(id) == "number" and id > 0 and SpellDB.NEXT_SWING_SPELLS
-               and SpellDB.NEXT_SWING_SPELLS[id] and BlizzardAPI.RunningAutoSwing(id) == 0 then
-                return i
-            end
-        end
-    end
     -- A running weapon that out-damages every spell led the queue: keep attacking, unless a
     -- queued next-swing attack is in progress. A later stage that changed the lead stands.
     if b.toggleLeadWait and queue[1] == b.toggleLeadNext then
-        local at = queuedSwingAt()
-        if at then
+        for at = 1, b.spellCount do
             local id = queue[at]
-            for i = at, 2, -1 do queue[i] = queue[i - 1] end
-            queue[1] = id
-            return
+            if type(id) == "number" and id > 0 and SpellDB.NEXT_SWING_SPELLS
+               and SpellDB.NEXT_SWING_SPELLS[id] and BlizzardAPI.RunningAutoSwing(id) == 0 then
+                for i = at, 2, -1 do queue[i] = queue[i - 1] end
+                queue[1] = id
+                return
+            end
+        end
+        -- This build's forecast (_StageNextPress) keeps slot 2 behind the wait when it will
+        -- lead over the weapon once ready; otherwise it follows the spell it was judged against.
+        local nextID = b.nextPressID
+        if nextID and queue[2] == nextID and SpellQueue._SpellBeatsWeapon
+           and SpellQueue._SpellBeatsWeapon(nextID, b) ~= false then
+            queue[1], queue[2] = nextID, queue[1]
         end
         PlaceQueueSpell(b, SpellQueue.WAIT_SENTINEL, 1)
         b.foreverWaiting = true
@@ -3566,6 +3735,9 @@ function SpellQueue._StageForeverWait(b)
     for i = 1, b.spellCount do
         if not sunkSet[queue[i]] then return end
     end
+    -- This build's forecast (_StageNextPress: the opener on the next target) keeps slot 2
+    -- behind the wait.
+    if b.nextPressID and queue[2] == b.nextPressID then queue[1], queue[2] = queue[2], queue[1] end
     local count = math.min(b.spellCount + 1, b.maxIcons)
     for i = count, 2, -1 do queue[i] = queue[i - 1] end
     queue[1] = SpellQueue.WAIT_SENTINEL
@@ -3607,7 +3779,8 @@ function SpellQueue._StageFinalize(b)
         -- Done here rather than in the filter because "is one already queued" is a property of
         -- the queue, not of the spell. Keeping the FIRST preserves the engine's own pick.
         local haveSummon = false
-        local preparationFamilies = {}
+        local preparationFamilies = SpellQueue._preparationFamilies   -- pooled, below
+        wipe(preparationFamilies)
         -- Attack behind a lead whose own button starts melee (/startattack in its macro) is the
         -- same press: pressing the lead starts the swing. Attack as the lead is a real choice,
         -- and so is Attack behind a sunk lead (unaffordable or waiting): that lead is not the
@@ -3635,11 +3808,11 @@ function SpellQueue._StageFinalize(b)
             end
         end
     end
-    SpellQueue._StageLeadHold(b)
     -- Last, so the candidate judges the finished queue.
     SpellQueue._ApplySafeLead(b)
     SpellQueue._NoteAttackKeySpell()
 end
+SpellQueue._preparationFamilies = {}   -- scratch for _StageFinalize, wiped per build
 
 -- Attack's key: the first other queued ability whose own bound button starts melee
 -- (/startattack in its macro), ready or not, so pressing it starts the swing and keeps the
@@ -3678,18 +3851,21 @@ function SpellQueue._StageResolveSource(b)
     if not cachedRotationList then
         local useCustom = false
         if cachedAddon and cachedAddon.db and cachedAddon.db.profile then
-            local cqProfile = cachedAddon.db.profile.customQueue
-            local specKey = SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
-            if specKey and cqProfile and cqProfile[specKey]
-               and cqProfile[specKey].enabled and cqProfile[specKey].spells
-               and #cqProfile[specKey].spells > 0 then
+            -- The list is re-read on every invalidation, a talent change among them: a tree
+            -- the player has not built a list for yet gets its copy here, before the read.
+            local profile = cachedAddon.db.profile
+            local cq
+            if SpellDB and SpellDB.GetCustomList then
+                SpellDB.EnsureCustomList(profile)
+                cq = SpellDB.GetCustomList(profile)
+            end
+            if cq and cq.enabled and cq.spells and #cq.spells > 0 then
                 -- Copy the user's custom spell list as the rotation source.
                 -- Variant normalization: a stored ID the player doesn't literally know
                 -- (talent swapped away, or an override ID captured under another build)
                 -- would silently fail IsSpellAvailable and vanish from the queue.
                 -- ResolveKnownSpellID picks the first KNOWN form (stored/override/base);
                 -- never write back - the user's stored list stays theirs.
-                local cq = cqProfile[specKey]
                 cachedRotationList = {}
                 wipe(formEntryBase)
                 for i, sid in ipairs(cq.spells) do
@@ -3953,26 +4129,10 @@ function SpellQueue._StagePrimary(b)
     -- burst-cue signals, and the stale-CD oracle keep consuming it - it just stops
     -- being displayed or claiming a slot, so the first eligible list entry
     -- surfaces at position 1. The wait sentinel is skipped with it: with the list
-    -- leading there is always a next-best suggestion to show. The dot-spread
-    -- arrow is a slot-1-is-AC concept, so it sleeps in this mode too.
+    -- leading there is always a next-best suggestion to show.
     local leadMode = SpellQueue.LeadMode(profile)
     local myListLeads = leadMode == "mylist"
     b.leadMode = leadMode
-
-    -- Spread-DoT signal: AC re-recommends a maintained DoT that's already live on
-    -- the current target (outside its refresh window), which means it wants the DoT
-    -- on OTHER targets. IsDotActiveOnCurrentTarget returns false during the pandemic
-    -- window, so a genuine refresh-this-target pick does not trigger the arrow.
-    dotSpreadActive = false
-    if not myListLeads and profile.showDotSpreadArrow == true and primarySpellID and primarySpellID > 0
-       and DotTracker and DotTracker.IsDotActiveOnCurrentTarget
-       and SpellDB and SpellDB.IsTargetDot then
-        local pd = BlizzardAPI.GetDisplaySpellID(primarySpellID)
-        if (SpellDB.IsTargetDot(primarySpellID) or SpellDB.IsTargetDot(pd))
-           and DotTracker.IsDotActiveOnCurrentTarget(pd) then
-            dotSpreadActive = true
-        end
-    end
 
     -- Consume AC's pick as readiness evidence, but recheck pet recovery before display:
     -- Call Pet can remain the pick while the pet needs Revive Pet.
@@ -3989,11 +4149,7 @@ function SpellQueue._StagePrimary(b)
         -- Slot 1 belongs to the list (or the gap-closer injection); the AC pick
         -- was consumed above as adviser and is deliberately not inserted.
     elseif primarySpellID and primarySpellID > 0 then
-        -- Forever can pick Attack while the target is beyond melee reach. Suppress only
-        -- on a confirmed out-of-range read so the next rotation suggestion can lead instead.
-        local outOfRangeAttack = BlizzardAPI.IsForever()
-            and primarySpellID == AUTO_ATTACK_SPELL
-            and BlizzardAPI.SpellInRange(AUTO_ATTACK_SPELL, "target") == false
+        -- Retail only: with no game pick (Forever) LeadMode is always "mylist".
         -- Caster filler treats a melee/form pick like a blacklisted one: the
         -- highlight lookahead below supplies AC's next-best suggestion.
         local casterSuppressed = SpellQueue.IsCasterSuppressedPick(primarySpellID, profile)
@@ -4001,7 +4157,6 @@ function SpellQueue._StagePrimary(b)
         local displaySpellID
         if petPick then displaySpellID = ClaimSpellID(petPick, addedSpellIDs) end
         if displaySpellID
-           and not outOfRangeAttack
            and not casterSuppressed
            and not (precombatEngine and precombatEngine.IsPreparationFamilySatisfied
                     and precombatEngine.IsPreparationFamilySatisfied(displaySpellID))
@@ -4125,11 +4280,11 @@ function SpellQueue.GetCurrentSpellQueue()
     wipe(unavailableTier)
     wipe(SpellQueue._waitRank)
     wipe(SpellQueue._cooldownRank)
+    wipe(SpellQueue._placedRank)
     if queueProbeEnabled then
         wipe(queueProbeEntries)
     end
     local maxIcons = SpellQueue.GetEffectiveMaxIcons(profile)
-    local hideItems = profile.hideItemAbilities
 
     -- Per-build context: pooled, wiped, threaded through the build stages.
     -- Stages read their inputs from b and mutate it (b.spellCount especially).
@@ -4142,7 +4297,7 @@ function SpellQueue.GetCurrentSpellQueue()
     -- the opener replaces when combat ends (2026-11-23 capture: two first-slot changes per kill).
     b.betweenPulls = not inCombat or (BlizzardAPI.IsForever() and not IsLiveAttackableTarget())
     b.addedSpellIDs, b.recommendedSpells = addedSpellIDs, recommendedSpells
-    b.maxIcons, b.hideItems, b.bypassProcs = maxIcons, hideItems, bypassProcs
+    b.maxIcons, b.bypassProcs = maxIcons, bypassProcs
     b.spellCount = 0
 
     -- Position 1: Blizzard's primary suggestion. A full blacklist entry hides it here too
@@ -4155,7 +4310,6 @@ function SpellQueue.GetCurrentSpellQueue()
     SpellQueue._StageResolveSource(b)  -- D: rotation source (fills cachedRotationList)
     SpellQueue._StageContext(b)        -- E: context inference (fills b.ctx*)
     SpellQueue._StageTail(b)           -- F: tail ordering + assembly over positions 2+
-    SpellQueue._StagePushback(b, cachedRotationList)
     SpellQueue._StageFightEndRefresh(b, cachedRotationList)
     SpellQueue._StageRangedFiller(b, cachedRotationList) -- a target holding range: no slow filler
     SpellQueue._StageOnTheMove(b)      -- moving: attacks castable on the move come first
@@ -4165,6 +4319,9 @@ function SpellQueue.GetCurrentSpellQueue()
     SpellQueue._StageForeverWait(b)    -- no actionable Forever entry: reserve slot 1 for WAIT
     SpellQueue._StageEfficiency(b)     -- opt-in low-mana finishing policy
     SpellQueue._StageFinalize(b)       -- H: blank bookkeeping, dedup, copy-out
+    -- Out of combat: a shown spell on no action bar leads (SpellQueueBars.lua). After the
+    -- copy-out, so it only ever moves an entry the finished queue kept.
+    if SpellQueue._StageMissingBar then SpellQueue._StageMissingBar(b, lastSpellIDs) end
     if AuraClock then AuraClock.EndQueueHolds() end
     return lastSpellIDs
 end
@@ -4176,12 +4333,6 @@ end
 --- Cached visibility verdict from last queue build - avoids re-evaluating per render frame.
 function SpellQueue.ShouldShowQueue()
     return lastShouldShowQueue
-end
-
---- True when the position-1 pick is a DoT already live on the target (spread cue).
---- UIRenderer shows the "switch target" arrow on slot 1 when this is set.
-function SpellQueue.IsDotSpreadActive()
-    return dotSpreadActive
 end
 
 --- Last build's context (post latch/sticky). Diagnostic only (/jac inspect rank).
@@ -4356,6 +4507,7 @@ function SpellQueue.OnSpellsChanged()
     wipe(spenderCache)
     wipe(SpellQueue._continuousCost)
     wipe(tieredSpenderCache)
+    wipe(SpellQueue._noPointCost)
     -- Burst-cue trigger set bakes in talent-resolved IDs; rebuild on talent change.
     cachedBurstTriggers = nil
     -- SimC rank lookup bakes in talent-dependent override resolution. Invalidate
@@ -4368,6 +4520,13 @@ function SpellQueue.OnSpellsChanged()
     SpellQueue.ForceUpdate()
 end
 
+--- Gear changed: a cast-only buff that came from the old gear (an engraving) may be gone. It
+--- is noted again the next time it is seen. The full invalidation below releases it too, so
+--- the gear handler's existing call is enough; this is the direct hook.
+function SpellQueue.OnEquipmentChanged()
+    wipe(castOnlyBuffSeen)
+end
+
 -- Invalidate the cached rotation list - called on RotationSpellsUpdated, SPELLS_CHANGED,
 -- options changes, and (with keepSetupIfUnchanged) every target swap. The next build
 -- re-fetches the list; tracking registrations are cleared and rebuilt inside the cold
@@ -4377,6 +4536,9 @@ function SpellQueue.InvalidateRotationCache(keepSetupIfUnchanged)
     cachedRotationList = nil
     if not keepSetupIfUnchanged then
         rotationSetupForced = true
+        -- Gear, talents, profile or options changed: a cast-only buff seen earlier may no
+        -- longer be obtainable. It is noted again when seen.
+        wipe(castOnlyBuffSeen)
     end
 end
 

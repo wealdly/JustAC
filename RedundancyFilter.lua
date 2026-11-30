@@ -231,6 +231,7 @@ local function BuildAuraTiming(dur, exp, count)
         expirationTime = exp,
         count = count or 1,
         halfwayThreshold = halfwayThreshold,
+        readAt = GetTime(),   -- when this reading was taken (IsInPandemicWindow)
     }
 end
 
@@ -283,8 +284,16 @@ local GetCachedSpellInfo = BlizzardAPI and BlizzardAPI.GetCachedSpellInfo or fun
 -- Preserve trusted out-of-combat snapshot while in combat to avoid gaps caused by secret values
 -- Preserve instanceToSpellMap always - it's our combat-safe aura identity resolution
 function RedundancyFilter.InvalidateCache()
-    wipe(cachedAuras)
-    lastAuraCheck = 0
+    -- Empty the three subtables in place: wiping the parent dropped them, and the next
+    -- refresh then allocated three new ones per invalidation (up to 10Hz in combat).
+    if cachedAuras.byID then
+        wipe(cachedAuras.byID)
+        wipe(cachedAuras.byName)
+        wipe(cachedAuras.auraInfo)
+    end
+    cachedAuras.hasSecrets, cachedAuras.complete = nil, nil
+    -- Never fresh, whatever GetTime() reads: the subtables' presence no longer says "stale".
+    lastAuraCheck = -math.huge
 
     -- Only invalidate trusted cache and instance maps when out of combat
     -- In combat, keep the pre-combat snapshot and instance maps intact
@@ -717,7 +726,6 @@ RefreshAuraCache = function()
     
     -- Keep the three subtables permanent (wipe contents, not identity): recreating
     -- them allocated three tables per rebuild, at up to 10Hz during aura churn.
-    -- (Invalidation elsewhere may still full-wipe cachedAuras; the nil branch rebuilds.)
     if cachedAuras.byID then
         wipe(cachedAuras.byID)
         wipe(cachedAuras.byName)
@@ -871,20 +879,22 @@ RefreshAuraCache = function()
     
     -- If out of combat and we got clean data (no secrets), save as trusted cache
     if not inCombat and cachedAuras.complete then
-        wipe(trustedOutOfCombatCache)
-        trustedOutOfCombatCache.byID = {}
-        trustedOutOfCombatCache.byName = {}
-        trustedOutOfCombatCache.auraInfo = {}
-        for k, v in pairs(cachedAuras.byID) do trustedOutOfCombatCache.byID[k] = v end
-        for k, v in pairs(cachedAuras.byName) do trustedOutOfCombatCache.byName[k] = v end
-        for k, v in pairs(cachedAuras.auraInfo) do 
-            trustedOutOfCombatCache.auraInfo[k] = {
-                duration = v.duration,
-                expirationTime = v.expirationTime,
-                count = v.count,
-                halfwayThreshold = v.halfwayThreshold  -- Pre-calculated threshold (safe for in-combat comparison)
-            }
+        -- Reuse the snapshot's subtables when it has them, and share the timing records: a
+        -- record is never written after BuildAuraTiming, so a copy per buff per scan bought
+        -- nothing (the pre-calculated halfwayThreshold rides along, safe to compare in combat).
+        local trusted = trustedOutOfCombatCache
+        local trustedByID, trustedByName, trustedInfo = trusted.byID, trusted.byName, trusted.auraInfo
+        if trustedByID and trustedByName and trustedInfo then
+            wipe(trustedByID)
+            wipe(trustedByName)
+            wipe(trustedInfo)
+        else
+            trustedByID, trustedByName, trustedInfo = {}, {}, {}
+            trusted.byID, trusted.byName, trusted.auraInfo = trustedByID, trustedByName, trustedInfo
         end
+        for k, v in pairs(cachedAuras.byID) do trustedByID[k] = v end
+        for k, v in pairs(cachedAuras.byName) do trustedByName[k] = v end
+        for k, v in pairs(cachedAuras.auraInfo) do trustedInfo[k] = v end
         lastTrustedCacheTime = now
         
         -- Out of combat, we have authoritative data - prune stale entries.
@@ -930,14 +940,39 @@ end
 -- the memory must not either. Spells with no cooldown (raid buffs, forms) stay latched.
 -- ponytail: a buff that outlasts its cooldown (a 60s barrier on a 25s cooldown) is re-offered
 -- early; key on the aura's static duration if that shows in play.
+-- One buff-window read per spell per frame: the latch is asked twice per spell in a build
+-- (HasBuffBySpellID, IsInPandemicWindow) and every queue build after the grace.
+local windowDownAt, windowDown = {}, {}
+local function BuffWindowSaysDown(spellID, now)
+    if windowDownAt[spellID] == now then return windowDown[spellID] end
+    local id = R1(spellID)
+    local seconds = SpellDB and SpellDB.GetSelfAuraSeconds and SpellDB.GetSelfAuraSeconds(id)
+    local ok, active, grade = pcall(BlizzardAPI.GetBuffWindowEvidence, id, seconds)
+    local down = ok and active == false and grade ~= "none"
+    windowDownAt[spellID], windowDown[spellID] = now, down
+    return down
+end
+
 local function ActivationLive(spellID)
     local at = inCombatActivations[spellID]
     if not at then return false end
-    if (GetTime() - at) > ACTIVATION_PICK_GRACE
-       and BlizzardAPI.PeekBaseCooldownSeconds and BlizzardAPI.PeekBaseCooldownSeconds(spellID) > 0
+    local now = GetTime()
+    if now - at <= ACTIVATION_PICK_GRACE then return true end
+    if BlizzardAPI.PeekBaseCooldownSeconds and BlizzardAPI.PeekBaseCooldownSeconds(spellID) > 0
        and BlizzardAPI.IsSpellOnCooldown and not BlizzardAPI.IsSpellOnCooldown(spellID)
        -- a charge still recharging is a cooldown too (the ignore-GCD read misses it)
        and BlizzardAPI.IsSpellAtMaxCharges and BlizzardAPI.IsSpellAtMaxCharges(spellID) then
+        inCombatActivations[spellID] = nil
+        return false
+    end
+    -- No game pick (WoW Forever): nothing above ever ends a buff with no cooldown, so one cast
+    -- read as "already active" for the rest of the fight (measured 2026-11-27: Slice and Dice
+    -- never came back after it ran out). Follow the queue's own buff window instead, the same
+    -- one its buff gates read: real evidence first (form, Cooldown Manager icon, swing speed,
+    -- a removal seen), else our cast plus the buff's data duration. A "down" from any of them
+    -- ends the latch; with no evidence and no known duration it is kept as before.
+    if BlizzardAPI.GetBuffWindowEvidence and not (BlizzardAPI.HasGamePick and BlizzardAPI.HasGamePick())
+       and BuffWindowSaysDown(spellID, now) then
         inCombatActivations[spellID] = nil
         return false
     end
@@ -976,6 +1011,13 @@ local function IsInPandemicWindow(spellID)
         return true  -- No aura info and not tracked → allow
     end
     
+    -- A reading taken before our latest cast describes the application that cast replaced
+    -- (a refresh in combat brings no readable timing), so it yields to the cast, as above.
+    local castAt = inCombatActivations[spellID]
+    if castAt and info.readAt and castAt > info.readAt and ActivationLive(spellID) then
+        return false
+    end
+
     local duration = info.duration
     local expirationTime = info.expirationTime
     
@@ -1313,9 +1355,13 @@ function RedundancyFilter.IsSpellRedundant(spellID, profile, isDefensiveCheck)
     -- spell's group is redundant until that cast resolves; the hold is bounded by the
     -- cast itself. With a dual-slot talent (two lethals) this delays a LEGITIMATE next
     -- demand by those same few seconds - the cheap direction; it reappears at cast end.
-    local castGroup = MaintainedGroupOfCast()
-    if castGroup and castGroup[R1(spellID)] then
-        return true, "same buff group as the application in flight"
+    -- Only a group member can match, so the cast is read for those alone.
+    local grp = MAINTAINED_GROUP_OF[R1(spellID)]
+    if grp then
+        local castGroup = MaintainedGroupOfCast()
+        if castGroup and castGroup[R1(spellID)] then
+            return true, "same buff group as the application in flight"
+        end
     end
     -- Same rule for the settle window AFTER the cast: a group with a freshly-applied
     -- member (PrecombatEngine's applied-latch) keeps its siblings out of the queue while
@@ -1332,7 +1378,6 @@ function RedundancyFilter.IsSpellRedundant(spellID, profile, isDefensiveCheck)
     if PE and PE.IsClassBuffFresh and PE.IsClassBuffFresh(spellID) then
         return true, "just applied - waiting for the buff to register"
     end
-    local grp = MAINTAINED_GROUP_OF[R1(spellID)]
     if grp and PE and PE.IsClassBuffFresh then
         for id in pairs(grp) do
             if PE.IsClassBuffFresh(id) then

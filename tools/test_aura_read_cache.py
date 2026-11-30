@@ -138,7 +138,7 @@ def runtime(forever=True):
             GetCooldownViewerCooldownInfo=function(cid) return info[cid] end,
         }
         BuffIconCooldownViewer={
-            IsShown=function() return viewerShown end,
+            IsShown=function() return viewerShown end, IsVisible = function() return viewerShown end,
             itemFramePool={EnumerateActive=function()
                 local i=0
                 return function() i=i+1;return items[i] end

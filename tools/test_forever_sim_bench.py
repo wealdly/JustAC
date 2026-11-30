@@ -117,6 +117,11 @@ def main():
         handle.write(sample)
     kills = bench.recorded_kills(handle.name)
     assert kills == [{"name": "Harvest Watcher", "levels": [14, 15], "elite": False, "plvl": 14, "seconds": 34.6}], kills
+    # A kill that recorded the mob's own level when engaged uses that level alone.
+    with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False, encoding="utf-8") as handle:
+        handle.write(sample.replace('["d"] = 34.6,', '["d"] = 34.6,\n["mlvl"] = 15,\n["pcls"] = "WARRIOR",'))
+    kills = bench.recorded_kills(handle.name)
+    assert kills[0]["levels"] == [15], kills
     assert bench.calibration_factor([1.2, 1.4, 1.0, 1.3], 0.75) == 1.3, "the 75% point, nearest rank"
     assert bench.calibration_factor([1.2], 0.75) == 1.2 and bench.calibration_factor([1.0, 2.0], 0.5) == 1.0
     bench.HEALTH["by_gap"] = {-3: 0.5, 1: 2.0}
@@ -280,7 +285,9 @@ def main():
     fast, said = even.dot(Conv, rend, "absent")
     assert str(("health", ">=", 70)) in str(fast) and "70" in said, said
     slow, said = elite.dot(Conv, rend, "absent")
-    assert "70" not in said and "35" in said, said
+    assert slow == "absent" and "70" not in said and "35" not in said, said
+    higher = bench.RuntimeRules(data, "warrior", "fury", 1, False, False)
+    assert "35" in higher.dot(Conv, rend, "absent")[1], "a regular higher-level target keeps the floor"
     fireball = {"t": "debuff", "id": 133, "neg": True, "refresh": True}
     assert even.dot(Conv, fireball, "absent")[0] == "absent", "a spell that is mostly its hit has no health rule"
     pack = bench.RuntimeRules(data, "warrior", "fury", 0, False, True)
@@ -303,7 +310,8 @@ def main():
     kept = bench.without_spells(apl, {1719})["priorityList"]
     assert len(kept) == 1 and "23881" in str(kept), "a once-per-run cooldown leaves a fixed rotation"
     assert 1719 in bench.once_per_run_ids() and 12292 not in bench.once_per_run_ids(), "30 min in, 30 s out"
-    sim = os.environ.get("FOREVER_SIM", "<sources>/wow-forever-sim")
+    sim = os.environ.get("FOREVER_SIM", os.path.join(os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))), "wow-forever-sim"))
     if os.path.isdir(os.path.join(sim, "sim", "mage")):
         labels = bench.labelled_auras(sim, "mage")
         assert labels.get("heating up") == {44445}, "the simulator's Heating Up is registered as 44445"

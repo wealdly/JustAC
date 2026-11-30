@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: WoW Forever context stages of the queue build: the pushback model and response,
+-- JustAC: WoW Forever context stages of the queue build: the pushback model,
 -- the weapon filler comparison, the near-melee hint and the opt-in mana-efficiency finish.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua, whose
 -- shared build state it captures once below. A separate file keeps SpellQueue.lua's main
@@ -11,7 +11,6 @@ if not Sub then return end
 local SpellQueue = LibStub("JustAC-SpellQueue", true)
 if not SpellQueue then return end
 local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
-local RedundancyFilter = LibStub("JustAC-RedundancyFilter", true)
 local SpellDB = LibStub("JustAC-SpellDB", true)
 local RotationImport = LibStub("JustAC-RotationImport", true)
 
@@ -24,6 +23,7 @@ local UnitGUID = UnitGUID ---@diagnostic disable-line: undefined-global
 local UnitCastingInfo = UnitCastingInfo ---@diagnostic disable-line: undefined-global
 local UnitChannelInfo = UnitChannelInfo ---@diagnostic disable-line: undefined-global
 local UnitDetailedThreatSituation = UnitDetailedThreatSituation ---@diagnostic disable-line: undefined-global
+local UnitAffectingCombat = UnitAffectingCombat ---@diagnostic disable-line: undefined-global
 local wipe = wipe
 local type = type
 local ipairs = ipairs
@@ -38,15 +38,11 @@ local lastCtx = SpellQueue._lastCtx
 local PassesRotationFilters = SpellQueue._PassesRotationFilters
 local HeldByUserHold = SpellQueue._HeldByUserHold
 local IsLiveAttackableTarget = SpellQueue._IsLiveAttackableTarget
-local IsUnusableNonResource = SpellQueue.IsUnusableNonResource
 local CostsMana = SpellQueue._CostsMana
-local GatesConfirmed = SpellQueue._GatesConfirmed
 local PlaceQueueSpell = SpellQueue._PlaceQueueSpell
 local PushbackRead = SpellQueue._PushbackRead
 local PushbackReady = SpellQueue._PushbackReady
 
-local lastPushbackAt
-local PUSHBACK_WINDOW = 5
 -- Unabsorbed hits on the player (UNIT_COMBAT WOUND) in the last Hits.WINDOW give a hit rate;
 -- absorbed hits never push (measured). Pushback per cast, measured on Forever 2026-11-16:
 -- each hit pushes the next Hits.STEPS second, never more than the cast's progress so far.
@@ -56,10 +52,6 @@ local Hits = { times = {}, WINDOW = 3, STEPS = { 1.0, 0.8, 0.6, 0.4 } }
 
 local function Recent(at, now, window)
     return at ~= nil and now ~= nil and now >= at and now - at <= window
-end
-
-function SpellQueue.NotePushback()
-    lastPushbackAt = GetTime()
 end
 
 function Hits.Prune(now)
@@ -101,6 +93,38 @@ function SpellQueue._BeingHit(now)
     return Hits.Rate(now) > 0
 end
 
+-- An enemy near you started to flee: the creature emote "%s attempts to run away in fear!".
+-- Measured on Forever 1.60.1 (51 emotes, 2026-11-23 and 24 captures): the text is plain in
+-- combat, open world and dungeons; it names no unit (the sender GUID arrives empty, and in a
+-- dungeon the sender's name is secret), so which enemy and how far are unknown. Inference, from
+-- the player's report: while you are in combat, a fleeing enemy is usually one you were fighting
+-- and still beside you, so a point-blank attack (Thunder Clap) reaches it for a moment. Cheap
+-- when wrong: one global cooldown and its rage. English text only; other clients never match.
+local FLEE_SUFFIX = "attempts to run away in fear!"
+local FLEE_WINDOW = 4   -- seconds: the enemy runs out of reach soon after; Thunder Clap's cooldown is 6
+local fleeAt
+
+--- A creature emote arrived. Returns true when it was a flee, noted while you are in combat.
+function SpellQueue.NoteMonsterEmote(text)
+    if BlizzardAPI.IsSecretValue(text) or type(text) ~= "string" then return false end
+    if text:sub(-#FLEE_SUFFIX) ~= FLEE_SUFFIX then return false end
+    local ok, inCombat = pcall(UnitAffectingCombat, "player")
+    if not ok or BlizzardAPI.IsSecretValue(inCombat) or inCombat ~= true then return false end
+    fleeAt = GetTime()
+    return true
+end
+
+--- Did an enemy near you start to flee in the last FLEE_WINDOW seconds?
+function SpellQueue._FleeingNearby(now)
+    now = now or (GetTime and GetTime())
+    if not (fleeAt and now) then return false end
+    if now < fleeAt or now - fleeAt > FLEE_WINDOW then
+        fleeAt = nil
+        return false
+    end
+    return true
+end
+
 --- Expected pushback seconds for a cast of `cast` seconds at `rate` hits per second. The first
 --- push is capped by the cast's progress: for a hit anywhere in the cast it averages
 --- min(1, t) over t in [0, cast]. A pushed cast stays open longer, so the hits are counted once
@@ -124,7 +148,6 @@ end
 SpellQueue._ExpectedPushback = Hits.Expected   -- tests
 
 function SpellQueue.ResetPushback()
-    lastPushbackAt = nil
     wipe(Hits.times)
 end
 
@@ -297,8 +320,6 @@ function SpellQueue._StageEfficiency(b)
     b.addedSpellIDs[id] = true
 end
 
-local PUSHBACK_AUTOS = { [AUTO_ATTACK_SPELL] = true, [3018] = true }
-
 --- The spell's current mana cost: 0 when it costs none, nil when any cost row is unreadable.
 --- Not cached: free-cast effects (Clearcasting, Inner Focus) change it.
 local function ManaCost(spellID)
@@ -320,14 +341,6 @@ local function ManaCost(spellID)
     return total
 end
 
-local function PushbackCastTime(id)
-    local info = PushbackRead(BlizzardAPI.GetCachedSpellInfo, id)
-    if type(info) ~= "table" then return nil end
-    local castTime = info.castTime
-    if BlizzardAPI.IsSecretValue(castTime) or type(castTime) ~= "number" then return nil end
-    return castTime
-end
-
 local function HasRequiredStack(gates)
     for _, gate in ipairs(gates or {}) do
         if (gate.t == "stack" and gate.required) or (gate.g and HasRequiredStack(gate.g)) then return true end
@@ -341,19 +354,13 @@ function SpellQueue._UpdateNearMeleeHint(b)
     local state, now = SpellQueue._nearMeleeState, b.now
     b.nearMeleeHint = false
     state.activityAt, state.source = nil, nil
+    -- Every list reads it: the melee-unconfirmed sink relies on it.
     if not BlizzardAPI.IsForever() or not b.inCombat or not now
-       or SpellQueue._rotationIsCustom or b.contextOrder == "off" or not b.sinkCooldowns
+       or b.contextOrder == "off" or not b.sinkCooldowns
        or not IsLiveAttackableTarget()
        or PushbackRead(SpellDB.IsTargetWithin, 5) ~= nil then
         SpellQueue.ResetNearMeleeHint()
         return
-    end
-    local function useMeleeActivity()
-        local at = PushbackRead(BlizzardAPI.GetMeleeActivityTime)
-        if type(at) == "number" and now >= at and now - at <= NEAR_MELEE_HINT_SECONDS then
-            state.activityAt, state.source = at, "melee-activity"
-            b.nearMeleeHint = true
-        end
     end
     for _, id in ipairs(EFFICIENCY_ATTACKS) do
         if id ~= AUTO_ATTACK_SPELL and PushbackRead(BlizzardAPI.IsSpellAvailable, id) == true then
@@ -366,7 +373,7 @@ function SpellQueue._UpdateNearMeleeHint(b)
                 local range = PushbackRead(BlizzardAPI.AbilityInRange, id)
                 if type(range) ~= "boolean" then
                     SpellQueue.ResetNearMeleeHint()
-                    useMeleeActivity()
+                    SpellQueue._UseMeleeActivity(b, state, now)
                     return
                 end
                 if range == false and PushbackRead(SpellDB.IsTargetWithin, info.maxRange) == false then
@@ -391,13 +398,22 @@ function SpellQueue._UpdateNearMeleeHint(b)
                     b.nearMeleeHint = true
                     state.source = "shooting-range"
                 end
-                if range == false then useMeleeActivity() end
+                if range == false then SpellQueue._UseMeleeActivity(b, state, now) end
                 return
             end
         end
     end
     SpellQueue.ResetNearMeleeHint()
-    useMeleeActivity()
+    SpellQueue._UseMeleeActivity(b, state, now)
+end
+
+--- Recent melee activity keeps the near-melee hint (a module function: no closure per build).
+function SpellQueue._UseMeleeActivity(b, state, now)
+    local at = PushbackRead(BlizzardAPI.GetMeleeActivityTime)
+    if type(at) == "number" and now >= at and now - at <= NEAR_MELEE_HINT_SECONDS then
+        state.activityAt, state.source = at, "melee-activity"
+        b.nearMeleeHint = true
+    end
 end
 
 -- A ranged shot fired this recently was fired at a target in range: the game fires only then.
@@ -556,94 +572,6 @@ function SpellQueue._AddWeaponFiller(id, rank, ready, rec, b)
     return true
 end
 
---- Prefer short-cooldown instants after observed pushback.
-function SpellQueue._StagePushback(b, rotationList)
-    lastCtx.pushbackReason = "no eligible pushback response"
-    lastCtx.pushbackID = nil
-    if not (b.inCombat and BlizzardAPI.IsForever() and Recent(lastPushbackAt, b.now, PUSHBACK_WINDOW))
-       or SpellQueue._rotationIsCustom or b.contextOrder == "off"
-       or not (rotationList and RotationImport and RotationImport.GetPushbackDamageCooldown
-               and SpellDB and IsLiveAttackableTarget()) then return end
-    local queue = b.recommendedSpells
-    local lead = queue[1]
-    if not lead or lead <= 0 then return end
-    local insertAt = 2
-    if not syntheticProcs[lead] and PushbackRead(BlizzardAPI.IsSpellProcced, lead) ~= true then
-        local leadRec = RotationImport.GetEntry and RotationImport.GetEntry(lead, b.simcCtx)
-        if not (leadRec and HasRequiredStack(leadRec.gates)) then
-            local leadCastTime = PushbackCastTime(lead)
-            if sunkSet[lead] or (leadCastTime and leadCastTime > 0) then
-                insertAt = 1
-            end
-        end
-    end
-    if insertAt > b.maxIcons then return end
-
-    local resCount, resMax, resName
-    if BlizzardAPI.GetClassResourcePoints then
-        resCount, resMax, resName = BlizzardAPI.GetClassResourcePoints()
-    end
-    local best, bestSource, bestCooldown, bestInterrupt
-    for _, source in ipairs(rotationList) do
-        if type(source) == "number" and source > 0 then
-            local cooldown = RotationImport.GetPushbackDamageCooldown(source)
-            local id = BlizzardAPI.GetDisplaySpellID(source)
-            if cooldown and cooldown < 10 and id and not PUSHBACK_AUTOS[id]
-               and not SpellDB.IsForeverRangedFiller(id) and not sunkSet[id]
-               and not SpellQueue._IsLeftOut(id, source, b)
-               and not SpellQueue.IsSpellBlacklisted(source, b.blacklist)
-               and not SpellQueue.IsSpellBlacklisted(id, b.blacklist)
-               and SpellDB.IsOffensiveSpell(id)
-               and not SpellDB.IsTargetDot(id) and not SpellDB.IsChanneled(id)
-               and not (BlizzardAPI.IsMeleeSwingSpell and BlizzardAPI.IsMeleeSwingSpell(id))
-               and PushbackCastTime(id) == 0
-               and PushbackRead(C_Spell and C_Spell.IsSpellHarmful, id) == true
-               and PushbackRead(BlizzardAPI.IsSpellAvailable, id) == true
-               and PushbackReady(id)
-               and PushbackRead(BlizzardAPI.AbilityInRange, id) == true
-               and not (BlizzardAPI.IsOffGCDSpell and BlizzardAPI.IsOffGCDSpell(id))
-               and not (BlizzardAPI.IsSpellLoCLocked and BlizzardAPI.IsSpellLoCLocked(id))
-               and not HeldByUserHold(source, id, true)
-               and not (RedundancyFilter and RedundancyFilter.IsSpellRedundant
-                        and RedundancyFilter.IsSpellRedundant(id, b.profile)) then
-                local usable, notEnough = BlizzardAPI.IsSpellUsable(id, false)
-                if usable == true and not notEnough and not IsUnusableNonResource(id, usable, notEnough) then
-                    local interrupt = SpellDB.IsInterruptTypeSpell(id)
-                    local role = SpellDB.GetForeverAbilityRole(id)
-                    local rec = RotationImport.GetEntry and RotationImport.GetEntry(id, b.simcCtx)
-                    local interruptSafe = not interrupt
-                    if interrupt and BlizzardAPI.GetTargetCastInterruptState
-                       and BlizzardAPI.HasTargetCastSinceSelected then
-                        interruptSafe = BlizzardAPI.GetTargetCastInterruptState() == false
-                            and BlizzardAPI.HasTargetCastSinceSelected() == false
-                            and PushbackRead(UnitIsPlayer, "target") == false
-                            and PushbackRead(UnitPlayerControlled, "target") == false
-                            and PushbackRead(BlizzardAPI.IsTargetBoss) == false
-                    end
-                    if interruptSafe
-                       and (not role or role == "mixed" or (interrupt and role == "utility"))
-                       and ((rec and not rec.delegated and GatesConfirmed(rec.gates, resCount, resName, resMax))
-                            or (interrupt and not rec))
-                       and (not best or (bestInterrupt and not interrupt)
-                            or (bestInterrupt == interrupt and cooldown < bestCooldown)) then
-                        best, bestSource, bestCooldown, bestInterrupt = id, source, cooldown, interrupt
-                    end
-                end
-            end
-        end
-    end
-    if best and lastCtx.pushbackID ~= best then
-        lastCtx.pushbackReason, lastCtx.pushbackID = "instant damage after observed pushback", best
-    end
-    if not best or best == lead then return end
-    local position
-    for i = insertAt, b.spellCount do
-        if queue[i] == best then position = i; break end
-    end
-    PlaceQueueSpell(b, best, insertAt, position)
-    b.addedSpellIDs[best], b.addedSpellIDs[bestSource] = true, true
-end
-
 -- A short-cooldown interrupt that also deals damage (Earth Shock) is reserved for interrupting,
 -- so the automatic queue leaves it out. It may fill as damage only where holding it buys
 -- nothing: outside instances, on a live non-elite creature that is not casting and has not
@@ -791,12 +719,39 @@ end
 --- weapon by the comparison's own rule. Slot 1 is untouched. (2026-11-20 captures: slot 2
 --- named the next press on 40 of 55 presses of slot 1; 9 misses were Mind Blast ending its
 --- cooldown during Smite's cast while slot 2 showed the wand.)
+-- Both sides of the comparison are the walk's own sort keys (list rank within its context
+-- bucket, plus its penalties), never the bare list index. The weapon comparison is appended
+-- after every normal entry, so a score in it keys above any of theirs.
+local function FillerKey(score)
+    return 4 * LEAD_BARRED_PENALTY + score
+end
+
+--- Where a wait held only by its cooldown will sort once ready: a comparable cast joins the
+--- weapon comparison (ahead of the weapon only when it beats it), anything else, a lead-barred
+--- entry included, the normal bucket.
+local function ReadyRank(id, rank, b)
+    local beats = SpellQueue._SpellBeatsWeapon(id, b)
+    if beats == nil or rank >= LEAD_BARRED_PENALTY then return rank end
+    if beats then return FillerKey(rank) end
+    return FillerKey(LEAD_BARRED_PENALTY + rank)
+end
+
+--- Slot 2's own sort key. An entry whose key is not known here (a proc, a wait on a condition)
+--- is never displaced by the forecast; an unlisted one always can be.
 local function ForecastRank(id, b)
     local rank = SpellQueue._cooldownRank[id]
+    if rank then return ReadyRank(id, rank, b) end
+    if id == b.weaponFillerID then return FillerKey(LEAD_BARRED_PENALTY) end
+    local fillers = SpellQueue._weaponFillers
+    for i = 1, fillers.count or 0 do
+        if fillers.ids[i] == id then return FillerKey(fillers.ranks[i]) end
+    end
+    rank = SpellQueue._placedRank[id] or SpellQueue._waitRank[id]
     if rank then return rank end
-    if id == b.weaponFillerID then return math.huge end
-    local rec = RotationImport and RotationImport.GetEntry and RotationImport.GetEntry(id, b.simcCtx)
-    return rec and rec.rank or math.huge
+    if not (RotationImport and RotationImport.GetEntry and RotationImport.GetEntry(id, b.simcCtx)) then
+        return math.huge
+    end
+    return -math.huge
 end
 
 --- The opener on a fresh target: the best-ranked queued entry whose condition is its own debuff
@@ -824,7 +779,7 @@ end
 function SpellQueue._StageNextPress(b)
     lastCtx.nextPressID = nil
     if not BlizzardAPI.IsForever() or SpellQueue._rotationIsCustom or b.contextOrder == "off"
-       or BlizzardAPI.HasGamePick() or (b.spellCount or 0) < 2 or not BlizzardAPI.CooldownEndsWithin
+       or (b.spellCount or 0) < 2 or not BlizzardAPI.CooldownEndsWithin
        or not (RotationImport and RotationImport.GetEntry and RotationImport.RankBase) then return end
     local queue = b.recommendedSpells
     -- Closing on the target (its execute range) with another enemy engaged: the next lead comes
@@ -835,7 +790,7 @@ function SpellQueue._StageNextPress(b)
         local opener, at = FreshTargetOpener(b)
         if opener then
             if at > 2 then PlaceQueueSpell(b, opener, 2, at) end
-            lastCtx.nextPressID = opener
+            lastCtx.nextPressID, b.nextPressID = opener, opener
             return
         end
     end
@@ -847,8 +802,8 @@ function SpellQueue._StageNextPress(b)
     for i = 3, b.spellCount do
         local id = queue[i]
         local rank = type(id) == "number" and SpellQueue._cooldownRank[id]
-        if rank and rank < bestRank
-           and (second ~= b.weaponFillerID or SpellQueue._SpellBeatsWeapon(id, b) ~= false) then
+        if rank then rank = ReadyRank(id, rank, b) end
+        if rank and rank < bestRank then
             if not horizon then
                 local cast = BlizzardAPI.GetCastSeconds and BlizzardAPI.GetCastSeconds(lead) or 0
                 horizon = BlizzardAPI.GetGCDRemaining(b.now) + math.max(SpellQueue._OneGCD(), cast)
@@ -858,14 +813,15 @@ function SpellQueue._StageNextPress(b)
     end
     if not best then return end
     PlaceQueueSpell(b, best, 2, bestAt)
-    lastCtx.nextPressID = best
+    lastCtx.nextPressID, b.nextPressID = best, best
 end
 
 -- A next-swing attack (Heroic Strike) costs no global cooldown: queued now, it lands on the
 -- coming swing and the GCD ability is still pressed the moment it is ready. So a lead that cannot
--- be pressed yet (a wait, or a cooldown or cost due within one GCD kept in place by the "soon"
--- rules) does not hold slot 1 over a next-swing attack that is either pressable now or already
--- queued; a queued one is in progress, the next thing that happens, shown with its swing timer.
+-- be pressed yet (a wait, or a cooldown or cost due by the next press kept in place by the
+-- "soon" rules) does not hold slot 1 over a next-swing attack that is either pressable now or
+-- already queued; a queued one is in progress, the next thing that happens, shown with its swing
+-- timer.
 -- It moves up to slot 1 and the waiting lead follows it.
 function SpellQueue._StageSwingPress(b)
     if not (b.inCombat and BlizzardAPI.IsForever() and SpellDB and SpellDB.NEXT_SWING_SPELLS) then return end
@@ -879,9 +835,17 @@ function SpellQueue._StageSwingPress(b)
             if queue[j] == queuedID then queuedID = nil; break end
         end
         -- Cut off the end of a full queue: it comes back in, first unless the lead can be
-        -- pressed during the swing.
+        -- pressed during the swing. One the walk did not accept (hidden, an inactive set, left
+        -- out of the list) stays out, and a pressable lead is never replaced. Either way no
+        -- other next-swing attack moves up: pressing it would only replace the queued one.
         if queuedID then
-            PlaceQueueSpell(b, queuedID, pressable and math.min(2, b.maxIcons) or 1)
+            if b.addedSpellIDs[queuedID] then
+                if not pressable then
+                    PlaceQueueSpell(b, queuedID, 1)
+                elseif b.maxIcons >= 2 then
+                    PlaceQueueSpell(b, queuedID, 2)
+                end
+            end
             return
         end
     end
@@ -903,15 +867,15 @@ end
 -- Intercept, Feral Charge) means melee reach is coming. From our own successful cast until the
 -- real melee reading confirms arrival, the target changes, or LANDING_WINDOW passes, the queue
 -- orders melee abilities as they will rank on arrival instead of reshuffling as we land.
--- Ordering only: range tints still show the game's own reading.
+-- Ordering only: range tints still show the game's own reading. A target change is the
+-- PLAYER_TARGET_CHANGED event (SpellQueue.OnTargetChanged), not a GUID comparison: in
+-- instanced combat the target's GUID is secret, and the charge itself starts that combat.
 local landing = {}
 local LANDING_WINDOW = 3
 
 function SpellQueue.NoteLandingCast(spellID)
     if not (SpellDB and SpellDB.LandsAtTarget and SpellDB.LandsAtTarget(spellID)) then return end
-    local ok, guid = pcall(UnitGUID, "target")
-    if not ok or BlizzardAPI.IsSecretValue(guid) or type(guid) ~= "string" then return end
-    landing.at, landing.guid = GetTime(), guid
+    landing.at = GetTime()
     -- What the carrier pays on arrival (Charge: rage), from the spell data.
     landing.gainType, landing.gain = nil, nil
     if SpellDB.GetEnergize then landing.gainType, landing.gain = SpellDB.GetEnergize(spellID) end
@@ -923,14 +887,17 @@ function SpellQueue._PendingGain(powerType, now)
     return landing.gain
 end
 
+--- The look-ahead ends: the target changed (SpellQueue.OnTargetChanged), or it is spent.
+function SpellQueue._ClearLanding()
+    landing.at, landing.gainType, landing.gain = nil, nil, nil
+end
+
 function SpellQueue._LandingInFlight(now)
     local at = landing.at
     if not at then return false end
-    local ok, guid = pcall(UnitGUID, "target")
     if not now or now < at or now - at > LANDING_WINDOW
-       or not ok or BlizzardAPI.IsSecretValue(guid) or guid ~= landing.guid
        or (SpellDB.IsTargetWithin and SpellDB.IsTargetWithin(5) == true) then
-        landing.at, landing.guid, landing.gainType, landing.gain = nil, nil, nil, nil
+        SpellQueue._ClearLanding()
         return false
     end
     return true

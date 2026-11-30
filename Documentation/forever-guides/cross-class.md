@@ -19,8 +19,8 @@ Beta client build referenced by datamining sites: 1.60.1.69913 (Sept 18) and
 | Carve a New Path with World of Warcraft: Forever (announcement, via Wowhead blue tracker mirror) | https://www.wowhead.com/forever/blue-tracker/news/eu/24302093 | 2026-09-12/13 (BlizzCon) | Launch 2026-11-04, beta 2026-09-17, positioning; no mechanics |
 | WoW Forever Beta Development Notes (updated Sept 24 and Oct 1), Kaivax | https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-october-1/2360696 (Oct 1 post: /2360696/4; EU mirror https://eu.forums.blizzard.com/en/wow/t/631316/4) | 2026-09-24, 2026-10-01 | All class tuning, level cap 30, Cooldown Manager rollout, downrank tooltip, crit-able HoTs/DoTs, known issues |
 | WoW Forever Beta Known Issues (started Sept 18, updated Oct 1) | https://eu.forums.blizzard.com/en/wow/t/629369 | 2026-09-18 → 10-01 | Parry/block from behind, glancing calc wrong for casters, CDM gaps, "on-next-attack disables spell queue window" |
-| Class Deep Dives — Priest and Warrior | https://news.blizzard.com/en-us/article/24301514/world-of-warcraft-forever-class-deep-dives-priest-and-warrior | 2026-09-30 | Full baseline + talent lists, rage rework, racial priest spells |
-| Class Deep Dives — Hunter and Druid | https://news.blizzard.com/en-us/article/24301515/world-of-warcraft-forever-class-deep-dives-hunter-and-druid | 2026-09-30 | Full baseline + talent lists, hawks, shapeshift rework |
+| Class Deep Dives: Priest and Warrior | https://news.blizzard.com/en-us/article/24301514/world-of-warcraft-forever-class-deep-dives-priest-and-warrior | 2026-09-30 | Full baseline + talent lists, rage rework, racial priest spells |
+| Class Deep Dives: Hunter and Druid | https://news.blizzard.com/en-us/article/24301515/world-of-warcraft-forever-class-deep-dives-hunter-and-druid | 2026-09-30 | Full baseline + talent lists, hawks, shapeshift rework |
 | Forum thread for the Hunter/Druid deep dive (Nethaera reply) | https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-class-deep-dives-%E2%80%94-hunter-and-druid/2367361/66 | 2026-09-30 | Blue says the remaining classes will get deep dives later; details may change during beta |
 | Warrior Updates in Today's Beta Build, Kaivax | https://us.forums.blizzard.com/en/wow/t/warrior-updates-in-todays-beta-build/2369360/1 | 2026-10-02 | Crit rage 100%, Fury/Prot tree rework, dev reasoning |
 | BlizzCon 2026 "Forever – Deep Dive" panel (Kris Zierhut, Principal Game Designer) | recaps: https://outputlag.com/news/everything-new-world-of-warcraft-forever-deep-dive/ , https://outputlag.com/news/world-of-warcraft-forever-unifies-hit-and-crit-stats-and-gives-healing-gear-bonus-damage/ | 2026-09-13 | Hit/crit merge, 16-pt gold talent, buff talents baseline, Paladin rework walkthrough |
@@ -31,7 +31,11 @@ Beta client build referenced by datamining sites: 1.60.1.69913 (Sept 18) and
 
 Classes with a full official write-up as of 2026-10-07: Paladin (BlizzCon), Priest,
 Warrior, Hunter, Druid (deep dives). **Mage, Rogue, Shaman, Warlock: no official deep dive
-yet**; their data below is datamined/community (Med/Low).
+yet**; their data is datamined/community (Med/Low).
+
+Guides go stale fast. Beta changes that invalidated earlier guides: Mangle renamed Primal
+Bite, Slam cooldown raised and Bloodthrill odds doubled (Sep 24); Tiger's Fury removed and
+the Fury tree reworked (Oct 1). Dev notes. **High**.
 
 ## Combat mechanic changes
 
@@ -43,7 +47,7 @@ yet**; their data below is datamined/community (Med/Low).
 - Beta testers report `UnitHealth` returning a secret in combat, `C_Spell`/`C_Item`/`C_Traits`
   namespaces, and a missing `loadstring_untainted` breaking secure snippets (believed a bug).
   Same article claims `WOW_PROJECT_ID` reports 1; **this conflicts with our own in-client
-  measurement (project 18, Interface 16001) — trust the local probe**. Source:
+  measurement (project 18, Interface 16001); trust the local probe**. Source:
   https://wowforeverbuilds.com/news/what-the-wow-forever-beta-breaks-for-addons-secret-health-values-dead-secure-sni
   (build 1.60.1.69913, 2026-09-18). **Med/Low**.
 - **Built-in damage meter and Cooldown Manager** ship; a built-in swing timer was described
@@ -51,16 +55,20 @@ yet**; their data below is datamined/community (Med/Low).
   in dev notes. **High** for meter/CDM, **Low** for swing timer.
 - **Cooldown Manager rollout**: Sept 24 enabled (off by default, Options → Gameplay
   Enhancement) for Druid, Mage, Priest, Warrior, Warlock; Oct 1 added Rogue and racials and
-  removed per-rank duplicate entries. Still **no spell-rank support**; known gaps: Healthstone
+  removed per-rank duplicate entries. **No spell-rank support** (as of 2026-10-01); known gaps: Healthstone
   cooldown, pet cooldowns, Arcane Blast, weapon imbues/poisons, mana gem (needs one cast),
   Banes/Curses after retargeting. Hunter, Paladin, Shaman not listed as supported. Source:
   dev notes + known issues. **High**.
-- Assisted Combat is off in Forever (our probe; no Blizzard source mentions it). Personal
-  Resource Display exists (combo points missing from it on Sept 24 build). **High** (dev notes).
+- Assisted Combat is off in Forever. Source: our local probe; no Blizzard source mentions it.
+  **High** (measured).
+- Personal Resource Display exists; combo points were missing from it on the Sept 24 build.
+  Source: dev notes. **High**.
 - **New spell ranks do not replace old ranks on action bars**; the spellbook shows the
   highest rank with a dropdown for lower ones; pet bars do auto-update. Source:
   https://wowforeverbuilds.com/news/new-spell-ranks-dont-jump-onto-your-bars-in-wow-forever-and-casters-are-arguing
-  and forum thread 2352785. **Med** — affects any spell-id matching against bar slots.
+  and forum thread 2352785. **Med**. This affects any spell-id matching against bar slots:
+  JustAC shows the highest known rank and finds the hotkey for whichever rank is on the bar
+  (probe H14).
 - Known issue: queueing an on-next-attack ability (Heroic Strike, Maul, Raptor Strike)
   disables the spell queue window. Implies a retail-style spell queue window exists. Known
   issues list. **High** (that it's listed), behavior may change.
@@ -87,7 +95,7 @@ yet**; their data below is datamined/community (Med/Low).
   reduced chance to trigger class procs**. Exact formula unpublished. Healers/casters. Source:
   dev notes Oct 1 (UI section). **High** that the penalty exists, **Low** on any formula.
 - **Five-second rule still exists, but regen is continuous** (retail engine), not 2-second
-  ticks — no tick-timing of casts. Spirit formula unconfirmed; Paladins and Shamans now use
+  ticks, so there is no tick-timing of casts. Spirit formula unconfirmed; Paladins and Shamans now use
   Spirit; many healer trees add in-combat regen (Meditation-style). Source: forum thread
   https://us.forums.blizzard.com/en/wow/t/forever-mana-regen/2361435 (players, no blue).
   **Med**.
@@ -104,18 +112,26 @@ yet**; their data below is datamined/community (Med/Low).
 
 ### Resource and rhythm changes
 - **Warrior rage rework**: rage from damage taken ignores armor and absorbs; weapon rage
-  fully normalised by weapon speed; crits give extra rage — 75% (deep dive) raised to
+  fully normalised by weapon speed; crits give extra rage: 75% (deep dive) raised to
   **100%** on Oct 1–2. Tactical Mastery baseline at 14 (keep 10 rage on stance swap).
   Warrior. Deep dive + Kaivax Oct 2. **High**.
 - **Bear rage**: Bear/Dire Bear Form +75% rage on crit (Oct 1). Druid. **High**.
-- **Slam no longer interrupts/resets the swing timer**, has a base cast of 1.5s and a
-  cooldown (15s → 18s on Sept 24); Improved Slam (Arms row 6, 2 pts) trims cooldown by
-  1.5/3s and cuts cast/GCD. Warrior. Official: cooldown numbers (dev notes) + "reduces
-  cooldown and cast time" (deep dive). Swing-timer preservation: kami-labs, powerupgaming,
-  wowtbc — **Med** (not stated in a Blizzard text I could find).
+- **Baseline Slam still resets the swing timer**, has a base cast of 1.5s and a cooldown
+  (15s → 18s on Sept 24). **Improved Slam** (Arms row 6, 2 pts) removes the reset, trims
+  the cooldown by 1.5/3s and cuts cast/GCD. Warrior. Official: cooldown numbers (dev notes);
+  the deep dive credits Improved Slam with the cooldown, cast and swing changes. kami-labs'
+  claim that baseline Slam no longer interrupts melee does not match it. See
+  [warrior-rogue.md](warrior-rogue.md#warrior---arms) (Slam disagreement). **High** for the
+  talent; baseline reset **Med** (implied by the talent text, stated by Icy Veins).
+- **Hunter abilities no longer clip Auto Shot**; you still stand still to shoot, and Auto
+  Shot and wands are meant to have a 0.5s pre-shot cast. See
+  [hunter-mage-warlock.md](hunter-mage-warlock.md#hunter---beast-mastery). **High**.
 - Faerie Fire no longer resets the swing timer (Druid, Sept 24). **High**.
 - **Combo points no longer drop when you change targets** (only when you build on a new
   target). Rogue/Druid. mobalytics Rogue overview. **Med**.
+- **Reactive triggers** a queue must read: Overpower after a dodge or a Bloodthrill proc
+  (main-hand hits on your Rend target), Victory Rush on Victorious, Fingers of Frost or
+  Frostbite for Ice Lance, Maelstrom Weapon at 5 stacks. Details in the class files.
 - **GCD reductions exist as talents**: Druid Nature's Grace (haste + lower GCD, 3s);
   Gift of the Earthmother (instant heals' GCD −0.5s); Improved Slam (Slam GCD). Shaman
   Lightning Bolt/Chain Lightning base cast −0.5s, Ghost Wolf 2s. Deep dive (Druid) **High**;
@@ -141,6 +157,8 @@ yet**; their data below is datamined/community (Med/Low).
   Shamans. **High**.
 - Paladin: Judgement no longer consumes the Seal; most judgement debuffs last 40s; 5-min
   blessings last 1 hour. **High** (seal) / **Med** (durations).
+- Warlock: Curse of Agony and Curse of Doom are now Bane of Agony and Bane of Doom, a separate
+  category that stacks with a curse on the same target. **Med**.
 - Campsite features are mutually exclusive with matching class buffs (e.g. Fish Bowl vs
   Kings, First Aid Kit vs Fortitude, Camp Chair vs Moonkin aura). mobalytics professions.
   **Med**.
@@ -148,144 +166,20 @@ yet**; their data below is datamined/community (Med/Low).
 
 ## Class change overviews
 
-Levels are when the ability is learned/trained where a source states it. "N-pt" = talent
-gated at N points in that tree. Detailed rotations are in the per-class files.
+Each class file owns its class's Forever changes and defensives, with source tags and dates.
+These pointers replace the per-class summaries researched here on 2026-10-07.
 
-### Warrior (official: deep dive 2026-09-30; Kaivax 2026-10-02)
-- New/changed baseline: Tactical Mastery (L14), **Victory Rush (L20, heals 10% max HP, usable
-  shortly after a kill that grants XP/honor)**, Recklessness/Retaliation/Shield Wall no
-  longer share a cooldown (Retaliation, Shield Wall 15 min), Rend gains AP scaling,
-  Thunder Clap AP scaling + Defensive Stance, Battle Shout lowered, Sunder usable with
-  Expose Armor and AP-scaled threat, Berserker Rage at L30 (was 32).
-- Arms: **Spearing Strike** (16-pt gold, 15 rage, ~20s cd per kami-labs; bonus vs giants,
-  dragonkin and mounted, dismounts; Oct 1: no 2H needed, needs Battle Stance); Bloodthrill
-  (Rend targets proc Overpower, main-hand only, 4–20%); Weaponmaster (replaces weapon specs);
-  Improved Slam (see mechanics).
-- Fury: Raging Blows (16-pt; Whirlwind now always hits with both weapons, talent now cuts
-  Cleave/WW cost by 3); Enrage triggers from any damage taken; Death Wish increases damage
-  taken instead of armor loss and now gates Flurry; Bloodthirst no longer heals, gives 10%
-  run speed, AP ratio 45%; Gore Drinker (row 6, next 3 swings heal 0.5/1%); Lingering
-  Rage, Furious Precision new; Improved Cleave and Boundless Rage removed (Oct 1).
-- Protection: Shield Specialization block = 5 rage; Master of Defense (5 rage on
-  dodge/parry with shield); **Vanguard (16-pt: Charge in Defensive Stance)**; Improved Shield
-  Wall big cooldown cut; Bastion, Focused Rage; Toughness removed; tree reordered for
-  non-shield dips (Oct 1).
-- Sources: deep dive, Kaivax Oct 2, https://kami-labs.fr/en/wow-forever/guerrier-wow-forever-sorts-et-talents-modifies/
-
-### Paladin (official: BlizzCon changelist 2026-09-13 + dev notes)
-- Baseline: **Holy Strike (L6, instant Holy weapon strike; cd 12s → 10s on Sept 24; rank
-  scaling reworked)**, Consecration (L20, full damage to first 4 targets only), Blessing of
-  Kings baseline (L20), Seal of Fury (tank seal: holy damage per swing + absorb shield,
-  Judgement taunts at 10 yd), Judgement no longer consumes the seal, Lay on Hands 20 min,
-  Divine Shield halves your damage dealt (Wrath-style), Holy Wrath stuns undead/demons.
-- Holy: Holy Shock (21-pt), Light's Vigil (place on ally/enemy, Holy Shock then group-heals
-  or damages + refunds mana), Divine Favor (16-pt per lfcarry), Holy Power now +15% Holy
-  Strike crit; Improved Holy Strike removed.
-- Protection: Improved Seal of Fury (11-pt), Swift Judgment (16-pt, recover a missed taunt),
-  Templar's Bulwark (21-pt absorb); Holy Shield block 30%, Redoubt reduced (Oct 1).
-- Retribution: Vengeance from non-periodic crits, max 3 stacks; Sacred Arbiter +20% Holy
-  Strike and refreshes judgements; Twist of Light (seal twisting, −20% seal cost); Champion
-  of the Light (Int → spell damage 20/40/60%).
-- Sources: warcrafttavern, lfcarry, outputlag, dev notes.
-
-### Priest (official: deep dive 2026-09-30)
-- Baseline for all races: Fear Ward (L20), Devouring Plague (L20), **Divine Spirit (L30)**,
-  **Shadow Word: Death (L32)**; Prayer of Healing heals the target's party (+pets); Fade
-  threat drop doubled; Renew from multiple priests stacks; PW:S can overwrite a shield on a
-  target without Weakened Soul.
-- Racial spells: Gnome Confounding Flash (L10), Contingency Plan (L20, absorb ward);
-  Dwarf Desperate Prayer (L10), Chastise (L20); Human Divine Grace (L10, heal <50% and
-  clear Weakened Soul), Feedback; Night Elf Starshards (L10, 30s cd), Elune's Grace (L20,
-  −50% hit vs you, 15s); Troll Hex of Weakness, Shadowguard; Undead Touch of Weakness,
-  Dark Sacrifice (L20, health → mana).
-- Discipline: Twin Disciplines, Power in Light, Soul Warding (16-pt), **Penance (21-pt, 2s
-  channel, 12s cd)**, Renewed Hope, Divine Aegis; Holy Precision removes hit need for healers.
-- Holy: Binding Heal (16-pt, no cd), Litany of Light (mana refund for alternating spells),
-  Inspiration from any non-periodic crit heal, Searing Light free Holy Nova procs,
-  **Prayer of Mending (31-pt)**; Lightwell removed.
-- Shadow: Improved Mind Flay, Vampiric Embrace (16-pt, 30s, 1 min cd), Devouring Contagion,
-  Early Demise (SW:D crit below 20%), Shadowform (allows non-heal spells, −50% shadow cost).
-
-### Hunter (official: deep dive 2026-09-30)
-- Baseline: **Aimed Shot at L20**, Multi-Shot now shares Aimed Shot's cooldown, Arcane Shot
-  does not; Disengage threat drop doubled; Aspect of the Beast grants melee AP; **traps
-  usable in combat (30s cd; Frost/Fire separate)**; Scorpid Sting reduces hit; all pets learn
-  Bite or Claw; Aggressive pet mode restored (Oct 1).
-- Beast Mastery: Focused Fire; **Summon Hawk (16-pt: instant damage + hawk attacks target for
-  18s)**; Intimidation gives pet 100% crit; Unleashed Fury/Ferocity affect hawks.
-- Marksmanship: Careful Aim (Int → AP), Lone Wolf (11-pt, +20% damage with no pet), Rapid
-  Killing, Trueshot Aura (21-pt), **Sniper Shot (31-pt, 4s cast, 15s cd, 45 yd)**.
-- Survival: Predator's Edge, Expose Prey (Mongoose Bite on marked targets), Counterattack
-  (16-pt), **Strider Kick (21-pt, +30% run speed 3s)**, Lacerating Strikes (31-pt bleed, can
-  crit); Deflection parry lowered (Oct 1).
-
-### Druid (official: deep dive 2026-09-30)
-- Baseline: Nature's Grasp (L10, usable shifted/indoors), Revive (L12, OOC rez), **Omen of
-  Clarity (L20)**, Lacerate (L42, bleed, high threat); Barkskin usable shifted; Hurricane no
-  cd; Faerie Fire usable in forms (6s cd, free); Thorns scales with spell power; Wrath much
-  cheaper and weaker (then +~50% base on Sept 24).
-- **Shapeshift rules: potions, weapon enchants/procs, doors, and racials work in form
-  without cancelling it**; form auto-attack DPS equals the equipped weapon; forms immune
-  to Disarm (Oct 1). Tiger's Fury removed (Oct 1).
-- Balance: Genesis, Nature's Majesty, Nature's Splendor (11-pt), **Insect Swarm (16-pt)**,
-  Eclipse (Wrath shortens next Starfires), Overgrowth; Moonkin allows non-heal spells.
-- Feral: **Primal Bite (16-pt, Mangle renamed; 20 rage, very high threat)**, **Shifting Power
-  (Oct 1 moved to row 4: Cat only, 16s cd, mana → 40 energy)**, Improved Shifting Power,
-  Natural Reaction, Rend and Tear, Berserk (31-pt).
-- Restoration: Gift of the Earthmother (11-pt, instant heal GCD −0.5s), **Swiftmend (16-pt,
-  no longer consumes the HoT)**, Living Spirit, **Wild Growth (31-pt, 6s cd)**.
-
-### Mage (no official deep dive; datamined/community)
-- Arcane Blast (stacking: +damage to other spells, rising cost, 4 stacks) and Missile
-  Barrage proc; Arcane Intellect 60 min; Teleport: Dalaran (L50).
-- Fire: Frostfire Bolt (trained; hits weaker of fire/frost resist); Hot Streak stacks cut
-  Pyroblast cast 25% each (renamed **Heating Up** Oct 1, buff 20s); Wake of Fire (Fire Blast
-  cd/crit); Combustion charges 3 (was 4 in beta, returned to 3 Oct 1); Ignite no longer
-  double-dips.
-- Frost: Ice Lance (frozen bonus), Fingers of Frost; Ice Block 5 min cd; Winter's Chill
-  never resisted (Oct 1).
-- Sources: https://kami-labs.fr/en/wow-forever/mage-wow-forever-sorts-et-talents-modifies/
-  (2026-09-26), icy-veins all-class page, dev notes. **Med**.
-
-### Rogue (no official deep dive)
-- No new baseline abilities found; combo points persist across target swaps; one-handed
-  axes usable.
-- Assassination: **Mutilate** (2 CP), **Venom** finisher (poison damage/apply chance); Vigor
-  moved down, Improved Gouge moved in.
-- Combat: Hack and Slash (replaces weapon specs; axes/swords extra attack, daggers/fists
-  crit, maces armor pen), Flawless Execution, Puncturing Wounds.
-- Subtlety: Dirty Tricks, Improved Distract, Quietus, Cutthroat (Ambush without stealth
-  proc), Thousand Cuts (capstone); Premeditation moved earlier.
-- Sources: https://mobalytics.gg/wow-forever/guides/rogue-class-overview (2026-09-18),
-  https://foreverchanges.pro/class/rogue (build 70245). **Med**.
-
-### Shaman (no official deep dive)
-- Baseline: Totemic Projection, Totemic Recall (25% mana refund), Call of the Elements
-  (+ two variants), Fire Nova now instant, detonates from an active fire totem; Lightning
-  Bolt/Chain Lightning casts −0.5s; Lightning Bolt ranks 3–4 buffed (Sept 24).
-- Elemental: Lightning Overload, Earthbound, **Lava Burst** (+20% with Flame Shock; ranks 1–2
-  buffed Oct 1), Call of Flame/Eye of the Storm reworked.
-- Enhancement: Mental Dexterity/Quickness (Int → AP/SP), Maelstrom Weapon (stacks to 5, Bolt
-  cast/cost), Stormstrike moved to row 4 (+20% nature taken 12s), Improved Stormstrike,
-  Rage of the Farseer (30% haste 25s; no longer spell haste Sept 24), Spirit Weapons
-  (Rockbiter tanking).
-- Restoration: Mindfulness, **Water Shield**, **Riptide** (capstone, can crit, +25% Chain Heal
-  on target), Natural Grace, Tidal Focus +hit, Healing Way flat +Healing Wave.
-- Sources: https://mobalytics.gg/wow-forever/guides/shaman-class-overview (2026-09-18),
-  https://foreverchanges.pro/class/shaman. **Med**.
-
-### Warlock (no official deep dive)
-- Curse of Agony/Doom renamed **Bane of Agony/Doom** (separate category from curses);
-  Incubus separate from Succubus; Portal of Summoning; periodic damage can crit.
-- Affliction: Wrack, Malediction, Malevolence, Pandemic (DoT/drain crit damage), Improved
-  Drains, Soul Siphon, Soul Harvest (mana regen while casting after Drain Soul kill).
-- Demonology: Decimation (Soul Fire procs), Demonic Aegis, Demonic Brand, Demonic Energies,
-  Demonic Knowledge, Demonic Pact (sacrifice persists across another summon), Fel Vitality,
-  Improved Felhunter.
-- Destruction: Agonizing Flames, **Bane of Havoc**, Fire and Brimstone, Shadow and Flame,
-  Molten Skin, **Incinerate (31-pt capstone)**; Hellfire can crit (Oct 1).
-- Sources: https://mobalytics.gg/wow-forever/guides/warlock-class-overview (2026-09-18),
-  https://foreverchanges.pro/class/warlock. **Med**.
+- Warrior: [warrior-rogue.md](warrior-rogue.md#warrior-baseline-changes-that-affect-every-tree-official-unless-noted)
+  and each tree's "Forever-specific changes".
+- Rogue: [warrior-rogue.md](warrior-rogue.md#rogue-baseline-changes-that-affect-every-tree)
+  and each tree's "Forever-specific changes".
+- Paladin and Priest: [paladin-priest.md](paladin-priest.md#cross-cutting-facts-both-classes)
+  and each tree's "Forever-specific changes".
+- Hunter, Mage and Warlock: [hunter-mage-warlock.md](hunter-mage-warlock.md), each tree's
+  "Forever-specific changes" (hunter class-wide changes under
+  [Beast Mastery](hunter-mage-warlock.md#hunter---beast-mastery)).
+- Druid and Shaman: [druid-shaman.md](druid-shaman.md#read-this-first---official-changes-that-invalidate-older-guides)
+  and each tree's "Forever-specific changes".
 
 ### Racials that act like cooldowns (all classes)
 Gnome **Eureka!** (next 3 spells cheaper + 10% stronger; not periodics), Orc Blood Fury
@@ -299,14 +193,14 @@ Source: mobalytics Rogue/Warlock/Shaman overviews. **Med**.
 ## Healing references
 
 - No class-neutral Blizzard healing primer exists. Healing-relevant system facts:
-  HoTs crit (Rejuv, Renew, Riptide, Wild Growth, Tranquility — Sept 24 notes); PW:S overwrite
+  HoTs crit (Rejuv, Renew, Riptide, Wild Growth, Tranquility; Sept 24 notes); PW:S overwrite
   rule; Prayer of Healing heals the target's party; Renew stacks across priests; downranking
   penalty on both spell power and proc chance; continuous mana regen; Paladin/Shaman use Spirit.
 - Design summary across the five healers ("anchor" spell + follow-up), 2026-09: Holy Paladin
   (Light's Vigil + Holy Shock, weakest mana), Disc (PW:S, Penance), Holy Priest (Prayer of
   Mending + Litany of Light), Resto Druid (Rejuv, Swiftmend, Wild Growth, GCD talent), Resto
   Shaman (Riptide → Chain Heal, Water Shield). Source:
-  https://www.mmoexp.com/News/wow-forever-healer-guide-all-five-specs-compared.html — **Low**
+  https://www.mmoexp.com/News/wow-forever-healer-guide-all-five-specs-compared.html . **Low**
   (third-party summary; some numbers unverified; Wild Growth/PoM are 31-pt, not reachable at 30).
 - Per-spec healer guides (beta, level 30 focus): Icy Veins Resto Druid
   https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-guide , Holy Priest
@@ -331,10 +225,10 @@ Source: mobalytics Rogue/Warlock/Shaman overviews. **Med**.
 ### Consumables
 - **Healing Potions are crafted by First Aid**, not Alchemy (Minor at FA 55 … Major at 275;
   Greater/Superior/Major from manuals; reagents now include cooking spices). Expect every
-  class to carry potions while levelling. https://www.icy-veins.com/wow-forever/news/healing-potions-now-crafted-by-first-aid-in-wow-forever/ — **Med** (datamined, BlizzCon demo).
+  class to carry potions while levelling. https://www.icy-veins.com/wow-forever/news/healing-potions-now-crafted-by-first-aid-in-wow-forever/ . **Med** (datamined, BlizzCon demo).
 - Bandages heal more; First Aid campsite "Toxin Study"/"Plague Doctor's Laboratory" dispense
   healing potions and anti-venom. mobalytics professions (2026-09-18). **Med**.
-- **Alchemy (29 new recipes, BlizzCon demo)**: 30-second combat potions — Frenzy, Mender's,
+- **Alchemy (29 new recipes, BlizzCon demo)**: 30-second combat potions: Frenzy, Mender's,
   Spellblasting (+ Major versions), Potion of Elemental Siphoning (elementals only);
   DoT potions (Dragonfire, Venomous Blood); thrown AoE potions (Caustic Smog, Disorienting
   Smog); 30-minute elixirs (Greater Fortitude, Phalanx, Wicked Regeneration, Mageblood,
@@ -351,39 +245,26 @@ Source: mobalytics Rogue/Warlock/Shaman overviews. **Med**.
 - Wizard oils restored (Minor 8, Lesser 16, normal 24 spell power; Sept 24). **High**.
 
 ### Defensive kit changes worth an addon "suggest defensive" rule
-- Warrior: Shield Wall and Retaliation 15 min each, independent of Recklessness; Victory Rush
-  10% heal after a kill; Gore Drinker self-heal procs; Death Wish now raises damage taken
-  (don't treat it as a defensive); Last Stand bug (kept HP% instead of full bonus) fixed.
-- Paladin: Lay on Hands 20 min; Divine Shield halves damage dealt; Seal of Fury absorb shield
-  on hit (bug: PW:S overrode it, fixed); Templar's Bulwark absorb.
-- Priest: Contingency Plan (Gnome ward), Elune's Grace (NE), Desperate Prayer (Dwarf), Divine
-  Grace (Human), Dark Sacrifice (Undead), Fade threat doubled; Disc Divine Aegis.
-- Druid: Barkskin and Frenzied Regeneration (now 100% max HP over its duration) usable in form;
-  Natural Reaction dodge.
-- Hunter: Disengage threat doubled, traps in combat, Deterrence cd talent, Aspect of the Monkey
-  doubled dodge; Feign Death hit talent.
-- Mage: Ice Block 5 min with Cold Snap reset; Mana Shield/Mage Armor talents.
-- Warlock: Molten Skin (−10% damage taken), Demonic Aegis, Voidwalker Sacrifice scales with
-  healing.
-- Shaman: Improved Ghost Wolf instant/indoors; Earthbound root; Spirit Weapons parry.
-- Rogue: no new defensive buttons found; Human/Gnome/Dwarf racials matter.
+Each class file's "Defensives" sections own this, per tree. Cross-class: racial cooldowns are
+listed above under [racials](#racials-that-act-like-cooldowns-all-classes); healthstones and
+potions under [consumables](#consumables).
 
 ## Simulators and theorycraft
 
 | Resource | What | Publishes rotations? | Format | License |
 |---|---|---|---|---|
-| ElliotWood/Forever — https://github.com/ElliotWood/Forever | Historical fork of `wowsims/classic` retargeted to Forever (pushed 2026-10-07); repository now unavailable | **Yes**: 49 APL files under `ui/specs/<class>/<spec>/apls/*.apl.json` | wowsims APL JSON — machine-readable | MIT |
-| MythicSim engine (Go) — https://github.com/sage3648/mythicsim-forever-engine-go | Deprecated reference engine; no new patches or rotations since 2026-10-27 | Inherits the older APLs | wowsims APL JSON | MIT |
-| MythicSim engine (Rust) — https://github.com/sage3648/mythicsim-forever-engine | Current production engine; its `presets/` directory mirrors the application rotations and catalog | **Yes**: 55 `.apl.json` presets cover all classes, with choices in `presets/catalog.json` | wowsims APL JSON | MIT; MythicSim and wowsims notices retained |
-| MythicSim site — https://mythicsim.com/wow-forever | Quick Sim (paste from the "MythicSim – Forever Sim Exporter" addon on CurseForge), DPS tier list, trinkets, races, per-class change pages, audit log | Not shown on the site; fixed rotations per spec | web | n/a |
-| bottlefedchaney808/wow4_sims — https://github.com/bottlefedchaney808/wow4_sims | Another wowsims fork (DPS/HPS), 33 APL files, last push 2026-09-28 | Yes | wowsims APL JSON | none declared (treat as all rights reserved) |
-| ForeverDB — https://foreverdb.net/ | Client-datamined DB (≈31.7k spells, 22.1k items), talents, `/datamine` diff vs Classic, own sim | Not as data | web | site terms; "not affiliated" |
-| ForeverChanges — https://foreverchanges.pro/ | Per-class diff vs Classic Era from client builds 1.60.1.70245 vs 1.15.9.69722; downrank calculator | No | web | site terms |
+| ElliotWood/Forever (https://github.com/ElliotWood/Forever) | Historical fork of `wowsims/classic` retargeted to Forever (pushed 2026-10-07); repository now unavailable | **Yes**: 49 APL files under `ui/specs/<class>/<spec>/apls/*.apl.json` | wowsims APL JSON, machine-readable | MIT |
+| MythicSim engine (Go) (https://github.com/sage3648/mythicsim-forever-engine-go) | Deprecated reference engine; no new patches or rotations since 2026-10-27 | Inherits the older APLs | wowsims APL JSON | MIT |
+| MythicSim engine (Rust) (https://github.com/sage3648/mythicsim-forever-engine) | Current production engine; its `presets/` directory mirrors the application rotations and catalog | **Yes**: 55 `.apl.json` presets cover all classes, with choices in `presets/catalog.json` | wowsims APL JSON | MIT; MythicSim and wowsims notices retained |
+| MythicSim site (https://mythicsim.com/wow-forever) | Quick Sim (paste from the "MythicSim – Forever Sim Exporter" addon on CurseForge), DPS tier list, trinkets, races, per-class change pages, audit log | Not shown on the site; fixed rotations per spec | web | n/a |
+| bottlefedchaney808/wow4_sims (https://github.com/bottlefedchaney808/wow4_sims) | Another wowsims fork (DPS/HPS), 33 APL files, last push 2026-09-28 | Yes | wowsims APL JSON | none declared (treat as all rights reserved) |
+| ForeverDB (https://foreverdb.net/) | Client-datamined DB (≈31.7k spells, 22.1k items), talents, `/datamine` diff vs Classic, own sim | Not as data | web | site terms; "not affiliated" |
+| ForeverChanges (https://foreverchanges.pro/) | Per-class diff vs Classic Era from client builds 1.60.1.70245 vs 1.15.9.69722; downrank calculator | No | web | site terms |
 | woweternity.com/forever/spells | Spell DB + downrank calculator | No | web | site terms |
-| SimulationCraft | No Forever support (never supported Classic clients, per MythicSim) | — | — | — |
+| SimulationCraft | No Forever support (never supported Classic clients, per MythicSim) | n/a | n/a | n/a |
 
 Caveats: MythicSim sims level 60 vs a level-63 boss with BlizzCon-demo-era data; talents and
-racials partly unverified; its displayed talent splits (e.g. 18/31/28) don't sum to 51 —
+racials partly unverified; its displayed talent splits (e.g. 18/31/28) don't sum to 51;
 treat as provisional. The presets remain level-60 oriented and do not target the level-30
 beta cap. JustAC imports only the class/tree lists selected in
 `tools/gen_forever_rotations.py`; unrepresentable source conditions remain delegated and
@@ -391,7 +272,7 @@ local healer damage-filler pins remain hand-authored.
 
 ## Builds that exist at the beta cap
 
-Beta cap was 20 until 2026-10-01, now **30 through beta end (≈2026-10-21)**; dungeons up to
+Beta cap was 20 until 2026-10-01, then **30 through beta end (≈2026-10-21)**; dungeons up to
 Excavation Site: Wetlands (26–31), Razorfen Downs (25+), Uldaman (30+). **21 talent points**
 at 30 → 11-, 16- and 21-point gold talents are reachable, **31-point capstones are not**.
 
@@ -402,8 +283,11 @@ Embrace; BM Summon Hawk; MM Lone Wolf + Trueshot Aura; SV Counterattack + Stride
 Balance Insect Swarm; Feral Primal Bite + Shifting Power; Resto Druid Gift of the Earthmother
 + Swiftmend. **Not reachable** at 30: Sniper Shot, Lacerating Strikes, Wild Growth, Prayer
 of Mending, Berserk, Incinerate, Thousand Cuts/Venom-tier capstones, Riptide (capstone).
-Baseline gates: Divine Spirit L30, Berserker Rage L30, Shadow Word: Death L32, Lacerate L42,
-Teleport: Dalaran L50 — the last three are not in beta.
+Baseline gates in beta: Divine Spirit L30, Berserker Rage L30, Shadow Word: Death L32,
+Lacerate L42 (beta-era; launch data and the generator use 25), Teleport: Dalaran L50. The
+last three were not in beta. During the beta, Mortal Strike, Whirlwind, Shadowform, Shadow
+Word: Death, Light's Vigil and most capstones were learned past the cap; recheck each spell
+against the current client before carrying that into a launch list.
 
 Builds named by guides at level 30 (all 21/0/0-style single-tree):
 - Mobalytics levelling picks: Feral, BM, Frost Mage, Ret, Shadow, Combat, Enhancement

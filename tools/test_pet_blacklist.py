@@ -16,6 +16,7 @@ function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 usableResults, usableAddedHere = {}, {}
 proccedBuffer, nonProccedBuffer, unusableBuffer = {}, {}, {}
 GetTime = function() return 0 end
+math_min = math.min
 BlizzardAPI = { IsPlayerAbilityLockout = function() return false end }
 BlizzardAPI.IsSpellAvailable = function() return true end
 blacklisted = {}
@@ -385,7 +386,7 @@ def test_surface_dispatch():
     start = source.index("AppendUsableSpells = function(")
     end = source.index("\nlocal precombatPetAdded", start)
     lua.execute(source[start:end])
-    start = source.index("function DefensiveEngine.OnHealthChanged(")
+    start = source.index("--- Pet rez joins after the build has decided on a WAIT.")
     end = source.index("\n--------------------------------------------------------------------------------", start)
     lua.execute(source[start:end])
     for is_forever in (False, True):
@@ -572,7 +573,6 @@ def test_primary_pet_recovery():
     lua.execute("""
         SpellQueue.NoteQueueBlank=function() end
         SpellQueue._ApplySafeLead=function() end
-        SpellQueue._StageLeadHold=function() end
         lastSpellIDs={883,19574}
         reviveUsable=false
     """)
@@ -616,6 +616,36 @@ def test_primary_pet_recovery():
             "spellCount": len(queue), "recommendedSpells": lua.table_from(queue), "blacklist": lua.table(),
         }))
         assert lua.eval("SpellQueue.GetAttackKeySpell()") == expected, (why, lua.eval("SpellQueue.GetAttackKeySpell()"))
+
+
+def test_pet_rez_and_wait():
+    """A castable pet rez takes the WAIT's slot and is called; one that cannot be cast now
+    trails the WAIT uncalled; with no WAIT the appended rez is left where it is."""
+    source = SOURCE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    start = source.index("local function PetRezReplacesWait(")
+    end = source.index("\nend\n", start) + len("\nend\n")
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("entryPool = {}\n" + source[start:end].replace("local function", "function", 1))
+    lua.execute("""
+        local wait = {waitPlaceholder = true}
+        local q = {wait, {spellID = 982}}
+        PetRezReplacesWait(q, 1)
+        assert(#q == 1 and q[1].spellID == 982 and q[1].called == true, "a castable rez takes the WAIT's slot")
+        assert(entryPool[1] == wait, "the WAIT entry goes back to the pool")
+
+        q = {{waitPlaceholder = true}, {spellID = 982, unusable = true}}
+        PetRezReplacesWait(q, 1)
+        assert(#q == 2 and q[1].waitPlaceholder and q[2].spellID == 982, "an uncastable rez trails the WAIT")
+        assert(q[2].called == false, "and is not called")
+
+        q = {{spellID = 5}, {spellID = 982}}
+        PetRezReplacesWait(q, 1)
+        assert(#q == 2 and q[2].spellID == 982 and q[2].called == nil, "no WAIT: appended as before")
+
+        q = {{waitPlaceholder = true}}
+        PetRezReplacesWait(q, 1)
+        assert(#q == 1 and q[1].waitPlaceholder, "nothing appended: the WAIT stays")
+    """)
 
 
 def main():
@@ -756,6 +786,7 @@ def main():
     test_surface_dispatch()
     test_primary_pet_recovery()
     test_resource_short_order()
+    test_pet_rez_and_wait()
     print("pet reminders: complete/partial/denied/secret aura reads, tri-state pet status, both clients/surfaces passed")
     return 0
 

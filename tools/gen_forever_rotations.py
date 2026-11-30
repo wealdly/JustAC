@@ -12,7 +12,9 @@
 # RotationImport already reads (buff / cd / debuff / execute / health / power / resource /
 # stack / stealth / any / all), plus three Forever gates: `known` (IsPlayerSpell), `swing`
 # (time to next auto attack, PLAYER_SWING) and `tick` (time to next energy tick). What no
-# gate can express marks the entry `delegated`: it keeps its priority place, ungated.
+# gate can express marks the entry `delegated`: ungated, but on WoW Forever (no game pick)
+# the queue cannot time it, so it sorts after every entry it can (SpellQueue leadBarred) and
+# leads only while its button glows. The simulator bench mirrors that (--placement).
 # Ids are emitted as rank 1 of their chain; `rankChains` lets the runtime show the highest
 # rank known. Spells no Forever class can learn (racials, items, removed abilities such as
 # Tiger's Fury) are dropped and reported.
@@ -98,6 +100,9 @@ EXTRA = {
     # Reactive melee attacks (usable only after a dodge, parry or kill) lead when lit; until then
     # the game reports them unusable and they trail. The sims omit them or keep them defensive.
     "warrior": [dict(spell="victory_rush", trees=["arms", "fury"], at="front"),
+                # Recklessness needs Berserker Stance: a tank in Defensive Stance would have to
+                # leave it for a 30 minute self-buff. Left to the player.
+                dict(spell="recklessness", trees=["protection"], drop=True),
                 # Hamstring's damage repays its rage only as Arms' spare-rage press (REGATE). As a
                 # rage dump it cost Fury 2 to 6% from level 24 and Protection 16%, and as a
                 # finisher on a dying target it changed nothing in any tree (2026-11-18 and
@@ -125,11 +130,24 @@ EXTRA = {
                 # Against a pack Thunder Clap is the strongest attack and leads, as in Arms and Fury.
                 dict(spell="thunder_clap", trees=["protection"], tiers=AOE_LEAD_TIERS,
                      at="front", move=True),
-                # It deals damage, its slow a side effect, so one and two targets keep it where the
-                # sim had it, after Shield Slam and Revenge (leaving it out there cost 6 to 15% at
-                # every level, 2026-11-20 simulation).
-                dict(spell="thunder_clap", trees=["protection"], tiers=["st", "cleave"],
+                # It deals damage, its slow a side effect, so two targets keep it where the sim had
+                # it, after Shield Slam and Revenge (2 to 10% more damage at 20 to 60). On one target
+                # its rage buys more as Shield Block, Revenge and Heroic Strike: without it kills
+                # were 4 to 11% faster at 40 to 60 and 5 to 10% on elites and bosses from 10, with
+                # more threat (2026-11-24 simulation, after Shield Block joined the list; the
+                # 2026-11-20 run without Shield Block had found the opposite).
+                dict(spell="thunder_clap", trees=["protection"], tiers=["cleave"],
                      at="after:revenge", copy=True),
+                # Past melee reach but within its 8 yards (an enemy fleeing or still closing), Thunder
+                # Clap is the one attack that lands: melee attacks reach 5 yards and a gun or bow
+                # cannot fire inside 8. So it leads every tree's single-target list there, and for a
+                # few seconds after an enemy near you starts to flee (its emote; which enemy is not
+                # known, SpellQueue.NoteMonsterEmote). Otherwise, in melee, it never shows. A game
+                # rule (the radii), a measured signal and a player report (2026-11-24); the
+                # simulator has no fleeing enemies. Its stance and rage are read live; core rule 5
+                # adds the target within its 8 yards.
+                dict(spell="thunder_clap", tiers=["st"], at="front", copy=True,
+                     gates=[{"t": "any", "g": [{"t": "near", "n": 5, "neg": True}, {"t": "flee"}]}]),
                 # Arms: Overpower > Mortal Strike > Execute > Slam; Rend only with a second
                 # enemy; Sweeping Strikes leads multi-target play.
                 dict(spell="mortal_strike", trees=["arms"], at="after:overpower", move=True),
@@ -150,8 +168,16 @@ EXTRA = {
                 dict(spell="rend", trees=["fury"], at="after:overpower", move=True)],
     # Serpent Sting opens: its DoT lands at once, and it is cast WITH Auto Shot, which is off the
     # GCD and follows it as the hunter's main damage; once running Auto Shot sinks with its timer.
+    # Major cooldowns the sims leave out, held by the runtime for worthwhile fights (an elite, a
+    # boss, a pack, a target three or more levels above) like every long cooldown: Bestial Wrath
+    # (Beast Mastery) and Rapid Fire (Survival). 2026-11-26 simulation, levels 40 and 60, the
+    # hold applied: no change on ordinary targets; Bestial Wrath 5 to 8% faster solo on elites and
+    # 2 to 11% on dungeon elites and bosses; Rapid Fire 2 to 3% and 1 to 9%. Placed after the
+    # Serpent Sting and Auto Shot opener, ahead of every other shot.
     "hunter": [dict(spell="serpent_sting", at="front", move=True),
                dict(spell="auto_shot", at="front"),
+               dict(spell="bestial_wrath", trees=["beast_mastery"], at="front"),
+               dict(spell="rapid_fire", trees=["survival"], at="front"),
                dict(spell="hunters_mark", at="front", gates=["dot"]),
                dict(spell="raptor_strike", at="front"),
                dict(spell="mongoose_bite", at="front"),
@@ -180,7 +206,11 @@ EXTRA = {
     # Launch Retribution guides: Consecration before Holy Strike; Holy Shock (Shockadin) on
     # cooldown after it. Exorcism on cooldown, and Holy Wrath against a pack: both only hit
     # Demons and Undead, which the queue reads from the target (SpellDB.GetCreatureTypeMask).
-    "paladin": [dict(spell="consecration", trees=["retribution"], at="before:holy_strike", move=True),
+    # Seal of Fury is the tank seal (its Judgement taunts) and no damage build uses it: in the
+    # Retribution source it only waits behind Seal of Righteousness, showing as the next press
+    # whenever no seal is up. Left to the player.
+    "paladin": [dict(spell="seal_of_fury", trees=["retribution"], drop=True),
+                dict(spell="consecration", trees=["retribution"], at="before:holy_strike", move=True),
                 dict(spell="holy_shock", trees=["retribution"], at="after:holy_strike"),
                 dict(spell="exorcism", trees=["retribution"], at="before:consecration"),
                 dict(spell="holy_wrath", trees=["retribution"], tiers=["aoe"], at="after:consecration"),
@@ -217,7 +247,8 @@ EXTRA = {
               dict(spell="backstab", trees=["subtlety"], at="before:sinister_strike"),
               dict(spell="sinister_strike", trees=["assassination"], at="after:mutilate"),
               dict(spell="backstab", trees=["assassination"], at="before:sinister_strike")],
-    "druid": [dict(spell="rake", trees=["feral"], at="front", gates=["dot"]),
+    # Innervate can only be cast in Moonkin Form (SpellShapeshift), so Cat Form never reaches it.
+    "druid": [dict(spell="innervate", trees=["feral"], drop=True),
               # The bear sim list has no rage starter. Enrage is the bear's Bloodrage and takes the
               # warrior lists' conditions for it: low rage, and health above half because it lowers
               # armor while it runs (2026-11-20 simulation: kills 6 to 16% faster on regular
@@ -230,17 +261,19 @@ EXTRA = {
               # feral leveling, 2026-11-15). It adds to the swing where Maul replaces it (2026-11-24
               # simulation: kills 1 to 7% faster at 16, 20 and 24, elites included).
               dict(spell="swipe", trees=["feral_bear"], tiers=["st"], at="before:maul", copy=True,
-                   gates=[{"t": "known", "id": 1328617, "neg": True}, {"t": "known", "id": 407995, "neg": True}]),
-              dict(spell="wrath", trees=["balance"], at="end")],
-    "warlock": [dict(spell="conflagrate", trees=["destruction"], at="after:immolate"),
-                # Launch fillers (level 40): Wrack (Affliction), Incinerate (Destruction);
+                   gates=[{"t": "known", "id": 1328617, "neg": True}, {"t": "known", "id": 407995, "neg": True}])],
+    "warlock": [# Launch fillers (level 40): Wrack (Affliction), Incinerate (Destruction);
                 # Shadow Bolt stays behind them for lower levels.
                 dict(spell="wrack", trees=["affliction"], at="before:shadow_bolt"),
                 dict(spell="incinerate", trees=["destruction"], at="before:shadow_bolt"),
                 dict(spell="shoot", at="end")],
     # Caster leveling guides describe wanding as a low-health/finishing fallback; keep Shoot last
     # so listed spells take precedence and spell usability hides it without a usable wand.
-    "mage": [dict(spell="cone_of_cold", trees=["frost"], tiers=["cleave", "aoe"], at="front", move=True),
+    # Arcane Power, held for worthwhile fights like every long cooldown (2026-11-26 simulation,
+    # the hold applied: no change on ordinary targets, 8% faster on a level 60 elite, 3 to 19% on
+    # dungeon elites and bosses).
+    "mage": [dict(spell="arcane_power", trees=["arcane"], at="front"),
+             dict(spell="cone_of_cold", trees=["frost"], tiers=["cleave", "aoe"], at="front", move=True),
              # Fire's only Scorch line stacks Fire Vulnerability to five once Improved Scorch is
              # taken. Levelling fights end before the stacks pay for five Scorch casts: at level 30
              # leaving it out was 8 to 15% faster on ordinary targets with Improved Scorch 3/3 and
@@ -521,6 +554,18 @@ def regate(cls, tree, entries, chains):
 #      Devouring Plague) gets the keep-it-up condition, so the dying-target rules reach it too.
 #   9. Against a pack a stacking debuff stops at one application per target (`once`): the runtime
 #      does not raise it to the full stack there, whatever the fight (FOREVER_DPS_PRINCIPLES).
+#  10. A player stack requirement on a buff whose stacks shorten the spell's cast time by a percent
+#      each, enough at the required count to make it instant (Maelstrom Weapon at 5: Lightning
+#      Bolt), may also be met by the spell's live cast time reading 0. Player stacks do not read
+#      in combat on Forever, but cast time does (GetSpellInfo, plain), and the game rule links
+#      the two. Another effect that makes the spell instant (Nature's Swiftness) meets it too:
+#      the stacks matter only because they make the cast instant, so an instant cast is the
+#      same press whatever made it so.
+#  11. Every level has a press (early_level_fallback). The lists are closed, so a class spell a
+#      tree does not name is never offered. When the earliest spell a tree's single-target list
+#      names is learned after level 1 (Frost: Frostbolt at 4), the class's first damaging spell
+#      (Fireball) joins right after the tree's filler until that filler is learned. Without it a
+#      level 1 to 3 mage was offered nothing but Attack (2026-11-29).
 # ---------------------------------------------------------------------------------------------
 FINISHER_MIN_POINTS = 4
 NOMINAL_POWER_MAX = 100
@@ -698,6 +743,54 @@ def apply_core_rules(cls, tree, entries):
 
 
 @functools.lru_cache(maxsize=None)
+def _talent_spells():
+    return frozenset(r["SpellID"] for r in cfa.rows("TraitDefinition"))
+
+
+def trainer_levels(chains):
+    """Rank-1 id -> learn level, for every spell of the class a trainer teaches (no talents)."""
+    levels = {}
+    for chain in chains.values():
+        sid, level = chain[0]
+        if str(level).isdigit() and int(level) >= 1 and sid not in _talent_spells():
+            levels[int(sid)] = int(level)
+    return levels
+
+
+def early_level_fallback(cls, entries, chains):
+    """Rule 11: the entry to add so the tree has a press before its filler is learned, or None."""
+    levels = trainer_levels(chains)
+    excluded = {rank1(chains[n]) for n in NOT_DPS.get(cls, []) + NOT_DPS_ALL + TANK_ONLY.get(cls, [])
+                if n in chains}
+
+    def press(sid):
+        return sid in levels and sid not in excluded and deals_damage(sid) and not_dps(sid, True) is None
+
+    single = [e for e in entries if "st" in e["tiers"]]
+    fillers = [e for e in single if press(e["id"]) and not e["gates"] and not e["delegated"]]
+    if not fillers:
+        return None
+    filler = min(fillers, key=lambda e: levels[e["id"]])
+    first = levels[filler["id"]]
+    # Something learned earlier is already named, whatever its conditions: the tree has a press.
+    if first <= 1 or any(press(e["id"]) and levels[e["id"]] < first for e in single):
+        return None
+    # A filler that needs a form (Claw) belongs to a tree the runtime does not install before the
+    # form is learned (RotationImport.Playable): another tree's list covers those levels.
+    if _shapeshift_masks().get(str(filler["id"])):
+        return None
+    named = {e["id"] for e in entries}
+    earlier = sorted((level, sid) for sid, level in levels.items()
+                     if level < first and sid not in named and press(sid) and not hits_area(sid))
+    if not earlier:
+        return None
+    fallback = {"id": earlier[0][1], "delegated": False, "tiers": list(filler["tiers"]),
+                "gates": [{"t": "known", "id": filler["id"], "neg": True}]}
+    entries.insert(entries.index(filler) + 1, fallback)
+    return fallback
+
+
+@functools.lru_cache(maxsize=None)
 def is_cast_only_aura(aid):
     effects = effects_of(aid)
     return bool(effects) and all(
@@ -709,8 +802,26 @@ def is_cast_only_gate(g):
     return g.get("t") == "stack" and is_cast_only_aura(g.get("id"))
 
 
+@functools.lru_cache(maxsize=None)
+def cast_time_pct_per_stack(aid):
+    """The percent a stack of aid changes cast time by (Maelstrom Weapon: -20), or 0."""
+    total = 0.0
+    for r in cfa.rows("SpellEffect"):
+        if r["SpellID"] == str(aid) and int(r["EffectAura"] or 0) == 108 \
+                and int(r["EffectMiscValue_0"] or 0) == MOD_CAST_TIME:
+            total += float(r.get("EffectBasePointsF") or r.get("EffectBasePoints") or 0)
+    return total
+
+
+def instant_at_stacks(g):
+    """Rule 10: does this player stack requirement make the gated spell instant when met?"""
+    if g.get("t") != "stack" or g.get("tgt") or g.get("op") not in (">=", "=") or not g.get("n"):
+        return False
+    return is_cast_only_aura(g.get("id")) and cast_time_pct_per_stack(g.get("id")) * g["n"] <= -100
+
+
 def apply_core_gates(lists):
-    """Rules 5 to 8. They run after tier_lists, which tells a general fallback (no gates)
+    """Rules 5 to 8 and 10. They run after tier_lists, which tells a general fallback (no gates)
     from a special branch, so a derived gate never changes which entry a tier keeps."""
     for e in {id(e): e for lines in lists.values() for e in lines}.values():
         radius = point_blank_radius(e["id"])
@@ -722,6 +833,9 @@ def apply_core_gates(lists):
             e["gates"] = list(e["gates"]) + [execute]
         if any(is_cast_only_gate(g) for g in e["gates"]):
             e["gates"] = [dict(g, castOnly=True) if is_cast_only_gate(g) else g for g in e["gates"]]
+        # Rule 10: or the spell reads instant right now. Required like the stack it stands for.
+        e["gates"] = [{"t": "any", "g": [g, {"t": "cast", "id": e["id"], "op": "<=", "n": 0, "required": True}]}
+                      if instant_at_stacks(g) else g for g in e["gates"]]
         if is_pure_dot(e["id"]) and not names_own_debuff(e["gates"], e["id"]):
             e["gates"] = list(e["gates"]) + [{"t": "debuff", "id": e["id"], "neg": True, "refresh": True}]
 
@@ -1367,8 +1481,63 @@ def lua(v):
 EARTH_SHOCK_LATE_SECONDS = 2
 
 
+@functools.lru_cache(maxsize=None)
+def _shapeshift_masks():
+    """SpellShapeshift: spell id (string) -> the forms it can be cast in (bit form-1)."""
+    return {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) for r in cfa.rows("SpellShapeshift")}
+
+
+def form_only(sid, form):
+    """Can sid be cast in this shapeshift form and no other (SpellShapeshift: Whirlwind in
+    Berserker Stance)?"""
+    return _shapeshift_masks().get(str(sid), 0) == 1 << (form - 1)
+
+
+def form_swaps_need_reason(entries):
+    """A form swap in a damage list needs a learned reason (rank-1 ids):
+    - one of the list's attacks that only that form can cast. Fury went into Berserker Stance from
+      30 although Whirlwind, its only Berserker attack, comes at 36: kills were 10% slower at 30 to
+      35 for a stance that left it without Rend (2026-11-24 simulation). No such attack listed (a
+      form with nothing of its own in the list) adds nothing, and a form leading the list (Cat
+      Form) is the form the tree is played in, not a swap: FormLearned in RotationImport covers it.
+    - a swap that waits on another spell's cooldown running (Arms: back to Battle Stance once
+      Recklessness is on cooldown) returns from that spell. The runtime reads a spell not yet
+      learned as on cooldown, so the swap fired with nothing to return from: a levelling warrior
+      was sent into Battle Stance on every low target. It also needs that spell learned."""
+    for e in entries:
+        if not keeps_combat_form(e["id"]):
+            continue
+        forms = [f for eff, aura, _, _, f in effects_of(e["id"]) if eff == APPLY_AURA and aura == SHAPESHIFT]
+        lead = e is entries[0]
+        own = [o["id"] for o in entries if o is not e and forms and not lead and form_only(o["id"], forms[0])]
+        own = list(dict.fromkeys(own))
+        add = []
+        if own:
+            known = [{"t": "known", "id": sid} for sid in own]
+            add.append(known[0] if len(known) == 1 else {"t": "any", "g": known})
+        add += [{"t": "known", "id": g["id"]} for g in e["gates"]
+                if g.get("t") == "cd" and g.get("neg") and g.get("id")]
+        e["gates"] = list(e["gates"]) + [g for g in add if g not in e["gates"]]
+
+
 def generalize_entries(cls, tree, entries, chains):
     """Adapt specialized execution into stable defaults before selecting each context."""
+    if cls == "warrior" and tree == "protection":
+        # Shield Block pays through blocked melee hits (their rage and Revenge). Against one
+        # enemy that is out of melee reach (fleeing, or not yet closed on), nothing is hitting
+        # the player, so it waits there: in a 2026-11-24 capture its re-press took the first slot
+        # from Thunder Clap while the enemy fled. Packs keep it (others still hit); an unknown
+        # distance never blocks.
+        block = rank1(chains["shield_block"])
+        for e in entries:
+            if e["id"] == block and "st" in e["tiers"]:
+                if e["tiers"] != ["st"]:
+                    e["tiers"] = [t for t in e["tiers"] if t != "st"]
+                    at = entries.index(e)
+                    entries.insert(at, dict(e, tiers=["st"], gates=list(e["gates"]) + [{"t": "near", "n": 5}]))
+                else:
+                    e["gates"] = list(e["gates"]) + [{"t": "near", "n": 5}]
+                break
     if cls == "warrior" and tree == "fury":
         # On one target Sunder follows Fury's attacks, just ahead of the Heroic Strike that spends
         # what is left (2026-11-18 simulation: 1 to 2% faster kills). The pack lists keep their order.
@@ -1708,6 +1877,26 @@ def dot_fields(effects, duration):
     return fields, (periods[0] / 1000 if len(set(periods)) == 1 else None)
 
 
+# Auras that take control of the target: confuse, charm, fear, stun, root, silence.
+CONTROL_AURAS = {5, 6, 7, 12, 26, 27}
+# Damage over time whose ticks ramp up (rank-1 ids): the client description says the damage "is
+# dealt slowly at first, and builds up" (Spell.csv, every rank of Bane of Agony), while its effect
+# rows give a flat base, so the server applies the curve. Its row's 14th field is 1: the base part
+# deals 50%, 100% and 150% over each third of the ticks, spell power flat (Classic's Curse of
+# Agony and the simulator's sim/warlock/curses.go; unmeasured on Forever).
+TICK_RAMP = {980}
+
+
+@functools.lru_cache(maxsize=None)
+def _ramp_ids():
+    """Every rank of the TICK_RAMP spells."""
+    out = set()
+    for mask in cfa.CLASS_MASK.values():
+        _, by_id = cfa.class_chains(mask)
+        out.update(sid for sid, chain in by_id.items() if rank1(chain) in TICK_RAMP)
+    return frozenset(out)
+
+
 def direct_damage_estimates(spell_ids):
     """Simple single-target, non-scaling rank damage; omit formulas we cannot model."""
     effects, levels, schools, durations = {}, {}, {}, {}
@@ -1738,20 +1927,38 @@ def direct_damage_estimates(spell_ids):
             level, school, duration = levels.get(sid), schools.get(sid, 0), durations.get(sid, 0)
             if not level or school not in (2, 4, 8, 16, 32, 64) or duration <= 0:
                 continue
-            if not all(
-                    o["Effect"] == str(APPLY_AURA) and o["EffectAura"] == "3" and o["EffectTriggerSpell"] == "0"
+            # A channel (Mind Flay, Drain Life, Wrack) is a cast held for its run, not a damage
+            # over time left on the target: it stays outside these estimates.
+            if str(sid) in _channeled():
+                continue
+            # Periodic damage (aura 3) or a periodic leech (aura 53: Devouring Plague) is priced.
+            # A side aura that deals no damage and triggers nothing (Insect Swarm's hit penalty,
+            # Bane of Agony's zero-point dummy) does not change the price, so it does not block it.
+            ticking = [o for o in rows if o["Effect"] == str(APPLY_AURA) and o["EffectAura"] in ("3", "53")]
+            side = [o for o in rows if o not in ticking]
+            if not ticking or not all(
+                    o["EffectTriggerSpell"] == "0"
                     and o["ImplicitTarget_0"] == "6" and o["ImplicitTarget_1"] == "0"
                     and int(o["EffectAuraPeriod"]) > 0 and float(o["EffectBasePointsF"]) > 0
                     and all(float(o[k]) == 0 for k in (
                         "ScalingClass", "Coefficient", "ResourceCoefficient", "EffectPointsPerResource",
-                        "BonusCoefficientFromAP")) for o in rows):
+                        "BonusCoefficientFromAP")) for o in ticking):
                 continue
-            fields, period = dot_fields(rows, duration)
+            # A side aura that takes control of the target (Entangling Roots' root) makes the spell
+            # crowd control with damage attached, not a damage over time: no price. A slow is a
+            # damage spell's side effect (Black Arrow, like Frostbolt) and does not block it.
+            if any(o["Effect"] != str(APPLY_AURA) or o["EffectTriggerSpell"] != "0"
+                   or int(o["EffectAura"]) in DMG_AURAS or int(o["EffectAura"]) in CONTROL_AURAS
+                   for o in side):
+                continue
+            fields, period = dot_fields(ticking, duration)
             result[sid] = [0, 0, int(level["SpellLevel"]), int(level["MaxLevel"]), 0, school.bit_length(), 1,
                            *fields, 1 if casts.get(sid, 0) <= 0 else 0]
             # Ticks land every period: the measurement prices a cut-short run by whole ticks.
             if period:
                 result[sid].append(period)
+                if sid in _ramp_ids():
+                    result[sid].append(1)
             continue
         if len(damage) != 1:
             continue
@@ -1873,7 +2080,7 @@ def condition_coverage(gates, path=""):
             status, reason = "partial", "three-valued group; inspect child coverage and live verdicts"
         elif kind in ("power", "execute", "health") and gate.get("op") not in ("<", "<=", ">", ">="):
             status, reason = "partial", "runtime supports threshold operators only"
-        elif kind in ("known", "stealth", "group", "targets", "totem", "near", "swing", "hit",
+        elif kind in ("known", "stealth", "group", "targets", "totem", "near", "swing", "hit", "flee",
                       "resource", "power", "execute", "health", "cd", "prev", "starved", "cast"):
             status, reason = "fully supported", "runtime evaluator exists; live unknowns remain possible"
         else:
@@ -1885,7 +2092,7 @@ def condition_coverage(gates, path=""):
 def main():
     left_out = {}   # class -> tree -> ids an EXTRA drop took out
     form_masks = {}  # rank-1 class ability -> forms it can be cast in (bit form-1)
-    shapeshift_masks = {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) for r in cfa.rows("SpellShapeshift")}
+    shapeshift_masks = _shapeshift_masks()
     names = {r["ID"]: r["Name_lang"] for r in cfa.rows("SpellName")}
     secs = {r["ID"]: int(r["Duration"] or 0) / 1000 for r in cfa.rows("SpellDuration")}
     charge_recovery = {r["ID"]: int(r["ChargeRecoveryTime"] or 0) / 1000
@@ -1971,13 +2178,16 @@ def main():
                 left_out.setdefault(cls, {})[tree] = sorted(dropped_ids)
             regate(cls, tree, entries, chains)
             generalize_entries(cls, tree, entries, chains)
+            form_swaps_need_reason(entries)
             if tree in TANK_TREES.get(cls, ()):
                 tank_only = {rank1(chains[n]) for n in TANK_ONLY.get(cls, []) if n in chains}
                 entries[:] = [e for e in entries if e["id"] not in tank_only]
             for sid in reversed(AOE_LEAD.get(cls, [])):
-                if not any(e["id"] == sid for e in entries):
+                # Tier-aware: the single-target past-melee Thunder Clap does not lead a pack.
+                if not any(e["id"] == sid and set(e["tiers"]) & set(AOE_LEAD_TIERS) for e in entries):
                     entries.insert(0, {"id": sid, "delegated": False, "tiers": list(AOE_LEAD_TIERS), "gates": []})
             apply_core_rules(cls, tree, entries)
+            early_level_fallback(cls, entries, chains)
             entries.sort(key=lambda e: 0 if keeps_own_buff(e) else 1)   # stable: sim order otherwise
             lists = tier_lists(entries)
             apply_core_gates(lists)

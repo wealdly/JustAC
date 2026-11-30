@@ -89,7 +89,8 @@ and build as it is actually played. Good enough in most fights beats perfect in 
   data and packaging. Test affected shared behavior on both, including custom
   lists and explicit settings. Do not change player overrides to make a fix work.
 - Prefer existing shared helpers and capability checks. Use `SpellDB.IsForever()`
-  or `BlizzardAPI.IsForever()` only for verified client differences; no scattered
+  or `BlizzardAPI.IsForever()` (and `BlizzardAPI.HasGamePick()`, derived from it, for
+  "is there an Assisted Combat pick") only for verified client differences; no scattered
   build checks or spell/class exceptions in generic logic.
 - Never guess WoW API behavior. Check the matching client's generated API docs,
   caller implementation and saved in-game evidence. Source annotations describe
@@ -102,7 +103,7 @@ and build as it is actually played. Good enough in most fights beats perfect in 
   Follow existing module/public API names; localize repeated hot-path lookups.
 - Use `LibStub("JustAC-Module", true)` and check availability before use.
   Preserve TOC dependency order; options panels resolve `JustAC-Options` per call
-  because `Options\Core.lua` loads last. Bump LibStub versions on breaking changes.
+  because `Options\Core.lua` loads after the other Options files. Bump LibStub versions on breaking changes.
 - Wrap fallible WoW calls in `pcall`; preserve explicit error/unknown outcomes.
   Use `BlizzardAPI.GetActionInfo()` to filter the `"assistedcombat"` pseudo-ID.
 - Never use `a and b or c` when `b` can be nil/false; write an explicit branch.

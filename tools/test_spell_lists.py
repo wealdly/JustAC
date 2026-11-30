@@ -34,13 +34,17 @@ EFFECTIVE_BURST = { 300, 301 }
 potionRemoved, popup = false, nil
 
 libs["AceLocale-3.0"] = { GetLocale = function()
-    return setmetatable({}, { __index = function(_, k) return k end })
+    return setmetatable({ ["Restore List Confirm"] = "Restore %s?" }, { __index = function(_, k) return k end })
 end }
 libs["JustAC-ListWidget"] = {}
 libs["JustAC-OptionsWidgets"] = { spellDesc = function(key) return function() return key end end }
 libs["JustAC-SpellDB"] = {
     EMERGENCY_POTION = POTION,
     GetSpecKey = function() return "SPEC", "CLASS" end,
+    GetCustomListKey = function() return "SPEC" end,
+    GetCustomList = function(p)
+        return p and p.customQueue and p.customQueue.SPEC or nil, "SPEC"
+    end,
     CLASS_GAPCLOSER_DEFAULTS = { SPEC = GAP_DEFAULTS },
     CLASS_DEFENSIVE_DEFAULTS = { SPEC = DEF_DEFAULTS },
     ResolveDefaults = function(t, spec) return t[spec] end,
@@ -129,9 +133,24 @@ def main():
     run("profile.customQueue.SPEC.enabled = true")
     check(None, run('return SL.Get("custom").inactive(addon)'), "custom: in use says nothing")
 
+    # Layout: the gap list's box already carries its title, so no inner header repeats it;
+    # Help Your Group shows a line, not a blank pane, while its list is empty.
+    check(None, run('return SL.Args(addon, "gap", 10).gapHeader'), "gap: no repeated inner header")
+    check("Group Help None", run('return SL.Get("grouphelp").empty'), "grouphelp: empty-state line")
+
+    # Every Restore Class Defaults / Use Defaults asks first, naming its list.
+    restores = 0
+    for key in ("defensive", "grouphelp", "gap", "burst", "petrez", "petheal"):
+        r = run('return SL.Args(addon, "%s", 10).%sRestore' % (key, key))
+        name = run('return SL.Get("%s").name' % key)
+        check(True, r.confirm, "%s: Restore asks first" % key)
+        check("Restore %s?" % name, r.confirmText, "%s: ...naming the list" % key)
+        restores += 2
+    check(None, run('return SL.Args(addon, "custom", 10).customRestore'), "custom: no Restore button")
+
     for line in bad:
         print(line)
-    total = 17
+    total = 20 + restores
     print("spell lists: %d case(s), %d failure(s)" % (total, len(bad)))
     return 1 if bad else 0
 

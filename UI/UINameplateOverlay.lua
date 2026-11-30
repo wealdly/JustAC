@@ -70,8 +70,12 @@ local lastOverlayPetHealthUpdate = 0  -- throttle stamp for UpdatePetHealthBar
 local currentNameplate = nil  -- nameplate frame we're currently anchored to
 local savedCCAnchors   = nil  -- saved Blizzard CC frame anchors for restoration
 local interruptIcon    = nil  -- single interrupt reminder icon ("position 0")
-local savedNameplateShowEnemies = nil  -- original CVar value before we forced it on
-local savedShowQuestUnitCircles = nil -- original CVar value before we suppressed quest indicators
+-- CVars the overlay forces while it is active, and the value it forces each to.
+local FORCED_CVARS = {
+    nameplateShowEnemies = "1",  -- the overlay needs an enemy nameplate to anchor to
+    ShowQuestUnitCircles = "0",  -- replaced by our own quest indicator
+}
+local sessionSavedCVars = {}  -- originals when the saved-variable store is unavailable
 local questIndicator   = nil  -- our replacement quest "!" texture on the nameplate
 local resolvedInterrupts = nil -- ordered array of known interrupt spell IDs (resolved at Create)
 local resolvedSoothe     = nil -- player's enrage-dispel ("soothe") abilities (resolved at Create)
@@ -88,7 +92,7 @@ if Masque then
 
     -- Re-apply text overlay settings after Masque re-skins (user changes skin).
     -- Masque's Skin_Text repositions HotKey; our ApplyTextOverlaySettings must
-    -- override afterwards to restore user-configured anchors.
+    -- override afterwards to restore the fixed label corners.
     local function OnOverlaySkinChanged(Group, Option)
         if Option ~= "SkinID" and Option ~= "Reset" and Option ~= "Disabled" then return end
         local addon = LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat", true)
@@ -97,7 +101,8 @@ if Masque then
         if not profile or not profile.nameplateOverlay then return end
         local npo = profile.nameplateOverlay
         local iconSize = npo.iconSize or 32
-        local mergedOverlays = UIFrameFactory and UIFrameFactory.MergeOverlayTextOverlays and UIFrameFactory.MergeOverlayTextOverlays(profile)
+        -- Labels share the central settings; size still follows this surface's icon size.
+        local mergedOverlays = profile.textOverlays
         if UIFrameFactory and UIFrameFactory.ApplyTextOverlaySettingsToIcons then
             UIFrameFactory.ApplyTextOverlaySettingsToIcons(dpsIcons, iconSize, mergedOverlays)
             UIFrameFactory.ApplyTextOverlaySettingsToIcons(defIcons, iconSize, mergedOverlays)
@@ -120,6 +125,84 @@ end
 
 -- Health bar layout cache: skip re-anchor when nothing changed
 local lastDefVisibleCount = 0
+
+-- The player's original values of the forced CVars live in saved variables: the client
+-- persists our forced values, so a snapshot held only in a Lua local would be retaken from
+-- them after a reload and the restore would do nothing. The store is account-wide because
+-- the CVars are: both clients save them in the account's config file, never a character's
+-- (checked in the WTF folders, 2026-11-29), so any character that finds the overlay off
+-- must be able to hand them back. Originals an earlier version kept per character move over.
+--- @param create boolean make the store when there is none
+--- @return table|nil the account-wide store, nil without saved variables (or none yet)
+local function SavedCVarStore(addon, create)
+    local db = addon and addon.db
+    local account = db and db.global
+    if type(account) ~= "table" then return nil end
+    -- Every character's old record, not only this one's: the character that forced the
+    -- values may not be the one that next finds the overlay off. AceDB keeps each
+    -- character's table under sv.char; db.char is this character's.
+    local function adopt(char)
+        local legacy = type(char) == "table" and char.overlaySavedCVars
+        if type(legacy) ~= "table" then return end
+        if type(account.overlaySavedCVars) ~= "table" then account.overlaySavedCVars = {} end
+        for name, value in pairs(legacy) do
+            -- The first record is the player's own value; a later one saw it already forced.
+            if account.overlaySavedCVars[name] == nil then account.overlaySavedCVars[name] = value end
+        end
+        char.overlaySavedCVars = nil
+    end
+    adopt(db.char)
+    local everyChar = type(db.sv) == "table" and db.sv.char
+    if type(everyChar) == "table" then
+        for _, char in pairs(everyChar) do adopt(char) end
+    end
+    if type(account.overlaySavedCVars) ~= "table" then
+        if not create then return nil end
+        account.overlaySavedCVars = {}
+    end
+    return account.overlaySavedCVars
+end
+
+local function ForceCVar(addon, name)
+    local forced = FORCED_CVARS[name]
+    local current = GetCVar(name)
+    if current == forced then return end
+    -- Record only a value this write is about to change: it is the player's own, never
+    -- ours, and a failed restore (value still forced) keeps the entry it could not apply.
+    if current ~= nil then
+        local store = SavedCVarStore(addon, true) or sessionSavedCVars
+        store[name] = current
+    end
+    -- pcall: nameplate CVars have been combat/instance-restricted on some clients,
+    -- and this path is reachable mid-combat (options rebuild).
+    pcall(SetCVar, name, forced)
+end
+
+-- Hand back every recorded original. Whether a refused (combat-restricted) write
+-- throws or fails silently is unverified, so the write's status is not trusted: an
+-- entry is dropped only once the value read back is no longer the one we forced, and
+-- otherwise stays for a later Destroy or login to retry.
+local function RestoreCVarsFrom(store)
+    for name, forced in pairs(FORCED_CVARS) do
+        local saved = store[name]
+        if type(saved) == "string" then
+            if GetCVar(name) ~= saved then
+                pcall(SetCVar, name, saved)
+            end
+            if saved == forced or GetCVar(name) ~= forced then store[name] = nil end
+        elseif saved ~= nil then
+            store[name] = nil
+        end
+    end
+end
+
+local function RestoreForcedCVars(addon)
+    RestoreCVarsFrom(sessionSavedCVars)
+    local store = SavedCVarStore(addon, false)
+    if not store then return end
+    RestoreCVarsFrom(store)
+    if next(store) == nil then addon.db.global.overlaySavedCVars = nil end
+end
 
 -- Cached defensive queue: allows RefreshDefensives to re-render on the same
 -- tick as the offensive overlay, eliminating the visual delay caused by
@@ -201,8 +284,7 @@ local function CreateOverlayIcon(iconSize, profile)
     -- Apply overlay text overlay settings AFTER Masque so our anchor overrides
     -- the skin's HotKey position.
     if UIFrameFactory.ApplyTextOverlaySettings then
-        local mergedOverlays = UIFrameFactory.MergeOverlayTextOverlays(profile)
-        UIFrameFactory.ApplyTextOverlaySettings(button, iconSize, mergedOverlays)
+        UIFrameFactory.ApplyTextOverlaySettings(button, iconSize, profile.textOverlays)
     end
 
     return button
@@ -679,8 +761,9 @@ local function PlaceCCListFrames(expansion)
     end
 end
 
---- Save original CC anchors and re-anchor relative to our icon cluster.
---- Always displaces (both default and reversed anchors have a cluster on the right).
+--- Save original CC anchors and re-anchor relative to our icon cluster. The CC lists
+--- move only when a row of ours sits on the right; the badge and raid marker on the
+--- left are handled either way.
 local function DisplaceCCFrames(nameplate, anchor, expansion, showDefensives, iconSize)
     -- Always restore previous displacement first
     RestoreCCFrames()
@@ -703,7 +786,6 @@ local function DisplaceCCFrames(nameplate, anchor, expansion, showDefensives, ic
     else
         rightIcons = #dpsIcons > 0 and dpsIcons or nil
     end
-    if not rightIcons then return end  -- nothing on the right side → no overlap
 
     -- Record EVERYTHING we are about to touch BEFORE any mutation. Restores are
     -- idempotent (restoring an unmoved frame just re-asserts its XML default), so a
@@ -711,8 +793,12 @@ local function DisplaceCCFrames(nameplate, anchor, expansion, showDefensives, ic
     -- when a later step failed.
     local npHealthBar = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     savedCCAnchors = { healthBar = npHealthBar, iconSize = iconSize or 32 }
-    if ccList   then savedCCAnchors.ccList   = ccList   end
-    if locFrame then savedCCAnchors.locFrame = locFrame end
+    -- Nothing of ours on the right (reversed anchor, defensives off): the CC lists stay
+    -- where Blizzard put them, so they go unrecorded and PlaceCCListFrames skips them.
+    if rightIcons then
+        if ccList   then savedCCAnchors.ccList   = ccList   end
+        if locFrame then savedCCAnchors.locFrame = locFrame end
+    end
 
     -- Displace ClassificationFrame (elite/boss/rare badge) when our defensive icons
     -- occupy the LEFT side of the health bar - the badge's default position floats
@@ -826,6 +912,7 @@ local function AnchorToNameplate(nameplate, anchor, iconSize, showDefensives, ex
     rightRowAnchor.gapX      = (isLeft and defGapX or dpsGapX) * rightScale
     rightRowAnchor.iconSize  = iconSize * rightScale
     rightRowAnchor.isDefSide = isLeft
+    rightRowAnchor.expansion = expansion
 
     if showDefensives then
         AnchorRow(defIcons, defPt, defEdge, defGapX, defPt, defEdge, defChainX)
@@ -914,21 +1001,21 @@ function UINameplateOverlay.Create(addon)
     if not profile or not profile.nameplateOverlay then return end
     local npo = profile.nameplateOverlay
     local displayMode = profile.displayMode or "queue"
-    if displayMode ~= "overlay" and displayMode ~= "both" then return end
+    -- Move old per-character originals to the account store now, overlay on or off: with it
+    -- on nothing below would look at them, and another character could not hand them back.
+    SavedCVarStore(addon, false)
+    if displayMode ~= "overlay" and displayMode ~= "both" then
+        -- Overlay off: hand back any original an earlier session could not restore.
+        RestoreForcedCVars(addon)
+        return
+    end
 
-    UINameplateOverlay.Destroy(addon)   -- clean slate
+    -- Clean slate. keepCVars: the forced values are about to be applied again, so
+    -- handing the originals back here would only write them and force them straight back.
+    UINameplateOverlay.Destroy(addon, true)
 
     -- Force-enable enemy nameplates so the overlay has a frame to anchor to.
-    -- Save the user's original CVar only on the first Create (not on Destroy→Create
-    -- rebuilds, where savedNameplateShowEnemies is already populated).
-    if savedNameplateShowEnemies == nil then
-        savedNameplateShowEnemies = GetCVar("nameplateShowEnemies")
-    end
-    if GetCVar("nameplateShowEnemies") ~= "1" then
-        -- pcall: nameplate CVars have been combat/instance-restricted on some clients,
-        -- and this path is reachable mid-combat (options rebuild).
-        pcall(SetCVar, "nameplateShowEnemies", "1")
-    end
+    ForceCVar(addon, "nameplateShowEnemies")
 
     local iconSize = npo.iconSize or 32
     local maxDPS   = math_min(npo.maxIcons or 3, 7)
@@ -994,12 +1081,7 @@ function UINameplateOverlay.Create(addon)
     -- render our own "!" icon on the nameplate.  Our version is positioned so
     -- it cannot overlap the icon queue.  Always active when overlay is enabled.
     do
-        if savedShowQuestUnitCircles == nil then
-            savedShowQuestUnitCircles = GetCVar("ShowQuestUnitCircles")
-        end
-        if GetCVar("ShowQuestUnitCircles") ~= "0" then
-            pcall(SetCVar, "ShowQuestUnitCircles", "0")
-        end
+        ForceCVar(addon, "ShowQuestUnitCircles")
         -- Create the replacement texture (hidden until UpdateAnchor detects a quest mob)
         local qSize = math_floor(iconSize * 0.65)
         questIndicator = CreateFrame("Frame", nil, UIParent)
@@ -1023,7 +1105,8 @@ end
 
 --- Tear down all overlay frames.
 --- Called before rebuilding (settings change) or on addon disable.
-function UINameplateOverlay.Destroy(addon)
+--- @param keepCVars boolean|nil  true leaves the forced CVars in place (rebuild from Create)
+function UINameplateOverlay.Destroy(addon, keepCVars)
     local function CleanIcon(icon)
         icon:ClearAllPoints()
         UIFrameFactory.ReleaseIcon(icon)
@@ -1116,26 +1199,8 @@ function UINameplateOverlay.Destroy(addon)
     defRowAnchor.frame = nil
     rightRowAnchor.frame = nil
 
-    -- Restore the user's original nameplateShowEnemies CVar.
-    -- Only restore when we actually saved a value (Create was called). Keep the saved
-    -- value when a (possibly combat-restricted) write fails, so the next Destroy - or
-    -- a Create that finds the value still saved - can retry instead of losing it.
-    if savedNameplateShowEnemies ~= nil then
-        local restored = true
-        if GetCVar("nameplateShowEnemies") ~= savedNameplateShowEnemies then
-            restored = pcall(SetCVar, "nameplateShowEnemies", savedNameplateShowEnemies)
-        end
-        if restored then savedNameplateShowEnemies = nil end
-    end
-
-    -- Restore the user's original ShowQuestUnitCircles CVar (same retry contract).
-    if savedShowQuestUnitCircles ~= nil then
-        local restored = true
-        if GetCVar("ShowQuestUnitCircles") ~= savedShowQuestUnitCircles then
-            restored = pcall(SetCVar, "ShowQuestUnitCircles", savedShowQuestUnitCircles)
-        end
-        if restored then savedShowQuestUnitCircles = nil end
-    end
+    -- Restore the player's original nameplateShowEnemies / ShowQuestUnitCircles.
+    if not keepCVars then RestoreForcedCVars(addon) end
 
     if addon then
         addon.nameplateIcons    = nil
@@ -1298,13 +1363,12 @@ function UINameplateOverlay.Render(addon, spellIDs)
     local npoGlowMode       = UIRenderer.ResolveGlowMode(profile, npo.glowMode)
     local npoShowPrimaryGlow = (npoGlowMode == "all" or npoGlowMode == "primaryOnly")
     local npoShowProcGlow    = (npoGlowMode == "all" or npoGlowMode == "procOnly")
-    local showGapCloserGlow  = npoShowPrimaryGlow and profile.gapClosers and profile.gapClosers.showGlow == true
-    local npoDesaturation = npo.queueIconDesaturation or 0
+    local showGapCloserGlow  = npoShowPrimaryGlow  -- movement glow wherever primary glows show
     local npoFirstIconScale = npo.firstIconScale or 1.0
     local centralOverlays = profile.textOverlays
     local showHotkey   = UIRenderer.ShowHotkeys(centralOverlays)
     local showUsabilityTint = profile.showUsabilityTint ~= false
-    local showCastingHighlight = profile.showCastingHighlight ~= false
+    local showCastingHighlight = profile.greyOutWhileCasting ~= false  -- Casting Feedback drives the border too
     local opacity      = npo.opacity or 1.0
     local now        = GetTime()
     local shouldUpdateCooldowns = (now - lastCooldownUpdate) >= COOLDOWN_UPDATE_INTERVAL
@@ -1353,7 +1417,6 @@ function UINameplateOverlay.Render(addon, spellIDs)
     ctx.showPrimaryGlow     = npoShowPrimaryGlow
     ctx.showProcGlow        = npoShowProcGlow
     ctx.showGapCloserGlow   = showGapCloserGlow
-    ctx.queueDesaturation   = npoDesaturation
     ctx.showHotkeys         = showHotkey
     ctx.lookupHotkeys       = true
     ctx.refreshHotkeys      = shouldUpdateCooldowns
@@ -1400,10 +1463,17 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
     local visibleCount = 0
     for i, icon in ipairs(defIcons) do
         local entry = defensiveQueue and defensiveQueue[i]
-        if entry and entry.spellID then
+        if entry and entry.waitPlaceholder then
             icon.overlayOpacity = opacity
             if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end
-            UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, i == 1, npoGlowMode, entry.waiting, entry.precombat, useCachedMetadata)
+            UIRenderer.ShowDefensiveWait(icon)
+            icon:SetAlpha(opacity)
+            visibleCount = visibleCount + 1
+        elseif entry and entry.spellID then
+            icon.overlayOpacity = opacity
+            if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end
+            UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, i == 1 and entry.called ~= false,
+                npoGlowMode, entry.waiting, entry.precombat, useCachedMetadata)
             icon:SetAlpha(opacity)
             visibleCount = visibleCount + 1
         else
@@ -1571,17 +1641,45 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
 end
 
 --- Hide all defensive overlay icons (called when defensive queue is empty).
-function UINameplateOverlay.HideDefensiveIcons()
+function UINameplateOverlay.HideDefensiveIcons(addon)
     cachedDefensiveQueue = nil
     for _, icon in ipairs(defIcons) do
         UIRenderer.HideDefensiveIcon(icon)
     end
-    -- The maintenance slot hides with the cluster it belongs to.
-    UIRenderer.ClearMaintenanceSlot(maintenanceIcon)
+    -- The Sustain slot has claimants of its own (upkeep, crowd-control escape, pet heal,
+    -- emergency heal), so an empty ranked queue does not clear it: it renders on its own
+    -- rules, as on the main panel, with the scale and opacity RenderDefensives gives it.
+    -- Without the addon (a teardown) or a target plate to sit on, it clears with the cluster.
+    if addon and maintenanceIcon and currentNameplate and not addon.playerInAlternateControl then
+        local npo = (addon:GetProfile() or {}).nameplateOverlay or {}
+        local scale = npo.defensiveIconScale or 1.0
+        if maintenanceIcon:GetScale() ~= scale then maintenanceIcon:SetScale(scale) end
+        maintenanceIcon.overlayOpacity = npo.opacity or 1.0
+        UIRenderer.RenderMaintenanceSlot(addon, maintenanceIcon)
+    else
+        UIRenderer.ClearMaintenanceSlot(maintenanceIcon)
+    end
     if healthBar then healthBar:Hide() end
     if petHealthBar then petHealthBar:Hide() end
     if overlayPowerBar then overlayPowerBar:Hide() end
     if overlaySecondaryPowerBar then overlaySecondaryPowerBar:Hide() end
+    -- Same resets as RenderDefensives' own empty branch. The bars are only re-shown on a
+    -- count change, so a queue that refills to the same count must not match the cache;
+    -- and the CC list and enrage indicator must stop clearing a stack that is hidden.
+    lastDefVisibleCount = 0
+    if (defRowAnchor.stackOut or 0) ~= 0 then
+        defRowAnchor.stackOut, defRowAnchor.stackShift = 0, 0
+        PlaceCCListFrames(rightRowAnchor.expansion or "down")
+        -- The slot was lifted above the bar stack that is now hidden: back to its base seat.
+        if maintenanceIcon and (rightRowAnchor.expansion or "down") == "out" and #defIcons > 0 then
+            local profile = addon and addon:GetProfile()
+            local npo = profile and profile.nameplateOverlay
+            maintenanceIcon:ClearAllPoints()
+            maintenanceIcon:SetPoint("BOTTOM", defIcons[1], "TOP", 0, (npo and npo.iconSpacing) or ICON_SPACING)
+        end
+    end
+    lastEnrageCount = 0
+    RestoreEnrageIndicator()
 end
 
 --- Force the next RenderDefensives pass to re-run bar anchoring, the CC placement,

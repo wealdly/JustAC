@@ -211,13 +211,84 @@ end
 
 --- @param breakdown table|nil filled with the scan's per-plate reasons (diagnostics; uncached,
 ---   and never held: it reports what the scan sees now)
---- @return number enemies currently engaged with the player's side (0 if unknowable)
+--- @return number enemies currently engaged with the player's side. Always a number: plates
+---   that cannot be read add nothing, so 0 also covers "nothing countable" (see
+---   EnemyNameplatesOff for the setting that makes every read 0).
 function BlizzardAPI.GetEngagedEnemyCount(breakdown)
     if breakdown then return ScanEngaged(breakdown) end
     local now = GetTime()
     if now - engagedCountAt < 0.25 then return engagedCount end
     engagedCount, engagedCountAt = HoldEngaged(ScanEngaged(nil), now), now
     return engagedCount
+end
+
+--- True only on a plain read that enemy nameplates are turned off. The count comes from
+--- nameplate units, so with them off it reads 0 in every fight and the queue never leaves
+--- single target. Diagnostics only: the count's consumers are unchanged.
+function BlizzardAPI.EnemyNameplatesOff()
+    if not GetCVar then return false end
+    local ok, value = pcall(GetCVar, "nameplateShowEnemies")
+    return ok and not IsSecretValue(value) and value == "0"
+end
+
+-- Enemies attacking the player: hostile plates in combat whose target is the player. Targeting
+-- stands in for attacking (an inference: a ranged caster targeting you is attacking you; a mob
+-- fleeing at low health drops out early). Measured plain on Forever, solo, with no unreadable
+-- plate in three captures (2026-11-18, 2026-11-20, 2026-11-27; up to three attackers).
+-- Unmeasured elsewhere, so it answers nil off Forever. nil also when enemy nameplates are off
+-- (0 would read as "nobody") and when any counted plate cannot be read: the defensive queue
+-- shows nothing different on an unknown count.
+-- A rise is taken at once; a fall once the lower count has lasted ATTACKER_FALL_SECONDS (pull
+-- edges flick 1-0-1 within a second).
+local ATTACKER_FALL_SECONDS = 2
+local attackerCount, attackerAt, attackerFallSince = nil, -1, nil
+
+local function ScanAttackers()
+    if not (BlizzardAPI.IsForever and BlizzardAPI.IsForever()) then return nil end
+    if BlizzardAPI.EnemyNameplatesOff() or not (BlizzardAPI.SafeUnitIsUnit and UnitAffectingCombat) then
+        return nil
+    end
+    local n = 0
+    for i = 1, 40 do
+        local u = NAMEPLATE_UNITS[i]
+        local exists = UnitExists(u)
+        if IsSecretValue(exists) then return nil end
+        if exists then
+            local hostile = UnitCanAttack("player", u)
+            if IsSecretValue(hostile) then return nil end
+            if hostile then
+                local ok, fighting = pcall(UnitAffectingCombat, u)
+                if not ok or IsSecretValue(fighting) then return nil end
+                if fighting then
+                    local onMe = BlizzardAPI.SafeUnitIsUnit(NAMEPLATE_TARGETS[i], "player")
+                    if onMe == nil then return nil end
+                    if onMe == true then n = n + 1 end
+                end
+            end
+        end
+    end
+    return n
+end
+
+--- @return number|nil enemies attacking the player (see above), nil when unknown
+function BlizzardAPI.GetPlayerAttackerCount()
+    local now = GetTime()
+    local gap = now - attackerAt
+    if gap < 0.25 then return attackerCount end
+    attackerAt = now
+    -- Asked only while a caller needs it (in combat): a count from a fight that ended unread
+    -- is no reading of this one, so a long gap starts over instead of holding its fall.
+    if gap > ATTACKER_FALL_SECONDS then attackerCount, attackerFallSince = nil, nil end
+    local scanned = ScanAttackers()
+    if scanned == nil or attackerCount == nil or scanned >= attackerCount then
+        attackerCount, attackerFallSince = scanned, nil
+    else
+        attackerFallSince = attackerFallSince or now
+        if now - attackerFallSince >= ATTACKER_FALL_SECONDS then
+            attackerCount, attackerFallSince = scanned, nil
+        end
+    end
+    return attackerCount
 end
 
 --------------------------------------------------------------------------------
@@ -412,8 +483,8 @@ end
 -- In combat the numeric item cooldown is secret, so an on-CD item reads as
 -- ready (fail-open). Latch observed uses instead: map each checked item's
 -- use-spell once (plain read), and when that spell is seen via
--- UNIT_SPELLCAST_SUCCEEDED treat the item as on cooldown for the rest of the
--- combat session. Out of combat the numeric read is authoritative again.
+-- UNIT_SPELLCAST_SUCCEEDED treat the item as on cooldown until combat ends
+-- (NotePlayerLeftCombat releases it). Out of combat the numeric read is authoritative again.
 -- ponytail: whole-combat suppression; per-item CD durations (ItemEffect data)
 -- only if long-fight healthstone re-suggests ever matter.
 local itemUseSpellToItem = {}
@@ -421,9 +492,11 @@ local itemUseSpellMapped = {}
 local itemUsedInCombat = {}
 
 --- Called from UNIT_SPELLCAST_SUCCEEDED (player): latch defensive item use.
+--- In combat only: a use out of combat is covered by the numeric read, and a latch set
+--- there would carry into the next fight.
 function BlizzardAPI.NoteDefensiveItemUse(spellID)
     local itemID = spellID and itemUseSpellToItem[spellID]
-    if itemID then
+    if itemID and UnitAffectingCombat("player") then
         itemUsedInCombat[itemID] = true
     end
 end
@@ -570,12 +643,17 @@ end
 --- button verdict, including false for minimum-range restrictions. Shadowstrike reads
 --- 5yd by spell at every distance its 25yd stealth teleport covers, which made the gap-closer
 --- engine reject it always. An absent or unreadable button falls back to spell range.
+local actionBarScannerRef   -- loads after this file: resolved on first use
 function BlizzardAPI.AbilityInRange(spellID, unit)
     if not spellID then return nil end
     if BlizzardAPI.IsMeleeSwingSpell(spellID) and (unit == nil or unit == "target") then
         return BlizzardAPI.SpellInRange(spellID, unit)
     end
-    local ABS = LibStub("JustAC-ActionBarScanner", true)
+    local ABS = actionBarScannerRef
+    if not ABS then
+        ABS = LibStub("JustAC-ActionBarScanner", true)
+        actionBarScannerRef = ABS
+    end
     local slot = ABS and ABS.GetDirectSlotForSpell and ABS.GetDirectSlotForSpell(spellID)
     local r = BlizzardAPI.ActionInRange(slot, unit)
     if r ~= nil then return r end
@@ -982,6 +1060,8 @@ end
 -- the target, its classification or a level changes, or combat starts or ends (when secrecy can
 -- flip: the next read is live again). false marks an unknown answer. Kept only while the
 -- clearing events are registered; without them every call reads live.
+-- A target change also expires the threshold memo above: it is keyed by unit token, so a
+-- warm "target" leaf would otherwise answer for the new target until its window ran out.
 local targetDeltaMemo
 local targetDeltaMemoOn = false
 if CreateFrame then
@@ -990,7 +1070,10 @@ if CreateFrame then
                             "PLAYER_LEVEL_UP", "UNIT_CLASSIFICATION_CHANGED", "UNIT_LEVEL"}) do
         pcall(deltaFrame.RegisterEvent, deltaFrame, event)
     end
-    deltaFrame:SetScript("OnEvent", function() targetDeltaMemo = nil end)
+    deltaFrame:SetScript("OnEvent", function(_, event)
+        targetDeltaMemo = nil
+        if event == "PLAYER_TARGET_CHANGED" then belowMemoAt = 0 end
+    end)
     targetDeltaMemoOn = true
 end
 
@@ -1180,15 +1263,17 @@ end
 
 -- Seconds thresholds evaluate against a raw duration, not the 0-1 fraction, so
 -- they need their own domain - but the same builder and the same cache. The key
--- is prefixed so "below 5 seconds" and "below 5 percent" can never collide.
+-- is the negated tenths, offset past zero, so "below 5 seconds" and "below 5 percent"
+-- (keys 0-100) can never collide and a lookup builds no string.
 local SECONDS_DOMAIN = 3600      -- an hour; longer than any buff or cooldown
 local function GetSecondsCurve(sec)
     if type(sec) ~= "number" or sec ~= sec or sec <= 0 then return nil end
-    sec = math_floor(sec * 10 + 0.5) / 10
+    local tenths = math_floor(sec * 10 + 0.5)
+    sec = tenths / 10
     -- Epsilon from the THRESHOLD, never the domain bound: a domain-scaled one
     -- makes a multi-second ramp that interpolates instead of stepping, which turns
     -- a threshold into a value read.
-    return GetStepCurve("s" .. sec, sec, math_max(sec * 0.002, 0.001), SECONDS_DOMAIN)
+    return GetStepCurve(-1 - tenths, sec, math_max(sec * 0.002, 0.001), SECONDS_DOMAIN)
 end
 
 --- Shared tail: evaluate one method against one curve and read the result's
@@ -1484,6 +1569,9 @@ local function StoreNameType(name, typeID)
     local c = BoundedGlobalCache("creatureTypeCache", NAME_TYPE_CACHE_CAP, name)
     c[name] = typeID
 end
+-- The type id already stored for the current target (RefreshTargetCreatureType clears it):
+-- GetTargetCreatureTypeID is asked every build and need not rewrite the same pair.
+local storedTargetTypeID = nil
 
 -- Persistent, bounded name -> npcID cache, same shape and cap as the type cache above.
 -- UnitGUID is secret in combat, so a mid-fight target swap otherwise loses the mob's
@@ -1565,8 +1653,20 @@ local ArmCCInterruptCheck
 local CC_IMMUNE_SIGNAL_WINDOW = 1.5 -- seconds a CC attempt counts as "just tried"
 local ccAttemptTime = 0             -- GetTime() when the player SENT a CC at the target
 local ccAttemptMech = nil           -- that CC's mechanic (INTERRUPT_ABILITIES mech)
+local ccAttemptSpell = nil          -- that CC's spell, until its cast completes
 local ccAttemptPBAoE = false        -- that CC was self-centered: no proof it reached the target
 local ccImmuneSignal = nil          -- which signal marked the target immune (diagnostics)
+
+--- The window opens at SENT, so a cast-time CC (Polymorph, Fear) resolves after it has
+--- closed and its "Immune" would teach nothing. Restart it when that same cast completes.
+--- Idempotent: the spell is forgotten on the first call, and a target change or combat end
+--- zeroes the attempt first, so a swap mid-cast cannot teach the new target.
+local function RestartCCAttemptWindow(spellID)
+    if not ccAttemptSpell or ccAttemptTime == 0 then return end
+    if IsSecretValue(spellID) or spellID ~= ccAttemptSpell then return end
+    ccAttemptSpell = nil
+    ccAttemptTime = GetTime()
+end
 
 -- Cross-session CC immunity, account-wide (JustACGlobal), keyed by ImmuneKey(npcID, mech).
 --
@@ -1635,12 +1735,17 @@ local CC_ENGINE_ANNOUNCED = { ["unit-combat"] = true, ["ui-error"] = true }
 --- combat) so later pulls of the same mob skip re-learning entirely.
 local function MarkTargetCCImmune(source, mech)
     if not mech then return end
-    ccImmuneMechs[mech] = source
+    -- One sighting per target per mechanic, as the combat-exit backfill counts: every
+    -- "Immune" inside the window lands here, and a shield or immunity phase sends a stream.
+    -- The engine's word, once given, is kept: an inference arriving later must not reopen it.
+    local prior = ccImmuneMechs[mech]
+    local counted = prior ~= nil and CC_ENGINE_ANNOUNCED[prior] == true
+    if not counted then ccImmuneMechs[mech] = source end
     ccImmuneSignal = source .. "@mech" .. mech
     if currentTargetNPCID then
         local key = ImmuneKey(currentTargetNPCID, mech)
         ccImmuneNPCIDs[key] = true                           -- this zone, any evidence
-        if CC_ENGINE_ANNOUNCED[source] then
+        if CC_ENGINE_ANNOUNCED[source] and not counted then
             NoteConfirmedImmunity(key)                       -- on disk, engine's word only
         end
     end
@@ -1650,10 +1755,12 @@ function BlizzardAPI.RefreshTargetCreatureType()
     -- Clear per-target state first; a stale NPC ID is worse than nil (nil fails open).
     currentTargetNPCID = nil
     inferredTargetNPCID = nil
+    storedTargetTypeID = nil
     -- Also reset CC-failure learning on target switch - the new target might
     -- be CC-able even if the previous one wasn't.
     wipe(ccImmuneMechs)
     ccAttemptTime = 0
+    ccAttemptSpell = nil
     ccImmuneSignal = nil
     local ct = UnitCreatureType and UnitCreatureType("target")
     if ct and not IsSecretValue(ct) then
@@ -1663,6 +1770,7 @@ function BlizzardAPI.RefreshTargetCreatureType()
         local name = UnitName and UnitName("target")
         if name and not IsSecretValue(name) then
             StoreNameType(name, creatureTypeByName[ct])
+            storedTargetTypeID = creatureTypeByName[ct]
         end
     end
     -- Extract NPC ID whenever the live GUID is readable, including in Forever combat.
@@ -1697,9 +1805,12 @@ function BlizzardAPI.GetTargetCreatureTypeID()
     if ct and not IsSecretValue(ct) then
         BuildCreatureTypeMap()
         local id = creatureTypeByName[ct]
-        if id then
+        if id and id ~= storedTargetTypeID then
             local name = UnitName and UnitName("target")
-            if name and not IsSecretValue(name) then StoreNameType(name, id) end
+            if name and not IsSecretValue(name) then
+                StoreNameType(name, id)
+                storedTargetTypeID = id
+            end
         end
         return id
     end
@@ -1762,9 +1873,19 @@ end
 ---   * silence - stops magic only, so a physical cast rolling on proves nothing;
 ---   * self-centered - nothing says the target was inside the radius.
 --- Both still learn from the engine's own "Immune", which only fires on an actual hit.
+--- A delayed CC (entry field `delayed`) is never an attempt at all: see the SENT handler.
 --- Deliberately does NOT clear ccImmuneMechs - knowing this target is immune survives
 --- further attempts.
-function BlizzardAPI.NotifyCCCastOnTarget()
+--- `spellID` (optional) is the completed cast: see RestartCCAttemptWindow.
+function BlizzardAPI.NotifyCCCastOnTarget(spellID)
+    -- A delayed one (a placed totem) is no attempt of its own, and must not arm the check
+    -- for an earlier attempt whose window is still open.
+    if spellID ~= nil and not IsSecretValue(spellID) then
+        local db = GetSpellDB()
+        local entry = db and db.GetInterruptAbility and db.GetInterruptAbility(spellID)
+        if entry and entry.delayed == true then return end
+    end
+    RestartCCAttemptWindow(spellID)
     if ccAttemptTime == 0 or (GetTime() - ccAttemptTime) > CC_IMMUNE_SIGNAL_WINDOW then return end
     if ccAttemptMech == 9 or ccAttemptPBAoE then return end
     if ArmCCInterruptCheck then ArmCCInterruptCheck(ccAttemptMech) end
@@ -1776,6 +1897,7 @@ end
 function BlizzardAPI.ResetCCFailureLearning()
     wipe(ccImmuneMechs)
     ccAttemptTime = 0
+    ccAttemptSpell = nil
     ccImmuneSignal = nil
 end
 
@@ -2163,6 +2285,9 @@ function BlizzardAPI.NotePlayerLeftCombat()
     combatEndedAt = GetTime()
     heldCount, heldAt = 0, -1
     engagedCount, engagedCountAt = 0, -1
+    -- Item-use latches are in-combat evidence only. Not every display mode evaluates
+    -- items out of combat, so the release cannot be left to CheckDefensiveItemState.
+    wipe(itemUsedInCombat)
 end
 function BlizzardAPI.IsInPostCombatDowntime()
     return (GetTime() - combatEndedAt) <= POSTCOMBAT_WINDOW_SECS
@@ -2427,8 +2552,10 @@ local function InitTargetCastTracking()
     -- Arms the window both signals are trusted in.  SENT rather than SUCCEEDED because a
     -- rejected cast never succeeds - which is exactly the case we're here to catch.
     castEventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+    -- A cast-time CC resolves at cast end: its completion restarts the window.
+    castEventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 
-    castEventFrame:SetScript("OnEvent", function(_, event, _, arg2, _, arg4)
+    castEventFrame:SetScript("OnEvent", function(_, event, _, arg2, arg3, arg4)
         if event == "UNIT_SPELLCAST_INTERRUPTIBLE" then
             -- Event name IS the data (the event itself carries it) - never secret
             targetCastInterruptible = true
@@ -2487,12 +2614,23 @@ local function InitTargetCastTracking()
             -- arg2 = the cast's target name: a CC sent at a focus/mouseover must not teach
             -- us anything about the target.
             local e = not IsSecretValue(arg4) and SuggestedCCEntry(arg4)
+            -- A delayed CC (entry field `delayed`: a placed totem) goes off after the window
+            -- and after the cast-continued check, wherever it was dropped. It opens no
+            -- attempt: an "Immune" or a continuing cast meanwhile says nothing about it.
+            if e and e.delayed == true then e = nil end
             -- A self-centered CC has no destination to get wrong.
             if e and (e.reach == "pbaoe" or not CCMayHaveGoneElsewhere(arg2)) then
                 ccAttemptTime  = GetTime()
                 ccAttemptMech  = e.mech
+                ccAttemptSpell = arg4
                 ccAttemptPBAoE = e.reach == "pbaoe"
+            elseif e and ccAttemptSpell == arg4 then
+                -- The same spell sent somewhere else: its completion is not the attempt's.
+                ccAttemptSpell = nil
             end
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+            -- arg3 = spellID (this event has no target-name argument).
+            RestartCCAttemptWindow(arg3)
         elseif event == "UNIT_COMBAT" then
             -- arg2 = the feedback string behind the floating "Immune" over the mob.
             if arg2 == "IMMUNE" and CCAttemptIsRecent() then
@@ -2819,14 +2957,6 @@ function BlizzardAPI.GetClassResourcePoints()
     local ok, cur, max, res = pcall(GetClassResourcePointsRaw)
     if not ok then return nil end
     return cur, max, res
-end
-
---- Reset target cast tracking. Called from JustAC:OnTargetChanged and
---- anywhere else that needs to clear stale state.
-function BlizzardAPI.ResetTargetCastState()
-    targetCastActive = false
-    targetCastInterruptKnown = false
-    targetCastInterruptible = true
 end
 
 -- Auto-initialize at load time (cheap: one hidden frame and its event registrations).

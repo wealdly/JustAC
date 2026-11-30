@@ -36,9 +36,31 @@ local ownerAddon
 local bagRevision = 0
 local ArmLayer
 
+-- The hint's two words, as the queue's own centre tags are written ("wait", "drag"):
+-- localized, lower case. Read once, on first use (the locale tables load before any icon).
+local hintWait, hintClick
+local function HintLabels()
+    if not hintWait then
+        local AceLocale = LibStub("AceLocale-3.0", true)
+        local L = AceLocale and AceLocale:GetLocale("JustAssistedCombat", true)
+        hintWait = ((L and L["WAIT"]) or "wait"):lower()
+        hintClick = ((L and L["Click Tag"]) or "click"):lower()
+    end
+    return hintWait, hintClick
+end
+
 local function IsBusyApplying()
     local PE = LibStub("JustAC-PrecombatEngine", true)
     return PE and PE.IsBusyApplying and PE.IsBusyApplying() or false
+end
+
+-- The hand a weapon stone or oil click applies to: the one PrecombatEngine finds missing,
+-- else the main hand.
+local function WeaponEnchantSlot()
+    local PE = LibStub("JustAC-PrecombatEngine", true)
+    local slot = PE and PE.WeaponEnchantSlot and PE.WeaponEnchantSlot()
+    if slot then return slot end
+    return 16
 end
 
 local function FindUnlockedItemSlot(itemID)
@@ -95,10 +117,30 @@ local function EnsurePool()
             end
         end)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        -- A drag goes to the icon below, as hover does: its spell may be on no action bar, and
+        -- the icon is what lets the player carry it to one (UIFrameFactory.EnableSpellPickup,
+        -- which keeps its own combat and panel-lock checks). Registered here, where the layer
+        -- is made, which is always out of combat.
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart", function(self)
+            local f = self.icon and self.icon:GetScript("OnDragStart")
+            if f then f(self.icon) end
+        end)
         -- Forward hover to the icon below so its rich tooltip still shows through the layer.
         b:SetScript("OnEnter", function(self)
             local f = self.icon and self.icon:GetScript("OnEnter")
             if f then f(self.icon) end
+            -- Name the click this layer adds. Only when the icon showed a tooltip
+            -- (tooltipMode) and a click would resolve something (not disarmed).
+            if self.icon and not self.disarmed and GameTooltip:IsShown()
+                and GameTooltip:GetOwner() == self.icon then
+                local AceLocale = LibStub("AceLocale-3.0", true)
+                local L = AceLocale and AceLocale:GetLocale("JustAssistedCombat", true)
+                local tip = (L and L["Click Layer Tip"]) or "Left-click: cast or use"
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(tip, 0.4, 1, 0.4)
+                GameTooltip:Show()
+            end
         end)
         b:SetScript("OnLeave", function(self)
             local f = self.icon and self.icon:GetScript("OnLeave")
@@ -123,13 +165,14 @@ local function EnsurePool()
                 PrecombatOverlay.Refresh()
             end
         end)
-        -- Faint centered "click" hint, shown only over inserted pre-combat buff icons (which
+        -- Centered "click" tag, shown only over inserted pre-combat buff icons (which
         -- only exist OOC anyway). FontStrings don't intercept mouse, so clicks still land.
+        -- Styled when it is shown (ArmLayer), to the icon it sits over: the same centre tag
+        -- as the queue's "wait" and "drag", on the same shade as "drag".
         local hint = b:CreateFontString(nil, "OVERLAY")
         hint:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
-        hint:SetTextColor(1, 1, 1, 0.55)
         hint:SetPoint("CENTER")
-        hint:SetText("click")
+        hint:SetText(select(2, HintLabels()))
         hint:Hide()
         b.clickHint = hint
         b:Hide()
@@ -153,6 +196,7 @@ ArmLayer = function(layer, icon, busy)
     -- What this layer is armed with, so a later pass can tell when it has gone stale.
     layer.armedID = icon.isItem and icon.itemID or icon.spellID
     layer.isWeaponEnchant = nil  -- pooled: clear before the branches below re-decide
+    layer.armedSlot = nil
     layer.busy = busy or false
     local itemUnavailable = false
     if icon.isItem then layer.armedBagRevision = bagRevision else layer.armedBagRevision = nil end
@@ -169,18 +213,17 @@ ArmLayer = function(layer, icon, busy)
         -- only ARMS an "apply to which item?" cursor - the enchant lands when a weapon slot
         -- is used while that cursor is held. A plain "item" action performs step one and
         -- leaves the player holding the cursor, hunting for their weapon, so chain both
-        -- halves into the one click. "/use 16" is INVSLOT_MAINHAND: the slash parser routes
-        -- a bare number to UseInventoryItem, which consumes the armed cursor.
-        -- Main hand only, matching the missing-enchant detection in PrecombatEngine (it
-        -- reads GetWeaponEnchantInfo's main-hand return and nothing else).
-        -- ponytail: off-hand would need the detection side to grow an off-hand check first.
+        -- halves into the one click. "/use 16" / "/use 17" is the main / off hand: the slash
+        -- parser routes a bare number to UseInventoryItem, which consumes the armed cursor.
+        -- The hand is the one PrecombatEngine found missing (main hand first).
         layer.isWeaponEnchant = SDB and SDB.GetPrecombatBuffCategory
             and SDB.GetPrecombatBuffCategory(icon.itemID) == "weaponEnchant" or nil
         if itemUnavailable then
             layer:SetAttribute("type1", nil)
         elseif layer.isWeaponEnchant then
+            layer.armedSlot = WeaponEnchantSlot()
             layer:SetAttribute("type1", "macro")
-            layer:SetAttribute("macrotext", "/use " .. bag .. " " .. slot .. "\n/use 16")
+            layer:SetAttribute("macrotext", "/use " .. bag .. " " .. slot .. "\n/use " .. layer.armedSlot)
         else
             layer:SetAttribute("type1", "item")
             layer:SetAttribute("item", bag .. " " .. slot)
@@ -219,7 +262,15 @@ ArmLayer = function(layer, icon, busy)
     if layer.clickHint then
         -- Mid-application, clicking anything breaks it, so the hint says "wait".
         if icon.isPrecombatBuff == true then
-            layer.clickHint:SetText(layer.disarmed and "wait" or "click")
+            local waitLabel, clickLabel = HintLabels()
+            layer.clickHint:SetText(layer.disarmed and waitLabel or clickLabel)
+            -- The shared centre-tag look, sized to this icon (its remembered size; a live
+            -- width can read secret on a nameplate-parented icon). Out of combat only, like
+            -- the rest of this function.
+            local Factory = LibStub("JustAC-UIFrameFactory", true)
+            if Factory and Factory.StyleCenterTag then
+                Factory.StyleCenterTag(layer.clickHint, icon.cachedIconSize)
+            end
             -- Anchored to the ICON, not the layer: the layer is absolutely placed
             -- (see SeatLayer) and only re-seated once the layout settles, so while
             -- the frame is being dragged the clickable region lags behind - fine
@@ -228,10 +279,21 @@ ArmLayer = function(layer, icon, busy)
             -- no combat geometry protection on the icon; and it stays the layer's
             -- child, so the [combat] hide driver still removes it instantly.
             layer.clickHint:ClearAllPoints()
-            layer.clickHint:SetPoint("CENTER", icon, "CENTER")
+            layer.clickHint:SetPoint("CENTER", icon, "CENTER", 0.5, -0.5)   -- as the wait tag sits
             layer.clickHint:Show()
+            -- The shade under the word, over the icon like the word itself. The layer's own
+            -- texture, so the [combat] hide driver removes it with the layer.
+            if not layer.tagShade and Factory and Factory.CreateTagShade then
+                layer.tagShade = Factory.CreateTagShade(layer, icon)
+            end
+            if layer.tagShade then
+                -- Re-anchored on every arm: a pooled layer may now cover a different icon.
+                Factory.AnchorTagShade(layer.tagShade, icon)
+                layer.tagShade:Show()
+            end
         else
             layer.clickHint:Hide()
+            if layer.tagShade then layer.tagShade:Hide() end
         end
     end
     return true
@@ -351,7 +413,8 @@ local function ResyncInPlace(addon)
             end
             local id = icon.isItem and icon.itemID or icon.spellID
             if id ~= layer.armedID or busy ~= layer.busy
-                or (icon.isItem and layer.armedBagRevision ~= bagRevision) then
+                or (icon.isItem and layer.armedBagRevision ~= bagRevision)
+                or (layer.armedSlot and layer.armedSlot ~= WeaponEnchantSlot()) then
                 if not ArmLayer(layer, icon, busy) then return false end
             end
         end

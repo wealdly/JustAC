@@ -41,22 +41,18 @@ local function BuildSharedPanel(addon)
                 order = 12, width = "normal", default = true, disabled = fullyDisabled,
             }),
             greyOutWhileCasting = W.toggle(addon, "greyOutWhileCasting", {
-                name = L["Grey Out While Casting"], desc = L["Grey Out While Casting desc"],
+                name = L["Casting Feedback"], desc = L["Casting Feedback desc"],
                 order = 13, width = "normal", default = true, disabled = fullyDisabled,
             }),
             showUsabilityTint = W.toggle(addon, "showUsabilityTint", {
                 name = L["Show Usability Tint"], desc = L["Show Usability Tint desc"],
                 order = 15, width = "normal", default = true, disabled = fullyDisabled,
             }),
-            showCastingHighlight = W.toggle(addon, "showCastingHighlight", {
-                name = L["Show Casting Highlight"], desc = L["Show Casting Highlight desc"],
-                order = 17, width = "normal", default = true, disabled = fullyDisabled,
-            }),
             -- ABILITY MARKERS - shared: both cues render on the DPS and defensive queues.
             markMoveCastable = {
                 type = "toggle",
                 name = L["Mark Move-Castable Spells"], desc = L["Mark Move-Castable Spells desc"],
-                order = 18, width = "normal",
+                order = 18, width = "double",
                 -- Raw get/set: no static default, because the default is
                 -- per-spec (see UIRenderer.MoveCastDotEnabled).
                 get = function()
@@ -70,12 +66,9 @@ local function BuildSharedPanel(addon)
                 disabled = function() return fullyDisabled(addon) end,
             },
             showOffGcdDot = W.toggle(addon, "showOffGcdDot", {
-                name = "Mark Off-Global-Cooldown Spells",
-                desc = "Show an amber marker in the lower-left corner of abilities that don't "
-                    .. "trigger the global cooldown - you can cast them and move straight "
-                    .. "on to the next suggestion without waiting.\n\n"
-                    .. "Applies to the DPS and defensive queues alike.",
-                order = 19, width = "normal", default = false,
+                name = L["Off GCD Dot"],
+                desc = L["Off GCD Dot desc"],
+                order = 19, width = "double", default = false,
                 onSet = function() addon:ForceUpdateAll() end,
                 disabled = fullyDisabled,
             }),
@@ -96,7 +89,6 @@ local function BuildSharedPanel(addon)
             p.showFlash            = D.showFlash
             p.greyOutWhileCasting  = D.greyOutWhileCasting
             p.showUsabilityTint    = D.showUsabilityTint
-            p.showCastingHighlight = D.showCastingHighlight
             p.showMoveCastDot      = nil  -- back to the per-spec auto default
             p.showOffGcdDot        = D.showOffGcdDot
             if Labels and Labels.ResetToDefaults then Labels.ResetToDefaults(addon) end

@@ -40,7 +40,7 @@ REGISTRY_PATH = os.path.join(ROOT, "Debug", "Research", "Questions.lua")
 DEFAULT_WOW_ROOT = os.environ.get("JUSTAC_WOW_ROOT", r"C:\Blizzard\World of Warcraft")
 
 LIST_FIELDS = {"has", "lacks", "prevHas", "prevLacks", "on", "off", "forbid", "firstHas",
-               "resetMarks", "keys", "rows", "audit", "marks", "rowHas", "per", "perLacks"}
+               "resetMarks", "keys", "rows", "audit", "marks", "rowHas", "per", "perLacks", "triggerAny"}
 DEFAULT_REPEATS = 2
 MARK_FIGHT_LOOKAHEAD = 15.0   # seconds: a mark typed before the pull belongs to that fight
 CELL_STATUS = re.compile(r"^(plain|nil|secret|err):")
@@ -220,7 +220,8 @@ def _is_combat(value):
 
 
 def build_timeline(session):
-    """Ordered events: ("sample", t, epoch), ("key", t, epoch, key, value),
+    """Ordered events: ("sample", t, epoch) or ("sample", t, epoch, "CHECKPOINT") for a sample
+    that restates values without reading them, ("key", t, epoch, key, value),
     ("mark", t, epoch, label), ("row", t, epoch, text)."""
     keys = None
     for row in session.rows:
@@ -263,7 +264,10 @@ def build_timeline(session):
                 t = float(fields["elapsed"])
                 relative = True
             epoch = int(fields["epoch"]) if "epoch" in fields else block_epoch.get(index)
-            events.append(("sample", t, epoch))
+            if " CHECKPOINT " in row:
+                events.append(("sample", t, epoch, "CHECKPOINT"))
+            else:
+                events.append(("sample", t, epoch))
             continue
         key_line = KEY_LINE.match(row)
         if is_key(key_line):
@@ -432,34 +436,80 @@ def _check_latch(spec, events, marks):
     return result
 
 
+def _read_lateness(events):
+    """How far reads ran behind their schedule, from the probe's own probeCost rows: a list of
+    (start, end, seconds), one per cost window (each row covers the `window` seconds before
+    it). A key last read that long ago may simply be stale, not contradicted."""
+    windows = []
+    for event in events:
+        if event[0] == "key" and event[3] == "probeCost":
+            text = str(event[4])
+            late = re.search(r"maxLateSec=(\d+(?:\.\d+)?)", text)
+            span = re.search(r"window=(\d+)", text)
+            if late:
+                end = event[1]
+                windows.append((end - (float(span.group(1)) if span else 0.0), end, float(late.group(1))))
+    return windows
+
+
+def _lateness_between(windows, start, end):
+    """The worst lateness recorded for [start, end]: that of the cost windows it overlaps. Time
+    after the last window is not reported yet (a capture's tail), so the session's worst
+    stands in for it."""
+    if not windows:
+        return 0.0
+    late = max((w[2] for w in windows if w[0] <= end and w[1] >= start), default=0.0)
+    if end > windows[-1][1]:
+        late = max(late, max(w[2] for w in windows))
+    return late
+
+
+LATENESS_ROUNDING = 0.1   # the probe writes maxLateSec to one decimal
+
+
 def _check_implies(spec, events, marks):
     """Where key has `has`, otherKey must not contain `forbid`. Evaluated at each
     recorded sample; persisting across two samples on one target is a contradiction,
-    a single sample is reported as transient (keys of one sample update in order)."""
+    a single sample is reported as transient (keys of one sample update in order). The two
+    keys are read on their own schedules, and a probe over its budget reads late: the state
+    must also outlast the lateness recorded for that stretch of the capture, or it too is
+    transient. A streak cut short (a new target, the capture's end) is transient as well."""
     state, findings, transient = {}, [], []
-    streak = {"count": 0, "epoch": None, "t": None}
+    streak = {"count": 0, "epoch": None, "t": None, "found": False}
+    windows = _read_lateness(events)
+    worst = max((w[2] for w in windows), default=0.0)
 
     def on_key(event, _):
         state[event[3]] = event[4]
 
+    def close():
+        if streak["count"] > 0 and not streak["found"]:
+            transient.append({"t": streak["t"], "epoch": streak["epoch"]})
+
     def on_sample(event, _):
-        _, t, epoch = event
+        _, t, epoch = event[:3]   # a CHECKPOINT sample carries a fourth field
         holds = _matches(state.get(spec.get("key")), spec.get("has")) \
             and _matches(state.get(spec.get("otherKey")), spec.get("forbid"))
         if holds and streak["epoch"] == epoch and streak["count"] > 0:
             streak["count"] += 1
-            if streak["count"] == 2:
-                findings.append({"t": streak["t"], "epoch": epoch})
-        elif holds:
-            streak.update(count=1, epoch=epoch, t=t)
+            if not streak["found"] and streak["count"] >= 2:
+                late = _lateness_between(windows, streak["t"], t)
+                if late <= 0 or t - streak["t"] >= late + LATENESS_ROUNDING:
+                    streak["found"] = True
+                    findings.append({"t": streak["t"], "epoch": epoch})
         else:
-            if streak["count"] == 1:
-                transient.append({"t": streak["t"], "epoch": streak["epoch"]})
-            streak.update(count=0, epoch=None, t=None)
+            close()
+            if holds:
+                streak.update(count=1, epoch=epoch, t=t, found=False)
+            else:
+                streak.update(count=0, epoch=None, t=None, found=False)
 
     _replay(events, on_key, on_sample)
+    close()   # a streak still open when the capture ends
     result = _finding(spec, findings)
     result["transient"] = len(transient)
+    if worst > 0:
+        result["lateness"] = worst
     return result
 
 
@@ -528,14 +578,20 @@ def _check_after_mark(spec, events, marks):
     """After each mark, does the state (a key value or a row) appear in the mark's window?
     The window is `within` seconds after the mark, or with scope=combat the fight containing
     the mark or the next to start within MARK_FIGHT_LOOKAHEAD seconds. A state already
-    present when the window opens is reported as `already`, not as a hit."""
+    present when the window opens is reported as `already`, not as a hit. With `triggerRow`
+    (and optionally `triggerAny`, any one of which the row must contain) recorded rows stand
+    in for the mark, so the standard capture can be scored without typing marks."""
     within = float(spec.get("within", 2))
     periods = _combat_periods(events) if spec.get("scope") == "combat" else None
     key, row, has, lacks = spec.get("key"), spec.get("row"), spec.get("has"), spec.get("lacks")
     outcomes = {"hits": 0, "already": 0, "misses": 0}
-    for mark_t, _, label in marks:
-        if label != spec.get("mark"):
-            continue
+    if spec.get("triggerRow"):
+        any_of = spec.get("triggerAny") or []
+        triggers = [e[1] for e in events if e[0] == "row" and e[3].startswith(spec["triggerRow"])
+                    and (not any_of or any(_contains(e[3], part) for part in any_of))]
+    else:
+        triggers = [mark_t for mark_t, _, label in marks if label == spec.get("mark")]
+    for mark_t in triggers:
         if periods is None:
             start, end = mark_t, mark_t + within
         else:
@@ -672,8 +728,23 @@ LEAD_STATUS = re.compile(r"^(" + "|".join(STATUSES) + r"):")
 BRACED = re.compile(r"([A-Za-z][A-Za-z0-9_.]*)\{([^{}]*)\}")
 ERROR_ROWS = ("PROBE ERROR", "FOCUS SAMPLE ERROR", "AUDIT SAMPLE ERROR", "DIAGNOSTICS ERROR",
               "RANGE OBSERVER ERROR")
-FINGERPRINT_VERSION = 1
-LEVEL_ORDER = {"CHANGED": 0, "LOST": 1, "NOT SEEN": 2, "INFO": 3}
+# `name=<secret>` (SafeSecret output) and a bare `name=secret` are secret fields too.
+SECRET_FIELD = re.compile(r"([A-Za-z][A-Za-z0-9_.]*)=(?:<secret>|secret)(?=[\s,;}\]|]|$)")
+PLAIN_VALUE_FIELD = re.compile(r"([A-Za-z][A-Za-z0-9_.]*)=plain:([^\s,;{}]*)")
+# A plain read degrading to nothing: silent fail-open, worse than any value.
+DEGRADED_CLASSES = {"nil", "inner:nil", "inner:unknown"}
+# Values tracked, not only read classes: state that should not change within a context.
+# Canary fields by prefix, and whole keys whose plain value is a verdict.
+VALUE_FIELD_KEYS = {"canary", "canaryTech"}
+VALUE_FIELD_PREFIXES = ("secrets.", "gate.", "tech.", "self.", "meter.available")
+VALUE_KEYS = {"aurasSecret", "cooldownsSecret", "healthSource", "healUrgencySource", "healthBandSource"}
+# A context is combat or out of combat, plus the instance category and the game's named
+# restrictions other than Combat (encounter, Mythic+, PvP match, map, chat).
+CONTEXT_KEYS = {"combat", "instanceType", "restrictions"}
+MIN_SHARE_CHANGES = 5   # rows a bucket needs before its class shares are compared
+FINGERPRINT_VERSION = 2
+COMPATIBLE_VERSIONS = (1, 2)   # version 1 buckets are the open-world contexts of version 2
+LEVEL_ORDER = {"CHANGED": 0, "LOST": 1, "NOT SEEN": 2, "NEW CONTEXT": 3, "INFO": 4}
 
 
 @functools.lru_cache(maxsize=None)   # change-only logs repeat a handful of values
@@ -703,7 +774,47 @@ def field_statuses(value):
             found.add((parent + "." + name, status))
     for name, status in STATUS_FIELD.findall(BRACED.sub("", value)):
         found.add((name, status))
+    for name in SECRET_FIELD.findall(value):
+        found.add((name, "secret"))
     return found
+
+
+@functools.lru_cache(maxsize=None)
+def tracked_values(key, value):
+    """(name, value) pairs whose value is compared, not only the read class."""
+    if key in VALUE_KEYS:
+        if value.startswith("plain:"):
+            return frozenset({("", value[len("plain:"):])})
+        return frozenset()
+    if key not in VALUE_FIELD_KEYS:
+        return frozenset()
+    return frozenset((name, val) for name, val in PLAIN_VALUE_FIELD.findall(value)
+                     if name.startswith(VALUE_FIELD_PREFIXES))
+
+
+def _place(value):
+    if value and value.startswith("plain:"):
+        place = value[len("plain:"):]
+        return "world" if place in ("", "none") else place
+    return "world"
+
+
+def _restrictions(value):
+    if not value:
+        return ()
+    return tuple(sorted(name for name in re.findall(r"([A-Za-z]+)=plain:true", value) if name != "Combat"))
+
+
+def context_label(in_combat, place, restrictions):
+    """`combat` / `ooc` in the open world with no named restriction, which is also every
+    version 1 bucket; otherwise the phase plus `place+Restriction`."""
+    phase = "combat" if in_combat else "ooc"
+    extra = ([place] if place != "world" else []) + list(restrictions)
+    return phase if not extra else phase + " " + "+".join(extra)
+
+
+def is_combat_bucket(label):
+    return label == "combat" or label.startswith("combat ")
 
 
 def row_kind(text):
@@ -717,41 +828,81 @@ def row_kind(text):
 
 def fingerprint(session, events, questions):
     """Qualitative behavior of one session, comparable across sessions and builds."""
-    keys, rows, latest = {}, {}, {}
+    keys, rows, latest, contexts = {}, {}, {}, {}
     in_combat, last_t, combat_seconds, ooc_seconds = False, None, 0.0, 0.0
+    place, restrictions = "world", ()
     epochs = set()
-    for event in events:
-        kind = event[0]
-        if kind == "sample":
-            if last_t is not None and event[1] >= last_t:
-                if in_combat:
-                    combat_seconds += event[1] - last_t
+    pending = []   # the key lines of one sample, booked together once its context is known
+    restated = False   # the pending sample is a CHECKPOINT: values written again, nothing read
+
+    def book():
+        nonlocal in_combat, place, restrictions
+        # The context keys can sit anywhere in the sample, so they are read first and every
+        # key of the sample is booked to the same context (an edge sample included).
+        for _, _, _, key, value in pending:
+            if key in CONTEXT_KEYS:
+                if key == "combat":
+                    in_combat = "plain:true" in value
+                elif key == "instanceType":
+                    place = _place(value)
                 else:
-                    ooc_seconds += event[1] - last_t
-            last_t = event[1]
-            if event[2] is not None:
-                epochs.add(event[2])
-        elif kind == "key":
-            _, _, _, key, value = event
-            if key == "combat":
-                in_combat = "plain:true" in value
+                    restrictions = _restrictions(value)
+        label = context_label(in_combat, place, restrictions)
+        for _, _, _, key, value in pending:
             latest[key] = value
-            bucket = keys.setdefault(key, {}).setdefault("combat" if in_combat else "ooc",
-                                                         {"changes": 0, "classes": {}, "fields": {}})
+            if restated:
+                # A restatement is no read: it may repeat a cell from an earlier context, so
+                # it refreshes the latest value and counts for nothing.
+                continue
+            bucket = keys.setdefault(key, {}).setdefault(
+                label, {"changes": 0, "classes": {}, "fields": {}, "values": {}})
+            bucket.setdefault("values", {})
             bucket["changes"] += 1
             for cls in value_classes(value):
                 bucket["classes"][cls] = bucket["classes"].get(cls, 0) + 1
             for name, status in field_statuses(value):
-                label = name + "=" + status
-                bucket["fields"][label] = bucket["fields"].get(label, 0) + 1
+                field_label = name + "=" + status
+                bucket["fields"][field_label] = bucket["fields"].get(field_label, 0) + 1
+            for name, val in tracked_values(key, value):
+                value_label = name + "=" + val
+                bucket["values"][value_label] = bucket["values"].get(value_label, 0) + 1
+        pending.clear()
+
+    for event in events:
+        kind = event[0]
+        if kind == "key":
+            pending.append(event)
+            continue
+        book()
+        if kind == "sample":
+            restated = len(event) > 3 and event[3] == "CHECKPOINT"
+            if last_t is not None and event[1] >= last_t:
+                elapsed = event[1] - last_t
+                if in_combat:
+                    combat_seconds += elapsed
+                else:
+                    ooc_seconds += elapsed
+                label = context_label(in_combat, place, restrictions)
+                contexts[label] = contexts.get(label, 0.0) + elapsed
+            last_t = event[1]
+            if event[2] is not None:
+                epochs.add(event[2])
         elif kind == "row":
             label = row_kind(event[3])
             if label:
                 rows[label] = rows.get(label, 0) + 1
+    book()
     errors = sum(1 for row in session.rows if row.startswith(ERROR_ROWS))
     # Constant keys are written once, in the BASELINE sample; without it, absence
     # of a key means the rolling log evicted it, not that it stopped being read.
     complete = any(row.startswith("DIAG session=") and " BASELINE " in row for row in session.rows)
+    # The recorded key list (written at start and again at stop), so key presence does not
+    # depend on the BASELINE sample surviving the rolling log.
+    recorded = None
+    for row in session.rows:
+        match = re.match(r"^DIAGNOSTICS KEYS session=\S+ keys=(\S*)", row)
+        if match:
+            recorded = sorted(filter(None, match.group(1).split(",")))
     failures = 0
     if session.stop_row:
         match = re.search(r"\bfailures=(\d+)", session.stop_row)
@@ -771,6 +922,7 @@ def fingerprint(session, events, questions):
             "contradictions": {c["name"]: c.get("contradictions", 0) for c in question["checks"]
                                if "contradictions" in c},
             "tallies": {c["name"]: c["counts"] for c in question["checks"] if c.get("kind") == "tally"},
+            "shares": {c["name"]: c.get("share") for c in question["checks"] if c.get("kind") == "share"},
         }
     return {
         "version": FINGERPRINT_VERSION,
@@ -781,8 +933,10 @@ def fingerprint(session, events, questions):
         "level": plain("level"),
         "research": plain("researchAvailable"),
         "complete": complete,
+        "recorded": recorded,
         "context": {"combatSeconds": round(combat_seconds, 1), "oocSeconds": round(ooc_seconds, 1),
                     "targets": len(epochs), "errors": errors, "failures": failures},
+        "contexts": {label: round(seconds, 1) for label, seconds in sorted(contexts.items())},
         "keys": keys,
         "rows": rows,
         "questions": summary,
@@ -805,21 +959,47 @@ def _shares(counts):
 
 
 def _compare_bucket(key, bucket, base_b, cur_b, out):
+    base_all_plain = set(base_b["classes"]) <= GOOD_CLASSES
     for cls in sorted(set(cur_b["classes"]) - set(base_b["classes"])):
-        level = "CHANGED" if cls in BAD_CLASSES else "INFO"
+        if cls in BAD_CLASSES or (cls in DEGRADED_CLASSES and base_all_plain):
+            level = "CHANGED"
+        else:
+            level = "INFO"
         out.append((level, f"{key} [{bucket}]: now reads {cls} (baseline: never)"))
     for cls in sorted(set(base_b["classes"]) - set(cur_b["classes"])):
         level = "LOST" if cls in GOOD_CLASSES else "INFO"
         out.append((level, f"{key} [{bucket}]: no {cls} reads (baseline: {base_b['classes'][cls]})"))
+    # A class the baseline saw rarely now dominates (a set comparison alone misses a key that
+    # goes fully secret after one secret read in the baseline).
+    base_shares, cur_shares = _shares(base_b["classes"]), _shares(cur_b["classes"])
+    if cur_b["changes"] < MIN_SHARE_CHANGES or base_b["changes"] < MIN_SHARE_CHANGES:
+        base_shares = cur_shares = {}
+    for cls in sorted((BAD_CLASSES | DEGRADED_CLASSES) & set(base_shares) & set(cur_shares)):
+        if base_shares[cls] < 0.1 and cur_shares[cls] >= 0.5:
+            out.append(("CHANGED", f"{key} [{bucket}]: now mostly {cls} ({cur_shares[cls]:.0%},"
+                        f" baseline {base_shares[cls]:.0%})"))
     base_fields = _fields_by_name(base_b["fields"])
     cur_fields = _fields_by_name(cur_b["fields"])
     for name in sorted(set(base_fields) & set(cur_fields)):
         for status in sorted(cur_fields[name] - base_fields[name]):
-            level = "CHANGED" if status in ("secret", "err") else "INFO"
+            if status in ("secret", "err") or (status == "nil" and base_fields[name] == {"plain"}):
+                level = "CHANGED"
+            else:
+                level = "INFO"
             out.append((level, f"{key} [{bucket}] {name}: now {status} (baseline: never)"))
         for status in sorted(base_fields[name] - cur_fields[name]):
             level = "LOST" if status == "plain" else "INFO"
             out.append((level, f"{key} [{bucket}] {name}: no {status} reads now"))
+    # A field under a name the baseline never had: a secret or error there is still news.
+    for name in sorted(set(cur_fields) - set(base_fields)):
+        for status in sorted(cur_fields[name] & {"secret", "err"}):
+            out.append(("CHANGED", f"{key} [{bucket}] {name}: reads {status} (new field)"))
+    base_values = _fields_by_name(base_b.get("values", {}))
+    cur_values = _fields_by_name(cur_b.get("values", {}))
+    for name in sorted(set(base_values) & set(cur_values)):
+        for val in sorted(cur_values[name] - base_values[name]):
+            label = f"{key} [{bucket}]" + (f" {name}" if name else "")
+            out.append(("CHANGED", f"{label}: now {val} (baseline: {', '.join(sorted(base_values[name]))})"))
 
 
 def _compare_questions(baseline, current, combat_present, out):
@@ -837,6 +1017,14 @@ def _compare_questions(baseline, current, combat_present, out):
             for name, count in sorted(base_q.get("controls", {}).items()):
                 if count and not cur_q.get("controls", {}).get(name):
                     out.append(("NOT SEEN", f"[{qid}] control {name} (baseline: {count})"))
+        for name, share in sorted(cur_q.get("shares", {}).items()):
+            base_share = base_q.get("shares", {}).get(name)
+            if share is None or base_share is None:
+                continue
+            if base_share < 0.05 and share >= 0.2:
+                out.append(("CHANGED", f"[{qid}] {name}: {share:.0%} (baseline: {base_share:.0%})"))
+            elif abs(share - base_share) >= 0.2:
+                out.append(("INFO", f"[{qid}] {name}: {share:.0%} (baseline: {base_share:.0%})"))
         for name, counts in sorted(cur_q.get("tallies", {}).items()):
             base_shares, cur_shares = _shares(base_q.get("tallies", {}).get(name, {})), _shares(counts)
             if not base_shares or not cur_shares:
@@ -866,29 +1054,82 @@ def compare(baseline, current, min_combat=30.0):
         out.append(("CHANGED", f"probe error rows: {base_ctx.get('errors', 0)} -> {cur_ctx['errors']}"))
     if cur_ctx["failures"] > base_ctx.get("failures", 0):
         out.append(("CHANGED", f"sampler read failures: {base_ctx.get('failures', 0)} -> {cur_ctx['failures']}"))
-    presence = current.get("complete") and baseline.get("complete")
+    base_recorded, cur_recorded = baseline.get("recorded"), current.get("recorded")
+    by_list = base_recorded is not None and cur_recorded is not None
+    presence = by_list or (current.get("complete") and baseline.get("complete"))
     if not presence:
         out.append(("INFO", "baseline sample missing (evicted or older capture): key presence not compared"))
+    if by_list:
+        for key in sorted(set(base_recorded) - set(cur_recorded)):
+            out.append(("LOST", f"{key}: no longer recorded"))
+        for key in sorted(set(cur_recorded) - set(base_recorded)):
+            out.append(("INFO", f"{key}: newly recorded"))
+    played = played_contexts(current, min_combat)
+    baselined = {label for key in baseline["keys"].values() for label in key}
+    for label in sorted(set(played) - baselined):
+        out.append(("NEW CONTEXT", f"[{label}] {played[label]}s: no baseline for this context yet;"
+                    " not compared (--accept adds it)"))
     for key in sorted(set(baseline["keys"]) | set(current["keys"])):
         base_key, cur_key = baseline["keys"].get(key), current["keys"].get(key)
         if cur_key is None or base_key is None:
-            if presence and cur_key is None:
+            if not by_list and presence and cur_key is None:
                 out.append(("LOST", f"{key}: no longer recorded"))
-            elif presence:
+            elif not by_list and presence:
                 out.append(("INFO", f"{key}: newly recorded"))
             continue
-        for bucket in ("combat", "ooc"):
-            if bucket == "combat" and not combat_present:
+        for bucket in sorted(set(base_key) | set(cur_key)):
+            # Only contexts this session spent enough time in (combat ones need
+            # `min_combat` seconds), so a few seconds somewhere never flood the report.
+            if bucket not in played:
                 continue
             base_b, cur_b = base_key.get(bucket), cur_key.get(bucket)
             if base_b and cur_b:
                 _compare_bucket(key, bucket, base_b, cur_b, out)
+            elif base_b and bucket in played and base_b["changes"] >= 3:
+                # Changed regularly in this context before, never this session in it.
+                out.append(("NOT SEEN", f"{key} [{bucket}]: no changes this session"
+                            f" (baseline: {base_b['changes']})"))
     _compare_questions(baseline, current, combat_present, out)
     if combat_present:
         for kind, count in sorted(baseline.get("rows", {}).items()):
             if count and not current.get("rows", {}).get(kind):
                 out.append(("NOT SEEN", f"row kind {kind} (baseline: {count})"))
     return sorted(out, key=lambda item: LEVEL_ORDER[item[0]])
+
+
+def played_contexts(fingerprint, min_combat=30.0):
+    """Contexts the session spent enough time in to compare: combat contexts need
+    `min_combat` seconds, out-of-combat ones any time at all. Captures before context
+    buckets report their combat and out-of-combat totals as the open-world contexts."""
+    contexts = fingerprint.get("contexts")
+    if contexts is None:
+        ctx = fingerprint["context"]
+        contexts = {"combat": ctx["combatSeconds"], "ooc": ctx["oocSeconds"]}
+    return {label: seconds for label, seconds in contexts.items()
+            if seconds > 0 and (seconds >= min_combat or not is_combat_bucket(label))}
+
+
+def merge_baseline(baseline, current, min_combat=30.0):
+    """The new baseline: this session for every context it played, the old baseline for
+    contexts it did not, so coverage builds up from open world to dungeons and raids."""
+    played = played_contexts(current, min_combat)
+    merged = json.loads(json.dumps(current))
+    old_keys = baseline.get("keys", {}) if baseline else {}
+    keys = json.loads(json.dumps(old_keys))
+    # Replace per key and context, only where this session has that bucket in a context it
+    # played: a key that held steady writes no row, and a context touched for a few seconds
+    # is too thin to stand in for the old one.
+    for key, buckets in current["keys"].items():
+        for label, bucket in buckets.items():
+            if label in played:
+                keys.setdefault(key, {})[label] = bucket
+    merged["keys"] = keys
+    contexts = dict((baseline or {}).get("contexts") or {})
+    for label, seconds in (current.get("contexts") or {}).items():
+        if label in played:
+            contexts[label] = seconds
+    merged["contexts"] = contexts
+    return merged
 
 
 def baseline_path(directory, client):
@@ -901,7 +1142,7 @@ def load_baseline(directory, client):
         return None
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
-    if data.get("version") != FINGERPRINT_VERSION:
+    if data.get("version") not in COMPATIBLE_VERSIONS:
         return None
     return data
 
@@ -1039,6 +1280,8 @@ def _format_check(check):
         text += f", {check['explained']} explained by evidence"
     if "transient" in check:
         text += f", {check['transient']} transient"
+        if check.get("lateness"):
+            text += f" (reads ran up to {check['lateness']:g}s late)"
     if check.get("examples"):
         text += " e.g. " + "; ".join(f"t={e['t']} epoch={e['epoch']}" for e in check["examples"])
     if check.get("note"):
@@ -1106,10 +1349,11 @@ def main(argv=None):
             latest = results[-1]
             if not latest["stopped"]:
                 report["accepted"] = "refused: the session has no STOP row"
-            elif not latest["fingerprint"]["complete"]:
+            elif not latest["fingerprint"]["complete"] and latest["fingerprint"].get("recorded") is None:
                 report["accepted"] = "refused: the session's baseline sample was evicted from the log"
             else:
-                report["accepted"] = save_baseline(args.baseline_dir, label, latest["fingerprint"])
+                report["accepted"] = save_baseline(args.baseline_dir, label,
+                                                   merge_baseline(baseline, latest["fingerprint"]))
         reports.append(report)
     if args.json:
         print(json.dumps(reports, indent=2, default=str))
@@ -1119,7 +1363,8 @@ def main(argv=None):
         if "accepted" in report:
             print(f"\n{report['client']} baseline: {report['accepted']}")
     print("\nCHANGED and LOST lines differ from the baseline. NOT SEEN means a previously observed"
-          " control or row did not occur this time (possibly untested).")
+          " control or row did not occur this time (possibly untested). NEW CONTEXT means a context"
+          " (instance type or game restriction) with no baseline yet; --accept adds it.")
     return 0
 
 

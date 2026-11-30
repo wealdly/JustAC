@@ -3,6 +3,144 @@
 
 ## [Unreleased]
 
+## [6.8.0] - 2026-11-30
+
+### Queue behavior
+
+- In dungeons, the queue now keeps planning for your arrival while Charge carries you to the enemy, instead of briefly showing your ranged attack such as Shoot Gun.
+- Against elites, damage over time spells such as Corruption, Immolate, Moonfire and Rend are no longer dropped from the queue as the enemy nears death, as was already the case for bosses. An elite lives long enough for them to finish, so elite fights end sooner, most of all for warlocks.
+- A damage over time cast as a boss encounter begins is no longer suggested again the moment the encounter starts.
+- A damage over time spell is no longer held back after one cast was wrongly read as immune (the result may have been your pet's, another player's or a brief shield), whether for the rest of the fight or on that kind of enemy from then on. Casting it again without an immune result, or the Cooldown Manager showing it on the target, now clears that.
+- Buffs you cast on yourself in combat, such as Slice and Dice, are suggested again once they run out. Before, a single cast kept them out of the queue until the fight ended.
+- Maintenance buffs such as Bone Shield or Demon Spikes no longer glow and play the drop sound in combat while still up when their state cannot be read; the slot stays neutral instead.
+- Hiding the whole interface (Alt+Z) no longer leaves buff and damage over time readings frozen at that moment.
+- When nothing can be pressed yet, the abilities shown after WAIT now put those about to come ready ahead of ones with a long cooldown left, such as Bloodrage, so the next slot shows what you are likely to press next.
+- After one of your casts is pushed back, the queue no longer moves a short-cooldown instant ahead of your priority order for a few seconds. Your list's own order decides. Fire Blast for Frost mages and the choice between your wand and a cast while enemies are hitting you are unchanged.
+- Abilities coming off cooldown, such as Revenge and Shield Block, now take the first slot when the game will accept the press, instead of up to a second and a half early. Abilities that do not trigger the global cooldown show the moment they are ready.
+
+### WoW Forever: classes
+
+- Mage: at levels 1 to 3, before Frostbolt is learned, the queue now suggests Fireball. It used to show only Attack.
+- Enhancement shaman: Lightning Bolt is suggested again in combat once Maelstrom Weapon makes it instant.
+- Beast Mastery hunters now get Bestial Wrath, Survival hunters Rapid Fire and Arcane mages Arcane Power in their priority. Like other long cooldowns they are saved for elites, bosses, packs and tougher enemies, so ordinary fights are unchanged. Bestial Wrath, which empowers your pet, is now saved the same way as cooldowns on yourself.
+- Abilities a tree can never use well are no longer suggested: Seal of Fury for Retribution (it is the tank seal and only showed up waiting behind Seal of Righteousness), Recklessness for Protection warriors (it needs Berserker Stance) and Innervate for Feral druids (it cannot be cast in Cat Form). You can still use any of them yourself.
+- Warrior: Sunder Armor is stacked to five only on elites and bosses. Regular enemies, including grouped ones and those a few levels above you, get one application and the queue moves on to your attacks.
+- Warrior: the queue no longer asks you to switch stance for nothing. Arms stays out of Battle Stance near the end of a fight until Recklessness is learned, and Fury goes into Berserker Stance only once Whirlwind is learned.
+- Protection warrior: Thunder Clap is no longer suggested against a single enemy in melee, where its rage does more as Shield Block, Revenge and Heroic Strike. Against two or more enemies it stays in the queue.
+- Warrior: when your target is just out of melee reach but still close, such as an enemy fleeing or one you are still closing on, Thunder Clap leads the queue if you have the rage. Nothing else can reach it there. It also leads for a few seconds after an enemy near you tries to run away in fear (English game text). While you Charge or Intercept into a target, Thunder Clap no longer flashes up for a moment on the way in.
+
+### Priority lists
+
+- Custom priority lists now also move attacks that cannot land right now to the back: a Heroic Strike, Cleave or Raptor Strike while you are not confirmed in melee, one that would only replace another queued swing, or one whose swing comes after a dying target is dead. Your order is unchanged for everything that can land, and either literal Order choice keeps the list as written.
+- Custom priority lists now follow the On the Move option on both clients: while you keep moving, attacks you can cast on the move go ahead of spells that need you to stand still. Each group keeps your order. Turn On the Move off to keep the list as written while moving.
+- WoW Forever: when you choose a talent tree under Play Style, your custom priority list is kept for that tree. The first time, it starts from a copy of your current list; after that each chosen tree keeps its own list, and switching Play Style switches lists. On Automatic you keep one list for the class, which never changes on its own as you spend talent points.
+- Starting a custom priority list, merging into it and the new-abilities notice now offer only damage abilities your talent tree uses, instead of every spell you know, such as taunts and stances. Lists you already have are unchanged, and anything else can still be added from search.
+- WoW Forever: while your own priority list is in use, the Priority tab now says what the queue leaves to you.
+- WoW Forever: on the Priority tab, the right-hand column now shows each ability's place in your talent tree's list, and the tree's tab is named after the tree. Merge no longer adds a second copy of a spell your list already holds at a lower rank.
+
+### Defensive queue and preparation
+
+- The defensive queue now shows WAIT in its first slot when nothing needs pressing, and only a defensive the fight calls for glows there. Demoralizing Shout, Demoralizing Roar and Hex of Weakness light up when two or more enemies are attacking you, when a boss, an elite or an enemy three or more levels above you is attacking you, or once you are hurt with an enemy on you. In a group, or with your pet out, Demoralizing Shout and Demoralizing Roar also light up when three or more enemies are fighting your side close around you, even if most of them are attacking someone else. Walls such as Shield Wall wait until you are badly hurt, unless the fight is that dangerous. Near the end of a fight, with the last enemy nearly dead, only emergency heals and immunities still light up. Your own Wait until below setting for an ability still decides for it, and Never keeps it lit whenever it is ready.
+- Demoralizing Shout and similar debuffs: after you switch targets, the defensive queue now follows the game's Cooldown Manager when it tracks the debuff, holding it on an enemy that already has your debuff and offering it for one that does not, at any distance.
+- Sharpening stones, weightstones and weapon oils are now suggested for a weapon in your off hand too, once your main hand has one. Clicking the suggestion applies it to whichever hand needs it, and the stone or oil offered suits that weapon.
+- Mage: out of combat, once your bags hold fewer than 4 conjured food or 4 conjured water, the defensive bar suggests Conjure Food or Conjure Water at your highest rank until you hold 8, ahead of its other out-of-combat suggestions, so they are ready when you need them. Each follows its Health or Mana Recovery Items setting.
+- WoW Forever: the eat and drink reminders now pick conjured food and water before anything you bought.
+
+### Settings panel and queue clicks
+
+- Offensive settings: Unavailable last and Use my order exactly are now one **Order** choice: Adapt to the fight (default), My order, unavailable last, or Exactly as written. If you had Unavailable last off without exact order, you are moved to Adapt to the fight. On the Move now sits with the other ordering settings. Who leads is no longer shown on WoW Forever, where your list always leads.
+- Settings now use one name for each thing. The first icon of the queue is the first slot (First Slot Scale, First Slot Only), and several settings have clearer names: Only as the game's pick, Tank Mitigation Buff, Hide Melee Suggestions, Interrupt Sound, Tint Unusable Icons and Show Self-heal Below.
+- Tooltips and chat messages that pointed to renamed tabs or settings now point to the right place, such as Situational Sets pointing to the Overrides tab. The Order setting's Exactly as written tooltip now says that Procs first and the Burst-Ready Cue still act, and how to turn them off for a fully literal list.
+- Settings that do nothing in your current setup now grey out and say why. Defensive Queue says at the top when defensive icons are off on every display and where to turn them on, Preparation opens and explains why its reminders cannot show, and options that need defensive icons or the Main Queue grey out without them. With Independent Positioning on, the defensive frame's own options stay usable while the Main Queue is off.
+- Translations: each language now uses one name for the Cooldown Manager and for its Tracked Buffs and Tracked Bars panels, and the Proc Priority description is complete in every language.
+- Main Queue settings: the player, pet, target and resource bars have their own Bars box, the player bar toggle is named Show Player Health Bar, and layout choices name the direction the icons grow (Left to Right, Bottom to Top and so on). Reset to Defaults says which tab it resets.
+- Locking the panel from its handle or an empty slot now confirms in chat, and icon tooltips no longer offer right-click actions while the panel is locked. Shift+right-clicking a queue icon confirms in chat that the ability is never suggested, or suggested normally again, and points to the Overrides tab to undo it.
+- Defensive icon tooltips mention that a left-click casts or uses them out of combat when Click to Cast is on.
+- The priority list's buttons say what they do: Copy to My List starts a list, Replace overwrites it, and Update My List (shown when your abilities change) can be undone. A list you made but have not put in use says so and points you to Use This Order, and a row on My List shows Proc Priority, the same name as on the Overrides tab.
+- Situational Sets are named on the Overrides tab, right where you add abilities to them, instead of on the General tab.
+- The minimap button's Ctrl+right-click hint now lists everything the reset does: it unlocks, undocks and re-centres the panel.
+- WoW Forever: the priority list no longer shows a pinned first row for the game's pick. Your list is numbered from 1, the right-hand column is headed with your talent tree, and hovering the tree's tab tells you where to choose another tree (WoW Forever > Play Style).
+- WoW Forever: an ability's Visibility setting offers the two choices that apply, and the action-bar status and Remove from action bars button are no longer shown. Anything removed earlier can still be put back. Settings that only work on Retail are hidden: the action bar highlight, the Blizzard order tab, Tank Mitigation Buff, Spec-Based Switching and the XP reminder.
+- DPS Queue: Burst has its own tab between General and Gap-Closers.
+- Main Queue settings: Attach To and Queue Layout come first under Icon Layout, and Click to Cast Defensives sits in the Defensive Icons box.
+- Defensive Queue: Group Heal Suggestions and its alert sit in the Help Your Group box, which shows a short note when its list is empty. Mana Recovery Items sits above its slider.
+- WoW Forever: list headers no longer repeat your class name in brackets or show a question mark, and the Sustain description no longer mentions a tank buff. Feral druids can now see and change the Stealth Reminder setting.
+- Reset to Defaults on every settings tab, Restore Class Defaults and Use Defaults on ability lists, and Reset Profile and Copy From on the Profiles tab now ask before they overwrite anything.
+- The x on an Overrides > Your Customizations row now clears only the settings shown on that row. It no longer removes the ability from My List or from your defensive, group help, pet, gap-closer or burst lists.
+- The General page now starts with a short guide: the queue is on and follows your rotation, and Display > Main Queue is where you place and size it. On WoW Forever it also points you to Play Style. If no queue is showing, the top of the page says why and how to bring it back: the display is paused, this spec is turned off, or both queues are off.
+- The settings window opens taller, so more of each page fits without scrolling, and long setting names and dropdown choices (Queue Layout, Order and several checkboxes) are no longer cut off. Attach To now just says Screen for the free-position choice.
+- A suggested spell with no key now says why. If one of your macros holds it for another stance or form, that key is shown in grey in the icon's top left corner (press the key again once the macro has swapped you). If the spell is on none of your action bars, the icon dims and reads "drag" across its centre, in the same style as the wait tag, and you can drag the icon onto an action bar to place the spell (unlock the panel first). Out of combat such a spell moves to the front of the queue, so you see it before the pull. Alt+Right-click the icon to stop being reminded about that spell; Display > Main Queue has a Reset Bar Reminders button that brings the reminders back.
+- The Cooldown Manager's Hide options now appear whenever the Cooldown Manager is on, including when it was turned on in the game's own options.
+- The Cooldown Manager prompts now offer only the buffs JustAC uses, not every buff the Cooldown Manager hides, so they appear far less often. Each one can also hide the Cooldown Manager's panels, so no new icons appear on your screen, and a new Hide All Cooldown Manager Panels option does the same from the settings. Track Every Hidden Buff still adds everything.
+- WoW Forever: the Cooldown Manager switch and its Hide options moved to the WoW Forever tab, next to Track Your Rotation's Buffs and Track Every Hidden Buff. The Threat Button setting moved to General, Disruption, beside the interrupt settings, since it shows in that slot.
+- Retail: the Cooldown Manager settings and Track Every Hidden Buff each have their own box under General, Blizzard UI.
+
+### Fewer settings
+
+- Icon labels: each label type has one Font Scale slider that covers every icon, nameplates included. Hotkeys always sit in the top right corner and counts in the bottom right, like the game's own buttons. The colour pickers are gone; labels keep their current colours, and Reset returns them to white. Modifier Emphasis is greyed out while hotkey labels are hidden.
+- Casting Highlight and Grey Out While Casting are now one setting, Casting Feedback: while you cast, the other icons grey out and the spell you are casting stays in full colour with a white border. If you had turned off either old setting, Casting Feedback starts off.
+- Queue Icon Fade is gone. Every icon in the queue shows in full colour, so a faded icon always means the spell is greyed out or unavailable.
+- Show Gap-Closer Glow is gone. A suggested gap closer always wears the movement glow wherever your Highlight Mode shows the first-slot glow.
+- Retail: Include Hidden is gone. The game's pick can name an ability you have not put on your bars; set that spell to Never suggested on the Overrides tab to hide it.
+- Include Item Abilities is gone. If an item ability ever shows in the queue, hide that one icon.
+- Include Spellbook Procs is now part of Procs first: while Procs first is on, glowing damage abilities on your bars that are not on your list are added too. Turn Proc Priority off on a spell, or hide it, to keep it out.
+- Retail: the Refresh from Rotation button is gone. Replace or Copy to My List on the Blizzard or Theorycraft tab reseeds your list, and can be undone.
+- Emergency Heals Wait Until Low Health is gone: immunities, big instant heals and potions always wait, greyed with a WAIT tag, until your health calls for them. Set a button's Wait until below to Never to keep it live at any health.
+- Include Procced Defensives is gone: procced defensives show the moment they proc, including ones not on your list. Uncheck Proc Priority on a spell to keep its proc in its list place.
+- Old profiles no longer show the switch-target arrow on the first icon. It was unreliable and has had no setting for several versions.
+- Clearer settings text: Mark Off-Global-Cooldown Spells is now Mark Spells You Can Press Without Waiting; Click to Cast Defensives, the Cooldown Manager hide options, Frame Opacity and the health and mana sliders have shorter, plainer descriptions; Queue Visibility and Hide When Mounted explain what they hide when both queues are on; the tank sustain Play when choice stays hidden until you pick an alert sound.
+
+### Fixes
+
+**Damage queue**
+- WoW Forever: the queue no longer keeps asking for Slice and Dice, Blade Flurry or Rapid Fire while the buff is still running after you chain straight from one fight into the next, or after a weapon swap in combat.
+- WoW Forever: the queue no longer suggests attacks your equipped gear cannot use, such as Backstab or Ambush without a dagger, hunter shots without a bow, gun or crossbow, or Shield Slam without a shield. They come back as soon as you equip the right weapon, in or out of combat.
+- WoW Forever: druids now get the bear list as soon as they shift into Bear Form from any talent tree, including while levelling before Cat Form is learned.
+- A damage over time spell whose cast finishes after you switch targets is no longer shown as already applied to the new target.
+- After a /reload with a target selected, damage over time timers apply to that target right away instead of after the next target change.
+- A self-buff you recast in combat is no longer suggested again straight away as if it were about to run out.
+- A higher-priority spell the queue cannot time no longer makes it show WAIT ahead of a cheaper spell you can already cast.
+- WoW Forever: right after a wand or Auto Shot fires, the queue no longer flickers from WAIT to a spell and back, and the running wand no longer pops in as its own icon for a moment.
+- WoW Forever: slot 2 now announces a spell about to come off cooldown ahead of a lower-priority ready spell, not only ahead of your wand or Attack, and it stays in slot 2 when the queue shows WAIT.
+- With the queue set to show in combat only, every fight now starts fresh: the end-of-fight shout refresh is offered again in later fights, and the wand comparison no longer carries low-mana caution over from the previous fight.
+- A next-swing attack you have hidden from the queue no longer reappears while you have it queued.
+- WoW Forever: an Enhancement shaman who removes the Maelstrom Weapon engraving gets Lightning Bolt back as a normal cast without a reload.
+- After you press an ability, one that comes off cooldown before your next press takes the first slot right away instead of a filler showing for a moment first.
+- Changing form or stance, or gaining a level, no longer makes the queue forget the cooldown lengths it uses to decide which long cooldowns to hold.
+- WoW Forever: switching, copying or resetting a profile now applies that profile's Play Style right away.
+- In combat, the queue reacts to procs and other buff changes a little sooner.
+- The queue no longer briefly shows the previous target's low-health ordering right after you switch targets.
+- The cast-while-moving marker and on-the-move ordering now follow a talent that makes a spell instant, or stops doing so, without a reload.
+
+**Defensives and reminders**
+- A healthstone or potion used in one fight no longer stays greyed out in later fights when defensives are set to show in combat only.
+- A procced defensive with Proc Priority unchecked now keeps its place in the defensive list instead of jumping to the front. A free heal that procs while nobody needs healing no longer jumps to the front either.
+- The Sustain slot (buff upkeep, crowd-control escape, pet heal, emergency group heal) now shows its cue even when no defensive ability is being suggested, for example with defensives set to show only at low health. This applies to the main panel and the nameplate overlay.
+- WoW Forever: the group-buff reminder no longer asks for a recast when a party member already has the other version of the same buff, such as Prayer of Fortitude beside Power Word: Fortitude.
+- WoW Forever: a self-cast that should be held back afterwards (Power Word: Shield, a heal over time, Demoralizing Shout) is now held even when another ability is pressed at the same moment.
+- The upkeep slot's refresh warning now also appears when the buff is followed through a Cooldown Manager bar.
+- Defensive icons no longer lag behind after two hits land in quick succession.
+
+**Interrupt and crowd-control cues**
+- The enrage dispel cue now appears for abilities that only dispel enrages with a passive talent, such as Paralysis with Pressure Points.
+- Dropping Capacitor Totem on a casting enemy no longer makes the interrupt reminder treat that kind of enemy as stun-immune.
+- The interrupt reminder no longer permanently stops offering a crowd control on a kind of enemy after a single attempt ran into a temporary immunity, and it now learns when an enemy is immune to a cast-time crowd control such as Polymorph.
+- The cast-progress bar on the interrupt icon now follows the cast in front of you when you switch to another casting enemy, instead of keeping the previous cast's timing.
+- The interrupt cue is no longer held back on a new target right after you interrupted or crowd-controlled the previous one.
+
+**Panel, bars and nameplate overlay**
+- A click-through or locked panel now stays that way after a loading screen, spec change or layout change.
+- Keybind labels now catch up after quick action bar edits out of combat, follow the main action bar when you page it, and a spell whose keybind was not found at first picks it up shortly after.
+- Turning the nameplate overlay off now restores your own enemy nameplate and quest indicator settings, even after a reload or relog.
+- Nameplate overlay: the health, pet and resource bars now come back every time defensive suggestions reappear on the same target, and the defensive row no longer drops or repeats an ability when the overlay and the main panel show a different number of damage icons.
+- The segmented resource bar (combo points, holy power and similar) keeps its dividers after loading screens, spec changes and layout changes.
+- The pet health bar no longer shows as an empty bar when you have no pet out or while mounted.
+- The target health bar now appears or disappears as soon as the queue docks to or undocks from the target frame.
+- The brief hold of the first slot after a press now also works with the key press flash turned off.
+
+**Performance**
+- Less work on every update in combat, most of all for abilities that are not placed directly on an action bar.
+
 ## [6.7.0] - 2026-11-24
 
 ### WoW Forever: tanking

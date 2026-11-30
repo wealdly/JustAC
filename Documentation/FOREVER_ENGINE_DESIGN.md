@@ -1,11 +1,15 @@
 # Forever engine design
 
-**Historical design, not current implementation status.** One shared `main`
-release now supports both clients. Use [client compatibility](CLIENT_COMPAT.md)
-and current code for behavior; retain this document for rationale and provenance.
+**Two kinds of content.** Sections 5 to 7 ([Data](#5-data),
+[Choosing the list](#6-choosing-the-list-talent-trees) including the
+[damage-only queue](#damage-only-queue), and [Gates](#7-gates)) are maintained reference
+for the current Forever lists and generator; keep them in step with the code. Sections 1 to 4
+and 8 to 10 are the original design proposal of 2026-10-07, written on the `forever` branch
+before it merged into the shared `main` release. They are historical rationale, not current
+status: for behavior use [client compatibility](CLIENT_COMPAT.md) and current code.
 
-Status: proposal, 2026-10-07. Branch `forever`. Inputs: `FOREVER_PROBE_PLAN.md` (measured
-signals), `FOREVER_DEAD_CODE.md` (what is dead), `tools/simc-apl-forever/` (first list).
+Original inputs: `FOREVER_PROBE_PLAN.md` (measured signals), `FOREVER_DEAD_CODE.md` (what was
+dead then), `tools/simc-apl-forever/` (first list).
 
 ## 1. Problem
 
@@ -110,6 +114,17 @@ single-repo build can put retail's pick engine and this engine behind the same s
   assumption; `TREES` records each selected preset and the retained local pins. The
   independently published `wowsims/forever` APL tree was reviewed but not used: it did not
   provide complete class coverage in the available JSON format.
+  Upstream checked 2026-11-26 at revision `b80ade2` (252 commits past the pin, license and notice
+  unchanged): presets changed for Arms, Fury, Protection, Affliction, Enhancement, Beast Mastery,
+  Arcane, Frost and Combat, plus new `demonic_pact_fire` and `survival_weave`. Simulated against
+  the pinned presets (levels 25, 40, 60, `average` gear, same seeds): Arms 8% slower on average,
+  Fury 2% slower (up to 16%), Beast Mastery 1% slower, Affliction even, Combat 4% faster (its
+  2-point Eviscerate, already taken by hand), the others unchanged. The pin stays.
+  Checked again 2026-11-30 at revision `6c1892c` (292 commits past the pin, license and notice
+  unchanged): the only preset changes since `b80ade2` are two pre-pull actions (Arms drinks a
+  Diamond Flask; `demonic_pact_fire`, which no tree selects, pre-casts Soul Fire). The generator
+  does not read pre-pull actions and the Arms priority list is identical, so nothing new is
+  importable. The pin stays.
 - Core rules (2026-11-15): after the class adaptations, the generator applies a few general,
   data-driven damage principles to every tree; class and spec quirks stay in the small
   `EXTRA`, `REGATE` and `generalize_entries` tables. A combo-point finisher that applies damage
@@ -264,7 +279,7 @@ so this is the rule to hold the line on:
 | Damage, including a damaging spell with a slow or root as a side effect | Thunder Clap, Cone of Cold, Hamstring | Yes |
 | A debuff that raises the damage the target takes | Sunder Armor, Faerie Fire, Curse of the Elements, Hunter's Mark | Yes (counts as damage) |
 | A slow, root or snare whose job is control | Frost Nova | No: the player's |
-| Mitigation on the enemy | Demoralizing Shout, Demoralizing Roar, Hex of Weakness | No: the defensive queue at low health, held while it runs |
+| Mitigation on the enemy | Demoralizing Shout, Demoralizing Roar, Hex of Weakness | No: the defensive queue when the fight calls for it (two or more enemies attacking you, a dangerous enemy attacking you, or hurt with an enemy on you; an area one also for a pack of three on your side, group or pet, with the target inside its radius), held while it runs; see `ResolveSituation` in `DefensiveEngine.lua` |
 | Threat | Taunts | No: the Threat button (opt-in) |
 | Healing, including healing debuffs | Vampiric Embrace | No: defensive queue |
 | Crowd control | Polymorph, Sap, Fear | No: the player's |
@@ -506,6 +521,8 @@ priority position with no gate, which is how the retail pipeline already fails s
 
 ## 8. What changes elsewhere
 
+*Historical (2026-10-07 proposal); several items were later revised or dropped.*
+
 - `FOREVER_DEAD_CODE.md` Tier 1 "SimC stack" splits: keep `RotationImport`, the generator,
   and the gate evaluators; delete `Data/SimcRotations.lua`, `Data/AssistedCombatOrder.lua`,
   pick windows, pick-leads, Safe Lead and the SimC probes tied to them.
@@ -520,7 +537,7 @@ priority position with no gate, which is how the retail pipeline already fails s
 1. Talent groups: do names / points read as expected? `/jac inspect forever` section H, on a
    character with talent points.
 2. Threshold curves on Forever: do the health and power gates still produce known-correct
-   answers? `/jac inspect validate arm`, in and out of combat.
+   answers? The standard capture's `canaryTech` key, in and out of combat.
 3. Ranks: does hotkey lookup find a low rank and the top rank? Section D `key=` / `keyTop=`,
    on a character with two ranks.
 4. Enemy count: does the nameplate count work on Forever's camelot nameplates? `/jac inspect
@@ -538,8 +555,10 @@ priority position with no gate, which is how the retail pipeline already fails s
    without a new module: the existing tail pipeline already ranks a pool by imported
    priority, gates it and fills slot 1 when there is no pick, so phase 4 became
    - `RotationImport.RegisterForever` + a single `Rot(specKey)` reader that installs the
-     tree with the most talent points (class default with none; Feral -> bear list in bear
-     form), re-picked on `InvalidateLookup` (SPELLS_CHANGED) and druid form changes;
+     tree with the most talent points (class default with none; any druid tree -> bear list
+     in Bear Form), re-picked on `InvalidateLookup` (SPELLS_CHANGED, a profile switch) and on
+     entering or leaving Bear Form from any installed tree (2026-11-27; non-Feral trees not
+     checked in game);
    - rank chains: every rank resolves to its entry, insertions use `HighestKnownRank`;
    - pool = bar spells + every known list ability (delegated included on Forever),
      deduplicated by rank family (`ForeverPool`, `WithAdditions`);

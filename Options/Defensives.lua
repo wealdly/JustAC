@@ -15,6 +15,27 @@ local function defensivesUnreachable(addon)
     return LibStub("JustAC-Options", true).AreDefensivesUnreachable(addon)
 end
 
+-- The Main Queue's defensive icons can be on screen (Preparation lives on these alone).
+local function mainDefensivesCanShow(addon)
+    return LibStub("JustAC-Options", true).MainDefensivesCanShow(addon)
+end
+
+-- Grey every control under node while pred() holds, keeping each control's own gate.
+-- A disabled tab cannot be opened, so the tab stays selectable to show its note (skip).
+local function GreyAllWhen(node, pred, skip)
+    for key, child in pairs(node.args or {}) do
+        if key ~= skip and type(child) == "table" then
+            local own = child.disabled
+            child.disabled = function(...)
+                if pred() then return true end
+                if type(own) == "function" then return own(...) end
+                return own
+            end
+            GreyAllWhen(child, pred, skip)
+        end
+    end
+end
+
 -- Pre-combat buff options -------------------------------------------------------------
 -- categories[cat]: false = off, a stat string = preference, nil = auto (optimal/recency).
 local PB_STAT_ORDER = { "off", "auto", "haste", "crit", "mastery", "versatility" }
@@ -179,6 +200,16 @@ local function ClientOnly(opt, forever)
     return opt
 end
 
+--- Hide the Stealth Reminder unless the runtime would offer it for this class and spec. Uses
+--- the engine's own matcher, so a WoW Forever Feral druid (talent tree, not spec index) sees it.
+local function StealthReminderHidden()
+    local PE = LibStub("JustAC-PrecombatEngine", true)
+    if not PE or not PE.STEALTH_REMINDER or not PE.StealthSpecMatches then return true end
+    local entry = PE.STEALTH_REMINDER[select(2, UnitClass("player"))]
+    if not entry then return true end
+    return not PE.StealthSpecMatches(entry)
+end
+
 --- The current spec's maintenance entry when it runs on a CLOCK (Shield of the Righteous,
 --- Ignore Pain, Ironfur), else nil. Bone Shield is eaten by damage and charge-gated buffs
 --- never pre-warn, so a warning time or a "needs refreshing" sound means nothing for those.
@@ -258,6 +289,14 @@ function Defensives.CreateTabArgs(addon)
                 name = L["General"],
                 order = 1,
                 args = {
+            -- Why everything below is greyed, for every class (the switches live on Display).
+            defensivesOffNote = {
+                type = "description",
+                name = function() return "|cffff6600" .. L["Defensives Off Note"] .. "|r" end,
+                order = 0.5,
+                fontSize = "medium",
+                hidden = function() return not defensivesUnreachable(addon) end,
+            },
             spellListGroup = {
                 type = "group",
                 inline = true,
@@ -270,67 +309,116 @@ function Defensives.CreateTabArgs(addon)
                         SpellLists.Args(addon, "defensive", 20))),
             },
             -- Its own box, not a third list in the one above: it is not ranked with your
-            -- defensives - it only leads when the party is hurting. The same split as the
-            -- Offensive tab's Burst box beside its priority.
+            -- defensives - it only leads when the party is hurting. Group Heal Suggestions
+            -- follow the list (orders 2+), since they answer the same hurting party.
             groupHelpGroup = {
                 type = "group",
                 inline = true,
                 name = L["Group Help List"],
                 order = 2,
-                args = SpellLists.Args(addon, "grouphelp", 1),
-            },
-            -- Defensive queue CONTENT behavior (cross-surface: standard queue + overlay).
-            -- Frame/display settings (enable, health bars, display mode, positioning)
-            -- live in Standard Queue -> Defensive Display.
-            queueContentGroup = {
-                type = "group",
-                inline = true,
-                -- Same name as the Offensive tab's box: both hold how the list is treated.
-                name = L["Custom Queue Ordering"],
-                order = 5,
-                args = {
-                    showDefensiveProcs = W.toggle(addon, "defensives.showProcs", {
-                        name = L["Insert Procced Defensives"],
-                        desc = W.spellDesc("Insert Procced Defensives desc", 34428),  -- Victory Rush
-                        order = 1, width = "full", default = true,
-                        onSet = function() addon:ForceUpdateAll() end,
-                        disabled = defensivesUnreachable,
-                    }),
-                    -- CONTENT behaviour, not display: it reorders which defensives the queue
-                    -- recommends. Lived under Standard Queue -> Defensive Display, which was
-                    -- wrong on the tab's own stated split, and worse than untidy - it is read in
-                    -- GetDefensiveSpellQueue, the SHARED builder, so it governs the nameplate
-                    -- overlay too. An overlay-only player had to open the Standard Queue tab to
-                    -- change how their overlay behaves.
-                    hideEmergencyUntilLow = W.toggle(addon, "defensives.hideEmergencyUntilLow", {
-                        name = L["Hide Emergency Until Low"], desc = L["Hide Emergency Until Low desc"],
-                        order = 2, width = "full", default = true,
-                        onSet = function() addon:ForceUpdateAll() end,
-                        -- Same cross-surface gate as the toggle above (the old one only knew
-                        -- about the standard queue), plus: meaningless in "When Health Low"
-                        -- mode, where everything is already gated on health. The overlay has
-                        -- its own display mode, so grey out only when EVERY reachable
-                        -- defensive surface is health-based.
-                        disabled = function(a)
-                            if defensivesUnreachable(a) then return true end
-                            local p = a.db.profile
-                            local npo = p.nameplateOverlay
-                            local std = W.SurfaceEnabled(a, "queue") and p.defensives.enabled
-                            local ov  = W.SurfaceEnabled(a, "overlay") and npo and npo.showDefensives
-                            local stdHB = (p.defensives.displayMode or "always") == "healthBased"
-                            local ovHB  = ((npo and npo.defensiveDisplayMode) or "always") == "healthBased"
-                            return (not std or stdHB) and (not ov or ovHB)
+                args = SpellLists.Args(addon, "grouphelp", 1, {
+                    -- Group heals: healer specs only. Beside the list above: both act on a
+                    -- hurting party through the same party health reading.
+                    groupHeals = {
+                        type = "toggle",
+                        name = "Group Heal Suggestions",
+                        desc = "In combat, when a party member drops below Blizzard's party health alert threshold, your group heals - the ones that heal several allies at once - join the defensive queue in priority order. When several allies are low, your strongest ready group cooldown claims the Sustain slot as an emergency cue.\n\n"
+                            .. "Single-target heals are deliberately left out: aiming a heal at a person is your party frames' job. Cast a group heal with no target and it lands on you, still covering the group.\n\n"
+                            .. "Renders in the Defensive Icons, so they must be enabled for a display.",
+                        order = 2,
+                        -- Full width so it starts its own row below the list's buttons.
+                        width = "full",
+                        hidden = function()
+                            local SpellDB = LibStub("JustAC-SpellDB", true)
+                            return not (SpellDB and SpellDB.SpecHasGroupHeals and SpellDB.SpecHasGroupHeals())
                         end,
-                    }),
-                    -- Opt-in: the Threat button, presses the player did not ask the damage queue
-                    -- for. The threat spells come from Forever's spell data, so Forever only.
-                    threatCues = W.toggle(addon, "defensives.threatCues", {
-                        name = L["Threat Cues"], desc = L["Threat Cues desc"],
-                        order = 3, width = "full", default = false,
-                        onSet = function() addon:UpdateFrameSize() end,
-                        hidden = not forever,
-                    }),
-                },
+                        get = function()
+                            local h = addon.db.profile.healing
+                            return (h and h.enabled) or false
+                        end,
+                        set = function(_, val)
+                            addon.db.profile.healing = addon.db.profile.healing or {}
+                            addon.db.profile.healing.enabled = val
+                            -- Turning the feature off hands back any game settings
+                            -- we changed on its behalf.
+                            if not val then ReleaseManagedAlert(addon) end
+                            addon:InitializeDefensiveSpells()   -- seed the list on first enable
+                            addon:ForceUpdateAll()
+                        end,
+                        -- Raw AceConfig entry: `disabled` is called with the info
+                        -- table, NOT the addon (W.toggle is what passes the addon).
+                        -- Capture it instead, or this greys itself permanently.
+                        disabled = function() return defensivesUnreachable(addon) end,
+                    },
+                    -- Both prerequisites are invisible from here (one lives on
+                    -- another tab, one in Blizzard's settings), so a greyed or
+                    -- silent toggle must say WHICH one is missing.
+                    groupHealsStatus = {
+                        type = "description",
+                        name = function()
+                            local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
+                            if not BlizzardAPI then return "" end
+                            -- Three outcomes only; how ally health is read is not the player's concern.
+                            if (BlizzardAPI.IsThresholdGateAvailable and BlizzardAPI.IsThresholdGateAvailable())
+                                or (BlizzardAPI.IsPartyLowAvailable and BlizzardAPI.IsPartyLowAvailable()) then
+                                return "|cff2ecc71Ready|r - suggestions can appear."
+                            end
+                            return "|cffff6600The party health alert is off|r - use \"Set Up The Alert For Me\" below, or enable it in Blizzard's Accessibility settings."
+                        end,
+                        order = 2.1,
+                        fontSize = "small",
+                        hidden = function()
+                            local SpellDB = LibStub("JustAC-SpellDB", true)
+                            if not (SpellDB and SpellDB.SpecHasGroupHeals and SpellDB.SpecHasGroupHeals()) then
+                                return true
+                            end
+                            -- Visible while the toggle is on; when greyed, the note at the
+                            -- top of the tab gives the reason.
+                            local h = addon.db.profile.healing
+                            return not (h and h.enabled) or defensivesUnreachable(addon)
+                        end,
+                    },
+                    -- The alert lives in Blizzard's Accessibility settings, which is
+                    -- most of the reason this feature goes unused. Offer to set it
+                    -- up - and say exactly what changes, since these are the
+                    -- player's own game settings, not ours.
+                    managedAlert = {
+                        type = "toggle",
+                        name = "Set Up The Alert For Me",
+                        desc = "Turn on the game's party health alert the way this feature needs it, without the voice:\n\n"
+                            .. "- Combat audio alerts: on\n"
+                            .. "- Party health alert: below 50%\n"
+                            .. "- Party health alert volume: 0 (silent)\n\n"
+                            .. "Your previous values are remembered and put back when you switch this off (or turn Group Heal Suggestions off). "
+                            .. "Other combat audio alert categories keep their own settings - if you had them speaking, they still will.",
+                        order = 2.2,
+                        width = "double",
+                        hidden = function()
+                            local SpellDB = LibStub("JustAC-SpellDB", true)
+                            return not (SpellDB and SpellDB.SpecHasGroupHeals and SpellDB.SpecHasGroupHeals())
+                        end,
+                        get = function() return ManagedAlertActive() end,
+                        set = function(_, val)
+                            local BAPI = LibStub("JustAC-BlizzardAPI", true)
+                            if val then
+                                if not (BAPI and BAPI.ApplyManagedPartyAlert) then return end
+                                local ok, pct = BAPI.ApplyManagedPartyAlert(ManagedAlertStore(), 50)
+                                if ok then
+                                    addon:Print(("Party health alert enabled at below %d%%, silent. Your previous settings are saved."):format(pct or 50))
+                                else
+                                    addon:Print("Could not change the party health alert right now - try again out of combat.")
+                                end
+                            else
+                                ReleaseManagedAlert(addon)
+                            end
+                            addon:ForceUpdateAll()
+                        end,
+                        disabled = function()
+                            local h = addon.db.profile.healing
+                            return not (h and h.enabled) or defensivesUnreachable(addon)
+                        end,
+                    },
+                }),
             },
             -- SUSTAIN - defensive "position 0". NOT tank-only: the tank mitigation
             -- buff is one member, crowd-control escape is another and works on any
@@ -351,6 +439,13 @@ function Defensives.CreateTabArgs(addon)
                         -- toggle below, not to the header. Attaching it here told every
                         -- non-tank the whole slot was unavailable to them, which was wrong.
                         name = function()
+                            -- WoW Forever has no tank buff data, so its text names what the
+                            -- slot does show there (pet heal, crowd-control escape) and
+                            -- carries no tank-only caveat.
+                            local BAPI = LibStub("JustAC-BlizzardAPI", true)
+                            if BAPI and BAPI.IsForever and BAPI.IsForever() then
+                                return L["Sustain Forever desc"]
+                            end
                             if HasMaintenanceDefensive() then return L["Sustain desc"] end
                             return L["Sustain desc"] .. "\n\n"
                                 .. "|cffff9900The mitigation-buff part is tank-only; your escape "
@@ -433,12 +528,13 @@ function Defensives.CreateTabArgs(addon)
                             both = L["Maintenance Sound Both"],
                         },
                         sorting = { "drop", "refresh", "both" },
-                        -- Only a buff with a clock ever reaches "needs refreshing".
-                        hidden = function() return not ClockedMaintenance() end,
-                        disabled = function(a)
-                            local p = a.db.profile
-                            return p.showMaintenanceSlot == false or (p.maintenanceSound or "None") == "None"
+                        -- Only a buff with a clock ever reaches "needs refreshing". Hidden, not
+                        -- greyed, while Alert sound is None: the row means nothing without a sound.
+                        hidden = function(a)
+                            if not ClockedMaintenance() then return true end
+                            return (a.db.profile.maintenanceSound or "None") == "None"
                         end,
+                        disabled = function(a) return a.db.profile.showMaintenanceSlot == false end,
                     }),
                     maintenanceCapGlow = W.toggle(addon, "maintenanceCapGlow", {
                         name = L["Maintenance Cap Glow"], desc = L["Maintenance Cap Glow desc"],
@@ -447,111 +543,6 @@ function Defensives.CreateTabArgs(addon)
                         hidden = function() return not ChargeGatedMaintenance() end,
                         disabled = function(a) return a.db.profile.showMaintenanceSlot == false end,
                     }),
-                    -- Group heals: healer specs only. Rides the defensive cluster
-                    -- for now, so it lives beside the other cluster content.
-                    groupHeals = {
-                        type = "toggle",
-                        name = "Group Heal Suggestions",
-                        desc = "In combat, when a party member drops below Blizzard's party health alert threshold, your group heals - the ones that heal several allies at once - join the defensive queue in priority order. When several allies are low, your strongest ready group cooldown claims the slot beside the queue as an emergency cue.\n\n"
-                            .. "Single-target heals are deliberately left out: aiming a heal at a person is your party frames' job. Cast a group heal with no target and it lands on you, still covering the group.\n\n"
-                            .. "Renders in the defensive cluster, so that must be enabled for a display.\n\n"
-                            .. "Reads each party member's health directly. On a client where that isn't available it falls back to the game's party health alert (Accessibility settings), which only reports that SOMEONE crossed a line - never who. Either way, your party frames stay the place you read the details.",
-                        order = 2.5,
-                        width = "double",
-                        hidden = function()
-                            local SpellDB = LibStub("JustAC-SpellDB", true)
-                            return not (SpellDB and SpellDB.SpecHasGroupHeals and SpellDB.SpecHasGroupHeals())
-                        end,
-                        get = function()
-                            local h = addon.db.profile.healing
-                            return (h and h.enabled) or false
-                        end,
-                        set = function(_, val)
-                            addon.db.profile.healing = addon.db.profile.healing or {}
-                            addon.db.profile.healing.enabled = val
-                            -- Turning the feature off hands back any game settings
-                            -- we changed on its behalf.
-                            if not val then ReleaseManagedAlert(addon) end
-                            addon:InitializeDefensiveSpells()   -- seed the list on first enable
-                            addon:ForceUpdateAll()
-                        end,
-                        -- Raw AceConfig entry: `disabled` is called with the info
-                        -- table, NOT the addon (W.toggle is what passes the addon).
-                        -- Capture it instead, or this greys itself permanently.
-                        disabled = function() return defensivesUnreachable(addon) end,
-                    },
-                    -- Both prerequisites are invisible from here (one lives on
-                    -- another tab, one in Blizzard's settings), so a greyed or
-                    -- silent toggle must say WHICH one is missing.
-                    groupHealsStatus = {
-                        type = "description",
-                        name = function()
-                            if defensivesUnreachable(addon) then
-                                return "|cffff6600The defensive cluster is off|r - heal suggestions render there. Turn on Defensive Icons for a display (Display tab) first."
-                            end
-                            local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
-                            if not BlizzardAPI then return "" end
-                            if BlizzardAPI.IsThresholdGateAvailable and BlizzardAPI.IsThresholdGateAvailable() then
-                                return "|cff2ecc71Reading ally health directly|r - no game settings needed."
-                            end
-                            if BlizzardAPI.IsPartyLowAvailable and BlizzardAPI.IsPartyLowAvailable() then
-                                return "|cff2ecc71Using the party health alert|r (fallback) - suggestions can appear."
-                            end
-                            return "|cffff6600No ally-health signal available|r - direct reading is unavailable on this client and the party health alert is off. Use \"Set Up The Alert For Me\" below, or enable it in Blizzard's Accessibility settings."
-                        end,
-                        order = 2.6,
-                        fontSize = "small",
-                        hidden = function()
-                            local SpellDB = LibStub("JustAC-SpellDB", true)
-                            if not (SpellDB and SpellDB.SpecHasGroupHeals and SpellDB.SpecHasGroupHeals()) then
-                                return true
-                            end
-                            -- Visible while the toggle is on, and while it is greyed
-                            -- (that is exactly when the reason is needed).
-                            local h = addon.db.profile.healing
-                            return not ((h and h.enabled) or defensivesUnreachable(addon))
-                        end,
-                    },
-                    -- The alert lives in Blizzard's Accessibility settings, which is
-                    -- most of the reason this feature goes unused. Offer to set it
-                    -- up - and say exactly what changes, since these are the
-                    -- player's own game settings, not ours.
-                    managedAlert = {
-                        type = "toggle",
-                        name = "Set Up The Alert For Me",
-                        desc = "Turn on the game's party health alert the way this feature needs it, without the voice:\n\n"
-                            .. "- Combat audio alerts: on\n"
-                            .. "- Party health alert: below 50%\n"
-                            .. "- Party health alert volume: 0 (silent)\n\n"
-                            .. "Your previous values are remembered and put back when you switch this off (or turn Group Heal Suggestions off). "
-                            .. "Other combat audio alert categories keep their own settings - if you had them speaking, they still will.",
-                        order = 2.7,
-                        width = "double",
-                        hidden = function()
-                            local SpellDB = LibStub("JustAC-SpellDB", true)
-                            return not (SpellDB and SpellDB.SpecHasGroupHeals and SpellDB.SpecHasGroupHeals())
-                        end,
-                        get = function() return ManagedAlertActive() end,
-                        set = function(_, val)
-                            local BAPI = LibStub("JustAC-BlizzardAPI", true)
-                            if val then
-                                if not (BAPI and BAPI.ApplyManagedPartyAlert) then return end
-                                local ok, pct = BAPI.ApplyManagedPartyAlert(ManagedAlertStore(), 50)
-                                if ok then
-                                    addon:Print(("Party health alert enabled at below %d%%, silent. Your previous settings are saved."):format(pct or 50))
-                                else
-                                    addon:Print("Could not change the party health alert right now - try again out of combat.")
-                                end
-                            else
-                                ReleaseManagedAlert(addon)
-                            end
-                            addon:ForceUpdateAll()
-                        end,
-                        disabled = function()
-                            local h = addon.db.profile.healing
-                            return not (h and h.enabled) or defensivesUnreachable(addon)
-                        end,
-                    },
                     -- Pet heal: hidden rather than greyed for non-pet classes - class is
                     -- not switchable, so there is nothing to discover.
                     showPetHealCue = W.toggle(addon, "showPetHealCue", {
@@ -560,6 +551,11 @@ function Defensives.CreateTabArgs(addon)
                         order = 3, width = "double", default = true,
                         onSet = function() addon:ForceUpdateAll() end,
                         hidden = function() return not IsPetHealClass() end,
+                        -- The cue needs Show Defensive Icons on the Main Queue, whichever
+                        -- surface draws it.
+                        disabled = function(a)
+                            return defensivesUnreachable(a) or not a.db.profile.defensives.enabled
+                        end,
                     }),
                     -- Stepped in 10s like every user-facing percent: the threshold becomes a curve
                     -- point (the helper quantizes to 5%), and each distinct value builds and caches
@@ -570,7 +566,10 @@ function Defensives.CreateTabArgs(addon)
                         order = 4, width = "double", min = 10, max = 90, step = 10, default = 50,
                         onSet = function() addon:ForceUpdateAll() end,
                         hidden = function() return not IsPetHealClass() end,
-                        disabled = function(a) return a.db.profile.showPetHealCue == false end,
+                        disabled = function(a)
+                            return defensivesUnreachable(a) or not a.db.profile.defensives.enabled
+                                or a.db.profile.showPetHealCue == false
+                        end,
                     }),
                     -- CROWD-CONTROL ESCAPE - a MEMBER of Sustain, not a rival section. It
                     -- keeps its own header purely as a visual divider - the toggles below
@@ -590,10 +589,11 @@ function Defensives.CreateTabArgs(addon)
                     showCCBreak = W.toggle(addon, "showCCBreak", {
                         name = L["CC Break"],
                         desc = L["CC Break desc"],
-                        order = 12, width = "normal", default = false,
+                        order = 12, width = "double", default = false,
                         -- Rebuild for the same cast-aura clearance reason as the
                         -- Maintenance Slot toggle above (the slot serves both uses).
                         onSet = function(a) a:UpdateFrameSize(); W.rebuildNPO(a); a:ForceUpdateAll() end,
+                        disabled = defensivesUnreachable,
                     }),
                     -- DRUID ONLY. Roots, snares and slows are broken by shapeshifting, but that
                     -- break is engine behaviour attached to the shift action, not a spell effect,
@@ -658,10 +658,16 @@ function Defensives.CreateTabArgs(addon)
                 type = "group",
                 name = L["Preparation"],
                 order = 2,
-                -- Pre-combat suggestions render on the defensive bar; with defensives
-                -- disabled they have no surface, so the whole section grays out.
-                disabled = function() return not addon.db.profile.defensives.enabled end,
+                -- Pre-combat suggestions render on the Main Queue's defensive icons; with no
+                -- way to show those, the contents grey out under the note (GreyAllWhen below).
                 args = {
+                    prepOffNote = {
+                        type = "description",
+                        name = function() return "|cffff6600" .. L["Preparation Off Note"] .. "|r" end,
+                        order = 0.5,
+                        fontSize = "medium",
+                        hidden = function() return mainDefensivesCanShow(addon) end,
+                    },
                     pbEnabled = {
                         type = "toggle",
                         name = L["Enable Preparation"],
@@ -713,12 +719,13 @@ function Defensives.CreateTabArgs(addon)
                             healthRecovery = ClientOnly(pbRecoverySelect(addon, "healthRecovery",
                                 L["Health Recovery Items"], 4, L["Health Recovery Items desc"]), true),
                             manaRecovery = ClientOnly(pbRecoverySelect(addon, "manaRecovery",
-                                L["Mana Recovery Items"], 5.1, L["Mana Recovery Items desc"]), true),
+                                L["Mana Recovery Items"], 5, L["Mana Recovery Items desc"]), true),
+                            -- Below its item select: the dial greys until mana recovery is on.
                             recoveryManaThreshold = ClientOnly({
                                 type = "range",
                                 name = L["Mana Recovery Threshold"],
                                 desc = L["Mana Recovery Threshold desc"],
-                                order = 5, width = "full",
+                                order = 5.1, width = "full",
                                 min = 50, max = 90, step = 10,
                                 disabled = function()
                                     return pbDisabled(addon)
@@ -737,11 +744,7 @@ function Defensives.CreateTabArgs(addon)
                         name = L["Combat Readiness"],
                         order = 20,
                         inline = true,
-                        hidden = function()
-                            local PE = LibStub("JustAC-PrecombatEngine", true)
-                            local entry = PE and PE.STEALTH_REMINDER[select(2, UnitClass("player"))]
-                            return not entry or (entry.spec and C_SpecializationInfo.GetSpecialization() ~= entry.spec)
-                        end,
+                        hidden = StealthReminderHidden,
                         args = {
                             stealthReminder = {
                                 type = "toggle",
@@ -749,11 +752,7 @@ function Defensives.CreateTabArgs(addon)
                                 desc = L["Stealth Reminder desc"],
                                 order = 21,
                                 width = "full",
-                                hidden = function()
-                                    local PE = LibStub("JustAC-PrecombatEngine", true)
-                                    local entry = PE and PE.STEALTH_REMINDER[select(2, UnitClass("player"))]
-                                    return not entry or (entry.spec and C_SpecializationInfo.GetSpecialization() ~= entry.spec)
-                                end,
+                                hidden = StealthReminderHidden,
                                 disabled = function() return pbDisabled(addon) end,
                                 get = function() return addon.db.profile.precombatBuffs.stealth ~= false end,
                                 set = function(_, v)
@@ -782,7 +781,8 @@ function Defensives.CreateTabArgs(addon)
                             -- drink, bandages between pulls) has no retail data behind it.
                             scroll = ClientOnly(pbOnOffSelect(addon, "scroll", L["Scroll"], 12.5, false), true),
                             weaponEnchant = pbOnOffSelect(addon, "weaponEnchant", L["Weapon Enchant"], 13, false),
-                            xp = pbOnOffSelect(addon, "xp", L["XP"], 15, true, L["XP desc"]),
+                            -- Retail only: WoW Forever registers no XP items.
+                            xp = ClientOnly(pbOnOffSelect(addon, "xp", L["XP"], 15, true, L["XP desc"]), false),
                         },
                     },
                 },
@@ -790,14 +790,12 @@ function Defensives.CreateTabArgs(addon)
         },
     }
     -- One reset for the whole Defensive Queue tab (scalar settings across all
-    -- sub-tabs; the priority lists are per-spec seeded and stay untouched).
+    -- sub-tabs; the priority lists are per-spec seeded and stay untouched, and so do
+    -- Group Heal Suggestions and the managed party alert, which the tooltip names).
     tab.args.general.args.resetHeader, tab.args.general.args.resetDefaults =
         W.resetButton(990, L["Reset Defensives desc"], function()
             local p = addon.db.profile
             local def = p.defensives
-            def.showProcs             = true
-            def.hideEmergencyUntilLow = true
-            def.threatCues            = false
             def.emergencyPotionChoice = nil
             def.emergencyPotionWaitBelow = nil
             p.showMaintenanceSlot = true
@@ -820,5 +818,6 @@ function Defensives.CreateTabArgs(addon)
             pbApply(addon)
             W.NotifyChange()
         end)
+    GreyAllWhen(tab.args.precombat, function() return not mainDefensivesCanShow(addon) end, "prepOffNote")
     return tab
 end

@@ -21,7 +21,7 @@ def aura_clock_source(root):
 def forever_stages_body():
     """SpellQueueForever.lua without its header, which captures SpellQueue.lua's file-locals."""
     text = (ROOT / "SpellQueueForever.lua").read_text(encoding="utf-8")
-    return text[text.index("local lastPushbackAt"):]
+    return text[text.index("-- Unabsorbed hits on the player"):]
 
 PRELUDE = r"""
 local RI = {}
@@ -47,6 +47,11 @@ RotationImport = RI
 function wipe(t) for k in pairs(t) do t[k] = nil end end
 SpellQueue = { IsSpellBlacklisted = function(id) return blacklisted[id] == true end }
 SpellQueue._OneGCD = function() return 1.5 end
+-- The time until the next press (SpellQueue._NextActWindow): actWindow, recorded per call.
+SpellQueue._NextActWindow = function(id, now) return actWindow end
+SpellQueue._CooldownEndsByNextPress = function(id, now)
+    return BlizzardAPI.CooldownEndsWithin(id, SpellQueue._NextActWindow(id, now))
+end
 SpellQueue.WAIT_SENTINEL = -999999999
 AUTO_ATTACK_SPELL = 6603
 SpellDB = {
@@ -71,7 +76,16 @@ BlizzardAPI = {
     HasGamePick = function() return not forever end,
     AbilityInRange = function(id) return ranges[RI.RankBase(id)] end,
     IsSpellReady = function(id) return not cooldown[RI.RankBase(id)] end,
-    CooldownEndsWithin = function(id) return briefWait[RI.RankBase(id)] end,
+    -- cdLeft (seconds, 0 for an inactive own cooldown) answers like the real read; else briefWait.
+    CooldownEndsWithin = function(id, s)
+        -- The first question in a build is the rescue's (the time until the next press); the
+        -- wait order asks again about two GCDs.
+        if windowSeen[RI.RankBase(id)] == nil then windowSeen[RI.RankBase(id)] = s end
+        windowLast[RI.RankBase(id)] = s
+        local left = cdLeft[RI.RankBase(id)]
+        if left ~= nil then return left == 0 or left <= s end
+        return briefWait[RI.RankBase(id)]
+    end,
     IsSpellUsable = function(id)
         local base = RI.RankBase(id)
         return not unusable[base] and not starved[base], starved[base] == true
@@ -148,7 +162,8 @@ function Reset()
     capped, minimum, costAura, hasCostAura = false, 1, 0, false
     stealthed, targetingMe, talents, buffs = false, false, {}, {}
     targetOfTarget = nil
-    hits, unpriced, briefWait = {}, {}, {}
+    hits, unpriced, briefWait, cdLeft = {}, {}, {}, {}
+    actWindow, windowSeen, windowLast = 1.5, {}, {}
     castTimes = {[403] = 1500, [585] = 1500, [8092] = 1500, [14914] = 3500}
     secret = {}
     resourcePowerTypes = {combo_points=4, holy_power=9, chi=12, soul_shard=7,
@@ -194,7 +209,7 @@ def create_runtime(real_gates=False):
     wait_end = source.index("\nfunction SpellQueue._StageFinalize(", wait_start)
     helpers = "\n".join(extract(name, source) for name in (
         "ProcPriorityEnabled", "ClaimSpellID", "HeldByUserHold", "HasUserHold", "CompareOp", "ResourceGateHolds", "MissingMinimumResource",
-        "IsBarGreyedOut", "IsRearAttackBlocked", "IsLiveAttackableTarget", "IsStackPayoffContext", "DotWontStart",
+        "IsBarGreyedOut", "IsRearAttackBlocked", "IsLiveAttackableTarget", "IsStackPayoffContext", "DotFloorExempt", "DotWontStart",
         "GateVerdict", "GatesConfirmed", "ProcGateBlocks", "SimcGateBlocks", "TieredSpenderType", "PointGateCap",
         "IsUnusableNonResource", "SimcPowerType", "ThresholdGateBlocks", "StackAtLeast", "StackHolds",
         "PlaceQueueSpell"
@@ -203,6 +218,8 @@ def create_runtime(real_gates=False):
         local gateCtx, tieredSpenderCache = {}, {}
         rankState = {}
         castOnlyBuffSeen = {}
+        SpellQueue._noPointCost, SpellQueue._NO_POINT_COST_SECONDS = {}, 5
+        GetTime = GetTime or function() return 0 end
         local lastCtx = {}
         pushbackDebug = lastCtx
         local EFFICIENCY_ATTACKS = {5019, 75, AUTO_ATTACK_SPELL}
@@ -232,6 +249,7 @@ def create_runtime(real_gates=False):
         Reset = function()
             reset()
             wipe(tieredSpenderCache)
+            wipe(SpellQueue._noPointCost)
         end
         LONG_FIGHT_SECONDS = LONG_FIGHT_SECONDS or 20
         Upkeep = { DRAINING_POWER = {[1]=true, [6]=true} }
@@ -703,7 +721,6 @@ def check_queue_fast_paths():
 def check_spellbook_proc_pipeline():
     cases = [
         ("", [2098, 1752]),
-        ("b.profile.showSpellbookProcs=false", [1752, 2098]),
         ("b.profile.orderProcsFirst=false", [1752, 2098]),
         ("b.bypassProcs=true", [1752, 2098]),
         ("b.profile.defensives={spellSettings={[2098]={procPriority=false}}}", [1752, 2098]),
@@ -731,7 +748,6 @@ def check_spellbook_proc_pipeline():
             lua.globals().client = client
             lua.execute("""
                 Reset();forever=client;specKey='ROGUE_F';b.inCombat=true;points=5
-                b.profile.showSpellbookProcs=true
                 b.effectiveBypassProcs=false
                 entries={{id=1752},{id=2098}}
                 pool={1752,2098}
@@ -748,7 +764,7 @@ def check_spellbook_proc_pipeline():
 
     lua = create_runtime()
     lua.execute("""
-        Reset();b.inCombat=true;b.ctxEnemies=1;b.profile.showSpellbookProcs=true
+        Reset();b.inCombat=true;b.ctxEnemies=1
         classification='normal'
         function UnitClassification() return classification end
         BlizzardAPI.IsTargetBoss=function() return false end
@@ -774,9 +790,6 @@ def check_shared_proc_stage():
         ("entries[2].gates={{t='targets',op='>=',n=3}}", [1752, 11299]),
         ("pool=nil", [11299]),
         ("pool=nil;cooldown[2098]=true", []),
-        ("pool=nil;b.profile.showSpellbookProcs=false", []),
-        ("pool={1752};b.hideItems=true;BlizzardAPI.IsItemSpell=function(id) return id==11299 end",
-         [1752]),
     ]
     for client in (True, False):
         for extra, expected in cases:
@@ -784,7 +797,6 @@ def check_shared_proc_stage():
             lua.globals().client = client
             lua.execute("""
                 Reset();forever=client;specKey='ROGUE_F';b.inCombat=true;points=5
-                b.profile.showSpellbookProcs=true
                 entries={{id=1752},{id=2098}}
                 pool={1752,2098}
                 BlizzardAPI.GetDisplaySpellID=function(id)
@@ -898,6 +910,12 @@ def check_next_swing_priority():
          "dying target, swing close: the next-swing attack keeps its rank"),
         ("pool={2973,1495};ranges[2973]=true;ranges[1495]=true;b.ctxDying=false;swingFar=true", 2973,
          "a healthy target keeps the next-swing attack"),
+        ("pool={2973,1495};entries={{id=2973},{id=1495}};ranges[2973]=true;ranges[1495]=true;"
+         "b.ctxDying=true;swingFar=true;SpellQueue._rotationIsCustom=true", 1495,
+         "a custom list too: a swing that lands after the kill sinks"),
+        ("pool={2973,1495};entries={{id=2973},{id=1495}};ranges[2973]=true;ranges[1495]=true;"
+         "b.ctxDying=true;swingFar=true;SpellQueue._rotationIsCustom=true;b.contextOrder='off'", 2973,
+         "Order Exact keeps a custom list literal"),
         ("pool={2973};ranges[2973]=false", -999999999, "in combat an out-of-reach melee lead waits"),
         ("b.inCombat=false;pool={2973};ranges[2973]=false", -999999999,
          "before the pull an out-of-reach next-swing lead waits"),
@@ -915,8 +933,10 @@ def check_next_swing_priority():
          -999999999, "out of melee without a gap closer in flight still waits"),
         ("b.inCombat=false;pool={3044};ranges[3044]=nil", 3044,
          "before the pull an opener of unknown reach leads, not WAIT"),
-        ("pool={2973,3044};entries={{id=2973},{id=3044}};SpellQueue._rotationIsCustom=true", 2973,
-         "custom ordering is preserved"),
+        ("pool={2973,3044};entries={{id=2973},{id=3044}};SpellQueue._rotationIsCustom=true", 3044,
+         "a custom list too: a next-swing attack with melee unconfirmed sinks"),
+        ("pool={2973,3044};entries={{id=2973},{id=3044}};ranges[2973]=true;SpellQueue._rotationIsCustom=true",
+         2973, "custom ordering is preserved once it can land"),
         ("pool={2973,3044};entries={{id=2973},{id=3044}};b.contextOrder='off'", 2973,
          "exact ordering is preserved"),
         ("pool={2973,3044};entries={{id=2973},{id=3044}};b.sinkCooldowns=false", 2973,
@@ -939,11 +959,21 @@ def check_next_swing_priority():
     lua.execute("SetupHunter();pool={845,78};entries={{id=845},{id=78}};ranges[845],ranges[78]=true,true")
     assert lua.globals().HunterLead() == 845, "with nothing queued the list's order stands"
     source = (ROOT / "SpellQueue.lua").read_text(encoding="utf-8")
-    for name in ("_ClearSituationMemory", "NoteLeadEvent", "OnTargetChanged"):
-        if name == "NoteLeadEvent":
-            lua.execute("SpellQueue._leadHold = {}; GetTime = GetTime or function() return 0 end")
+    for name in ("_ClearSituationMemory", "OnTargetChanged"):
         start = source.index(f"function SpellQueue.{name}(")
         lua.execute(source[start:source.index("\nend", start) + len("\nend")])
+    # With the queue hidden out of combat no build runs there, so this reset is the only one:
+    # it clears what an out-of-combat build would (the fight clocks, the weapon comparison's
+    # memory).
+    lua.execute("""
+        targetFightStartedAt, combatStartedAt = 5, 5
+        local resets, real = 0, SpellQueue._ResetWeaponPhase
+        SpellQueue._ResetWeaponPhase = function() resets = resets + 1; return real() end
+        SpellQueue._ClearSituationMemory()
+        SpellQueue._ResetWeaponPhase = real
+        assert(targetFightStartedAt == nil and combatStartedAt == nil, 'the fight clocks restart')
+        assert(resets == 1, 'the weapon comparison forgets the last fight')
+    """)
     lua.execute("""
         BlizzardAPI.IsSpellAvailable=function(id) return id==75 end
         BlizzardAPI.GetCachedSpellInfo=function() return shotInfo end
@@ -979,7 +1009,7 @@ def check_next_swing_priority():
         ("SpellQueue.OnTargetChanged()", False, -999999999, "a new target needs a new transition"),
         ("SpellQueue._ClearSituationMemory()", False, -999999999, "combat reset clears history"),
         ("b.now=103.01", False, -999999999, "a stale positive does not create a transition"),
-        ("SpellQueue._rotationIsCustom=true", False, None, "custom ordering does not use the hint"),
+        ("SpellQueue._rotationIsCustom=true", True, 2973, "a custom list reads the hint too: its melee sink needs it"),
         ("b.contextOrder='off'", False, None, "exact ordering does not use the hint"),
         ("b.sinkCooldowns=false", False, None, "unavailable-last opt-out does not use the hint"),
         ("forever=false", False, None, "Retail does not use the hint"),
@@ -1046,7 +1076,7 @@ def check_next_swing_priority():
         ("ranges[75]=nil", True, 2973, "activity does not require readable shooting range"),
         ("BlizzardAPI.IsSpellAvailable=function() return false end", True, 2973,
          "melee classes without a ranged weapon can use activity"),
-        ("SpellQueue._rotationIsCustom=true", False, None, "custom ordering does not use activity"),
+        ("SpellQueue._rotationIsCustom=true", True, 2973, "a custom list reads activity too"),
         ("b.contextOrder='off'", False, None, "exact ordering does not use activity"),
         ("b.sinkCooldowns=false", False, None, "unavailable-last opt-out does not use activity"),
         ("forever=false", False, None, "Retail does not use activity"),
@@ -1177,6 +1207,12 @@ def check_resource_wait_lead():
         ("starved[78]=nil", 12294, "Heroic Strike holds its rage for Mortal Strike, which ranks above it"),
         ("starved[78]=nil; cooldown[12294]=true", 78, "a higher spender on cooldown holds nothing"),
         ("starved[78]=nil; starved[12294]=nil", 12294, "both affordable: priority as ever"),
+        # A lead-barred spender (delegated: only the game can time it) short of its cost is ranked
+        # as it will sort once affordable, behind every entry the list can time: it holds nothing.
+        ("entries[1].delegated=true; starved[78]=nil", 78,
+         "a lead-barred wait does not hold back a cheaper spender the list can time"),
+        ("entries[1].delegated=true", 78,
+         "both short of rage: the wait the list can time is the next press"),
         # Three targets: Thunder Clap above Heroic Strike gets its rage first.
         ("entries={{id=6343,gates={}},{id=78,gates={}}};pool={6343,78};ranges[6343]=true;"
          "starved[6343]=true;starved[78]=nil", 6343, "Thunder Clap waits on rage: Heroic Strike holds"),
@@ -1204,7 +1240,85 @@ def check_resource_wait_lead():
         lua.execute("Setup(); " + setup)
         actual = lua.eval("Lead()")
         assert actual == expected, (why, actual, expected)
+    # The walk records the rank each ready entry was sorted with, and a wait's rank as it will
+    # sort once it clears, lead-barred penalty included: the slot 2 forecast compares the two.
+    lua.execute("Setup(); starved[78]=nil; starved[12294]=nil; entries[1].delegated=true;"
+                "wipe(SpellQueue._placedRank); wipe(SpellQueue._cooldownRank); Lead()")
+    assert lua.eval("SpellQueue._placedRank[78]") == 2, "a ready entry: its sort rank"
+    assert lua.eval("SpellQueue._placedRank[12294]") == 100001, "a ready lead-barred entry: rank plus penalty"
+    lua.execute("Setup(); starved[78]=nil; starved[12294]=nil; entries[1].delegated=true; cooldown[12294]=true;"
+                "wipe(SpellQueue._placedRank); wipe(SpellQueue._cooldownRank); Lead()")
+    assert lua.eval("SpellQueue._cooldownRank[12294]") == 100001, "a lead-barred cooldown wait carries the penalty"
+    assert lua.eval("SpellQueue._placedRank[12294]") is None, "a wait is not a placed entry"
+    # Both wait on a cooldown. One confirmed to outlast the reserve window (two GCDs, 3 s here)
+    # trails a wait that may clear sooner, whatever the list order; unknown keeps its place.
+    both = "starved[78]=nil; starved[12294]=nil; cooldown[12294]=true; cooldown[78]=true; actWindow=0;"
+    for setup, expected, why in (
+        ("cdLeft[12294]=40; cdLeft[78]=2", 78, "a long cooldown trails the wait that ends sooner"),
+        ("cdLeft[12294]=2.5; cdLeft[78]=2", 12294, "both inside the window: list order"),
+        ("cdLeft[12294]=40; cdLeft[78]=50", 12294, "both long: list order"),
+        ("cdLeft[78]=2", 12294, "an unknown cooldown length keeps its place"),
+        ("cdLeft[12294]=40; cdLeft[78]=2; forever=false", 12294, "with a game pick the order is unchanged"),
+        ("cdLeft[12294]=40; cdLeft[78]=2; b.contextOrder='off'", 12294, "exact order is unchanged"),
+        # A cooldown still clears by waiting, however long: it stays ahead of a wait on a condition.
+        ("entries={{id=6343,gates={{t='known',id=999}}},{id=12294,gates={}}}; pool={6343,12294};"
+         "ranges[6343]=true; cdLeft[12294]=40", 12294, "a long cooldown leads a condition-blocked wait"),
+        ("entries={{id=6343,gates={{t='known',id=999}}},{id=12294,gates={}}}; pool={6343,12294};"
+         "ranges[6343]=true; cdLeft[12294]=4", 12294, "so does one a few seconds away"),
+    ):
+        lua.execute("Setup(); " + both + setup)
+        actual = lua.eval("Lead()")
+        assert actual == expected, (why, actual, expected)
+    lua.execute("Setup(); " + both + "cdLeft[12294]=40; cdLeft[78]=2; Lead()")
+    assert lua.eval("unavailableTier[12294]") == 2 and lua.eval("unavailableTier[78]") is None
+    assert lua.eval("windowLast[12294]") == 3, "asked against two GCDs, the reserve's own window"
     print("Resource wait lead: lower spenders hold for a higher rage wait; condition waits trail")
+
+
+def check_point_cost_cache():
+    """The cost table is read per entry per build and the read allocates. A spell read with no
+    point-resource row is not read again for a few seconds; a point row, a secret row or a failed
+    read is never remembered."""
+    lua = create_runtime()
+    lua.execute("""
+        Reset()
+        clock, reads = 100, {}
+        function GetTime() return clock end
+        rows = {
+            [1752] = {{type=3, cost=45, minCost=45}},
+            [2098] = {{type=3, cost=35, minCost=35}, {type=4, cost=5, minCost=1, requiredAuraID=0}},
+            [53] = {{type=secret, cost=40}},
+        }
+        C_Spell = {GetSpellPowerCost=function(id)
+            reads[id] = (reads[id] or 0) + 1
+            if id == 99 then error('denied') end
+            return rows[id] or {}
+        end}
+        wipe(SpellQueue._noPointCost)
+        function Missing(id, count) return MissingMinimumResource(id, count, 'combo_points') end
+    """)
+    run = lua.eval("function(src) return assert(load(src))() end")
+    reads = lua.eval("function(id) return reads[id] or 0 end")
+    assert run("return Missing(1752, 0)") is False and run("return Missing(1752, 0)") is False
+    assert reads(1752) == 1, "an energy-only cost is read once"
+    assert run("return TieredSpenderType(1752)") is None and reads(1752) == 1, "both readers share the answer"
+    assert run("return Missing(7, 0)") is False and run("return Missing(7, 0)") is False and reads(7) == 1, \
+        "an empty cost table is read once"
+    lua.execute("clock = clock + SpellQueue._NO_POINT_COST_SECONDS")
+    assert run("return Missing(1752, 0)") is False and reads(1752) == 2, "the answer expires and is read again"
+    assert run("return Missing(2098, 0)") is True and run("return Missing(2098, 3)") is False
+    assert reads(2098) == 2, "a spell with a point cost is read every time"
+    assert run("return Missing(53, 0)") is False and run("return Missing(53, 0)") is False and reads(53) == 2, \
+        "a secret row cannot rule a point cost out: never remembered"
+    assert run("return Missing(99, 0)") is False and run("return Missing(99, 0)") is False and reads(99) == 2, \
+        "a failed read is never remembered"
+    assert run("return Missing(1752, nil)") is False and reads(1752) == 2, "no point count: no read"
+    lua.execute("wipe(SpellQueue._noPointCost); reads = {}")
+    assert run("return TieredSpenderType(1752)") is None and run("return TieredSpenderType(1752)") is None
+    assert reads(1752) == 1, "the tiered-spender reader remembers it too"
+    assert run("return TieredSpenderType(2098)") == 4 and run("return TieredSpenderType(2098)") == 4
+    assert reads(2098) == 1, "a tiered spender keeps its own lasting answer"
+    print("Point cost reads: remembered briefly without a point row, never on a point, secret or failed read")
 
 
 def check_instant_when_hit():
@@ -1360,6 +1474,7 @@ def main():
     check_confirmed_offer()
     check_instant_when_hit()
     check_resource_wait_lead()
+    check_point_cost_cache()
     check_buff_upkeep()
     check_priest_wand_fallback()
     check_queue_fast_paths()
@@ -1393,6 +1508,17 @@ def main():
          "an unanswerable wait still sinks"),
         ("forever = false; b.inCombat = true; stacks = 5; cooldown[403] = true; briefWait[403] = true",
          [8042, 403], "retail ordering unchanged"),
+        # The window is the time until the next press (no GCD running: 0), not a whole GCD.
+        ("b.inCombat = true; stacks = 5; cooldown[403] = true; actWindow = 0; cdLeft[403] = 0.5",
+         [8042, 403], "no GCD running: a cooldown still running at the next press sinks"),
+        ("b.inCombat = true; stacks = 5; cooldown[403] = true; actWindow = 0; cdLeft[403] = 0",
+         [403, 8042], "window 0, own cooldown inactive (GCD only): keeps its place"),
+        ("b.inCombat = true; stacks = 5; cooldown[403] = true; actWindow = 0.949; cdLeft[403] = 0.9",
+         [403, 8042], "a cooldown ending before the GCD does keeps its place"),
+        ("b.inCombat = true; stacks = 5; cooldown[403] = true; actWindow = 0.949; cdLeft[403] = 1.4",
+         [8042, 403], "a cooldown ending after the GCD sinks until it ends"),
+        ("forever = false; b.inCombat = true; stacks = 5; cooldown[403] = true; actWindow = 0; cdLeft[403] = 0",
+         [8042, 403], "retail ordering unchanged with a zero window"),
         ("unusable[403] = true", [8042, 403], "unusable bolt never leads"),
         ("starved[403] = true", [8042, 403], "unaffordable bolt never leads"),
         ("locked[403] = true", [8042, 403], "school lockout prevents promotion"),
@@ -1425,6 +1551,9 @@ def main():
          [8042, 403], "a stack requirement not marked castOnly is never waived"),
         ("entries = {{id=8042, gates={}}, {id=403, gates={{t='stack',id=408505,op='>=',n=5,castOnly=true}}}}",
          [403, 8042], "a castOnly requirement is waived before the pull"),
+        ("entries = {{id=8042, gates={}}, {id=403, gates={{t='any',g={{t='stack',id=408505,op='>=',n=5,"
+         "castOnly=true},{t='cast',id=403,op='<=',n=0,required=true}}}}}}",
+         [403, 8042], "the stacks-or-instant group is the same castOnly requirement"),
     ])
     priest = "specKey = 'PRIEST_F'; pool = {589, 585}; entries = {{id=589}, {id=585}}; "
     cases.extend([
@@ -1603,6 +1732,36 @@ def main():
         actual = list(lua.globals().Build().values())
         assert actual == expected, f"{description}: got {actual}, expected {expected}"
         assert lua.globals().resourceReads <= 1, f"{description}: duplicate class-resource read"
+    # The cooldown rescue asks about the time until the next press, exactly as given.
+    for window in (0, 0.949, 1.5):
+        lua.execute(f"Reset(); b.inCombat = true; stacks = 5; cooldown[403] = true; actWindow = {window}")
+        lua.globals().Build()
+        seen = lua.eval("windowSeen[403]")
+        assert seen == window, ("window passed to CooldownEndsWithin", seen, window)
+    # The starved-spender rescue asks _AffordableWithin about the same window (Forever only).
+    lua.execute("""
+        realAffordableWithin = SpellQueue._AffordableWithin
+        SpellQueue._AffordableWithin = function(id, s)
+            affordSeen[RotationImport.RankBase(id)] = s
+            return false
+        end
+    """)
+    for window in (0, 0.949, 1.5):
+        lua.execute(f"Reset(); affordSeen = {{}}; {rogue} actWindow = {window}")
+        lua.globals().Build()
+        seen = lua.eval("affordSeen[1752]")
+        assert seen == window, ("window passed to _AffordableWithin", seen, window)
+    lua.execute(f"Reset(); affordSeen = {{}}; {rogue} forever = false")
+    lua.globals().Build()
+    assert lua.eval("next(affordSeen)") is None, "retail never asks _AffordableWithin"
+    lua.execute("SpellQueue._AffordableWithin = realAffordableWithin")
+    # A pull candidate that does not open is recorded with the list rank it was sorted at, not
+    # the opener boost: the slot 2 forecast compares a returning cooldown against that key.
+    lua.execute("Reset(); " + nukes + "wipe(SpellQueue._placedRank)")
+    lua.globals().Build()
+    placed = {k: lua.eval("SpellQueue._placedRank[%d]" % k) for k in (589, 585, 14914, 8092)}
+    assert placed[14914] < 0, ("the opener keeps its boosted key", placed)
+    assert (placed[589], placed[585], placed[8092]) == (1, 2, 4), ("demoted candidates: list rank", placed)
     wait = lua.globals().SpellQueue.WAIT_SENTINEL
     wait_cases = [
         (rogue + "points=0", [wait, 1752, 2098], "all-starved queue shows WAIT before missing-point finisher"),
@@ -1737,7 +1896,6 @@ def main():
     print(f"Forever WAIT: {len(wait_cases)} cases and late-injection check passed")
     lua.execute("""
         function SpellbookProcCount(b)
-            b.profile.showSpellbookProcs = true
             pool = {}
             return #Build()
         end
@@ -1771,13 +1929,15 @@ def main():
     assert lua.globals().SpellbookProcCount(lua.globals().b) == 0, "greyed reactive attack vetoes spellbook proc"
     lua.execute("BlizzardAPI.GetActionBarUsability=function() return nil,nil end")
     assert lua.globals().SpellbookProcCount(lua.globals().b) == 1, "unknown bar state preserves spellbook proc"
-    lua.execute("Reset(); " + rogue + "points=5")
+    # The spellbook proc scanner above is a global Reset() leaves in place, and Procs first
+    # now always adds glowing procs: clear it so the Warrior proc stays out of the Rogue build.
+    lua.execute("ActionBarScanner = nil; Reset(); " + rogue + "points=5")
     assert list(lua.globals().Build().values()) == [2098, 1752]
     lua.execute("points=0; b.addedSpellIDs={}; b.recommendedSpells={}; unavailableTier={}")
     assert list(lua.globals().Build().values()) == [1752, 2098], "spending points must immediately surface the builder"
     lua.execute("Reset()")
     bolt = next(e for e in lua.globals().entries.values() if e.id == 403)
-    assert len(bolt.gates) == 1 and bolt.gates[1].t == "stack", "imported stack gates were not mutated"
+    assert len(bolt.gates) == 1 and bolt.gates[1].t == "any" and bolt.gates[1].g[1].t == "stack",         "imported stack gates were not mutated"
     for points, expected in ((0, [5221, 22568]), (2, [5221, 22568]), (3, [22568, 5221])):
         lua.execute(f"""Reset(); specKey='DRUID_F'; points={points}; b.ctxPointCap=3;
             pool={{22568,5221}}; finisher={{[RotationImport.RankBase(22568)]=true}}; stealthed=true;

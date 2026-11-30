@@ -218,8 +218,7 @@ end
 -- Main anchor logic
 -------------------------------------------------------------------------------
 
-function TFA.UpdateTargetFrameAnchor(addon)
-    if not addon.mainFrame then return end
+local function ApplyTargetFrameAnchor(addon)
     -- Guard against taint: TargetFrame is secure; SetPoint against it in combat
     -- can spread taint to the action bar system causing "action blocked" errors
     if InCombatLockdown() then return end
@@ -290,5 +289,20 @@ function TFA.UpdateTargetFrameAnchor(addon)
         local gap = 2
         if isVertical then gap = gap + GetVerticalSidebarOffset(profile, "RIGHT") end
         addon.mainFrame:SetPoint("LEFT", frame, "RIGHT", gap, 0)
+    end
+end
+
+-- callerRebuildsBar: the caller rebuilds the target health bar itself right after this pass,
+-- so a flip is not rebuilt here as well (each rebuild makes new frames).
+function TFA.UpdateTargetFrameAnchor(addon, callerRebuildsBar)
+    if not addon.mainFrame then return end
+    local wasDocked = addon.targetframe_anchored == true
+    ApplyTargetFrameAnchor(addon)
+    if callerRebuildsBar then return end
+    -- The target health bar is built only while undocked, so a pass that flipped the dock
+    -- rebuilds it. Here, not per caller: target change and combat exit flip it too.
+    if (addon.targetframe_anchored == true) ~= wasDocked then
+        local UIHealthBar = LibStub("JustAC-UIHealthBar", true)
+        if UIHealthBar and UIHealthBar.UpdateTargetSize then UIHealthBar.UpdateTargetSize(addon) end
     end
 end

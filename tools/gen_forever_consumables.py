@@ -15,6 +15,9 @@
 #   recovery (Forever only: out of combat with low health / mana):
 #     food / drink   plain eat / drink items, ranked by what one restores
 #     bandage        First Aid bandages (subclass 7), ranked the same way
+#     conjures       class spells that create a conjured food / drink (offered when the bags
+#                    hold none): a skill-line spell whose create-item effect makes a recovery
+#                    item carrying the conjured item flag
 #   healing potions (the in-combat defensive pick): heal-on-use potions and healthstones
 #
 # Shares buff resolution, eating-aura detection and on-use lookup with gen_precombat_buffs.py
@@ -54,6 +57,7 @@ gpb.stat_of = classic_stat_of
 FLOOR_MS = 10 * 60 * 1000
 HEALTH_REGEN, MANA_REGEN, PERIODIC_HEAL = "84", "85", "8"
 HEAL_EFFECTS = {"10", "136"}   # direct heal, heal % of max health (healthstones)
+CREATE_ITEM, CONJURED_FLAG = "24", 0x2
 NOISE = ("Deprecated", "[", "(TEST)", "QA ", "Recipe:", "Pattern:", "Plan:", "Formula:")
 
 
@@ -85,10 +89,13 @@ def main():
     buffs = defaultdict(list)       # category -> [(ilvl, id, name, buff, stat, wmask)]
     recovery = defaultdict(list)    # kind -> [(amount, id, name, level, wellfed)]
     potions = []
+    conjured = set()                # item ids carrying the conjured flag
     with open(gpb.find_csv("ItemSparse"), encoding="utf-8") as f:
         for r in csv.DictReader(f):
             iid, name = r["ID"], r["Display_lang"]
             sub = cls.get(iid)
+            if int(r["Flags_0"] or 0) & CONJURED_FLAG:
+                conjured.add(iid)
             if sub is None or any(n in name for n in NOISE):
                 continue
             use = gpb.on_use(iid, ie, ix)
@@ -118,6 +125,27 @@ def main():
                     e["Effect"] in HEAL_EFFECTS for e in full.get(use, [])):
                 potions.append((ilvl, iid, name))
 
+    # Conjure spells: learnable (on a skill line), creating a conjured recovery item.
+    learnable = set()
+    with open(gpb.find_csv("SkillLineAbility"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            learnable.add(r["Spell"])
+    spell_names = {}
+    with open(gpb.find_csv("SpellName"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            spell_names[r["ID"]] = r["Name_lang"]
+    conjures = defaultdict(dict)    # kind -> {spellID: (amount, item name)}
+    for kind in ("food", "drink"):
+        made = {iid: (amount, name) for amount, iid, name, _l, _w in recovery[kind] if iid in conjured}
+        for sid, effects in full.items():
+            if sid not in learnable:
+                continue
+            for e in effects:
+                if e["Effect"] == CREATE_ITEM and e["EffectItemType"] in made:
+                    prev = conjures[kind].get(sid)
+                    if not prev or made[e["EffectItemType"]][0] > prev[0]:
+                        conjures[kind][sid] = made[e["EffectItemType"]]
+
     eat_ids = set()
     for iid, sub in cls.items():
         if sub == FOOD:
@@ -139,13 +167,24 @@ def main():
     for i in range(0, len(ids), 12):
         L.append("    " + ", ".join(str(x) for x in ids[i:i + 12]) + ",")
     L.append("})")
-    L.append("-- Recovery: amount = health / mana one use restores; best owned and usable wins.")
+    L.append("-- Recovery: amount = health / mana one use restores; best owned and usable wins,")
+    L.append("-- conjured (free) items first.")
     L.append("SpellDB.RegisterRecoveryItems({")
     for kind in ("food", "drink", "bandage"):
         L.append(f"    {kind} = {{")
         for amount, iid, name, lvl, wf in sorted(recovery[kind], key=lambda x: (-x[0], x[2])):
             w = ", wellfed = true" if wf else ""
+            if iid in conjured:
+                w += ", conjured = true"
             L.append(f"        {{ id = {iid}, amount = {amount:g}, level = {lvl}{w} }},  -- {name}")
+        L.append("    },")
+    L.append("})")
+    L.append("-- Conjures: class spells that create a recovery item, the best product first.")
+    L.append("SpellDB.RegisterRecoveryConjures({")
+    for kind in ("food", "drink"):
+        L.append(f"    {kind} = {{")
+        for sid, (amount, name) in sorted(conjures[kind].items(), key=lambda x: (-x[1][0], int(x[0]))):
+            L.append(f"        {sid},  -- {spell_names.get(sid, '?')}: {name}")
         L.append("    },")
     L.append("})")
     L.append("SpellDB.RegisterHealingItems({")
@@ -157,6 +196,7 @@ def main():
         f.write("\n".join(L) + "\n")
     counts = {c: len(v) for c, v in buffs.items()}
     counts.update({"recovery " + k: len(v) for k, v in recovery.items()})
+    counts.update({"conjure " + k: len(v) for k, v in conjures.items()})
     print(f"wrote {OUT}: {counts}, eating auras {len(ids)}, healing potions {len(potions)}")
 
 

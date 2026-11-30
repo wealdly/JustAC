@@ -209,6 +209,7 @@ def main():
     bad.extend(track_hidden())
     bad.extend(prompts())
     bad.extend(one_prompt())
+    bad.extend(used_rule())
 
     for why in bad:
         print("  FAIL", why)
@@ -309,6 +310,9 @@ C_CooldownViewer.GetCooldownViewerCooldownInfo = function(cid)
 end
 C_SpecializationInfo = { GetSpecialization = function() return 1 end,
                          GetSpecializationInfo = function() return 71, "Arms" end }
+-- JustAC reads every one of these (as a DoT) unless a test lists it in `unused`.
+unused = {}
+LibStub("JustAC-SpellDB").IsTargetDot = function(id) return id >= 300 and not unused[id] end
 nameOK = true
 C_EditMode = { IsValidLayoutName = function() return nameOK end }
 function UnitClass() return "Warrior", "WARRIOR" end
@@ -525,13 +529,31 @@ def prompts():
     CA.MaybePrompt()
     check(last().name != "JUSTAC_CDM_NEW" or last() is p, "not asked again for the same buff")
 
-    # Another one: Add All moves every hidden buff.
+    # A buff nothing in JustAC reads: no prompt, now or once something else is learned.
+    n = len(g.popups)
+    lua.execute("unused[308] = true; entries[308] = { C.TrackedBuff, HIDE, true, false }")
+    CA.MaybePrompt()
+    check(len(g.popups) == n, "a hidden buff JustAC does not read is not offered")
+
+    # Another one: Add, Hide Panels moves it and makes every panel invisible.
+    NEW = g.StaticPopupDialogs["JUSTAC_CDM_NEW"]
+    check(NEW.DisplayButton2() is True, "the hide button shows while the panels do")
     lua.execute("entries[309] = { C.TrackedBar, HIDE, true, false }")
     CA.MaybePrompt()
     p = last()
     check(p.name == "JUSTAC_CDM_NEW" and p.text == "spell309", "the next new one prompts: %s" % p.text)
-    g.StaticPopupDialogs["JUSTAC_CDM_NEW"].OnButton2(None, p.data)
-    check(CA.PlanTrackHidden()[0] is None, "Add All leaves nothing hidden")
+    NEW.OnButton2(None, p.data)
+    ov = overrides()
+    check(309 in ov.get(g.C.TrackedBuff, []) and 301 not in ov.get(g.C.TrackedBuff, [])
+          and 308 not in ov.get(g.C.TrackedBuff, []), "Add, Hide Panels moves the new one only: %s" % ov)
+    prof = g.db.profile
+    check(prof.hideCdmTrackedBuff and prof.hideCdmTrackedBar and prof.hideCdmEssential and prof.hideCdmUtility
+          and CA.PanelsHidden() is True and g.mt.applied is not None, "and every panel is made invisible")
+    check(NEW.DisplayButton2() is False and g.StaticPopupDialogs["JUSTAC_CDM_INTRO"].DisplayButton2() is False,
+          "no hide button once they are invisible")
+    CA.SetPanelsHidden(False)
+    check(CA.PanelsHidden() is False and prof.hideCdmEssential is False, "the options toggle shows them again")
+    lua.execute("unused[308] = nil; entries[308] = nil")
 
     # A buff the player hides themselves later was already learned: never a prompt.
     n = len(g.popups)
@@ -565,9 +587,27 @@ def prompts():
     check(g.mt.enabled == 1 and g.cvar and prof.cooldownManagerEnable and prof.hideCdmTrackedBuff
           and prof.hideCdmTrackedBar and prof.hideCdmEssential and prof.hideCdmUtility,
           "turned on, every panel kept invisible")
-    check(CA.PlanTrackHidden()[0] is None, "and every hidden buff added")
+    check(CA.PlanTrackHidden()[0] is None, "and every hidden buff JustAC reads added, learned or not")
     CA.MaybePrompt()
     check(len(g.popups) == 2 and last().name == "JUSTAC_CDM_RELOAD", "no second first-time prompt")
+
+    # Off, and nothing learned that JustAC reads: no offer yet. It comes with the first one.
+    lua.execute("db.char = {}; db.profile = {}; saveMine(); cvar = false; popups = {}")
+    lua.execute("for id = 301, 307 do unused[id] = true end")
+    CA.MaybePrompt()
+    check(len(g.popups) == 0, "off with no buff JustAC reads: nothing to offer")
+    lua.execute("unused[305] = nil")
+    CA.MaybePrompt()
+    check(last() is not None and last().name == "JUSTAC_CDM_OFF", "the first one JustAC reads brings the offer")
+    g.StaticPopupDialogs["JUSTAC_CDM_OFF"].OnButton2()
+    ov = overrides()
+    check(g.cvar and not g.db.profile.hideCdmTrackedBuff and ov.get(g.C.TrackedBuff) == [305, 307],
+          "Turn On, Show Panels: on, visible, and only the buff JustAC reads is added: %s" % ov)
+    # A catalog that lists nothing while off says nothing: offered as before.
+    lua.execute("db.char = {}; db.profile = {}; saveMine(); cvar = false; popups = {}; keep = entries; entries = {}")
+    CA.MaybePrompt()
+    check(last() is not None and last().name == "JUSTAC_CDM_OFF", "an empty catalog still gets the offer")
+    lua.execute("entries = keep; for id = 301, 307 do unused[id] = nil end; cvar = true")
 
     # In combat: nothing now, a check once combat ends.
     lua.execute("db.char = {}; popups = {}; saveMine()")
@@ -580,6 +620,82 @@ def prompts():
 
 # Several new buffs make one prompt: learned together, learned while it is open, or learned while
 # a reload is still on offer (that offer is folded in and comes back after the answer).
+# What counts as a buff JustAC reads: one hidden entry per reader, matched the way the tracker
+# matches (cast or aura as listed, aura at rank base, every id field of the entry).
+def used_rule():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(PRELUDE)
+    lua.execute(HIDDEN_PRELUDE)
+    lua.execute("""
+        local S = LibStub("JustAC-SpellDB")
+        S.IsTargetDot = function(id) return id == 401 end
+        S.IsTrackedTargetAura = function(id) return id == 402 end
+        S.GetPureHotDuration = function(id) return id == 403 and 12 or nil end
+        S.GetEnemyMitigationDuration = function(id) return id == 404 and 30 or nil end
+        S.PREPARATION_BUFF_MEMBERS = { [405] = {} }
+        S.GetSpecKey = function() return "WARRIOR_F" end
+        S.SELF_LOCKOUTS = { WARRIOR_F = { [1] = { aura = 406, dur = 15 } } }
+        S.GetMaintenanceDefensives = function() return { { cast = 407, aura = 9407 } } end
+        S.GetForeverRearRequirement = function(id) if id == 772 then return { aura = 408 } end end
+        local RI = LibStub("JustAC-RotationImport")
+        RI.RankBase = function(id) if id == 1409 then return 409 end return id end
+        S.SELF_LOCKOUTS.WARRIOR_F[2] = { aura = 409, dur = 1 }
+        entries = {}
+        extraInfo = {}
+        for id = 401, 412 do entries[id] = { C.TrackedBuff, HIDE, true, false } end
+        local info = C_CooldownViewer.GetCooldownViewerCooldownInfo
+        C_CooldownViewer.GetCooldownViewerCooldownInfo = function(cid)
+            local t = info(cid)
+            for k, v in pairs(t and extraInfo[cid] or {}) do t[k] = v end
+            return t
+        end
+        extraInfo[409] = { spellID = 1409 }                    -- another rank of a read aura
+        extraInfo[410] = { spellID = 1, overrideTooltipSpellID = 401 }
+        extraInfo[411] = { spellID = 2, linkedSpellID = 402 }
+        saved = nil
+    """)
+    lua.execute((ROOT / "CdmAdvisor.lua").read_text(encoding="utf-8"))
+    CA = lua.eval('LibStub("JustAC-CdmAdvisor")')
+    bad = []
+
+    def used():
+        plan = CA.PlanTrackHidden("used")
+        plan = plan[0] if isinstance(plan, tuple) else plan
+        return sorted(plan.cids.values()) if plan else []
+
+    got = used()
+    if got != list(range(401, 412)):
+        bad.append("used rule: every reader's buff and nothing else (412 is read by nothing): %s" % got)
+    # Retail: rotation conditions and DoTs are not read off the Cooldown Manager there.
+    lua.execute("forever = false")
+    got = used()
+    if got != [403, 404, 405, 406, 407, 409]:
+        bad.append("used rule: on Retail only what Retail reads there: %s" % got)
+
+    # Every popup goes up above JustAC's own windows (the options window covers a plain one).
+    lua.execute("""
+        above = {}
+        LibStub:NewLibrary("JustAC-UIFrameFactory").ShowPopupAbove = function(which, data, text)
+            above[#above + 1] = { name = which, data = data, text = text }
+        end
+        popups = {}
+    """)
+    g = lua.globals()
+    CA.ConfirmTrackHidden()
+    CA.OfferReload("reload?")
+    lua.execute("forever = true; db.char = {}")
+    CA.MaybePrompt()
+    names = [g.above[i].name for i in range(1, len(g.above) + 1)]
+    if names != ["JUSTAC_CDM_TRACK_HIDDEN", "JUSTAC_CDM_RELOAD", "JUSTAC_CDM_INTRO"] or len(g.popups) != 0:
+        bad.append("popups: all raised above the options window, none shown plain: %s" % names)
+    elif g.above[1].data is None or g.above[2].text != "reload?" or g.above[3].text != 11:
+        bad.append("popups: text and data reach the raised popup")
+    if "StaticPopup_Show(" in (ROOT / "CdmAdvisor.lua").read_text(encoding="utf-8").replace(
+            "return StaticPopup_Show(which, text, nil, data)", ""):
+        bad.append("popups: a plain StaticPopup_Show outside Popup would open behind the options window")
+    return bad
+
+
 def one_prompt():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)

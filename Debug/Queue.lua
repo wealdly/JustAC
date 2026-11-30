@@ -3,9 +3,26 @@
 -- Extends JustAC-DebugCommands; loaded explicitly by JustAC.toc.
 local DebugCommands = LibStub("JustAC-DebugCommands", true)
 if not DebugCommands then return end
+local IsSecret = DebugCommands._Common.IsSecret
 local SafeSecret = DebugCommands._Common.SafeSecret
 local ProbeRead = DebugCommands._Common.ProbeRead
 local SpellLabel = DebugCommands._Common.SpellLabel
+local ProbeLogEmit = DebugCommands._Capture.ProbeLogEmit
+
+--- Adds this file's entries to a session hook (`SystemReads` or `SessionSteppers`): the
+--- session merges every file's reads and steppers onto its single clock. Wrapping keeps
+--- whatever an earlier file registered under the same hook.
+local function ExtendSessionHook(name, add)
+    local prior = DebugCommands[name]
+    DebugCommands[name] = function(...)
+        local out = {}
+        if prior then
+            for key, entry in pairs(prior(...) or {}) do out[key] = entry end
+        end
+        add(out, ...)
+        return out
+    end
+end
 
 --------------------------------------------------------------------------------
 -- /jac why <spell> - walk the offensive-queue filter pipeline for one spell and
@@ -52,8 +69,7 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
     end
 
     -- Source: custom queue membership for the current spec
-    local specKey = SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
-    local cq = specKey and profile.customQueue and profile.customQueue[specKey]
+    local cq = SpellDB and SpellDB.GetCustomList and SpellDB.GetCustomList(profile)
     local cqLen
     if cq and cq.enabled and cq.spells and #cq.spells > 0 then
         cqLen = #cq.spells
@@ -63,6 +79,20 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
         end
         addon:Print(pos and ("  Source: Custom Queue entry #" .. pos .. " of " .. cqLen)
             or "  Source: Custom Queue is active but this spell is NOT in its list - only listed spells appear")
+        -- What the automatic list would do with it, from static data alone: the list shows it
+        -- because the player named it, and nothing here re-runs the queue to compare.
+        if pos then
+            local RI = LibStub("JustAC-RotationImport", true)
+            local reserved, role = false, nil
+            if SpellDB and SpellDB.IsReservedRole then reserved, role = SpellDB.IsReservedRole(spellID) end
+            if reserved then
+                note("not a damage ability (" .. role .. "): the automatic list leaves it out; shown because your list names it")
+            elseif RI and RI.IsNamed and not RI.IsNamed(spellID) then
+                note("your tree's list leaves this out; shown because your list names it")
+            elseif RI and RI.IsWideOnly and RI.IsWideOnly(spellID) then
+                note("the automatic list holds this for packs; your list offers it at one target too")
+            end
+        end
     else
         addon:Print("  Source: Blizzard rotation (no Custom Queue for this spec)")
     end
@@ -103,19 +133,13 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
         end
     end
 
-    -- 3. Item-ability filter (full drop when off)
-    if BlizzardAPI.IsItemSpell and BlizzardAPI.IsItemSpell(displayID) then
-        line("Item abilities allowed", not profile.hideItemAbilities,
-            profile.hideItemAbilities and "Offensive tab: Allow Item Abilities is OFF" or "equipped-item ability")
-    end
-
-    -- 4. Redundancy (full drop)
+    -- 3. Redundancy (full drop)
     if RedundancyFilter and RedundancyFilter.IsSpellRedundant then
         local redundant, reason = RedundancyFilter.IsSpellRedundant(displayID, profile)
         line("Not redundant", not redundant, redundant and (reason or "hidden by the redundancy filter") or nil)
     end
 
-    -- 5. Sink signals (reorder to the back of the queue, never a drop). Uses the
+    -- 4. Sink signals (reorder to the back of the queue, never a drop). Uses the
     -- queue's OWN exported predicates so this report matches what the build did.
     local ready, readySource = BlizzardAPI.IsSpellReady(displayID)
     line("Off cooldown", ready, readySource .. (ready and "" or " - sinks behind ready abilities"))
@@ -583,15 +607,15 @@ function DebugCommands.FightWindowDump(addon, arg)
 end
 
 --------------------------------------------------------------------------------
--- Assisted-combat pick recorder (/jac inspect picklog)
+-- Assisted-combat pick recorder (PICK rows, a stepper on the standard capture's clock)
 --------------------------------------------------------------------------------
 -- Research probe for Documentation/ASSISTED_COMBAT_DATA_PLAN.md step 5. Blizzard's rotation
 -- steps and their conditions are known offline, but the NUMERIC condition types are not
 -- decoded. This records the game's pick next to every fact the addon can read, so
 -- tools/audit_assisted_combat.py --decode can line the two up: a step that fired tells us
 -- its conditions held, and the facts here say what was true at that moment.
--- Ships no rule data - the join happens offline. Same recorder shape as maintlog: plain
--- values only, change-only, ring-bounded, flushed by /reload.
+-- Ships no rule data - the join happens offline. Plain values only, change-only, written
+-- into the standard capture's log (flushed by /reload).
 local lastPickPayload = nil
 local POWER_BANDS  = { 25, 50, 75 }
 local HEALTH_BANDS = { 20, 35, 80 }
@@ -629,14 +653,14 @@ local function PickLogSample()
     if SQ and SQ.SafeLeadCandidate then slID, slCls = SQ.SafeLeadCandidate() end
     local cur, max, resName = nil, nil, nil
     if BAPI.GetClassResourcePoints then cur, max, resName = BAPI.GetClassResourcePoints() end
-    local function n(v) return (type(v) == "number" and not issecretvalue(v)) and tostring(v) or "-" end
+    local function n(v) return (type(v) == "number" and not IsSecret(v)) and tostring(v) or "-" end
     -- What JustAC itself is leading with, and whether that entry is one only the game can
     -- time (delegated). With My List Leads on, lead ~= pick is normal; a DELEGATED lead that
     -- is not the pick is the queue promoting something it cannot know the moment for.
     local RI = LibStub("JustAC-RotationImport", true)
     local queue = SQ and SQ.GetCurrentSpellQueue and SQ.GetCurrentSpellQueue()
     local lead = type(queue) == "table" and queue[1] or nil
-    if type(lead) ~= "number" or issecretvalue(lead) then lead = nil end
+    if type(lead) ~= "number" or IsSecret(lead) then lead = nil end
     local rec = lead and RI and RI.GetEntry and RI.GetEntry(lead)
     -- When the game's pick is NOT what we lead with, say why the pick lost its place:
     -- R not ready, S cannot afford, H held by a user dial, T its DoT is already up,
@@ -671,7 +695,7 @@ local function PickLogSample()
     local second = type(queue) == "table" and queue[2] or nil
     -- The context the queue actually ranked with; "*" = carried by the fight window.
     local ctxState = SQ and SQ.DebugContextState and SQ.DebugContextState()
-    if type(second) ~= "number" or issecretvalue(second) then second = nil end
+    if type(second) ~= "number" or IsSecret(second) then second = nil end
     local payload = string.format("%s pick=%d combat=%s enemies=%s pts=%s/%s pow=%s thp=%s lead=%s%s%s arch=%s second=%s ctx=%s%s sl=%s%s",
         tostring(SDB.GetSpecKey and SDB.GetSpecKey() or "?"),
         pick or 0,
@@ -688,49 +712,123 @@ local function PickLogSample()
     if payload == lastPickPayload then return end
     lastPickPayload = payload
     -- Into the one capture log, with the rest of the session.
-    DebugCommands._Capture.ProbeLogEmit(string.format("PICK %.2f %s", GetTime(), payload))
+    ProbeLogEmit(string.format("PICK %.2f %s", GetTime(), payload))
 end
 
---- /jac inspect picklog [on|off|clear] - record the game's pick + readable facts, 5/s.
-function DebugCommands.PickLog(addon, arg)
-    arg = arg and arg:lower() or nil
-    if arg == "off" or (not arg and DebugCommands._pickLog) then
-        if DebugCommands._pickLog then DebugCommands._pickLog:Cancel() end
-        DebugCommands._pickLog = nil
-        addon:Print("picklog: |cffff6600OFF|r - PICK rows are in the capture log. |cff888888/reload to save.|r")
-        return
+-- The pick recorder runs on the standard capture's clock (`/jac inspect start`), once per
+-- session tick, wherever there is a game pick. A failing sample is reported once as a PROBE
+-- ERROR row (the analyzer counts those) and the recorder sits out the rest of that session.
+local pickStep = { session = nil, failed = false }
+local function PickLogStep()
+    local session = DebugCommands._diagnosticSession
+    if pickStep.session ~= session then
+        pickStep.session, pickStep.failed, lastPickPayload = session, false, nil
     end
-    lastPickPayload = nil
-    if DebugCommands._pickLog then addon:Print("picklog: already ON"); return end
-    DebugCommands._pickLog = C_Timer.NewTicker(0.2, function()
-        local ok, err = pcall(PickLogSample)
-        if not ok then
-            DebugCommands._pickLog:Cancel()
-            DebugCommands._pickLog = nil
-            addon:Print("picklog: stopped after sample error: " .. SafeSecret(err))
-        end
-    end)
-    addon:Print("picklog: |cff00ff00ON|r - fight normally (single target AND packs), then")
-    addon:Print("|cffffff00/jac inspect picklog off|r, |cffffff00/reload|r, and run tools/audit_assisted_combat.py --decode")
+    if pickStep.failed then return end
+    local BAPI = LibStub("JustAC-BlizzardAPI", true)
+    if not (BAPI and BAPI.HasGamePick and BAPI.HasGamePick()) then return end
+    local ok, err = pcall(PickLogSample)
+    if not ok then
+        pickStep.failed = true
+        ProbeLogEmit("PROBE ERROR pickLog: " .. SafeSecret(err))
+    end
 end
 
---- /jac inspect blank - why did the queue last go empty? Three branches can blank it and
---- the result looks identical, so SpellQueue records the branch at the moment of the flip.
---- Run it right after the icons vanish; the bar/form state captured alongside is what tells
---- an ordinary hide apart from an effect that swapped the action bar out from under you.
-function DebugCommands.QueueBlankReport(addon)
+ExtendSessionHook("SessionSteppers", function(steppers)
+    steppers.pickLog = PickLogStep
+end)
+
+--------------------------------------------------------------------------------
+-- Queue state the standard capture records every session (change-only reads).
+--------------------------------------------------------------------------------
+
+--- Why the queue last went empty. Three branches can blank it and the result looks
+--- identical, so SpellQueue records the branch at the moment of the flip with the bar and
+--- form state (what tells an ordinary hide from an effect that swapped the action bar out).
+--- `at` makes each new blank a change, so every episode lands in the capture as it happens.
+local function QueueBlankCell()
     local SQ = LibStub("JustAC-SpellQueue", true)
     local info = SQ and SQ.GetQueueBlankInfo and SQ.GetQueueBlankInfo()
-    if not info then
-        addon:Print("|cff00ccff== blank ==|r the queue has not gone empty since login.")
-        return
-    end
-    addon:Print(string.format("|cff00ccff== blank ==|r %.1fs ago: |cffffff00%s|r",
-        GetTime() - info.at, tostring(info.reason)))
-    addon:Print(string.format("  combat=%s overrideBar=%s vehicleBar=%s possessBar=%s formID=%s",
-        tostring(info.inCombat), tostring(info.override), tostring(info.vehicle),
-        tostring(info.possess), tostring(info.formID)))
+    if not info then return "none" end
+    local at = info.at
+    if type(at) ~= "number" or IsSecret(at) then at = -1 end
+    return string.format("at=%.1f combat=%s overrideBar=%s vehicleBar=%s possessBar=%s formID=%s reason=%s",
+        at, SafeSecret(info.inCombat), SafeSecret(info.override), SafeSecret(info.vehicle),
+        SafeSecret(info.possess), SafeSecret(info.formID), (SafeSecret(info.reason):gsub("%s+", "_")))
 end
+
+--- Which shown queue entries carry the burst-ready cue right now.
+local function BurstCueCell()
+    local SQ = LibStub("JustAC-SpellQueue", true)
+    if not (SQ and SQ.IsBurstCue and SQ.GetCurrentSpellQueue) then return nil end
+    local queue = SQ.GetCurrentSpellQueue()
+    if type(queue) ~= "table" then return nil end
+    local cued = {}
+    for i = 1, #queue do
+        local id = queue[i]
+        if type(id) == "number" and not IsSecret(id) and SQ.IsBurstCue(id) then
+            cued[#cued + 1] = tostring(id)
+        end
+    end
+    if #cued == 0 then return "cued=none" end
+    return "cued=" .. table.concat(cued, ",")
+end
+
+--- Queue build rate and threshold-gate cost, per second since the last read. The build
+--- counters only run in debug mode (`off` otherwise); the gate counters always run. A miss
+--- is a curve evaluation plus a FontString round trip, so misses per second is the number
+--- that matters: it should track distinct thresholds times memo windows, not queue length.
+local COST_READ_SECONDS = 30
+local costState = { session = nil }
+local function QueueCostCell(addon)
+    local now = GetTime()
+    local session = DebugCommands._diagnosticSession
+    local BAPI = LibStub("JustAC-BlizzardAPI", true)
+    local SQ = LibStub("JustAC-SpellQueue", true)
+    local DE = LibStub("JustAC-DefensiveEngine", true)
+    local hits, misses, curves = 0, 0, 0
+    if BAPI and BAPI.GetThresholdGateStats then
+        local h, m, _, c = BAPI.GetThresholdGateStats()
+        hits, misses, curves = h or 0, m or 0, c or 0
+    end
+    local builds = SQ and SQ.GetBuildStats and SQ.GetBuildStats()
+    local defBuilds = DE and DE.GetBuildStats and DE.GetBuildStats()
+    local offensive = builds and builds.buildCount or 0
+    local defensive = defBuilds and defBuilds.buildCount or 0
+    local last = costState
+    if last.session ~= session or not last.at then
+        last.session, last.at, last.hits, last.misses = session, now, hits, misses
+        last.offensive, last.defensive = offensive, defensive
+        return string.format("curves=%d window=start", curves)
+    end
+    local elapsed = now - last.at
+    if elapsed <= 0 then return nil end
+    local function rate(value, previous)
+        return string.format("%.1f", math.max(0, value - previous) / elapsed)
+    end
+    local profile = addon and addon.db and addon.db.profile
+    local offRate, defRate = "off", "off"
+    if profile and profile.debugMode == true then
+        offRate, defRate = rate(offensive, last.offensive), rate(defensive, last.defensive)
+    end
+    local cell = string.format("gateCallsPerSec=%s gateEvalsPerSec=%s curves=%d buildsPerSec=%s defBuildsPerSec=%s",
+        rate(hits + misses, last.hits + last.misses), rate(misses, last.misses), curves, offRate, defRate)
+    last.at, last.hits, last.misses, last.offensive, last.defensive = now, hits, misses, offensive, defensive
+    return cell
+end
+
+--- The running addon object, for reads the session schedules without passing one.
+local function MainAddon()
+    local Ace = LibStub("AceAddon-3.0", true)
+    return Ace and Ace.GetAddon and Ace:GetAddon("JustAssistedCombat", true)
+end
+
+ExtendSessionHook("SystemReads", function(reads, addon)
+    reads.queueBlank = { fn = QueueBlankCell, every = 1, edge = true }
+    -- 0.7 ms a read (2026-11-29 captures): every 0.5s it alone asked for half the budget.
+    reads.burstCue = { fn = BurstCueCell, every = 2, edge = true }
+    reads.queueCost = { fn = function() return QueueCostCell(addon or MainAddon()) end, every = COST_READ_SECONDS }
+end)
 
 --------------------------------------------------------------------------------
 -- /jac inspect simcgates [st|aoe|cleave] - evaluate this spec's SimC gates live.
@@ -790,8 +888,10 @@ function DebugCommands.SimcGateProbe(addon, arg)
                     return "(" .. table.concat(sub, g.t == "any" and " or " or " and ") .. ")"
                 end
                 if g.t == "targets" then
-                    return string.format("engaged enemies%s%s [observed=%s]", tostring(g.op),
-                        tostring(g.n), tostring(BAPI.GetEngagedEnemyCount and BAPI.GetEngagedEnemyCount()))
+                    local platesOff = BAPI.EnemyNameplatesOff and BAPI.EnemyNameplatesOff() == true
+                    return string.format("engaged enemies%s%s [observed=%s]%s", tostring(g.op),
+                        tostring(g.n), tostring(BAPI.GetEngagedEnemyCount and BAPI.GetEngagedEnemyCount()),
+                        platesOff and " |cffffff00(enemy nameplates are off: the count always reads 0)|r" or "")
                 elseif g.t == "totem" then
                     local occupied
                     if BAPI.IsTotemSlotOccupied then occupied = BAPI.IsTotemSlotOccupied(g.slot) end

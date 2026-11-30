@@ -97,10 +97,30 @@ def check_swing_press():
         ("queued[78]=0;b.queuedSwingID=78;b.recommendedSpells={12294,7384,6343};b.spellCount=3;"
          "b.maxIcons=4",
          [12294, 78, 7384], "an ability pressable during the swing keeps slot 1 over it"),
+        # A queued attack the walk did not accept (hidden, an inactive set, left out of the list)
+        # is not brought back: only one cut off the end of a full queue is.
+        ("queued[78]=0;b.queuedSwingID=78;b.recommendedSpells={2687,7384,6343};b.spellCount=3;"
+         "b.maxIcons=4;ready[2687]=false;b.addedSpellIDs={}",
+         [2687, 7384, 6343], "a hidden queued Heroic Strike stays out of a waiting lead's slot"),
+        ("queued[78]=0;b.queuedSwingID=78;b.recommendedSpells={12294,7384,6343};b.spellCount=3;"
+         "b.maxIcons=4;b.addedSpellIDs={}",
+         [12294, 7384, 6343], "and out of slot 2 behind a pressable lead"),
+        # Another next-swing attack left unsunk (exact order) does not move up either: pressing
+        # it would only replace the one already queued.
+        ("queued[78]=0;b.queuedSwingID=78;b.recommendedSpells={2687,845,6343};b.spellCount=3;"
+         "b.maxIcons=4;ready[2687]=false;b.addedSpellIDs={}",
+         [2687, 845, 6343], "a hidden queued Heroic Strike keeps Cleave from taking a waiting lead's slot"),
+        # One icon: a pressable lead is never replaced by the queued attack.
+        ("queued[78]=0;b.queuedSwingID=78;b.recommendedSpells={12294};b.spellCount=1;b.maxIcons=1",
+         [12294, None, None], "one icon: the pressable lead keeps it"),
+        ("queued[78]=0;b.queuedSwingID=78;b.recommendedSpells={2687};b.spellCount=1;b.maxIcons=1;"
+         "ready[2687]=false",
+         [78, None, None], "one icon: the queued attack shows over a lead still waiting"),
     ):
         lua.execute("""
             ready, usable, short, range, queued, forever, sunkSet = {}, {}, {}, {}, {}, true, {}
-            b = { inCombat = true, recommendedSpells = {12294, 78, 772}, spellCount = 3, maxIcons = 4 }
+            b = { inCombat = true, recommendedSpells = {12294, 78, 772}, spellCount = 3, maxIcons = 4,
+                  addedSpellIDs = { [78] = true } }
         """ + setup)
         lua.execute("SpellQueue._StageSwingPress(b)")
         got = [lua.eval("b.recommendedSpells")[k] for k in (1, 2, 3)]

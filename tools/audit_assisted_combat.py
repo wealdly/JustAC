@@ -257,7 +257,7 @@ def audit_procs():
 
 
 def audit_decode(path=None):
-    """Join an in-game pick log (/jac inspect picklog) with the rule table.
+    """Join an in-game pick log (the standard capture's PICK rows) with the rule table.
 
     Two questions, in the order the plan asks them:
       1. AMBIGUITY - how often does a pick identify exactly one step? A spell with several
@@ -271,7 +271,7 @@ def audit_decode(path=None):
     wtf = REPO.parents[2] / "WTF" / "Account"
     hits = [Path(path)] if path else sorted(wtf.glob("*/SavedVariables/JustAC.lua"), key=lambda p: p.stat().st_mtime)
     if not hits or not hits[-1].exists():
-        sys.exit("no SavedVariables/JustAC.lua found - record with /jac inspect picklog, /reload, then re-run")
+        sys.exit("no SavedVariables/JustAC.lua found - record with /jac inspect start (PICK rows), /jac inspect stop, /reload, then re-run")
     text = hits[-1].read_text(encoding="utf-8", errors="replace")
     rows = re.findall(r'"(?:PICK )?[\d.]+ (\w+_\d) pick=(\d+) combat=(\S) enemies=(\S+) pts=(\S+)/(\S+) pow=(\S+) thp=(\S+?)(?: lead=[^"]*)?"', text)
     if not rows:
@@ -342,9 +342,9 @@ def audit_safelead(path=None):
     wtf = REPO.parents[2] / "WTF" / "Account"
     hits = [Path(path)] if path else sorted(wtf.glob("*/SavedVariables/JustAC.lua"), key=lambda p: p.stat().st_mtime)
     if not hits or not hits[-1].exists():
-        sys.exit("no SavedVariables/JustAC.lua found - record with /jac inspect picklog, /reload, then re-run")
+        sys.exit("no SavedVariables/JustAC.lua found - record with /jac inspect start (PICK rows), /jac inspect stop, /reload, then re-run")
     text = hits[-1].read_text(encoding="utf-8", errors="replace")
-    rx = re.compile(r'"([\d.]+) (\w+_\d) pick=(\d+) combat=(\S) .*? sl=(\S+)(?: w=(\w+))?"')
+    rx = re.compile(r'"(?:PICK )?([\d.]+) (\w+_\d) pick=(\d+) combat=(\S) .*? sl=(\S+)(?: w=(\w+))?"')
     rows = [(float(t), spec, int(pick), c == "1", sl, w) for t, spec, pick, c, sl, w in rx.findall(text)]
     rows = [r for r in rows if r[3]]
     if not rows:
@@ -416,9 +416,9 @@ if __name__ == "__main__":
     for flag in ("cooldowns", "dots", "healers", "procs"):
         ap.add_argument(f"--{flag}", action="store_true")
     ap.add_argument("--decode", nargs="?", const="", metavar="SAVEDVARS",
-                    help="join a /jac inspect picklog recording with the rule table")
+                    help="join a standard capture's PICK rows with the rule table")
     ap.add_argument("--safelead", nargs="?", const="", metavar="SAVEDVARS",
-                    help="Safe Lead dry-run metrics from a /jac inspect picklog recording")
+                    help="Safe Lead dry-run metrics from a standard capture's PICK rows")
     args = ap.parse_args()
     if args.diff:
         audit_diff(*args.diff)

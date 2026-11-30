@@ -24,108 +24,22 @@ are skipped during combat; no queue behavior or player settings change.
 For a static, report-only inventory use
 `python tools\gen_forever_rotations.py --coverage`; no generated Lua is written.
 
-## Lua static analysis
+## Regression tests
 
-Queue optimization regressions in `python tools\test_forever_openers.py` check
-empty/full/single-entry sort fast paths, stable rank ties, one hold-setting lookup
-per admitted spell, and lazy tri-state DoT memoization reset on every categorization
-pass. These establish reduced work and preserved queue behavior, not live CPU savings.
-The same suite exercises spellbook proc candidates through the shared categorizer on both
-clients, including contextual vetoes, automatic burst holds, settings across Forever ranks,
-deduplication and the actual tail stage without a cached rotation.
-`python tools\test_forever_general_priorities.py` also checks Shifting Power's below-50
-Energy boundary, unknown reads, proc/cap promotions, Mana affordability, maximum-Energy
-changes and explicit ordering/hold overrides using the generated Druid entry.
-`python tools\test_forever_aura_policy.py` uses the real generated data, tracker and shared
-tail stage to cover every Holy Fire rank, Thunder Clap's different tree policies, bounded
-cast estimates, miss cancellation, CDM precedence, prerequisites, proc vetoes and totems.
-It also requires every emitted self-refresh condition to have an observation route.
-`python tools\test_aura_read_cache.py` combines the real categorizer, buff evidence,
-target tracker and CDM reader in one runtime. It checks exact read counts, shared
-true/false/unknown evidence, independent cast-duration policies, fresh passes,
-miss/target changes and live diagnostic reads on both clients where applicable.
-Its full player-aura cache cases require one batch per refresh and no indexed
-timing re-reads, preserving snapshot-based pruning, partial-instance safeguards,
-secret timing and the restricted-combat fallback on both clients.
-`python tools\test_precombat_preparation.py` checks preparation groups
-with real Forever seal ranks, active alternatives, denied/secret reads, visible
-offer deduplication and disabled surfaces. It also checks generic groups on both
-clients, Retail data isolation and combat reapplication after aura loss. Additional
-cases cover active-family suppression in the primary/tail, one missing
-buff choice per finished queue, stale-queue fallback and deliberate stance changes.
-Early consumption and denied reads cannot reuse an old active-family estimate.
-The real Cooldown Manager reader also covers shared Seals records and linked
-alternatives through primary, tail and stale-queue filtering, including live
-active/down transitions, secret/unavailable activity, hidden viewers and
-cooldown-only entries on both clients.
-Bounded OOC refresh cases verify exact 25%/10-second boundaries across buff durations,
-active seal/rank preservation, readiness, cooldown-free eligibility, permanent effects,
-forms, unknown/denied timing, application grace and hostile-target emphasis.
-The primary, tail, lookahead and stale fallback agree on refresh eligibility and visible
-offer handoff; active-only shared viewer evidence never authorizes early refresh.
-Recovery tests cover learned heal ranks without Recuperate, Auto/explicit/item-only
-choices, unavailable and unknown spells, ongoing healing, independent mana
-recovery and heal-first insertion ahead of consumables.
-Context cases cover tree/spec selection, mounted/alternate/unknown forms, usability and
-readiness, Hunter aspect defaults and Retail rites. The actual primary stage and
-pre-combat insertion block verify slot-1 routing, sibling/rank deduplication,
-hidden/disabled fallback and preparation ahead of a full consumable checklist.
-The insertion test seeds DPS exclusions with the same preparation spell to
-prevent a circular handoff where neither surface yields to the destination.
-The low-level case knows only Seal of Righteousness 21084, not canonical 20154,
-and verifies learned-rank selection, readiness and active-aura detection.
-Paladin blessing upkeep cases cover missing Might, learned ranks, active
-Might/Wisdom/Kings alternatives, restricted aura reads and no combat offers.
-Forever blessings are long-duration maintained buffs, not short combat preparation;
-their source policy lives in `tools\gen_forever_defaults.py`.
-Critical-preparation context tests cover confirmed missing families with a live
-hostile target, learned ranks, alternate buffs, mounted/dead/vehicle states,
-unknown/denied reads and weapon-hand selection. `combatCritical` is an explicit
-preparation-group policy; weapon imbues/rites use the existing weapon policies.
-Routine upkeep is not promoted to urgency. Family reads share a 0.25-second
-cache across display surfaces, invalidated on player aura changes and applications;
-readability, target context and readiness are still checked live.
-`test_debug_probes.py` exercises the actual shared tinted-proc animation and both
-renderer paths: glow modes, proc precedence, immediate preparation downgrades,
-Proc Only OOC preparation animation on both shared renderers, No Glows suppression,
-frame reuse and cleanup. This is offline validation, not proof of live visual
-appearance or combat aura access; restricted/unknown aura state never enables the
-new tint.
-The same tests check reused-frame recoloring, neutralized atlas bases and shared
-palette application to preparation/mitigation rings and proc-style glows.
-Sustain claimant changes also repaint when the urgent stage is unchanged:
-mitigation stays blue, pet/group heals turn green and CC escapes use movement blue.
-`UIAnimations.GLOW_COLORS` owns custom glow colors; the player's color legend is
-in [README](../README.md#glow-colors). Keep native proc/assisted art untinted and
-do not duplicate the custom RGB values in renderers or secret-alpha containers.
-Upkeep-family regressions also cover Divine Spirit, Shadow Protection, Thorns,
-Prayer/Brilliance/Gift equivalents and every additional Hunter aspect. Detection
-does not require learning the active buff's cast; offers still require a learned
-member. Missing families fall back to a learned member if their preferred default
-is unavailable, without overriding an explicit assisted demand in another group.
-Lifecycle cases execute the shared update-loop scheduling block: out-of-combat
-defensive rendering precedes DPS invalidation/rendering, throttled handoffs wait
-together, periodic updates follow the same order, and combat scheduling stays
-unchanged. Player-aura changes invalidate the checklist outside combat even
-when the broader aura-cache invalidation is throttled.
-`test_support_queue_fixes.py` checks the top-off slider's 50-90% range in 10%
-steps, each threshold on exact and engine-gate paths on both clients, legacy
-95%, the default 80% when unset, immediate clearing above the line, onset
-debounce and unavailable gates. Below-full, regen, party alerts and post-combat
-activity must not substitute for the configured threshold; the emergency floor
-remains independent. Registry regressions also exclude healing spells and HoTs
-from additive precombat buff offers, including Forever ranks, while retaining
-real buffs and health-gated recovery on both clients.
-`test_forever_consumables.py` covers the configurable 80% mana-recovery default,
-all 10% selections, explicit hybrid mana, unknown reads, active consumption,
-combined-item deduplication, Recovery Off and threshold changes through the
-cached checklist. Diagnostic recovery thresholds follow the saved selection.
-`test_forever_options.py` executes the Preparation options on both clients to
-check section ordering, food/recovery terminology, client visibility, unchanged
-saved values and Recovery Off disabling the mana slider.
-Recovery tests also cover independent health/mana overrides, inheritance from
-the legacy combined setting, combined food/drink with either recovery type off,
-and deduplication against buff-food offers.
+Offline tests live in `tools/test_*.py` (plus `test_build.ps1` and
+`test_install_research.ps1`). Most load the real addon Lua on Lua 5.1 through
+[lupa](https://pypi.org/project/lupa/) (`python -m pip install lupa`) with the stubs in
+`tools/wow_stubs.py`, and cover both clients where the behavior is shared. Each file's
+header says what it covers; run the smallest set that touches your change, for example
+`python tools\test_forever_openers.py`. `python tools/forever_regen.py --all` regenerates
+the Forever data and runs every `tools/test_*.py`. Tests establish preserved queue behavior,
+not live appearance, CPU cost or combat API access.
+
+`UIAnimations.GLOW_COLORS` owns custom glow colors; the player's color legend is in
+[README](../README.md#glow-colors). Keep native proc/assisted art untinted and do not
+duplicate the custom RGB values in renderers or secret-alpha containers.
+
+## Lua static analysis
 
 WoW loads the addon's Lua at runtime; a stray brace or a typo'd global
 (`UnitAffectingCombt`) is a silent failure that only shows up as an addon that
@@ -211,8 +125,8 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    Preserve notices and document authors, URL, license, pinned revision and local
    adaptations in source documentation and relevant project README credits.
    Unresolved licensing blocks adoption.
-3. Refresh the four source mirrors with `update-sources.ps1` (fetch + fast-forward
-   only): Retail UI `live`, Forever UI `forever`, packet-parser enums `master`,
+3. Refresh the four source mirrors with `..\update-sources.ps1` (outside the repo; see
+   [source mirrors](#source-and-enum-mirrors); fetch + fast-forward only): Retail UI `live`, Forever UI `forever`, packet-parser enums `master`,
    Retail SimC `midnight`. Stop on dirty/conflicting mirrors; never reset them.
 4. Keep separate CSV folders: `Documentation\wow_spell_csv` for Retail and
    `Documentation\wow_spell_csv_forever` for Forever. `tools/stage_csv_update.py`
@@ -337,7 +251,7 @@ or stacking DoTs excluded on purpose.
 pick" ordering. A spell's rank is its LAST step, its unconditional position: first-step order put
 situational multi-target steps at the very top. `update_data.py` regenerates it with the rest.
 
-**The pick recorder** is a diagnostic, not a feature (the plan demoted reading state from the pick: the addon already detects that state directly). `/jac inspect picklog on` records the game's
+**The pick recorder** is a diagnostic, not a feature: the addon detects that state directly rather than reading it from the pick. The standard capture records the game's
 pick next to the facts the addon can read (enemy count, resource points, power and target-health
 bands); `/reload` flushes it; `--decode` joins it to the rules offline and reports how often a
 pick pins down one step, plus which facts held each time a numeric condition fired. No rule data
@@ -367,7 +281,7 @@ that spine:
 | `gen_spell_transforms.py` | Override-action-bar spell effects (332/333) | `SpellTransforms.lua` (transformed buttons and their bases) |
 | `gen_assisted_combat_order.py` | `AssistedCombat`, `AssistedCombatStep`, `AssistedCombatRule` | `AssistedCombatOrder.lua` (last/unconditional step rank) |
 | `gen_cc_breakers.py` | Mechanic-immunity spell effects plus item-use links, both clients | `CCBreakers.lua` |
-| `gen_forever_defaults.py` | Forever CSVs, curated ability names and the generated `Forever/Rotations.lua` (run it after the rotations) | `Forever/Defaults.lua` |
+| `gen_forever_defaults.py` | Forever CSVs, curated ability names and the generated `Forever/Rotations.lua` (run it after the rotations); `SpellItemEnchantment` and `SpellAuraOptions` proc flags for the weapon procs (`WEAPON_PROCS`: damage a melee hit sets off, credited to the weapon by the damage measurement) | `Forever/Defaults.lua` |
 | `gen_forever_rotations.py` | Forever CSVs, vendored priorities and local pins | `Forever/Rotations.lua` |
 | `gen_forever_consumables.py` | Forever item/spell CSVs | `Forever/Consumables.lua` |
 | `gen_aura_durations.py` | `SpellDuration` | *(retained, not shipped - durations are secret in combat)* |
@@ -382,6 +296,11 @@ Curated-by-hand (no generator, no CSV): `SpellCategories.lua`,
 The lists are closed: the automatic queue offers nothing a tree does not name. After a list
 change or a data refresh, `python tools/test_closed_lists.py` names any damaging class ability
 that no tree of its class lists; add it to a list or record it in that test's `KNOWN_UNNAMED`.
+It also checks every tree at every level from 1 to 60: where the class has learned a damaging
+spell, the tree's single-target list must name one the character knows (`KNOWN_LEVEL_GAPS` holds
+the form trees that are not installed yet). Check low levels before dropping an entry from a
+list: a tree whose own filler comes late gets the class's first damaging spell until then
+(generator core rule 11).
 
 Use this for guide-driven order changes, new list entries, safety gates and the Forever
 interrupt/CC tables. Read [the launch guide summary](forever-guides/README.md) for the tree
@@ -428,6 +347,26 @@ can still name it.
 
 ### Comparing a Forever list offline at levelling levels
 
+`--placement queue|glow|list` decides where entries the Forever queue cannot time go:
+delegated entries and entries waiting on a proc window the list never casts. The default `queue`
+puts them behind every timeable entry, as the queue does with no button glow (`SpellQueue`
+`leadBarred`); `glow` lets proc entries lead while the proc is up; `list` runs the list as
+written. `--player-stacks unreadable` reads player stack conditions the way the queue does in
+combat on Forever (no opinion; a required one not met). `--clock cast` starts the fight clock at
+the first harmful cast instead of the first landed effect. `starved` is mana below 6% of the bar.
+`--no-dot-floor` removes only the dying-target and fast-fight floors; `--no-runtime-rules`
+removes every runtime rule, the floor included. Every row assumes full mana and ready
+cooldowns at the pull; the report says so, prints damage per mana, and adds a sustained time
+per kill (kill time plus the drinking that wins back the mana spent, at the best drink of the
+level from the client's item data). Under the pull model `hit` and `near` hold from the target's
+arrival, not from the first second. The standard capture's `spells.longSelfBuffs` read shows
+which listed long cooldowns the live client calls pure self-buffs, the set the queue holds.
+
+`--blocked-thresholds open|closed|full|manarage` replays the lists as if health and
+power reads were blocked (`manarage` is the shipped fallback rule), and `--blocked-auras
+open|absent` as if buffs the list never casts (procs) could not be read (see
+[fragile signals](FOREVER_COMBAT_SIGNALS.md#fragile-signals-what-happens-if-they-are-blocked-2026-11-27)).
+
 `python tools/forever_sim_bench.py --sim <simulator checkout>` (the simulator's command-line
 tool is built into that checkout as `wowsimcli.exe`; `--cli` names another) converts a
 generated list to the WoW Forever simulator's priority-list format, reports every gate as
@@ -461,7 +400,7 @@ simulator skips it too, so the section checks the setup, not the list: a core at
 there (Revenge in Battle Stance) means the run does not describe how the tree is played. `--mobs N --pull-seconds S` fights N targets for a fixed pull and compares damage
 per second; damage taken per fight is reported for every run. `--gaps=-3,-2,-1,0,1,2` replaces the
 target set with one regular target per level gap. The queue's rules outside the
-lists are applied per scenario: the full Sunder-style stack on an elite or higher-level
+lists are applied per scenario: the full Sunder-style stack on an elite or boss
 target, the slow-payoff hold, the major-cooldown hold and the dying-target and fast-fight rules
 for new damage over time (`--no-runtime-rules` runs the lists alone). The class's major
 cooldowns that a list does not name are cued by the queue, never shown in the first slot, so
@@ -530,7 +469,7 @@ every tree):
   length, which the queue cannot know.
 - Tanks and threat (2026-11-24): the report now gives each arm's threat per second (the
   simulator's own threat), and a Protection paladin fights with Righteous Fury up (left out, its
-  threat was its damage alone). The bench stacks Sunder Armor in a group as the runtime does, and
+  threat was its damage alone). The bench stacks Sunder Armor as the runtime does, and
   a next-swing attack waits while another is queued. Results are in FOREVER_DPS_PRINCIPLES
   (the tank's threat), the warrior and paladin guides (Shield Block, Holy Shield).
 - Sanity check of the day's lists against 6.6.0 (same runtime, `average` gear, 3 to 8 batches,
@@ -542,6 +481,16 @@ every tree):
   the short ones. Both stand. The coverage sweep at 10 to 60 failed nothing and found nothing
   pressed without damage. Regenerating also refreshed Defaults.lua, which had missed Holy Shield's
   shield in Protection paladin's tree gear.
+- Warrior pass (2026-11-24, `average` gear, 3 to 4 batches of 300, levels 10 to 60, solo, grouped
+  and packs): the full Sunder stack now applies on elites and bosses only. On grouped regular
+  targets Arms stacked five Sunders on a target dying in 5 to 10 seconds (20 to 70% slower kills at
+  30 to 60); solo against one to three levels above, stacking was 5 to 14% slower from 40 in every
+  tree. A stance swap now needs a learned attack only that stance can use, and a swap gated on
+  another spell's cooldown needs that spell (Fury: no Berserker Stance before Whirlwind, 10%
+  faster at 30 to 35). Protection drops Thunder Clap on one target (4 to 11% faster at 40 to 60, 3
+  to 10% on elites and bosses). Rejected: Fury's Heroic Strike from 90 rage, a free Heroic Strike
+  before a main spender. Not measurable: the source and simulator presets' lead for Fury at 50 to 60
+  is Recklessness, which they press every fight. Details in the warrior guide.
 - Open: Survival's preset weaves ranged and melee (positioning, the player's); the healer
   trees' damage lists spend their mana slower than the presets by design and are not judged
   here (the bench has no healing to make room for).
@@ -615,7 +564,7 @@ yet been confirmed against a live character; check the first export by eye.
 
 ## Source and enum mirrors
 
-Root: `<sources>\`, **outside** the addon repo.
+Root: `<sources>\`, the folder that holds the JustAC checkout, **outside** the addon repo.
 These dev-local sparse GitHub mirrors are the ground
 truth for "how does this API actually behave" (see AGENTS.md rule: never guess a
 WoW API):
@@ -717,11 +666,9 @@ Without the companion, research-only topics are omitted from help/dispatch,
 the session explicitly reports standard-only coverage, and the saved baseline
 records `researchAvailable=false`. With it enabled, the original broad capture,
 priority-condition evidence and research watchers are available.
-Stopping a session never stops recorders it did not start.
-The rolling detailed log holds up to 8,000 rows normally or 32,000 with the
-research companion loaded. Overflow retains the newest half and counts discarded
-rows; the report warns when detail is incomplete. Baseline and summary remain
-separate. The ten-minute shared-session limit is unchanged.
+Stopping a session never stops recorders it did not start. Log limits and session
+lengths are in [keeping captures](#keeping-captures) and
+[the analyzer](#behavior-baseline-and-the-analyzer).
 
 Run `python tools\test_debug_probes.py` after changes. Tests load the real Lua
 files in TOC order on Lua 5.1, with and without the companion and with both client
@@ -763,33 +710,66 @@ The routine loop for catching behavior changes early, on either client:
 1. `/jac inspect start`, play normally, `/jac inspect stop`, `/reload`.
 2. `python tools\analyze_probe.py`
 
-The default session records every diagnostic key and event row plus the
-change-only audit samplers (edges, DoTs, aura routes, curses), without the audit
-battery's aura sweeps, for up to 20 minutes. `/jac inspect start full` adds the
-battery for 10 minutes; it fills the rolling log quickly.
+The session records every diagnostic key and event row plus the change-only
+audit samplers (edges, DoTs, aura routes, curses) and the session's loggers
+(MAINT, PICK, TOPOFF), all on one 0.25 s clock, and runs the audit battery once at
+the start. It does not stop on its own: leave it running for hours. Slow keys
+declare longer intervals, and a per-tick budget (about 4 ms of probe work per second,
+at most 1.5 ms per tick) defers the rest to later ticks. The `probeCost` key reports
+the probe's own cost per minute: average and peak ms, the slowest keys, `demandMsPerSec`
+(what every read would cost on time; above the budget, reads run late), `maxLateSec`,
+deferrals and throttled ticks. At stop, a `DIAGNOSTICS COSTS` row lists the costliest
+keys (total ms, runs, interval) and the event handler's cost per event, the data for
+sizing intervals. The rolling log keeps at most 40,000 rows or 4 MB. When a running
+session loses old rows, it writes a `CHECKPOINT` of its current values at the next
+out-of-combat tick.
+
+Every session, with or without the Research companion, also records:
+
+- `canary` and `canaryTech`: every `/jac inspect validate` probe as `name=status:`
+  (plain, secret, nil, err), with values kept for state groups (`secrets.*`, `gate.*`,
+  `tech.*`, `self.*`, `meter.*`). This includes production's own range reads
+  (`range.*`), the GCD reference spell, swing range, pet happiness and the party-health
+  bridge. The technique self-tests (`canaryTech`) refresh on a combat change or once a
+  minute.
+- `restrictions`: the game's named addon restrictions (`C_RestrictedActions`: Combat,
+  Encounter, ChallengeMode, PvPMatch, Map, Chat). A change samples at once.
+- `sessionErrors`: this session's taint blocks as `<addon>.<function>=err:blocked`, plus
+  Lua error and other-addon block counts. The error log tags entries with their session and
+  drops the least recently seen entry when full.
 
 The analyzer reads the latest session of every client under
 `C:\Blizzard\World of Warcraft` (override with `--wow-root`, `JUSTAC_WOW_ROOT`, or
-explicit SavedVariables paths) and builds a qualitative fingerprint: for each key,
-in and out of combat, which read classes occurred (plain, secret, err, nil, and the
-inner status of research cells), the status of each named field, which event row
-kinds appeared, question control counts, contradictions and tallies. It compares
-that with the client's saved baseline in `.probe-baselines\` (git-ignored) and
-lists differences first:
+explicit SavedVariables paths) and builds a qualitative fingerprint: for each key and
+context, which read classes occurred (plain, secret, err, nil, and the inner status of
+research cells), the status of each named field (`name=status:`, `name=<secret>`,
+`name=secret`), the values of tracked state fields, which event row kinds appeared,
+question control counts, contradictions, tallies and shares. A **context** is combat or
+out of combat, plus the instance type and any active restriction other than Combat: `combat`
+and `ooc` are the open world, and `combat raid+Encounter` is a raid boss. A sample's keys are
+booked together to the context the sample ends in. It compares that with the client's saved
+baseline in `.probe-baselines\` (git-ignored), context by context, and lists differences
+first:
 
-- **CHANGED**: a secret or error read, contradiction, sampler failure, probe error
-  row or tally category that the baseline never had.
-- **LOST**: plain reads, keys or fields the baseline had and this session lacks.
-  Key presence is only compared when both sessions kept their BASELINE sample.
-- **NOT SEEN**: a control or row kind seen in the baseline did not occur. This may
-  just mean the situation was not played.
+- **CHANGED**: a secret or error read, a nil or unknown read where the baseline was all
+  plain, a bad class that now dominates, a secret field under a new name, a tracked value the
+  baseline never had, a contradiction, sampler failure, probe error row, tally category or
+  share that the baseline never had.
+- **LOST**: plain reads, keys or fields the baseline had and this session lacks. Key
+  presence comes from the key list written at start and stop.
+- **NOT SEEN**: a control, row kind, or a key that changed regularly in a context was not
+  seen this time in that context. This may just mean the situation was not played.
+- **NEW CONTEXT**: a context with no baseline yet (a first dungeon, raid or encounter). It is
+  not compared; accept the session to start tracking it.
 - Informational differences (build and version changes, unknown/unavailable shifts)
-  are counted; `--info` lists them. Combat behavior is compared only after at least
+  are counted; `--info` lists them. Combat contexts are compared only after at least
   30 seconds of combat.
 
-Review a capture, then make it the baseline with `--accept`. A session without a
-STOP row, or whose BASELINE sample was evicted, is refused. The replaced baseline
-is kept as `<client>.prev.json`. Other options: `--details` (every control and
+Review a capture, then make it the baseline with `--accept`. Accepting replaces only the
+contexts the session played and keeps the others, so the baseline builds up from open world
+to dungeons and raids. A session without a STOP row, or without either its key list or its
+BASELINE sample, is refused. The replaced baseline is kept as `<client>.prev.json`. Version 1
+baselines still load as open-world contexts. Other options: `--details` (every control and
 check), `--all`, `--session <id>`, `--question <id>` and `--json`.
 
 Research questions in `Debug\Research\Questions.lua` give the fingerprint its
@@ -818,22 +798,20 @@ new probe or a new command. It is a read or an evidence row added to the Researc
 question is answered the addition comes out again, unless `/jac inspect validate` does not
 yet cover the technique it relies on. A question in `Questions.lua` names which rows and
 checks answer it, for scoring; it is not needed to record them. `start <question>` only
-narrows a capture to that question's rows. `start full` adds the audit snapshots at the
-baseline and combat edges and, on Forever, the event recorder. `/jac inspect audit` and
-`/jac inspect forever arm|off|toggle` are that same session under older names, kept for macros
-and earlier test plans; they start no recorder of their own.
+narrows a capture to that question's rows. There are no other modes: `start full` is the
+same session, and `/jac inspect stop clear` empties the capture log once the session has
+stopped.
 
 ### Keeping captures
 
-The capture log is one rolling log, and it favours detail: up to 120,000 rows with the Research
-companion (30,000 without), and when the limit is reached only the oldest tenth goes. Rows of
+The capture log is one rolling log, and it favours detail: up to 40,000 rows or 4 MB, with or
+without the Research companion, and when the limit is reached only the oldest tenth goes. Rows of
 one evidence kind are capped per combat phase at 2,000 (6,000 for first-slot changes) as a
 runaway guard. The standard session also runs the change-only loggers into the same log:
 maintenance transitions (`MAINT` rows), the between-pulls heal reminder (`TOPOFF`), enrage
 detections (`ENR`) and, where the game supplies a pick, that pick with the facts beside it
 (`PICK`). It also arms the mob and pet profiles, which keep their own tables for the offline
-simulator. Their commands still switch one by hand. In full mode the audit snapshots bring the
-loss-of-control and own-cast captures with them. What stays a command of its own needs an
+simulator. Their commands still switch one by hand. What stays a command of its own needs an
 argument or draws on screen: `windowsig <spell>`, `chargediag [spell]`, `castdiag` (waits for a
 caster), `healprobe`, `healthgate`, `enrage`, `identity`.
 
@@ -876,15 +854,6 @@ report flips per press (the `ratio` check kind), the gap distribution, the strai
 and tallies by cast state, stage, movement, cause, changed context value and tier, with the
 causes and pairs of the straight-back flips and the pairs the queue flipped on its own. The aim is about one change per press.
 
-**First-slot hold (trial).** `SpellQueue._StageLeadHold` keeps the shown first slot until a
-challenger has led for a set time, released at once by the player's own cast, a new target, a
-proc on the challenger or the shown entry leaving the queue. It is off unless
-`profile.leadHoldSeconds` is a positive number, so the same character can be captured with and
-without it; a held build shows as `leadHeld` in the flip rows' `ctx`. Switch it for a trial with
-`/run LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat").db.profile.leadHoldSeconds = 0.2`
-(`= nil` turns it off). It becomes a default, or is removed, on the capture's evidence.
-Tests: `python tools\test_lead_hold.py`.
-
 Every session writes its definitions, key list, mode and start/stop rows into the
 log, and `DIAG` headers carry game time and the target epoch, so a capture is scored
 against the registry that produced it. Captures from before this harness are scored
@@ -898,6 +867,9 @@ update, including fixes, cleanup and generated-data changes. Do not wait for a
 separate sync request or leave one test client on older code.
 
 ### Current local layout
+
+`<sources>` is the folder that holds the checkout; the tools resolve the runtime and
+mirrors relative to it.
 
 | Purpose | Location |
 |---|---|
@@ -942,22 +914,13 @@ SavedVariables and addon enablement remain client-specific in each client's
   entries. Version labels alone are insufficient. On Windows, inspect `LinkType`
   and `Target` with `Get-Item -Force -LiteralPath`; `Resolve-Path` can return the
   junction path itself rather than its target.
-- Keep the local research companion current in both clients too. For a completed
-  junction deployment with local `Debug\Research\` sources, run
-  the following from the development checkout:
-
-  ```powershell
-  .\tools\install_research.ps1 -AddOnsPath '<sources>\JustAC-runtime'
-  ```
-
-  This refreshes the separate shared companion visible to both clients. Verify
-  each sibling `JustAC_Research` junction and compare the Lua files and LICENSE
-  to their sources by SHA-256. The installer writes the companion TOC using the
-  core TOC's Interface field, so verify its resulting contents against the source
-  TOC with that substitution rather than assuming byte-identical TOCs. The
-  companion stays local-only: never commit it or add it to a release package.
-  For ordinary client directories, run the installer for each client's AddOns
-  directory instead.
+- With local `Debug\Research\` sources, `deploy_runtime.py --apply` also runs
+  `tools\install_research.ps1` against the shared runtime root and verifies the
+  companion's Lua files and LICENSE by SHA-256. The installer writes the companion TOC
+  with the core TOC's Interface field, so its TOC is not byte-identical to the source.
+  The companion stays local-only: never commit it or add it to a release package.
+  Ordinary (non-junction) client directories need the installer run by hand for each
+  client's AddOns directory.
 - Report parity or any blocker. Syncing files does not reload a running client;
   in-game testing needs a reload, or a restart when required for new addon discovery.
 - Keep full pre-migration backups outside AddOns under
@@ -984,6 +947,26 @@ updating the shared target alone no longer updates them.
 
 This authorization does not include builds, commits, version bumps, pushes, tags
 or publication.
+
+### Private test branch
+
+Test builds go to a single private branch, never to the public repository: `test` on the
+`private` remote, a separate private repository. It carries everything for testing,
+including the gitignored `Debug/Research` companion. `python tools\push_private_test.py`
+snapshots the working tree (committed and uncommitted changes, new unignored files and
+Research) with a temporary index, so the checkout's branch, index and files are untouched, and
+pushes it as a fast-forward. It refuses unless `private` exists, differs from `origin` and is a
+private GitHub repository. `--dry-run` shows the snapshot without pushing. Locally the branch
+is `private-test`, since a branch named `test` cannot sit beside `test/...` branches.
+
+Each push is also a test build with its own version, `<TOC version>-test.<N>`, where N counts
+that base version's test builds. The version is written only into the packaged `JustAC.toc`,
+so the source version and public releases never change, and in-game `addonVersion` and every
+capture name the build. `build.ps1` and `tools\install_research.ps1` package the pushed
+snapshot commit into `dist\JustAC-<version>-test.<N>.zip`, with both `JustAC` and
+`JustAC_Research`. The zip is attached to a prerelease tagged `test-<version>.<N>` in the
+private repository. Test tags never use the `v` prefix, which starts the release workflow.
+`--no-package` pushes without a build.
 
 ## Build and release
 

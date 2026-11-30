@@ -15,6 +15,8 @@
 --   reach  = "ranged" (reach read live via IsSpellInRange) | "pbaoe" (centered/cone)
 --   radius = yards, pbaoe only (DB2 SpellRadius); reach proxied vs melee range
 --   pri    = intra-tier tiebreaker (lower preferred); carries the old hand-order.
+--   delayed = true when the effect lands well after the cast completes (a placed totem): a
+--            target cast that keeps going right after it proves nothing about immunity.
 local SpellDB = LibStub("JustAC-SpellDB", true)
 if not SpellDB or not SpellDB.RegisterInterruptAbilities then return end
 
@@ -76,7 +78,7 @@ SpellDB.RegisterInterruptAbilities({
     [1776]   = { kind="cc", mech=14, reach="ranged", pri=5 },           -- Gouge
     -- Shaman
     [57994]  = { kind="interrupt", reach="ranged", pri=1 },             -- Wind Shear
-    [192058] = { kind="cc", mech=12, reach="ranged", pri=2 },           -- Capacitor Totem
+    [192058] = { kind="cc", mech=12, reach="ranged", pri=2, delayed=true },  -- Capacitor Totem
     -- Warlock
     [19647]  = { kind="interrupt", reach="ranged", pri=1 },             -- Spell Lock
     [212619] = { kind="interrupt", reach="ranged", pri=2 },             -- Call Felhunter

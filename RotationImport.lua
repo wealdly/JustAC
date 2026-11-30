@@ -77,6 +77,7 @@ local foreverTrees = {}   -- "WARRIOR_F" -> { default = "arms", arms = { st = ..
 local rankBase = {}       -- any rank's id -> rank 1 id
 local rankChain = {}      -- rank 1 id -> { rank1, rank2, ... } (learn order)
 local installed = {}      -- specKey -> tree key installed since the last invalidation
+local followingName   -- FollowingTreeName: string, false (none), nil (not read)
 local classAbilities = {} -- "WARRIOR_F" -> { [rank-1 id] = true } for every class ability
 local pushbackDamage = {}
 local directDamageEstimates = {}
@@ -351,17 +352,18 @@ function RotationImport.ClassAbilityIds()
     return classAbilities[CurrentSpecKey()]
 end
 
+--- The tree the player chose in Play Style, or nil for automatic (and off Forever).
+function RotationImport.GetChosenTree()
+    local specKey = CurrentSpecKey()
+    local trees = specKey and foreverTrees[specKey]
+    return trees and ChosenTree(trees, specKey) or nil
+end
+
 --- The Forever tree currently installed for this character, or nil (diagnostics).
 function RotationImport.GetForeverTree()
     local specKey = CurrentSpecKey()
     Rot(specKey)
     return specKey and installed[specKey] or nil
-end
-
---- Does this class have talent trees to choose between (Forever)? Cheap: no talent read.
-function RotationImport.HasPlayStyles()
-    local specKey = CurrentSpecKey()
-    return specKey ~= nil and foreverTrees[specKey] ~= nil
 end
 
 --- Everything the Play Style section shows, or nil off Forever:
@@ -399,6 +401,16 @@ function RotationImport.PlayStyleChoices()
              ruledOut = nameOf(ruledOut), bearForm = following == "feral_bear" }
 end
 
+--- The game's name for the tree followed now ("Arms"), or nil off Forever. Kept until the
+--- tree is re-picked (InvalidateLookup): the talent reads behind it are for panels, not builds.
+function RotationImport.FollowingTreeName()
+    if followingName == nil then
+        local styles = RotationImport.PlayStyleChoices()
+        followingName = (styles and styles.following) or false
+    end
+    return followingName or nil
+end
+
 --- Worn gear changed. Re-read it and re-pick the tree, but never during a fight: a shield
 --- swapped in combat would swap the whole list under the player, so the gear read then is the
 --- one from before the fight, and the change applies when it ends (JustAC calls this again
@@ -414,11 +426,15 @@ function RotationImport.OnGearChanged()
     return true
 end
 
---- A shapeshift happened. Only the Feral tree's cat / bear choice depends on form, so only
---- that flip re-picks. @return true when the installed list changed.
+--- A shapeshift happened. Only the bear list depends on form, and PickTree installs it in
+--- Bear Form whatever the tree, so entering or leaving Bear Form re-picks from any installed
+--- tree. @return true when the installed list changed.
 function RotationImport.OnFormChanged()
-    local key = installed[CurrentSpecKey() or ""]
-    if key ~= "feral" and key ~= "feral_bear" then return false end
+    local specKey = CurrentSpecKey()
+    local trees = specKey and foreverTrees[specKey]
+    if not (trees and trees.feral_bear) then return false end
+    local key = installed[specKey]
+    if not key then return false end   -- nothing installed yet: the next read picks with the form
     if (key == "feral_bear") == InBearForm() then return false end
     RotationImport.InvalidateLookup()
     return true
@@ -562,6 +578,24 @@ end
 --- knows/has talented (IsPlayerSpell is static -> secret-safe). nil if none.
 --- Diagnostic accessor: the runtime reaches entries through GetEntry instead.
 --- @param context string|nil - "st" (default) | "aoe"
+--- Does a top-level "known" condition of this entry fail? That is the spellbook, not the fight:
+--- it cannot clear until the list is read again, so the entry is left out, not shown as a wait
+--- that never ends (Fireball on the Frost list once Frostbolt is learned). Read as the queue's
+--- own gate reads it (SpellQueue GateVerdict): known as listed, or at any rank.
+local function BarredByKnown(e)
+    local gates = e.gates
+    if type(gates) ~= "table" or not (C_SpellBook and C_SpellBook.IsSpellKnown) then return false end
+    for i = 1, #gates do
+        local g = gates[i]
+        if type(g) == "table" and g.t == "known" and g.id then
+            local known = C_SpellBook.IsSpellKnown(g.id) and true or false
+            if not known then known = RotationImport.HighestKnownRank(g.id) ~= nil end
+            if (g.neg == true) == known then return true end
+        end
+    end
+    return false
+end
+
 function RotationImport.GetRotationGated(context)
     local list = EntriesFor(context)
     if not list then return nil end
@@ -570,7 +604,8 @@ function RotationImport.GetRotationGated(context)
         local e = list[i]
         -- Known at any rank: entries name rank 1, and a learned rank 2 (Rend, Heroic Strike at
         -- level 12) leaves rank 1 unknown to IsPlayerSpell, which hid the entry from probes.
-        if e and e.id and (not IsPlayerSpell or RotationImport.HighestKnownRank(e.id) ~= nil) then
+        if e and e.id and (not IsPlayerSpell or RotationImport.HighestKnownRank(e.id) ~= nil)
+           and not (IsPlayerSpell and BarredByKnown(e)) then
             n = n + 1
             out[n] = e
         end
@@ -727,6 +762,7 @@ function RotationImport.InvalidateLookup()
     -- ranks depend on which ranks are known.
     wipe(installed)
     wipe(insertableCache)
+    followingName = nil
 end
 
 --------------------------------------------------------------------------------

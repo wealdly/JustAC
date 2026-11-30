@@ -8,9 +8,8 @@
 -- forgot to declare) will NOT be in this list, so luacheck flags it. Do not add a
 -- name here just to silence a warning without confirming the API really exists.
 --
--- Deliberately NOT whitelisted: C_Spell_GetSpellCooldown - it is a per-file local
--- in some files but referenced bare-global in UI/UIRenderer.lua (a dead branch).
--- Leaving it out keeps that latent issue visible.
+-- Deliberately NOT whitelisted: C_Spell_GetSpellCooldown - files that use it declare
+-- it as a local (UI/UIRenderer.lua does); a bare-global use would be a bug to flag.
 
 std = "lua51"
 max_line_length = false

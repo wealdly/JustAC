@@ -129,19 +129,30 @@ local function WeaponEnchantHolds(slot, imbue)
     return (expiryMs / 1000) > RefreshWindow(), true
 end
 
+-- Does the off hand hold a WEAPON (classID 2)? Shields and frills take no imbue, stone or
+-- oil. GetItemInfoInstant is cache-free, so this never waits on an item query.
+local function OffHandIsWeapon()
+    local itemID = GetInventoryItemID and GetInventoryItemID("player", 17)
+    if not itemID then return false end
+    return select(6, C_Item.GetItemInfoInstant(itemID)) == 2
+end
+
+--- The weapon slot a stone or oil goes on next: the main hand (16) first, then the off hand
+--- (17) when it holds a weapon; nil when both hold one. A failed read counts as holding.
+function PrecombatEngine.WeaponEnchantSlot()
+    if not WeaponEnchantHolds(0) then return 16 end
+    if OffHandIsWeapon() and not WeaponEnchantHolds(1) then return 17 end
+    return nil
+end
+
 -- The off-hand imbue to offer, or nil. Blizzard routes the hands in SPELL DATA:
 -- Windfury's tooltip reads "main-hand", and Flametongue's is conditional on KNOWING
 -- Windfury ($?s33757[off-hand][]) - so when both are known (Enhancement), Flametongue
 -- IS the off-hand cast and a plain spell click applies to the right slot; no
--- slot-targeted macro needed. Offerable only when the off-hand holds a WEAPON
--- (classID 2): shields and frills can't take an imbue. GetItemInfoInstant is
--- cache-free, so this never waits on an item query.
+-- slot-targeted macro needed. Offerable only when the off-hand holds a weapon.
 local function OffHandImbue()
     if not (IsPlayerSpell(33757) and IsPlayerSpell(318038)) then return nil end
-    local itemID = GetInventoryItemID and GetInventoryItemID("player", 17)
-    if not itemID then return nil end
-    local classID = select(6, C_Item.GetItemInfoInstant(itemID))
-    if classID ~= 2 then return nil end
+    if not OffHandIsWeapon() then return nil end
     return 318038
 end
 
@@ -149,33 +160,45 @@ end
 -- already inside the refresh window. Iterates the player's helpful auras (usually < 40),
 -- so cost is independent of how big the set is - which matters because the food set can
 -- hold a few hundred Well Fed buff ids.
-local function HasAnyAura(buffSet)
+-- `shared` (optional) carries one read of the list across the categories of a single scan:
+-- { read = true once filled, auras =, known = }.
+local ScanAuraSet   -- defined below
+local function HasAnyAura(buffSet, shared)
     if not buffSet then return true, false end
-    local auras, known = SafeAuraList("player", "HELPFUL")
+    local auras, known
+    if shared and shared.read then
+        auras, known = shared.auras, shared.known
+    else
+        auras, known = SafeAuraList("player", "HELPFUL")
+        if shared then shared.read, shared.auras, shared.known = true, auras, known end
+    end
     if not known then return true, false end
-    local ok, found, uncertain = pcall(function()
-        local unsure = false
-        for i = 1, #auras do
-            local aura = auras[i]
-            if IsSecret(aura) then
-                unsure = true
-            else
-                local spellId = aura and aura.spellId
-                if spellId == nil or IsSecret(spellId) then
-                    unsure = true
-                elseif buffSet[spellId] then
-                    local lapsing = IsLapsing(aura)
-                    if not lapsing then return true, false end
-                end
-            end
-        end
-        return false, unsure
-    end)
+    local ok, found, uncertain = pcall(ScanAuraSet, auras, buffSet)
     if not ok then
         ReportAuraReadError("HELPFUL aura fields", found)
         return true, false
     end
     return found or uncertain, not uncertain
+end
+
+-- HasAnyAura's walk of the list, run under pcall: found, unsure.
+function ScanAuraSet(auras, buffSet)
+    local unsure = false
+    for i = 1, #auras do
+        local aura = auras[i]
+        if IsSecret(aura) then
+            unsure = true
+        else
+            local spellId = aura and aura.spellId
+            if spellId == nil or IsSecret(spellId) then
+                unsure = true
+            elseif buffSet[spellId] then
+                local lapsing = IsLapsing(aura)
+                if not lapsing then return true, false end
+            end
+        end
+    end
+    return false, unsure
 end
 
 -- The known weapon preparation in preference order (Shaman imbues or Paladin rites).
@@ -230,7 +253,9 @@ end
 
 --- Is the buff category already satisfied? Weapon enchant is read off the weapon (temp
 --- enchant); every other category from the player's auras. Out of combat only.
-function PrecombatEngine.IsCategorySatisfied(category)
+--- `sharedAuras` (optional): HasAnyAura's one-read holder, for a caller scanning several
+--- categories at once.
+function PrecombatEngine.IsCategorySatisfied(category, sharedAuras)
     -- 12.0.7: in aura-restricted contexts (PvP instances - restriction is per-context,
     -- not per-combat) every aura reads as secret, so nothing can be verified. Report
     -- satisfied so we never nag someone to re-consume a buff they may already have.
@@ -240,10 +265,12 @@ function PrecombatEngine.IsCategorySatisfied(category)
     end
     if category == "weaponEnchant" then
         if GetTime() - enchantAppliedAt < ENCHANT_APPLY_GRACE then return true, true end
-        return WeaponEnchantHolds(0)
+        local holds, known = WeaponEnchantHolds(0)
+        if holds and OffHandIsWeapon() then holds, known = WeaponEnchantHolds(1) end
+        return holds, known
     end
     local set = SpellDB and SpellDB.GetPrecombatBuffSet and SpellDB.GetPrecombatBuffSet(category)
-    return HasAnyAura(set)
+    return HasAnyAura(set, sharedAuras)
 end
 
 --- Pre-combat buffs the player is missing AND can fix right now:
@@ -253,24 +280,31 @@ end
 --- `settings` (optional), keyed by category:
 ---   settings[category] = false             -> category disabled
 ---   settings[category] = "haste"/"crit"/…  -> stat preference for the best-owned pick
+local missingScanAuras = {}   -- the player's HELPFUL list, read at most once per scan
 function PrecombatEngine.GetMissingBuffs(settings)
     local out = {}
     if InCombatLockdown() then return out end
     if not SpellDB or not SpellDB.GetPrecombatBuffCategories then return out end
+    missingScanAuras.read, missingScanAuras.auras, missingScanAuras.known = nil, nil, nil
     for _, category in ipairs(SpellDB.GetPrecombatBuffCategories()) do
         -- An imbue-using class (Enhancement shaman) fills the main-hand enchant slot with its
         -- weapon imbue, so never suggest a weapon oil for it - the imbue is offered instead by
         -- GetMissingClassBuffs (and an oil would just overwrite the imbue anyway).
         local skip = category == "weaponEnchant" and KnownWeaponImbue() ~= nil
         local pref = settings and settings[category]
-        if not skip and pref ~= false and not PrecombatEngine.IsCategorySatisfied(category) then
+        if not skip and pref ~= false
+           and not PrecombatEngine.IsCategorySatisfied(category, missingScanAuras) then
+            local weaponSlot
+            if category == "weaponEnchant" then weaponSlot = PrecombatEngine.WeaponEnchantSlot() end
             local entry = SpellDB.GetBestOwnedBuff(category,
-                type(pref) == "string" and pref or nil)
+                type(pref) == "string" and pref or nil, weaponSlot)
             if entry then
                 out[#out + 1] = { category = category, entry = entry }
             end
         end
     end
+    -- Do not hold the aura tables past the scan.
+    missingScanAuras.read, missingScanAuras.auras, missingScanAuras.known = nil, nil, nil
     return out
 end
 
@@ -357,6 +391,47 @@ function PrecombatEngine.AddRecoveryItems(out, recoveryManaPct, settings)
     end
 end
 
+-- Restock: once the bags hold fewer than RESTOCK_MIN usable conjured food / drink, offer the
+-- known spell that creates more (SpellDB.GetRecoveryConjure; data-keyed, empty on retail)
+-- and keep offering it until they hold RESTOCK_MAX, so the free item is there when it is
+-- needed; bought food and drink do not count. A low rank makes a few per cast: the gap
+-- between the two keeps one drink from bringing the offer straight back. Preparation, so no health or
+-- mana threshold; the same standing gates as the eat / drink reminder, since the cast would
+-- stand the player up. Each kind follows its recovery setting. Leads the list.
+local RESTOCK_MIN, RESTOCK_MAX = 4, 8
+local restocking = {}   -- [kind] = true from below RESTOCK_MIN until RESTOCK_MAX is reached
+local CONJURE_KINDS = { { "drink", "manaRecovery" }, { "food", "healthRecovery" } }
+function PrecombatEngine.AddRecoveryConjures(out, settings)
+    if not (SpellDB and SpellDB.GetRecoveryConjure and SpellDB.GetConjuredRecoveryCount) then return end
+    if InCombatLockdown() or (IsMounted and IsMounted()) then return end
+    local conjures
+    for i = 1, #CONJURE_KINDS do
+        local kind, category = CONJURE_KINDS[i][1], CONJURE_KINDS[i][2]
+        local count = SpellDB.GetConjuredRecoveryCount(kind)
+        if count < RESTOCK_MIN then
+            restocking[kind] = true
+        elseif count >= RESTOCK_MAX then
+            restocking[kind] = nil
+        end
+        if restocking[kind] and PrecombatEngine.IsRecoveryEnabled(settings, category) then
+            local spellID = SpellDB.GetRecoveryConjure(kind)
+            if spellID then
+                conjures = conjures or {}
+                conjures[#conjures + 1] = spellID
+            end
+        end
+    end
+    if not conjures then return end
+    -- Asked only once something would be offered: dead and eating reads cost aura calls.
+    local dead = UnitIsDeadOrGhost("player")
+    if (issecretvalue and issecretvalue(dead)) or dead then return end
+    if SpellDB.GetActiveEatingAura then
+        local eating, eatingKnown = SpellDB.GetActiveEatingAura()
+        if not eatingKnown or eating then return end
+    end
+    for i = 1, #conjures do out[#out + 1] = conjures[i] end
+end
+
 --- Drop the cache so the next query recomputes immediately (call on options changes).
 local preparationAuraCache = {}
 local targetDebuffIDs = {}
@@ -372,7 +447,10 @@ end
 function PrecombatEngine.ClearCache()
     cachedItemsAt = -1
     cachedClassBuffsAt = -1
-    wipe(preparationAuraCache)
+    -- Records are reused (PreparationAuraActive): stale both reads, drop the aura table.
+    for _, record in pairs(preparationAuraCache) do
+        record.at, record.trackedAt, record.aura = nil, nil, nil
+    end
     PrecombatEngine.InvalidateTargetDebuffs()
 end
 
@@ -746,27 +824,44 @@ local function PreparationReady(spellID)
         and BlizzardAPI.IsSpellReady and BlizzardAPI.IsSpellReady(spellID) == true
 end
 
+local maintenanceTracker   -- loads after this file: looked up on first use, then kept
+
 local function PreparationAuraActive(group)
+    local now = GetTime()
+    local cached = preparationAuraCache[group]
+    if not cached then
+        cached = {}
+        preparationAuraCache[group] = cached
+    end
     -- Shared viewer records can represent every alternative (Forever's Seals).
     -- Read live, before the aura cache, so consumption/hidden viewers release the signal.
+    -- Once per GetTime(): one queue build asks several times. ClearCache (every player
+    -- aura event) drops this answer with the rest.
     local trackedActive = false
     if not group.form then
-        local tracker = LibStub("JustAC-MaintenanceTracker", true)
-        if tracker and tracker.IsTrackedAuraActive then
-            for _, member in ipairs(group.group) do
-                if SafeAuraCall(tracker.IsTrackedAuraActive, "IsTrackedAuraActive", member) == true then
-                    trackedActive = true
-                    break
+        if cached.trackedAt == now then
+            trackedActive = cached.tracked
+        else
+            local tracker = maintenanceTracker
+            if not tracker then
+                tracker = LibStub("JustAC-MaintenanceTracker", true)
+                maintenanceTracker = tracker
+            end
+            if tracker and tracker.IsTrackedAuraActive then
+                for _, member in ipairs(group.group) do
+                    if SafeAuraCall(tracker.IsTrackedAuraActive, "IsTrackedAuraActive", member) == true then
+                        trackedActive = true
+                        break
+                    end
                 end
             end
+            cached.trackedAt, cached.tracked = now, trackedActive
         end
     end
     if trackedActive and InCombatLockdown() then return true end
     -- Shared by queue filtering and glow selection; aura events invalidate the cache.
     -- Use current guarded reads, not cast/expiry estimates: seals can be consumed early.
-    local now = GetTime()
-    local cached = preparationAuraCache[group]
-    if cached and now - cached.at < 0.25 then
+    if cached.at and now - cached.at < 0.25 then
         return trackedActive or cached.active, cached.aura, cached.auraID
     end
     local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
@@ -779,7 +874,7 @@ local function PreparationAuraActive(group)
         end
         if not known then active = nil end
     end
-    preparationAuraCache[group] = { at = now, active = active, aura = activeAura, auraID = activeAuraID }
+    cached.at, cached.active, cached.aura, cached.auraID = now, active, activeAura, activeAuraID
     return trackedActive or active, activeAura, activeAuraID
 end
 
@@ -882,6 +977,8 @@ local function StealthSpecMatches(entry)
     return C_SpecializationInfo.GetSpecialization() == entry.spec
 end
 PrecombatEngine.STEALTH_REMINDER = STEALTH_REMINDER
+-- Exported so the Stealth Reminder options gate shows the toggle exactly when this runs.
+PrecombatEngine.StealthSpecMatches = StealthSpecMatches
 
 --- The player's stealth, when it is worth reminding about: known, not already stealthed, and
 --- not in a state where stealthing makes no sense (mounted, flying, on a taxi, resting, in a
@@ -933,6 +1030,15 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- Cleared on RECOMPUTE only: an early return from the cache above must keep the value that
     -- produced that cache, or the cue would blink off for the rest of the cache window.
     PrecombatEngine.offeredTopoffHeal = nil
+    -- Restock first: until the bags hold food and drink, conjuring leads the list. The set
+    -- lets the bar place these ahead of everything else it shows.
+    PrecombatEngine.AddRecoveryConjures(out, settings)
+    local restock
+    for i = 1, #out do
+        restock = restock or {}
+        restock[out[i]] = true
+    end
+    PrecombatEngine.offeredRestock = restock
     local groups = (not InCombatLockdown()) and SpellDB and SpellDB.CLASS_MAINTAINED_BUFFS
     local class = groups and select(2, UnitClass("player"))
     groups = class and SpellDB.CLASS_MAINTAINED_BUFFS[class]
@@ -1058,10 +1164,11 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
                 -- copy is nowhere near lapsing.
                 -- latchedActive also blocks the party recast: the cast that just landed
                 -- covered the party too, and THEIR auras lag the same server beat.
-                local activeAuras = (grp.memberAuraIDs and grp.memberAuraIDs[active])
-                    or grp.auraIDs or grp.group
+                -- Allies are checked against the whole family, as the player is above: one
+                -- carrying the sibling member (the single-target rank beside the group
+                -- version) is buffed.
                 if not offered and not grp.preparation and grp.raidWide and not latchedActive
-                   and PartyMemberMissingBuff(active, activeAuras) then
+                   and PartyMemberMissingBuff(active, grp.auraIDs or grp.group) then
                     out[#out + 1] = KnownClassBuff(active)
                 end
             elseif groupKnown then

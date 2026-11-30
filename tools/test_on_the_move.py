@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
 """On the Move: while the player keeps moving in combat, pressable attacks castable on the move go
-ahead of what needs standing still. A sidestep does not flip the queue, custom lists and Retail's
-slot 1 keep their place. Loads the real SpellQueueMovement.lua.
+ahead of what needs standing still. A sidestep does not flip the queue; custom lists follow it too,
+Order Exact and Retail's slot 1 keep their place. Loads the real SpellQueueMovement.lua.
 
 Run: python tools/test_on_the_move.py
 """
@@ -84,7 +84,8 @@ def main():
     g.hasPick = False
 
     lua.execute("SQ._rotationIsCustom = true")
-    assert build(12) == base, "a custom list keeps its order"
+    assert build(12) == moved, "a custom list too: a cast that needs standing still cannot land"
+    assert build(12.1, None, {"contextOrder": "off"}) == base, "Order Exact keeps a custom list literal"
     lua.execute("SQ._rotationIsCustom = nil")
     build(20)
     assert build(21) == moved
@@ -105,7 +106,7 @@ def main():
     lua.execute("moving = secret")
     build(50)
     assert build(51) == base, "an unreadable movement read counts as standing"
-    print("On the Move: instants lead while moving, debounced; custom lists and the game's pick keep their place")
+    print("On the Move: instants lead while moving, debounced; custom lists included; the game's pick and exact order keep their place")
     return 0
 
 

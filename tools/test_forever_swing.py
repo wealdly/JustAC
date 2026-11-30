@@ -255,6 +255,24 @@ def main():
     at(420.5)
     lua.execute("ownCd[594] = { left = 1.065 }")
     check(ready(594) is False, "long after the shot the reading is the spell's own again")
+    # The queue's "soon" rescue still covers it: with the wand shot in progress the time until
+    # the next press is one GCD (SpellQueue._NextActWindow), and the 1.065s left ends inside it.
+    queue_src = (ROOT / "SpellQueue.lua").read_text(encoding="utf-8")
+    w_start = queue_src.index("local UNHASTED_GCD_SECONDS = 1.5")
+    w_end = queue_src.index("\nend\n", queue_src.index("function SpellQueue._NextActWindow(")) + len("\nend\n")
+    lua.execute("""
+        local BlizzardAPI = LibStub("JustAC-BlizzardAPI")
+        BlizzardAPI.GetGCDLength = function() return nil end
+        BlizzardAPI.GetGCDRemaining = function() return 0 end
+        local UnitCastingInfo = function() return nil end
+        local SpellQueue = {}
+    """ + queue_src[w_start:w_end] + """
+        NextActWindow = SpellQueue._NextActWindow
+    """)
+    window = lua.eval("NextActWindow(594, 420.5)")
+    check(window == 1.5, f"wand shot in progress: the window is one GCD, got {window}")
+    check(B.CooldownEndsWithin(594, window) is True,
+          "Shadow Word: Pain keeps its place under the shot's lockout")
 
     lua.execute("""
         inCombat=false
@@ -329,6 +347,84 @@ def main():
     lua.execute("function UnitCanAttack() error('target hostility denied') end")
     g.Fire("PLAYER_SWING", 2.0, 0)
     check(B.GetMeleeActivityTime() is None and g.errors == before + 1, "denied target validity is reported and unknown")
+
+    # A fight that ends with Slice and Dice still running: the sheet then shows the buffed
+    # speed, which is not taken for the base (the next pull would read the buff as down).
+    lua.execute("""
+        attackSpeed = 2.0
+        function UnitAttackSpeed() return attackSpeed, nil, 2 end
+        timers = {}
+        C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+        inCombat, aurasSecret = false, true
+    """)
+    at(700); g.Fire("PLAYER_ENTERING_WORLD")
+    g.inCombat = True
+    at(701); B.NoteOwnCast(6774)
+    at(702); g.Fire("PLAYER_SWING", 1.6, 0)
+    check(B.IsBuffWindowActive(5171, 6) is True, "Slice and Dice up by its swings")
+    g.inCombat = False
+    g.attackSpeed = 1.6
+    at(705); g.Fire("PLAYER_REGEN_ENABLED")
+    g.inCombat = True
+    at(706); g.Fire("PLAYER_SWING", 1.6, 0)
+    at(706.1)
+    check(abs(B.GetSwingHaste(0) - 1.25) < 1e-9, "combat end under the buff keeps the clean base")
+    check(B.IsBuffWindowActive(5171, 6) is True, "chained pull: the buff still reads up")
+    check(lua.eval("#timers") == 0, "a kept base needs no further read")
+    # Out of combat the aura reads plainly: once it is gone the base follows the sheet again.
+    g.inCombat = False
+    g.aurasSecret = False
+    g.attackSpeed = 2.2
+    at(710); g.Fire("UNIT_ATTACK_SPEED")
+    g.Fire("PLAYER_SWING", 2.2, 0)
+    check(abs(B.GetSwingHaste(0) - 1.0) < 1e-9, "a plainly absent buff lets the base be read")
+    # The buff plainly on the player with no cast of ours remembered (after a reload): held.
+    lua.execute("auras[5171] = { auraInstanceID = 7 }")
+    g.attackSpeed = 1.7
+    at(800); g.Fire("UNIT_ATTACK_SPEED")
+    g.Fire("PLAYER_SWING", 2.2, 0)
+    check(abs(B.GetSwingHaste(0) - 1.0) < 1e-9, "a buff seen on the player holds the base")
+    # New gear under the buff: the old base belongs to other gear, so it is unknown until a
+    # clean read, which is asked for again.
+    g.Fire("PLAYER_EQUIPMENT_CHANGED")
+    g.Fire("PLAYER_SWING", 1.7, 0)
+    check(B.GetSwingHaste(0) is None and lua.eval("#timers") == 1,
+          "equipment change under the buff: base unknown, one re-read scheduled")
+    g.Fire("UNIT_ATTACK_SPEED")
+    check(lua.eval("#timers") == 1, "a pending re-read is not scheduled twice")
+    lua.execute("auras[5171] = nil; attackSpeed = 2.4; timers[1]()")
+    check(abs(B.GetSwingHaste(0) - 2.4 / 1.7) < 1e-9, "the re-read takes the base once the buff is gone")
+
+    # A weapon swapped in combat (1.8 to 2.7), the fight ending under Slice and Dice: the base
+    # read before the fight is the other weapon's, so it is unknown from the swap until a
+    # clean read, and the buff is judged by its cast window meanwhile.
+    lua.execute("timers = {}")
+    g.attackSpeed = 1.8
+    at(900); g.Fire("UNIT_ATTACK_SPEED")
+    g.inCombat, g.aurasSecret = True, True
+    g.Fire("PLAYER_SWING", 1.8, 0)
+    check(abs(B.GetSwingHaste(0) - 1.0) < 1e-9, "the first weapon's base")
+    g.attackSpeed = 2.7
+    at(901); g.Fire("PLAYER_EQUIPMENT_CHANGED")
+    g.Fire("PLAYER_SWING", 2.7, 0)
+    check(B.GetSwingHaste(0) is None, "a weapon swapped in combat: base unknown")
+    at(902); B.NoteOwnCast(6774)
+    at(903); g.Fire("PLAYER_SWING", 2.7 / 1.3, 0)
+    check(B.IsBuffWindowActive(5171, 6) is True, "the buff reads up by its cast, not the old weapon's base")
+    g.inCombat = False
+    g.attackSpeed = 2.7 / 1.3
+    at(905); g.Fire("PLAYER_REGEN_ENABLED")
+    check(lua.eval("#timers") == 1, "combat end under the buff after a swap: a clean read is asked for")
+    g.inCombat = True
+    at(906); g.Fire("PLAYER_SWING", 2.7 / 1.3, 0)
+    at(906.1)
+    check(B.GetSwingHaste(0) is None, "chained pull after the swap: no base from the other weapon")
+    check(B.IsBuffWindowActive(5171, 6) is True, "chained pull after the swap: the buff still reads up")
+    g.inCombat, g.aurasSecret = False, False
+    g.attackSpeed = 2.7
+    at(950); lua.execute("if timers[1] then timers[1]() end")
+    g.Fire("PLAYER_SWING", 2.7, 0)
+    check(abs(B.GetSwingHaste(0) - 1.0) < 1e-9, "the new weapon's base is read once the buff is gone")
 
     for why in bad:
         print("  FAIL", why)

@@ -92,6 +92,14 @@ local function PlainTargetGUID()
 end
 -- pendingCasts: array of { ids, time } awaiting an addedAura match.
 local pendingCasts = {}
+-- Target epoch: bumped on every target change. NoteCastSent stamps it (and the plain GUID,
+-- where there is one), so a cast that finishes after a swap is not recorded on the new
+-- target. A stamp older than any cast is ignored. Stamps are keyed by the cast's own GUID
+-- when the caller passes one (the same spell queued again on the new target then keeps its
+-- own stamp) and by spell id as well, the fallback when no cast GUID pairs the two events.
+local targetEpoch = 0
+local sentEpoch, sentGUID, sentAt, sentCast = {}, {}, {}, {}
+local SENT_MAX_AGE = 10
 
 --------------------------------------------------------------------------------
 -- Immunity learned per kind of creature (WoW Forever).
@@ -122,6 +130,16 @@ local currentNPC                 -- npc id of the current target, or nil
 local function NpcIdOf(guid)
     if type(guid) ~= "string" or not (BlizzardAPI and BlizzardAPI.NpcIDFromGUID) then return nil end
     return BlizzardAPI.NpcIDFromGUID(guid)
+end
+
+-- A target kept across a /reload fires no target-changed event, so the two locals would stay
+-- nil until the first swap or combat end. Read them where the record is first used: once from
+-- the per-build query (targetSynced), and at each tracked cast while still unknown.
+local targetSynced = false
+local function SyncTarget()
+    if currentGUID ~= nil then return end
+    currentGUID = PlainTargetGUID()
+    currentNPC = NpcIdOf(currentGUID)
 end
 
 --- The saved table (JustACGlobal.dotImmuneNPCs[npcID][base] = sightings) and its owner, or nil.
@@ -165,6 +183,10 @@ end
 
 --- Is this spell known not to work on the current target's kind of creature?
 local function NpcImmune(spellID)
+    if not targetSynced then
+        targetSynced = true
+        SyncTarget()
+    end
     if not currentNPC then return false end
     local session, db = sessionNpcImmune[currentNPC], ImmuneDB()
     local saved = db and db[currentNPC]
@@ -353,12 +375,64 @@ local function PrunePending(now)
     end
 end
 
+--- A cast GUID usable as a table key: a plain string, else nil.
+local function PlainCastGUID(castGUID)
+    if (issecretvalue and issecretvalue(castGUID)) or type(castGUID) ~= "string" then return nil end
+    return castGUID
+end
+
+local function ClearStamp(key)
+    sentEpoch[key], sentGUID[key], sentAt[key], sentCast[key] = nil, nil, nil, nil
+end
+
+--- The player's cast was sent (UNIT_SPELLCAST_SENT): remember which target it was started on.
+--- Stamped per spell, so the next spell queued behind a cast cannot overwrite its stamp, and
+--- per cast when castGUID is given, so the same spell queued again cannot either.
+function DotTracker.NoteCastSent(spellID, castGUID)
+    if spellID == nil or (issecretvalue and issecretvalue(spellID)) then return end
+    if not IsTrackedAura(spellID, true) then return end
+    SyncTarget()
+    local now = GetTime()
+    -- A failed or interrupted cast never claims its stamp: drop the ones past any cast.
+    for key, at in pairs(sentAt) do
+        if now - at > SENT_MAX_AGE then ClearStamp(key) end
+    end
+    castGUID = PlainCastGUID(castGUID)
+    sentEpoch[spellID], sentGUID[spellID], sentAt[spellID], sentCast[spellID] = targetEpoch, currentGUID, now, castGUID
+    if castGUID then
+        sentEpoch[castGUID], sentGUID[castGUID], sentAt[castGUID] = targetEpoch, currentGUID, now
+    end
+end
+
 --- Record a tracked aura application on the current target. Arms a bounded estimate
 --- and queues the cast for the aura-instance bridge; entry policy decides suppression.
 --- Called from UNIT_SPELLCAST_SUCCEEDED (player): in combat, and on Forever out of combat too (the pull).
-function DotTracker.OnCastSucceeded(spellID)
+--- castGUID (optional) picks this cast's own stamp; without one the spell's latest stamp is used.
+function DotTracker.OnCastSucceeded(spellID, castGUID)
     if not spellID or not IsTrackedAura(spellID, true) then return end
+    -- Started on another target (the swap came mid-cast): it landed there, not here. Nothing
+    -- is recorded, so this target stays unknown rather than reading a DoT it never got. With
+    -- no stamp (an instant, or no sent event) the cast is recorded as before.
+    castGUID = PlainCastGUID(castGUID)
+    local key = spellID
+    if castGUID and sentEpoch[castGUID] then key = castGUID end
+    local stampEpoch, stampGUID, stampAt = sentEpoch[key], sentGUID[key], sentAt[key]
+    if stampEpoch then
+        -- The other copy of this same cast goes with it; a later cast's per-spell copy stays.
+        local twin = sentCast[spellID]
+        if key == spellID then
+            if twin then ClearStamp(twin) end
+        elseif twin == castGUID then
+            ClearStamp(spellID)
+        end
+        ClearStamp(key)
+        if stampEpoch ~= targetEpoch and GetTime() - stampAt <= SENT_MAX_AGE
+           and not (stampGUID ~= nil and stampGUID == currentGUID) then
+            return
+        end
+    end
     if not UnitExists("target") then return end
+    SyncTarget()
     local now = GetTime()
 
     -- Refresh (pandemic) point: un-sink this long before the estimated expiry so
@@ -399,6 +473,8 @@ function DotTracker.OnCastSucceeded(spellID)
         e.expiry = now + (dur or FALLBACK_WINDOW)
         e.pandemicPoint, e.lead = pandemicPoint, lead
         e.castAt, e.cdmSeen = now, nil
+        -- A fresh cast is judged afresh: an IMMUNE result for it sets the flag again.
+        e.immune = nil
         -- A fresh application after a confirmed drop must trust the window again:
         -- hadInstance means "confirmed since the last cast that found no instance",
         -- not "ever confirmed" (which sank the first application only).
@@ -656,10 +732,21 @@ local function EvaluateDot(spellID, diagnostic, observation, readCache)
     -- This query runs per rotation spell per build, so keeping it free when no DoT
     -- is active matters for non-DoT specs and between-target lulls.
     local e = EntryFor(spellID)
-    if e and e.immune then return true, "immune-policy" end
+    -- An IMMUNE result on this mob holds the DoT sunk. It is matched to our cast by timing
+    -- alone (it can be a pet's, another player's, or a passing shield), so like the learned
+    -- npc immunity below it gives way to the icon showing the DoT ticking, and a fresh cast
+    -- clears it (OnCastSucceeded) for the next result to judge again.
+    local immune = e ~= nil and e.immune == true
     -- Learned for this kind of creature. The icon read below still runs first: seeing the DoT
     -- on the target overrules what was learned, and forgets it.
     local knownImmune = NpcImmune(spellID)
+    -- Our own cast on this mob that drew no immune result in its window landed, so what was
+    -- learned is wrong: forgotten, as when the icon shows it ticking. Without this only the
+    -- Cooldown Manager or a readable aura instance could ever clear a false entry.
+    if knownImmune and e and e.castAt and not e.immune and GetTime() - e.castAt > BRIDGE_WINDOW then
+        ForgetNpcImmune(spellID)
+        knownImmune = false
+    end
     local tracked, trackedReason
     -- WoW Forever: a DoT the player tracks in the Cooldown Manager is read off Blizzard's own
     -- icon for the current target - it sees a dodge, a dispel and an early fall-off that cast
@@ -678,6 +765,10 @@ local function EvaluateDot(spellID, diagnostic, observation, readCache)
             trackedReason = "module-unavailable"
         end
         if tracked == true and e then e.cdmSeen = true end
+        if immune then
+            if tracked ~= true then return true, "immune-policy", tracked, trackedReason end
+            e.immune, immune = nil, false
+        end
         if knownImmune then
             if tracked ~= true then return true, "immune-known", tracked, trackedReason end
             ForgetNpcImmune(spellID)
@@ -704,6 +795,7 @@ local function EvaluateDot(spellID, diagnostic, observation, readCache)
         end
         if tracked ~= nil then return tracked, "cooldown-manager", tracked, trackedReason end
     end
+    if immune then return true, "immune-policy", tracked, trackedReason end
     if knownImmune then return true, "immune-known", tracked, trackedReason end
     if not e then return false, "untracked", tracked, trackedReason end
     local now = GetTime()
@@ -837,6 +929,24 @@ function DotTracker.GetOwnStacks(spellID)
     return e.stacks
 end
 
+--- Drop every aura instance binding and keep the cast timers. The game re-randomizes
+--- target aura instance ids at an encounter start; a DoT cast as the pull began must stay
+--- timed from its cast rather than be offered again. Parked targets are cleared too.
+local function ClearInstances(set)
+    for _, e in pairs(set) do
+        wipe(e.instances)
+        e.hadInstance = false
+    end
+end
+function DotTracker.FlushInstances()
+    ClearInstances(applied)
+    instanceToDot = {}
+    for _, saved in pairs(byTarget) do
+        ClearInstances(saved.applied)
+        saved.instanceToDot = {}
+    end
+end
+
 --- Drop all tracking. Called on target change (state is current-target only) and
 --- on leaving combat.
 function DotTracker.Reset()
@@ -845,6 +955,7 @@ function DotTracker.Reset()
     wipe(pendingCasts)
     lastCast, lastMissAt, currentGUID = nil, nil, PlainTargetGUID()
     currentNPC = NpcIdOf(currentGUID)
+    targetSynced = true
 end
 
 --- What has been learned about creature immunity (/jac inspect immunedb): how many npc ids
@@ -885,6 +996,8 @@ function DotTracker.OnTargetChanged()
     end
     wipe(pendingCasts)
     lastCast, lastMissAt = nil, nil
+    targetEpoch = targetEpoch + 1
+    targetSynced = true
     currentGUID = PlainTargetGUID()
     currentNPC = NpcIdOf(currentGUID)
     local saved = currentGUID and byTarget[currentGUID]

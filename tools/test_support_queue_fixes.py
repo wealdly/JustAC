@@ -146,7 +146,6 @@ def test_generated_member_aura_mappings():
         B.GetWeaponEnhancementInfo = function() return true, 3600000 end
         SpellDB = LibStub("JustAC-SpellDB")
         SpellDB.GetActiveEatingAura = function() return nil, true end
-        SpellDB.GetKnownTopoffHeal = function() return nil end
         SpellDB.RECUPERATE = nil
         local P = LibStub("JustAC-PrecombatEngine")
         function Query()
@@ -220,7 +219,6 @@ def test_legacy_retail_groups():
             { group = { 11, 12 }, default = 11, auraIDs = { 901 } },
             { group = { 21 }, default = 21, auraIDs = { 902 } },
         } }
-        S.GetKnownTopoffHeal = function() return nil end
         S.RECUPERATE, S.RECUPERATE_AURA = 1231411, 1231418
         local P = LibStub("JustAC-PrecombatEngine")
         function QueryLegacy()

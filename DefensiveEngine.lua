@@ -75,6 +75,7 @@ local function PushEntry(results, spellID, isItem, isProcced, unusable, noResour
     e.unusable, e.noResources = unusable, noResources
     e.precombat, e.topoff = precombat, topoff
     e.waiting, e.storedID = nil, nil
+    e.called, e.waitPlaceholder = nil, nil
     results[#results + 1] = e
     return e
 end
@@ -208,7 +209,7 @@ local function ApplyOverlayQueue(addon, npoQueue)
     if #npoQueue > 0 then
         UINameplateOverlay.RenderDefensives(addon, npoQueue)
     else
-        UINameplateOverlay.HideDefensiveIcons()
+        UINameplateOverlay.HideDefensiveIcons(addon)
     end
 end
 
@@ -361,6 +362,7 @@ ResolveHealthState = function()
     end
     return isLow
 end
+DefensiveEngine._ResolveHealthState = function() return ResolveHealthState() end   -- tests
 
 
 --------------------------------------------------------------------------------
@@ -613,6 +615,24 @@ local function FillExclusions(set, dpsQueue, count, shown)
     end
 end
 
+--- Pet rez joins after the build has decided on a WAIT. Getting the pet back is a press
+--- the cluster wants made, so it takes the WAIT's slot instead of trailing behind it. Only
+--- a rez that can be cast now does: one out of mana or cooling down trails the WAIT,
+--- uncalled, like any other entry that is not live.
+local function PetRezReplacesWait(queue, before)
+    if #queue <= before then return end
+    local rez = queue[#queue]
+    if not (queue[1] and queue[1].waitPlaceholder) then return end
+    if rez.unusable then
+        rez.called = false
+        return
+    end
+    queue[#queue] = nil
+    rez.called = true
+    entryPool[#entryPool + 1] = queue[1]
+    queue[1] = rez
+end
+
 function DefensiveEngine.OnHealthChanged(addon, event, unit)
     if addon.isDisabledMode then return end
     if unit ~= "player" and unit ~= "pet" then return end
@@ -653,12 +673,17 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
     -- frame rate instead of the 0.1s cadence the throttle promises. Returns false
     -- so the update loop keeps its dirty flag and retries next tick instead of
     -- treating the skipped rebuild as done.
+    local needsDefensives = (def and def.enabled) or (overlayActive and npo.showDefensives)
     local now = GetTime()
-    if now - lastHealthUpdate < HEALTH_UPDATE_THROTTLE then return false end
+    if now - lastHealthUpdate < HEALTH_UPDATE_THROTTLE then
+        -- An event or options call has no dirty flag of its own to keep, so ask for the retry.
+        -- Bars only: they were updated above and there is no rebuild to retry.
+        if needsDefensives and addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
+        return false
+    end
     lastHealthUpdate = now
 
     -- Skip queue work if neither path needs it
-    local needsDefensives = (def and def.enabled) or (overlayActive and npo.showDefensives)
     if not needsDefensives then return end
 
     -- Health state - computed once, shared by main panel and overlay paths
@@ -683,7 +708,10 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
     local mainDM = profile.displayMode or "queue"
     FillExclusions(dpsQueueExclusions, dpsQueue, profile.maxIcons or 4,
         mainDM ~= "disabled" and mainDM ~= "overlay" and not BlizzardAPI.HiddenInContent(profile.hideIn))
-    FillExclusions(overlayExclusions, dpsQueue, profile.maxIcons or 4,
+    -- The overlay draws its own number of damage icons (UINameplateOverlay: at most 7).
+    local overlayCount = 0
+    if npo then overlayCount = math_min(npo.maxIcons or 3, 7) end
+    FillExclusions(overlayExclusions, dpsQueue, overlayCount,
         overlayActive and not BlizzardAPI.HiddenInContent(npo.hideIn))
 
     -- The tank maintenance slot renders INSIDE the defensive cluster, so an ability shown
@@ -710,7 +738,9 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         -- Pet rez/summon fills a spare slot after configured defensives; never displaces them.
         -- Cap at one icon: getting the pet back is a single action, not a queue.
         if petNeedsRez and petCombatPriority and #defensiveQueue < maxIcons then
+            local before = #defensiveQueue
             AppendUsableSpells(addon, defensiveQueue, DefensiveEngine.GetClassSpellList(addon, "petRezSpells"), #defensiveQueue + 1, mainAddedSet, true)
+            PetRezReplacesWait(defensiveQueue, before)
         end
 
         -- (Pet heals are rendered by the Sustain slot now - see the note above.)
@@ -732,7 +762,9 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         -- now, on both surfaces - the overlay has its own maintenance icon and renders through
         -- the same RenderMaintenanceSlot, so it picks the cue up without a second code path.
         if petNeedsRez and petCombatPriority and #npoQueue < npoMaxIcons then
+            local before = #npoQueue
             AppendUsableSpells(addon, npoQueue, DefensiveEngine.GetClassSpellList(addon, "petRezSpells"), #npoQueue + 1, npoAddedSet, true)
+            PetRezReplacesWait(npoQueue, before)
         end
 
         ApplyOverlayQueue(addon, npoQueue)
@@ -799,12 +831,24 @@ end
 -- secret read hides the button (including the target's own existence, secret in instances).
 --------------------------------------------------------------------------------
 local threatBases   -- role -> sorted rank-1 ids, built once from the data
+local threatImport  -- RotationImport, looked up once (this runs every render for the button)
+
+local function ThreatImport()
+    if not threatImport then threatImport = LibStub("JustAC-RotationImport", true) end
+    return threatImport
+end
+
+--- A spell's rank-1 id, or the id itself where ranks are unknown.
+local function RankBaseOf(id)
+    local RI = ThreatImport()
+    return (RI and RI.RankBase and RI.RankBase(id)) or id
+end
 
 local function ThreatBases(role)
     if not threatBases then
         threatBases = {}
         local roles = SpellDB and SpellDB.FOREVER_THREAT_ROLES
-        local RI = LibStub("JustAC-RotationImport", true)
+        local RI = ThreatImport()
         -- Higher order first (SpellDB.GetThreatOrder, the best value any rank has), then id.
         local seen, best = {}, {}
         for id, r in pairs(roles or {}) do
@@ -840,7 +884,7 @@ end
 --- order: one in range if there is one, else the first that is out of range, so the button
 --- still shows (its hotkey red, like the interrupt) and you can close the distance.
 local function ThreatSpell(role)
-    local RI = LibStub("JustAC-RotationImport", true)
+    local RI = ThreatImport()
     local bases = ThreatBases(role)
     if not bases then return nil end
     local outOfRange
@@ -889,15 +933,17 @@ end
 --- yards, Stoneclaw Totem 8), then the nameplate count. The nameplates cannot
 --- say how far each loose enemy is, so the target in reach stands in for "the pack is on you";
 --- an inference, and unknown distance offers nothing.
+--- @return number|nil spell - the group taunt to press, nil when none is wanted
 local function WantsGroupTaunt()
     local spell = ThreatSpell("groupTaunt")
     local reach = spell and SpellDB.GetAreaRadius(spell)
-    if not reach or SpellDB.IsTargetWithin(reach) ~= true then return false end
-    return HasLoosePack()
+    if not reach or SpellDB.IsTargetWithin(reach) ~= true then return nil end
+    if not HasLoosePack() then return nil end
+    return spell
 end
 
---- The threat role wanted on the target right now: "drop", "taunt", "groupTaunt", "boost", or nil.
-function DefensiveEngine.WantedThreatRole()
+--- The wanted threat role, and its spell when choosing the role already resolved it.
+local function WantedRole()
     if PlainRead(UnitExists, "target") ~= true or PlainRead(UnitCanAttack, "player", "target") ~= true then
         return nil
     end
@@ -913,7 +959,8 @@ function DefensiveEngine.WantedThreatRole()
         if state >= 1 then return "drop" end
         return nil
     end
-    if WantsGroupTaunt() then return "groupTaunt" end
+    local groupTaunt = WantsGroupTaunt()
+    if groupTaunt then return "groupTaunt", groupTaunt end
     local tanking = PlainRead(UnitDetailedThreatSituation, "player", "target")
     if tanking == false then return "taunt" end
     if tanking == true then
@@ -923,14 +970,20 @@ function DefensiveEngine.WantedThreatRole()
     return nil
 end
 
+--- The threat role wanted on the target right now: "drop", "taunt", "groupTaunt", "boost", or nil.
+function DefensiveEngine.WantedThreatRole()
+    return (WantedRole())
+end
+
 --- The Threat button's press (the spell for WantedThreatRole), or nil while nothing about
 --- threat needs a press, the button is off, or it is out of combat.
 function DefensiveEngine.GetThreatCue(profile, inCombat)
     if not (inCombat and profile and profile.defensives and profile.defensives.threatCues == true) then
         return nil
     end
-    local role = DefensiveEngine.WantedThreatRole()
-    return role and ThreatSpell(role) or nil
+    local role, spell = WantedRole()
+    if not role then return nil end
+    return spell or ThreatSpell(role)
 end
 
 -- A pure heal over time (SpellDB.GetPureHotDuration: Renew, Rejuvenation) is held the same
@@ -963,8 +1016,9 @@ end
 
 -- A debuff that weakens the enemy (Demoralizing Shout, Hex of Weakness) is held like a heal
 -- over time: from your own confirmed cast, for its duration, since the enemy's debuffs are
--- unreadable in combat. Whoever it was cast on. A new target (OnTargetChanged) drops a
--- single-target one; an area one (radius) stays held when the new target is within its
+-- unreadable in combat. Whoever it was cast on. While it runs, a Cooldown Manager icon that
+-- tracks it decides for the current target (EnemyIconSays). Without one, a new target drops
+-- a single-target one, and an area one (radius) stays held when the new target is within its
 -- radius, decided at the first read after the change (HeldLockoutEntry).
 local enemyHoldOf, enemyHoldByBase = {}, {}
 local function EnemyHoldEntry(spellID)
@@ -996,8 +1050,9 @@ local function LockoutEntry(spellID)
 end
 
 --- UNIT_SPELLCAST_SENT for the player: arm the hold when a lockout spell targets the player.
+--- A SENT that arms nothing leaves an armed cast alone (an off-global press can land between
+--- a cast's SENT and its SUCCEEDED); SUCCEEDED matches by castGUID, so a stale pair starts nothing.
 function DefensiveEngine.NoteSpellcastSent(targetName, castGUID, spellID)
-    pendingSelfLockout.guid, pendingSelfLockout.entry = nil, nil
     spellID, castGUID = Unsecret(spellID), Unsecret(castGUID)
     if type(spellID) ~= "number" or castGUID == nil then return end
     local entry = LockoutEntry(spellID)
@@ -1027,27 +1082,44 @@ function DefensiveEngine.NoteSpellcastSucceeded(castGUID)
     pendingSelfLockout.guid, pendingSelfLockout.entry = nil, nil
     selfLockedUntil[entry.aura] = GetTime() + entry.dur
     entry.seenTicking, entry.readAt = nil, nil
+    entry.castTarget, entry.recheck = true, nil
     if AuraClock then AuraClock.Touch() end
     return true
+end
+
+--- The Cooldown Manager's plain answer for a held entry's aura: true / false, nil when it does
+--- not answer. Read once per tick (the queue build and the icon's clock both ask), and an icon
+--- that has shown the aura since our cast is remembered (entry.seenTicking).
+local function ReadIcon(entry, now)
+    if entry.readAt == now then return entry.iconActive end
+    entry.readAt, entry.iconActive = now, nil
+    if not (MaintenanceTracker and MaintenanceTracker.IsTrackedAuraActive) then return nil end
+    local ok, active = pcall(MaintenanceTracker.IsTrackedAuraActive, entry.aura)
+    if not ok then return nil end
+    active = Unsecret(active)
+    if active == true then entry.seenTicking = true end
+    if active == true or active == false then entry.iconActive = active end
+    return entry.iconActive
 end
 
 --- Has a held heal over time ended early (dispelled, cancelled)? Only the Cooldown Manager
 --- can say, and only as a change: its icon showed the heal ticking since our cast and now
 --- shows it gone. An icon that never showed it, or does not answer, ends nothing.
 local function HotEndedEarly(entry, now)
-    if not (MaintenanceTracker and MaintenanceTracker.IsTrackedAuraActive) then return false end
-    -- One icon read per tick: the queue build and the icon's clock both ask.
-    if entry.readAt == now then return entry.endedEarly end
-    entry.readAt, entry.endedEarly = now, false
-    local ok, active = pcall(MaintenanceTracker.IsTrackedAuraActive, entry.aura)
-    if not ok then return false end
-    active = Unsecret(active)
-    if active == true then
-        entry.seenTicking = true
-    elseif active == false and entry.seenTicking then
-        entry.endedEarly = true
-    end
-    return entry.endedEarly
+    return ReadIcon(entry, now) == false and entry.seenTicking == true
+end
+
+--- Does the Cooldown Manager show our held enemy debuff on the current target? Its tracked
+--- icon follows the current target (measured 2026-11-24, grouped dungeon: it went out as a
+--- target died, and on each switch read one steady answer that a press then confirmed).
+--- true / false while it answers; nil when it does not (not tracked, viewer hidden), and
+--- false is nil on the cast's own target until the icon has shown the debuff there, since
+--- the icon trails the cast.
+local function EnemyIconSays(entry, now)
+    local active = ReadIcon(entry, now)
+    if active == true then return true end
+    if active == false and (entry.seenTicking or not entry.castTarget) then return false end
+    return nil
 end
 
 --- The lockout entry holding this spell (any rank) right now, or nil.
@@ -1065,13 +1137,27 @@ local function HeldLockoutEntry(spellID)
     if not next(selfLockedUntil) then return nil end
     local entry = LockoutEntry(spellID)
     if not entry or entry.applyOnly or selfLockedUntil[entry.aura] == nil then return nil end
-    -- An area debuff after a target change: inferred on the new target only while it stands
-    -- within the debuff's radius (the cast reached every enemy that close). Farther, or a
-    -- range nothing settles, offers it again. An inference: an enemy that walked in after the
-    -- cast is taken as covered, and is covered again by the next cast when the hold ends.
+    -- Our enemy debuff while its clock runs: the Cooldown Manager's icon, when it answers,
+    -- decides for the current target. Shown holds it; not shown offers it, and the clock is
+    -- kept for a target that still has it. A silent icon leaves it to the inference below.
+    if entry.enemy then
+        local says = EnemyIconSays(entry, now)
+        if says == true then
+            entry.recheck = nil
+            return entry
+        elseif says == false then
+            return nil
+        end
+    end
+    -- After a target change, with no icon answer: an area debuff is inferred on the new target
+    -- only while it stands within the debuff's radius (the cast reached every enemy that
+    -- close). Farther, a range nothing settles, or a single-target debuff offers it again. An
+    -- inference: an enemy that walked in after the cast is taken as covered, and is covered
+    -- again by the next cast when the hold ends.
     if entry.recheck then
         entry.recheck = nil
-        if not (SpellDB.IsTargetWithin and SpellDB.IsTargetWithin(entry.radius) == true) then
+        if not (entry.radius and SpellDB.IsTargetWithin
+                and SpellDB.IsTargetWithin(entry.radius) == true) then
             selfLockedUntil[entry.aura] = nil
             if AuraClock then AuraClock.Touch() end
             return nil
@@ -1085,21 +1171,20 @@ local function HeldLockoutEntry(spellID)
     return entry
 end
 
---- A new target: a single-target debuff held on the last one says nothing about this one. An
---- area one is checked against the new target's distance at the next read (the range read
---- here could still describe the old target).
+--- A new target: an enemy debuff held on the last one is decided again at the next read, by
+--- the Cooldown Manager's icon when it answers, else by the new target's distance for an area
+--- debuff (the range read here could still describe the old target). A single-target one
+--- with no icon answer says nothing about this target and is offered again.
 function DefensiveEngine.OnTargetChanged()
-    local dropped = false
+    local changed = false
     for aura, entry in pairs(enemyHoldByBase) do
         if selfLockedUntil[aura] then
-            if entry.radius then
-                entry.recheck = true
-            else
-                selfLockedUntil[aura], dropped = nil, true
-            end
+            entry.recheck, entry.castTarget = true, nil
+            entry.seenTicking, entry.readAt = nil, nil
+            changed = true
         end
     end
-    if dropped and AuraClock then AuraClock.Touch() end
+    if changed and AuraClock then AuraClock.Touch() end
 end
 
 --- Is this spell (any rank) inside a self-lockout hold?
@@ -1214,7 +1299,16 @@ local function EvalDefensiveItem(entry, profile, now)
     return m
 end
 
-local function GetUsableDefensiveSpells(addon, spellList, maxCount, alreadyAdded, respectBlacklist)
+--- A free heal with nothing to heal (player provably full, nobody low): the gate that
+--- suppresses its proc glow (UIRenderer), so order and glow cannot disagree.
+local function HealNotNeeded(resolvedID)
+    return SpellDB and SpellDB.IsHealingSpell and SpellDB.IsHealingSpell(resolvedID)
+        and BlizzardAPI.IsHealingUnneeded and BlizzardAPI.IsHealingUnneeded() == true
+end
+
+-- leadOnly (optional) keeps only the entries placed in the lead tier below, so a proc kept
+-- in its list place is never returned.
+local function GetUsableDefensiveSpells(addon, spellList, maxCount, alreadyAdded, respectBlacklist, leadOnly)
     wipe(usableResults)
     if not spellList or maxCount <= 0 then return usableResults end
 
@@ -1272,10 +1366,7 @@ local function GetUsableDefensiveSpells(addon, spellList, maxCount, alreadyAdded
                     -- same gate that suppresses its glow, so the two can't disagree.
                     -- Still marked procced: if the situation changes mid-list it
                     -- renders normally on the next build.
-                    local healNotNeeded = SpellDB and SpellDB.IsHealingSpell
-                        and SpellDB.IsHealingSpell(resolvedID)
-                        and BlizzardAPI.IsHealingUnneeded and BlizzardAPI.IsHealingUnneeded()
-                    if healNotNeeded then
+                    if HealNotNeeded(resolvedID) then
                         nonProccedBuffer[#nonProccedBuffer + 1] = m
                     elseif procPriority then
                         proccedBuffer[#proccedBuffer + 1] = m
@@ -1311,6 +1402,7 @@ local function GetUsableDefensiveSpells(addon, spellList, maxCount, alreadyAdded
         if #usableResults >= maxCount then break end
         usableResults[#usableResults + 1] = e
     end
+    if leadOnly then return usableResults end
     for _, e in ipairs(nonProccedBuffer) do
         if #usableResults >= maxCount then break end
         usableResults[#usableResults + 1] = e
@@ -1324,19 +1416,20 @@ local function GetUsableDefensiveSpells(addon, spellList, maxCount, alreadyAdded
 end
 
 -- Append usable defensive spells from a spell list into a results table with dedup tracking.
--- If procsOnly is true, only entries with isProcced=true are appended.
+-- With leadOnly (see GetUsableDefensiveSpells) only the lead tier is appended: a proc kept
+-- in its list place (Proc Priority off, or a free heal with nothing to heal) still glows,
+-- but is left for the list pass.
 -- The evaluation tables returned by GetUsableDefensiveSpells are per-tick memo state;
 -- entries are COPIED into pooled result tables here so the queue a surface holds on to
 -- is never mutated by a later pass or the other surface's build.
-AppendUsableSpells = function(addon, results, spellList, maxIcons, alreadyAdded, respectBlacklist, procsOnly)
+AppendUsableSpells = function(addon, results, spellList, maxIcons, alreadyAdded, respectBlacklist, leadOnly)
     if #results >= maxIcons then return end
-    local spells = GetUsableDefensiveSpells(addon, spellList, maxIcons - #results, alreadyAdded, respectBlacklist)
+    local spells = GetUsableDefensiveSpells(addon, spellList, maxIcons - #results, alreadyAdded,
+        respectBlacklist, leadOnly)
     for _, m in ipairs(spells) do
-        if not procsOnly or m.isProcced then
-            local e = PushEntry(results, m.spellID, m.isItem, m.isProcced, m.unusable, m.noResources)
-            e.storedID = m.storedID
-            alreadyAdded[m.spellID] = true
-        end
+        local e = PushEntry(results, m.spellID, m.isItem, m.isProcced, m.unusable, m.noResources)
+        e.storedID = m.storedID
+        alreadyAdded[m.spellID] = true
     end
 end
 
@@ -1508,7 +1601,7 @@ end
 local resolvedPotionID = nil   -- the item the Emergency Potion entry became, this build
 
 -- The player's own "wait until below" for an entry: a percent, "off" (never waits), or nil
--- for Auto (the list-wide hide-until-low rule). Spells are keyed by the id stored in the
+-- for Auto (the spell's own default level, else the rule for its kind). Spells are keyed by the id stored in the
 -- list, then by the form a talent turned them into; items by item id. The Emergency Potion
 -- entry has its own, because the pot it fires changes with what is in your bags - an item's
 -- own setting still wins when that pot has one.
@@ -1575,7 +1668,6 @@ local function EntryWaits(def, e, isLow)
     if e.isProcced or e.precombat then return false end
     local w = WaitSetting(def, e)
     if w == nil then
-        if not def.hideEmergencyUntilLow then return false end
         -- Auto with a level of its own: the same fail-safe as a level the player picks.
         local auto = AutoWaitBelow(e)
         if auto then return PlayerBelow(auto) == false end
@@ -1604,6 +1696,167 @@ local function SinkWaiting(def, list, isLow)
             if (pass == 2) == (waitingIDs[id] == true) then
                 waitSortBuf[#waitSortBuf + 1] = id
             end
+        end
+    end
+    return waitSortBuf
+end
+
+--------------------------------------------------------------------------------
+-- What the situation calls for. In combat, when nothing in the personal list is called for,
+-- slot 1 shows WAIT and the rest follow it unlit. Only on confirmed reads: the health band from
+-- the gate or an exact percent, and the count of enemies attacking the player (measured only on
+-- WoW Forever, nil elsewhere). An unknown input leaves the queue exactly as before, so Retail is
+-- unchanged. The damage queue's fight reads are reused for survival:
+--   * aggro: the attacker count, and the target counts only while it is attacking you;
+--   * relative level and kind: a boss, an elite or a regular enemy DANGEROUS_LEVEL_DELTA or
+--     more levels above you, attacking you, is a dangerous fight, as two attackers are;
+--   * time to die: the last enemy confirmed nearly dead (BlizzardAPI.IsFightEnding) ends every
+--     call except the emergency ones; killing it is the answer.
+-- Categories come from data: emergency entries (heal items, tier 1 and 2 panic buttons, Auto
+-- levels) are called when their wait ends; enemy mitigation (SpellDB.GetEnemyMitigationDuration)
+-- by a dangerous fight, or by being hurt with an enemy on you, and an area one also by a pack on
+-- your side (group or pet) around you, whoever it attacks; tier 4 walls by being hurt in a
+-- dangerous fight or badly hurt in any; everything else by being hurt. The player's own "wait
+-- until below" wins: a level calls the entry below it, "off" always calls it.
+--------------------------------------------------------------------------------
+local DANGEROUS_ATTACKERS = 2
+-- The damage queue's line for a regular target that makes a long, dangerous fight
+-- (SpellQueue IsWorthwhileFight, HIGHER_LEVEL_FIGHT).
+local DANGEROUS_LEVEL_DELTA = 3
+-- A call outlives its condition this long (an 80% line crossed by every hit must not flip slot 1),
+-- and ends at once when the entry is pressed (it goes on cooldown or is held).
+local CALL_HOLD_SECONDS = 3
+
+local situation = { at = -1, known = false, reason = "not resolved", attackers = nil,
+                    dangerous = false, ending = false }
+local calledUntil = {}       -- list id (negative = item) -> GetTime() a call lasts until
+local calledIDs = {}         -- list id -> true, for the build in progress
+
+--- Is the target attacking you and, by kind or level, a hard fight?
+local function TargetDangerous()
+    if not (BlizzardAPI.SafeUnitIsUnit and BlizzardAPI.SafeUnitIsUnit("targettarget", "player") == true) then
+        return false
+    end
+    if PlainRead(UnitCanAttack, "player", "target") ~= true then return false end
+    if BlizzardAPI.IsTargetBoss and PlainRead(BlizzardAPI.IsTargetBoss) == true then return true end
+    local classification = PlainRead(UnitClassification, "target")
+    if classification == "elite" or classification == "rareelite" or classification == "worldboss" then
+        return true
+    end
+    local delta = BlizzardAPI.GetTargetLevelDelta and BlizzardAPI.GetTargetLevelDelta()
+    return type(delta) == "number" and delta >= DANGEROUS_LEVEL_DELTA
+end
+
+--- Resolve the situation once per rebuild (both surfaces share it). Needs the health band,
+--- so it runs after ResolveHealthState.
+local function ResolveSituation(inCombat)
+    local now = GetTime()
+    if situation.at == now then return situation end
+    situation.at = now
+    situation.known, situation.attackers, situation.dangerous, situation.ending = false, nil, false, false
+    situation.danger, situation.sidePack = nil, false
+    if not inCombat then situation.reason = "out of combat" return situation end
+    if healthBandSource ~= "gate" and healthBandSource ~= "percent" then
+        situation.reason = "health unknown"
+        return situation
+    end
+    local attackers = BlizzardAPI.GetPlayerAttackerCount and BlizzardAPI.GetPlayerAttackerCount()
+    if type(attackers) ~= "number" then situation.reason = "attackers unknown" return situation end
+    situation.known, situation.reason, situation.attackers = true, nil, attackers
+    if attackers >= DANGEROUS_ATTACKERS then
+        situation.dangerous, situation.danger = true, "pack"
+    elseif attackers >= 1 and TargetDangerous() then
+        situation.dangerous, situation.danger = true, "target"
+    else
+        situation.danger = "none"
+    end
+    situation.ending = attackers <= 1 and BlizzardAPI.IsFightEnding and BlizzardAPI.IsFightEnding() == true
+    -- A pack on your side: with somebody else to protect (a group, or your own pet, as the
+    -- Threat button counts them), the engaged count (enemies on you, your pet or your party)
+    -- reaching the queue's pack size. Unreadable plates add nothing to that count, so this
+    -- only ever adds a call.
+    situation.sidePack = false
+    if BlizzardAPI.GetEngagedEnemyCount
+       and ((BlizzardAPI.IsGrouped and BlizzardAPI.IsGrouped() == true)
+            or PlainRead(UnitExists, "pet") == true) then
+        local engaged = BlizzardAPI.GetEngagedEnemyCount()
+        situation.sidePack = type(engaged) == "number" and engaged >= GROUP_TAUNT_ENEMIES
+    end
+    return situation
+end
+
+--- Does the player's power come back by itself within seconds (rage, energy)? The same read
+--- GetUsableDefensiveSpells orders by; false for mana and on an unreadable power type.
+local function PowerRefills()
+    local powerOk, powerType = pcall(UnitPowerType, "player")
+    return (powerOk and not BlizzardAPI.IsSecretValue(powerType) and Enum and Enum.PowerType
+        and (powerType == Enum.PowerType.Rage or powerType == Enum.PowerType.Energy)) or false
+end
+
+--- Does this entry's category call for it now? Emergency entries are decided by their wait.
+local function CategoryCalls(e)
+    if situation.ending then return false end
+    local hurt = healthBand < BAND_HEALTHY
+    if not e.isItem and SpellDB and SpellDB.GetEnemyMitigationDuration
+       and SpellDB.GetEnemyMitigationDuration(e.storedID or e.spellID) then
+        -- An area one weakens whoever the pack is hitting, so a pack on your side calls it
+        -- whatever is attacking you. The plates cannot say how far each enemy is; the target
+        -- inside the spell's own radius stands in for "the pack is around you" (an inference,
+        -- as for the group taunt), and an unknown distance calls nothing.
+        local radius = SpellDB.GetAreaRadius and SpellDB.GetAreaRadius(e.storedID or e.spellID)
+        if radius and situation.sidePack and SpellDB.IsTargetWithin
+           and SpellDB.IsTargetWithin(radius) == true then
+            return true
+        end
+        if situation.attackers < 1 then return false end
+        return situation.dangerous or hurt
+    end
+    if not e.isItem and TierOf(e.spellID) == 4 then
+        return hurt and (situation.dangerous or healthBand <= BAND_MAJOR)
+    end
+    return hurt
+end
+
+--- Is this (not waiting) entry called for right now, before its live state is known?
+local function EntryCalled(def, e, isLow)
+    if e.isProcced then return true end
+    local w = WaitSetting(def, e)
+    if w == "off" then return true end
+    if type(w) == "number" then return PlayerBelow(w) == true end
+    if e.isItem or IsHoldWorthy(e.spellID, e.isItem) or AutoWaitBelow(e) then
+        return not EntryWaits(def, e, isLow)
+    end
+    return CategoryCalls(e)
+end
+
+--- SinkWaiting's three-group form, used while the situation is known: called entries, then
+--- live entries the situation does not call for, then waiting ones (stable inside each group,
+--- so the band's order still decides). Fills waitingIDs and calledIDs.
+local function SortForCall(def, list, isLow, now)
+    wipe(waitSortBuf)
+    wipe(waitingIDs)
+    wipe(calledIDs)
+    for _, id in ipairs(list) do
+        waitScratch.isItem = id < 0
+        waitScratch.storedID = (id > 0) and id or nil
+        waitScratch.spellID = (id < 0) and -id or (BlizzardAPI.ResolveSpellID(id) or id)
+        waitScratch.isProcced = nil
+        if EntryWaits(def, waitScratch, isLow) then
+            waitingIDs[id] = true
+            calledUntil[id] = nil
+        elseif EntryCalled(def, waitScratch, isLow) then
+            calledIDs[id] = true
+            calledUntil[id] = now + CALL_HOLD_SECONDS
+        elseif calledUntil[id] and now < calledUntil[id] then
+            calledIDs[id] = true
+        else
+            calledUntil[id] = nil
+        end
+    end
+    for group = 1, 3 do
+        for _, id in ipairs(list) do
+            local g = (calledIDs[id] and 1) or (waitingIDs[id] and 3) or 2
+            if g == group then waitSortBuf[#waitSortBuf + 1] = id end
         end
     end
     return waitSortBuf
@@ -1703,7 +1956,6 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
     end
 
     local maxIcons = (overrides and overrides.maxIcons) or profile.defensives.maxIcons or 4
-    local showProcs = profile.defensives.showProcs ~= false
     -- Per-surface persistent results array (overrides present = overlay build).
     -- Previous entries recycle through the entry pool; the returned array identity is
     -- stable per surface, so the overlay's cachedDefensiveQueue always sees the
@@ -1752,14 +2004,18 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
                 profile.precombatBuffs.stealth ~= false,
                 profile.precombatBuffs.categories)
         end
-        -- Combat preparation must fit before optional consumables can fill the bar.
+        -- Restock (conjure food / drink while the bags hold none) leads, then combat
+        -- preparation; both must fit before optional consumables can fill the bar. Restock
+        -- sits at the head of classBuffs, so list order places it first.
         local preparation = SpellDB and SpellDB.PREPARATION_BUFF_MEMBERS
         local enchants = SpellDB and SpellDB.WEAPON_ENCHANT_SPELLS
+        local restock = PrecombatEngine.offeredRestock
         for _, spellID in ipairs(classBuffs or {}) do
             if #results >= maxIcons then break end
             -- The DPS exclusion set may still contain this offer from the previous
             -- pass. This destination owns the tie, so it must not wait for DPS to yield.
-            if (preparation and preparation[spellID]) or (enchants and enchants[spellID]) then
+            if (restock and restock[spellID]) or (preparation and preparation[spellID])
+               or (enchants and enchants[spellID]) then
                 PushEntry(results, spellID, false, false, nil, nil, true)
                 alreadyAdded[spellID] = true
             end
@@ -1795,7 +2051,7 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         if classBuffs then
             for _, spellID in ipairs(classBuffs) do
                 if #results >= maxIcons then break end
-                if spellID ~= topoffHeal
+                if spellID ~= topoffHeal and not (restock and restock[spellID])
                    and not ((preparation and preparation[spellID]) or (enchants and enchants[spellID])) then
                     PushEntry(results, spellID, false, false, nil, nil, true)
                     alreadyAdded[spellID] = true
@@ -1813,7 +2069,7 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
     end
 
     -- Procced spells shown at ANY health level
-    if showProcs and ActionBarScanner and ActionBarScanner.GetDefensiveProccedSpells then
+    if ActionBarScanner and ActionBarScanner.GetDefensiveProccedSpells then
         local defensiveProcs = ActionBarScanner.GetDefensiveProccedSpells()
         if defensiveProcs then
             for _, spellID in ipairs(defensiveProcs) do
@@ -1826,8 +2082,10 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
                         local isUsable, _, isProcced = BlizzardAPI.CheckDefensiveSpellState(resolvedID, profile)
                         if isUsable and isProcced then
                             -- Skip proc injection for spells with proc-priority disabled
-                            -- (stored id first, then resolved - see ProcPriorityEnabled)
-                            if ProcPriorityEnabled(profile, spellID, resolvedID) then
+                            -- (stored id first, then resolved - see ProcPriorityEnabled),
+                            -- and for a free heal with nothing to heal, as the list does.
+                            if ProcPriorityEnabled(profile, spellID, resolvedID)
+                               and not HealNotNeeded(resolvedID) then
                                 PushEntry(results, resolvedID, false, true)
                                 alreadyAdded[resolvedID] = true
                                 alreadyAdded[spellID] = true  -- also mark original ID
@@ -1849,7 +2107,8 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
     local maintainedProtection
     defensiveSpells, maintainedProtection = SplitMaintainedProtection(defensiveSpells)
 
-    -- Procced spells from configured list (any health level)
+    -- The configured list's lead tier (any health level): procs with Proc Priority on, and
+    -- aura-linked floats.
     AppendUsableSpells(addon, results, defensiveSpells, maxIcons, alreadyAdded, false, true)
 
     -- Early exit: proc passes filled the queue
@@ -1891,7 +2150,11 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
     if not isLow then
         AppendMaintainedProtection(addon, results, maintainedProtection, maxIcons, alreadyAdded)
     end
-    if showAllAvailable or isLow then
+    -- What the situation calls for (see ResolveSituation). "Show when low" shows only what is
+    -- called for, so it now also shows a call that comes before low health.
+    local callMode = ResolveSituation(inCombat).known
+    local healthBasedCall = callMode and not showAllAvailable and not isLow
+    if showAllAvailable or isLow or healthBasedCall then
         -- Order the unified list by health state: below the healthy band (80%) survival floats up; above it,
         -- emergency panic buttons sink to the end. Procs were already placed on top by the
         -- proc pass; on-CD spells still sink within GetUsableDefensiveSpells.
@@ -1911,13 +2174,45 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         end
         -- Waiting entries sink BEFORE the cut to maxIcons, so a WAIT icon never takes the
         -- slot of a button that is live right now.
-        if listToShow then listToShow = SinkWaiting(profile.defensives, listToShow, isLow) end
+        if listToShow then
+            if callMode then
+                listToShow = SortForCall(profile.defensives, listToShow, isLow, GetTime())
+            else
+                listToShow = SinkWaiting(profile.defensives, listToShow, isLow)
+            end
+        end
         local first = #results + 1
         AppendUsableSpells(addon, results, listToShow, maxIcons, alreadyAdded)
+        local refills = callMode and PowerRefills()
         for i = first, #results do
             local e = results[i]
             local id = e.storedID or (e.isItem and -e.spellID)
             if not e.isProcced and id and waitingIDs[id] then e.waiting = true end
+            if callMode then
+                -- Called only while live: pressed (cooldown, held) ends the call at once. Short
+                -- only of rage or energy keeps it, as it keeps its list place.
+                local live = not e.unusable or (refills and e.noResources == true)
+                -- A free heal with nothing to heal keeps its list place (HealNotNeeded) and is
+                -- not called either.
+                local freeCall = e.isProcced and not HealNotNeeded(e.spellID)
+                e.called = freeCall or (live and not e.waiting and id ~= nil and calledIDs[id] == true)
+                    or false
+                if not e.called and id then calledUntil[id] = nil end
+            end
+        end
+        if healthBasedCall then
+            -- Show when low, above low health: keep only what is called for.
+            local n = first - 1
+            for i = first, #results do
+                local e = results[i]
+                results[i] = nil
+                if e.called then
+                    n = n + 1
+                    results[n] = e
+                else
+                    entryPool[#entryPool + 1] = e
+                end
+            end
         end
         if groupHelp and isLow and not partyHurting then
             AppendUsableSpells(addon, results, groupHelp, maxIcons, alreadyAdded)
@@ -1927,7 +2222,77 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         AppendMaintainedProtection(addon, results, maintainedProtection, maxIcons, alreadyAdded)
     end
 
+    -- WAIT in slot 1 when nothing on show is called for. Entries outside the personal list
+    -- (procs, group heals and help, maintained protection) have gates of their own and count
+    -- as called while live. Not for "show when low": there an empty cluster already says wait.
+    if callMode then
+        local anyCalled = false
+        for i = 1, #results do
+            local e = results[i]
+            if e.called == nil then
+                e.called = ((e.isProcced and not HealNotNeeded(e.spellID)) or not e.unusable) and true or false
+            end
+            if e.called then anyCalled = true end
+        end
+        if not anyCalled and #results > 0 and showAllAvailable then
+            local wait = PushEntry(results, nil, false)
+            wait.waitPlaceholder, wait.called = true, false
+            table.remove(results)
+            table.insert(results, 1, wait)
+            while #results > maxIcons do
+                entryPool[#entryPool + 1] = table.remove(results)
+            end
+        end
+    end
+
     return results, alreadyAdded
+end
+
+--- Where a pressed spell stood in the main surface's last build (any rank), for the capture.
+--- @return number|nil position, boolean|nil called, boolean waitShown (slot 1 was the WAIT)
+function DefensiveEngine.QueuePosition(spellID)
+    local first = mainResultsBuf[1]
+    local waitShown = first ~= nil and first.waitPlaceholder == true
+    if type(spellID) ~= "number" then return nil, nil, waitShown end
+    local want = RankBaseOf(spellID)
+    for i, e in ipairs(mainResultsBuf) do
+        if not e.isItem and e.spellID and (e.spellID == spellID or RankBaseOf(e.spellID) == want
+           or (e.storedID and RankBaseOf(e.storedID) == want)) then
+            return i, e.called, waitShown
+        end
+    end
+    return nil, nil, waitShown
+end
+
+--- Is this spell (any rank) in the current spec's personal defensive list?
+function DefensiveEngine.IsListedDefensive(addon, spellID)
+    local list = type(spellID) == "number" and DefensiveEngine.GetClassSpellList(addon, "defensiveSpells")
+    if not list then return false end
+    local want = RankBaseOf(spellID)
+    for _, id in ipairs(list) do
+        if id > 0 and (id == spellID or RankBaseOf(id) == want
+           or RankBaseOf(BlizzardAPI.ResolveSpellID(id) or id) == want) then return true end
+    end
+    return false
+end
+
+--- The last situation read, for /jac inspect and the capture: known, why not, attackers,
+--- dangerous, fight ending, and the main surface's last build (called flags, WAIT).
+function DefensiveEngine.GetCallInfo()
+    local s = situation
+    local parts = {}
+    for i, e in ipairs(mainResultsBuf) do
+        local id
+        if e.waitPlaceholder then id = "wait"
+        elseif e.isItem then id = "item:" .. tostring(e.spellID)
+        else id = tostring(e.spellID) end
+        parts[#parts + 1] = string.format("%d:%s=%s", i, id, tostring(e.called))
+    end
+    return string.format(
+        "known=%s reason=%s attackers=%s dangerous=%s danger=%s sidePack=%s ending=%s band=%s queue=%s",
+        tostring(s.known), tostring(s.reason), tostring(s.attackers), tostring(s.dangerous),
+        tostring(s.danger), tostring(s.sidePack), tostring(s.ending), tostring(healthBand),
+        table.concat(parts, ","))
 end
 
 --------------------------------------------------------------------------------

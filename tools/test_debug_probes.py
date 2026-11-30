@@ -33,6 +33,13 @@ def method(name):
     end = source.index("\nend", start) + len("\nend")
     return source[start:end]
 
+def session_module():
+    """Debug/Session.lua without its imports, for runtime(): the shared primitives are globals
+    there, and the session's file-level scheduler helpers come along."""
+    text = SOURCES[ROOT / "Debug" / "Session.lua"]
+    return text[text.index("local TICK_SECONDS"):]
+
+
 Lua51Runtime = with_spellbook(_Lua51Runtime)
 
 
@@ -81,7 +88,9 @@ def runtime(runtime_type=LuaRuntime):
     end = CAPTURE_SOURCE.index("\n--------------------------------------------------------------------------------", start)
     lua.execute(CAPTURE_SOURCE[start:end].replace("local function ", "function "))
     if RESEARCH_FILES:
+        lua.execute(method("_ResearchPlates"))
         lua.execute(method("PriorityGateSample"))
+        lua.execute(method("_DefensiveProbe"))
         lua.execute(method("CombatSignalReads"))
         lua.execute(method("AuditSignalSamples"))
     lua.execute("function targetEpoch() return curseTargetEpoch end")
@@ -154,8 +163,15 @@ def test_registry():
     lua = loaded_runtime(False, False)
     loaded = lua.globals().DebugCommands.GetInspectTopics()
     assert all(name in methods for name in loaded.values())
+    # Deleting a method retires its topic: the dispatch and help skip it. These are now
+    # recorded by the standard capture (steppers and every-session keys) or by the canary.
+    retired = {"MaintenanceLog", "PickLog", "QueueBlankReport", "EnemyCountProbe"}
+    assert not retired & set(methods), "retired methods stay retired"
+    assert not retired & set(loaded.values()), "a retired topic is not dispatched"
     if RESEARCH_FILES:
-        assert all(name in methods for _, name in rows)
+        retired = retired | {"EnrageLog"}   # research topic retired: the soothe cue is a standard read
+        assert all(name in methods for _, name in rows if name not in retired)
+        assert not any(name in methods for name in retired)
 
 
 def loaded_runtime(forever, research=True):
@@ -204,6 +220,73 @@ def loaded_runtime(forever, research=True):
     return lua
 
 
+def test_mob_profile_kill_record():
+    """A kill keeps the duration, the mob's engaged level, the player's class and tree, and the
+    most enemies engaged; an unknown (0) enemy count is left out; 30 kills are kept per NPC."""
+    if not RESEARCH_FILES:
+        return
+    lua = loaded_runtime(True)
+    lua.execute("""
+        now, combat, enemies = 100, false, 2
+        function GetTime() return now end
+        time = function() return 1795000000 end
+        function UnitExists(u) return u == 'target' or u == 'player' end
+        function UnitCanAttack() return true end
+        function UnitIsPlayer() return false end
+        function UnitGUID(u) return u == 'target' and 'Creature-0-0-0-0-114-00000001' or nil end
+        function UnitName() return 'Harvest Watcher' end
+        function UnitLevel(u) return u == 'player' and 14 or 12 end
+        function UnitClassification() return 'normal' end
+        function UnitHealthMax() return nil end
+        function UnitPowerMax() return 0 end
+        function IsInGroup() return false end
+        function strsplit(sep, s)
+            local out = {}
+            for part in (s .. sep):gmatch('(.-)' .. sep) do out[#out + 1] = part end
+            return unpack(out)
+        end
+        JustACGlobal = {}
+        libraries['JustAC-BlizzardAPI'].GetEngagedEnemyCount = function() return enemies end
+        libraries['JustAC-RotationImport'] = { GetForeverTree = function() return 'arms' end }
+        UnitClass = function() return 'Warrior', 'WARRIOR', 1 end
+        DebugCommands.MobProfileProbe(addon, 'arm')
+        probe = frames[#frames]
+        local function fire(event, a1, a2) probe.scripts.OnEvent(probe, event, a1, a2) end
+        fire('PLAYER_TARGET_CHANGED')
+        combat = true
+        fire('PLAYER_REGEN_DISABLED')
+        enemies = 3
+        now = 108.44
+        fire('PARTY_KILL', 'Player-1', 'Creature-0-0-0-0-114-00000001')
+        kill = JustACGlobal.mobProfile.npcs[114].kills[1]
+        -- A second kill with an unreadable count (0) and no tree.
+        combat, enemies = false, 0
+        fire('PLAYER_REGEN_ENABLED')
+        libraries['JustAC-RotationImport'] = nil
+        fire('PLAYER_TARGET_CHANGED')
+        combat = true
+        fire('PLAYER_REGEN_DISABLED')
+        now = 120
+        fire('PARTY_KILL', 'Player-1', 'Creature-0-0-0-0-114-00000001')
+        second = JustACGlobal.mobProfile.npcs[114].kills[2]
+        for i = 1, 40 do
+            combat = false; fire('PLAYER_REGEN_ENABLED'); fire('PLAYER_TARGET_CHANGED')
+            combat = true; fire('PLAYER_REGEN_DISABLED')
+            fire('PARTY_KILL', 'Player-1', 'Creature-0-0-0-0-114-00000001')
+        end
+        kept = #JustACGlobal.mobProfile.npcs[114].kills
+    """)
+    g = lua.globals()
+    kill = g.kill
+    assert kill is not None, "the kill is recorded"
+    assert kill.d == 8.4 and kill.plvl == 14 and kill.mlvl == 12, (kill.d, kill.plvl, kill.mlvl)
+    assert kill.pcls == "WARRIOR" and kill.tree == "arms" and kill.enemies == 3, (kill.pcls, kill.tree, kill.enemies)
+    assert kill.group is False
+    second = g.second
+    assert second.enemies is None and second.tree is None and second.mlvl == 12, (second.enemies, second.tree)
+    assert g.kept == 30, g.kept
+
+
 def test_loaded_modules():
     expected_files = {ROOT / "DebugCommands.lua", *(ROOT / "Debug").glob("*.lua")}
     assert set(DEBUG_FILES) == expected_files, "every diagnostic file must load through the TOC"
@@ -239,11 +322,12 @@ def test_loaded_modules():
                 """)
                 if external:
                     dc.ErrorCapture(lua.globals().addon, "on")
-                    dc.ProbeSession(lua.globals().addon, "on")
+                # "full" was a second mode; it now names the one standard capture.
                 dc.StartDiagnostics(lua.globals().addon, "full")
                 s = dc._diagnosticSession
                 assert s is not None, lines(lua)
-                assert s.ownsAudit == (not external) and s.ownsErrors == (not external)
+                assert s.mode == "general" and s.ownsErrors == (not external)
+                assert dc.ProbeSession is None and dc.AuditSession is None, "no second recorder"
                 assert s.last.forever == f"plain:{str(forever).lower()}"
                 assert s.last.researchAvailable == f"plain:{str(research).lower()}"
                 for event in ("UNIT_COMBAT", "UNIT_SPELLCAST_DELAYED"):
@@ -263,34 +347,41 @@ def test_loaded_modules():
                     assert dc.GetInspectTopics()["modules"] == "ModuleDiagnostics"
                 for name in dc.GetInspectTopics().values():
                     assert lua.eval("type")(dc[name]) == "function"
+                # The audit battery runs once, at the start of the one capture.
                 calls = lua.globals().batteryCalls
                 assert calls.ValidateAssumptions == 1
-                assert calls.ForeverProbe == (1 if forever and research else None)
-                assert calls.ForeverAuraProbe == (1 if forever and research else None)
+                # Research battery methods ride the shipped runner through PROBE_BATTERY_EXTRA
+                # (Contract 4); the Forever sweeps are listed only on Forever.
+                extra = list((dc.PROBE_BATTERY_EXTRA or {}).values()) if dc.PROBE_BATTERY_EXTRA else []
+                if research:
+                    assert "EngineSignalsProbe" in extra and "FrameStateProbe" in extra, extra
+                    assert ("ForeverProbe" in extra) == forever and ("ForeverAuraProbe" in extra) == forever
+                    assert "CooldownFieldsProbe" not in extra and "DurationProbe" not in extra, extra
+                else:
+                    assert extra == []
+                assert lua.eval("type")(dc.RunProbeBattery) == "function"
                 timer_count = len(lua.globals().timers)
                 dc.StartDiagnostics(lua.globals().addon, "full")
                 assert len(lua.globals().timers) == timer_count
-                audit, errors = dc._probeSession, dc._errorCapture
-                lua.globals().audit = audit
+                errors = dc._errorCapture
                 lua.globals().errors = errors
-                audit.scripts.OnEvent(None, "PLAYER_TARGET_CHANGED")
-                if research:
-                    dc._probeTicker.fn()
+                s.frame.scripts.OnEvent(s.frame, "PLAYER_TARGET_CHANGED")
+                assert s.epoch == 1
+                # Recorder steps (Research's audit samplers among them) run on the session clock.
+                lua.execute("function GetTime() return 20 end")
+                s.ticker.fn()
                 log = list(lua.globals().JustACGlobal.probeLog.values())
-                if research:
-                    assert any("CURSE snapshot" in line and "epoch=1" in line for line in log)
-                assert not any("AUDIT SAMPLE ERROR" in line for line in log), log
+                assert not any("SAMPLE ERROR" in line for line in log), log
                 dc.StopDiagnostics(lua.globals().addon)
                 assert s.ticker.cancelled is True and s.frame.unregistered is True
                 assert lua.globals().JustACGlobal.diagnosticSummary.id == s.id
                 if external:
-                    lua.execute("assert(DebugCommands._probeSession==audit and DebugCommands._errorCapture==errors)")
-                    assert audit.unregistered is None and errors.unregistered is None
-                    dc.ProbeSession(lua.globals().addon, "off")
+                    lua.execute("assert(DebugCommands._errorCapture==errors)")
+                    assert errors.unregistered is None
                     dc.ErrorCapture(lua.globals().addon, "off")
                 else:
-                    assert audit.unregistered is True and errors.unregistered is True
-                assert dc._probeSession is None and dc._errorCapture is None
+                    assert errors.unregistered is True
+                assert dc._errorCapture is None
                 assert dc._locWatch is None and dc._selfCast is None
                 assert all(timer.cancelled for timer in lua.globals().timers.values())
                 dc.DiagnosticReport(lua.globals().addon)
@@ -321,12 +412,15 @@ def test_focused_session_and_marks():
         dc.StartDiagnostics(addon, question.id)
         s = dc._diagnosticSession
         assert s is not None and s.question.id == question.id, lines(lua)
-        assert s.ownsAudit is False and dc._probeSession is None, "focused sessions skip the audit battery"
+        assert s.ownedLoggers is None, "focused sessions run only their question's rows"
+        scheduled = [entry.key for entry in s.queue.values()]
+        assert not [key for key in scheduled if key in ("step.maintLog", "step.pickLog", "step.topoff")], \
+            "focused sessions leave the core recorders out: " + str(scheduled)
         log = list(lua.globals().JustACGlobal.probeLog.values())
         assert not any("DIAGNOSTICS MISSING" in row and s.id in row for row in log), \
             [row for row in log if "DIAGNOSTICS MISSING" in row]
-        if s.focusTicker:
-            s.focusTicker.fn()
+        assert not any(row.startswith("===== BASELINE") for row in log), "focused sessions skip the audit battery"
+        s.ticker.fn()
         dc.StopDiagnostics(addon)
         assert not any("FOCUS SAMPLE ERROR" in row for row in lua.globals().JustACGlobal.probeLog.values())
 
@@ -340,7 +434,6 @@ def test_focused_session_and_marks():
     assert s.epoch == 1
     dc.MarkScenario(addon, " Healed Target! ")
     dc.MarkScenario(addon, "")
-    assert "Labels for 'execute': healed-target" in lines(lua)
     dc.StopDiagnostics(addon)
     summary = lua.globals().JustACGlobal.diagnosticSummary
     assert summary.question == "execute" and summary.marks == 1
@@ -366,8 +459,14 @@ def test_focused_session_and_marks():
     events = analyze_probe.build_timeline(session)
     assert any(e[0] == "mark" and e[3] == "healed-target" and e[2] == 1 for e in events)
     result = analyze_probe.score_question(definitions["execute"], events)
-    healed = next(c for c in result["controls"] if c["name"] == "healedTarget")
-    assert healed["count"] == 1 and healed["optional"]
+    assert "healedTarget" not in [c["name"] for c in result["controls"]]
+    # Questions score from standard rows: no question asks for a typed mark.
+    for question in instrumented.values():
+        assert question.marks is None, question.id
+        controls = question.controls
+        assert not any(controls[i].mark for i in range(1, len(controls) + 1)), question.id
+        checks = question.checks
+        assert not any(checks[i].mark or checks[i].resetMarks for i in range(1, len(checks) + 1)), question.id
 
     dc.StartDiagnostics(addon)
     s = dc._diagnosticSession
@@ -377,22 +476,22 @@ def test_focused_session_and_marks():
     assert set(definitions) == {q.id for q in instrumented.values()}, "full sessions carry every question"
     lacks = next(c for c in definitions["prepull"]["controls"] if c["name"] == "ruleBlocked")["lacks"]
     assert lacks == ["no failed minimum-range probe", "reason=no target"], "encoded spaces survive the round trip"
-    assert s.rowKinds is None and s.ownsAudit is False and dc._probeSession is None
-    assert s.mode == "general" and s.focusTicker is not None, "general capture runs change-only samplers"
-    s.focusTicker.fn()
+    assert s.rowKinds is None and s.mode == "general"
+    s.ticker.fn()
     log = list(lua.globals().JustACGlobal.probeLog.values())
     assert any(row.startswith("DIAGNOSTICS START") and s.id in row and "mode=general" in row for row in log)
     assert not any("FOCUS SAMPLE ERROR" in row for row in log)
     dc.StopDiagnostics(addon)
     dc.StartDiagnostics(addon, "FULL")
     s = dc._diagnosticSession
-    assert s.mode == "full" and s.ownsAudit is True and dc._probeSession is not None and s.focusTicker is None
+    assert s.mode == "general" and s.question is None, "full names the standard capture"
     dc.StopDiagnostics(addon)
-    assert dc._probeSession is None
 
 
 def test_combat_edges_stay_quiet():
-    lua = loaded_runtime(True)
+    # Validate is a one-shot; its combat-edge comparison is the canary key. At a combat edge
+    # the battery writes the sweep into the log and nothing reaches chat.
+    lua = loaded_runtime(True, False)
     lua.execute("""
         local cf = CreateFrame
         function CreateFrame(kind, ...)
@@ -412,35 +511,22 @@ def test_combat_edges_stay_quiet():
     """)
     dc = lua.globals().DebugCommands
     addon = lua.globals().addon
-    dc.ValidateAssumptions(addon, "show")
-    assert "no combat comparison held" in lines(lua)
     dc.ValidateAssumptions(addon, "arm")
-    frame = dc._validate
-    assert "validate show" in lines(lua)
-    lua.execute("output={}; combat=true")
-    frame.scripts.OnEvent(None, "PLAYER_REGEN_DISABLED")
-    lua.execute("now=11")
-    frame.scripts.OnUpdate(None)
-    lua.execute("now=16")
-    frame.scripts.OnUpdate(None)
-    lua.execute("combat=false")
-    frame.scripts.OnEvent(None, "PLAYER_REGEN_ENABLED")
+    assert "assumption validation" in lines(lua) and "secrets:" in lines(lua)
+    assert "validate show" not in lines(lua) and dc._validate is None, "no parallel combat-edge recorder"
+    assert not any(f.scripts.OnEvent for f in lua.globals().frames.values()), "nothing listens for combat edges"
+    lua.execute("output={}; combat=true; JustACGlobal={}")
+    dc.RunProbeBattery(addon, "COMBAT+4s#1")
     assert len(lua.globals().output) == 0, lines(lua)
-    assert dc._validate is None, "the comparison completes on combat exit"
-    held = list(dc._validateHeld.values())
-    assert any("in-combat capture" in line for line in held)
-    assert any("combat ended" in line for line in held)
     log = list(lua.globals().JustACGlobal.probeLog.values())
-    assert any("combat ended" in row for row in log), "held lines are also written to the probe log"
-    dc.ValidateAssumptions(addon, "show")
-    assert len(lua.globals().output) == len(held)
-
+    assert any("assumption validation" in row for row in log), "the sweep is written to the probe log"
+    assert any(row.startswith("===== COMBAT+4s#1 @") and "combat=true" in row for row in log)
 
 def test_validate_canaries():
     # The checks that stand in for retired research probes: each prints its own key, a
     # plain read shows its value, a hidden read shows secret, and a container that cannot
     # be built is reported rather than throwing.
-    def run(container_ok, bar=()):
+    def run(container_ok, bar=(), plate_scan=False):
         lua = loaded_runtime(True)
         lua.globals().containerOk = container_ok
         lua.globals().bar = lua.table_from(list(bar))
@@ -478,6 +564,15 @@ def test_validate_canaries():
                 if bar[slot] then return "spell", bar[slot] end
             end
         """)
+        if plate_scan:
+            # The session's shared nameplate pass replaces the probe's own 40-unit loop.
+            lua.execute("""
+                DebugCommands._Common.PlateScan = function()
+                    return {{unit="nameplate1", exists=false}, {unit="nameplate3", exists=true}}
+                end
+                function UnitExists(unit) if unit:find("^nameplate") then error("own loop") end end
+                function UnitCanAttack(_, unit) return unit == "nameplate3" end
+            """)
         lua.globals().DebugCommands.ValidateAssumptions(lua.globals().addon)
         # Validate prints "  group: name=cell name=cell", each coloured cell ending in |r.
         rows = {}
@@ -505,13 +600,140 @@ def test_validate_canaries():
     # an auto-repeat shot, is what the spell checks read.
     rows = run(True, bar=(6603, 5019, 772))
     assert "772" in rows["cd.probeSpell"], rows
+    rows = run(True, plate_scan=True)
+    assert "true" in rows["enemy.plateHostile"], rows
     print("Validate canaries: insufficient power, class points, nameplate reads, enemy count and AuraContainer passed")
+
+
+def test_standard_canary_cells():
+    # Validate's probes as standard-capture cells: one `name=status:` field per probe, values
+    # only for state groups, the technique tests in their own slowly refreshed cell, and the
+    # game's named restrictions as the analyzer's context.
+    lua = loaded_runtime(True)
+    lua.execute("""
+        local cf = CreateFrame
+        function CreateFrame(kind, ...)
+            if kind == "AuraContainer" then
+                return {Hide=function() end, AddAuraSlot=function() end,
+                        AddAuraGroup=function() end, SetUnit=function() end}
+            end
+            local f = cf(kind, ...)
+            f.Hide = function() end
+            return f
+        end
+        UIParent = {CreateTexture=function() return {Hide=function() end} end,
+                    CreateFontString=function() return {Hide=function() end, SetText=function() end,
+                        GetText=function() return nil end} end}
+        local stub
+        stub = setmetatable({}, {__call=function() return nil end, __index=function() return stub end})
+        setmetatable(_G, {__index=function(_, k)
+            if type(k) == "string" and k:match("^[A-Z]") then return stub end
+        end})
+        secret = setmetatable({}, {__tostring=function() error("secret") end})
+        function issecretvalue(v) return rawequal(v, secret) end
+        clock = 100
+        function GetTime() return clock end
+        inCombat = false
+        function UnitAffectingCombat() return inCombat end
+        C_Secrets = {ShouldAurasBeSecret=function() return inCombat end,
+                     HasSecretRestrictions=function() return true end}
+        C_Spell = {IsSpellUsable=function() return true, false end,
+                   IsAutoRepeatSpell=function() return false end,
+                   GetSpellCooldown=function(id) return {startTime=secret, duration=0} end}
+        function UnitExists(unit) return unit == "target" end
+        function UnitIsDeadOrGhost() return false end
+        function UnitCanAttack() return true end
+        local B = libraries['JustAC-BlizzardAPI']
+        B.GetGCDReferenceSpell = function() return 1283885 end
+        B.IsTargetInSwingRange = function() return true end
+        libraries['JustAC-SpellDB'] = {DebugRangeSources=function() return {
+            items={{yards=5, ready=true, r=nil}, {yards=10, ready=false}}, interact=true} end}
+        C_RestrictedActions = {IsAddOnRestrictionActive=function(kind)
+            if kind == 1 then error("denied") end
+            return kind == 0 and inCombat
+        end}
+        Enum = {AddOnRestrictionType={Combat=0, Encounter=1, Map=4}}
+        techBuilds = 0
+        local curve = C_CurveUtil
+        C_CurveUtil = {CreateCurve=function() techBuilds = techBuilds + 1; return curve.CreateCurve() end}
+    """)
+    dc = lua.globals().DebugCommands
+    main = dc.CanaryCell("main")
+    assert "secrets.ShouldAurasBeSecret=plain:false" in main, main
+    assert "range.liveHostile=plain:true" in main and "range.item5=nil:" in main, main
+    assert "range.item10=plain: " in main and "range.interact=plain: " in main, \
+        "range reads keep their status, not their value: " + main
+    assert "range.swingHelper=plain: " in main and "gcd.refSpell=plain: " in main, main
+    assert "gcd.refStart=secret:" in main, main
+    assert "secrets.surfaceUnchanged=plain:false" in main, main
+    assert "tech." not in main, "technique tests live in their own cell"
+    assert "cast.playerName=plain: " in main, "no cast running is the ordinary answer, not nil: " + main
+    lua.execute("clock = 100.5; refreshes = 0")
+    lua.execute("libraries['JustAC-BlizzardAPI'].RefreshFeatureAvailability = function() refreshes = refreshes + 1 end")
+    assert dc.CanaryCell("main") == main, "cached for its interval"
+    lua.execute("clock = 100.6; inCombat = true")
+    assert "secrets.ShouldAurasBeSecret=plain:true" in dc.CanaryCell("main"),         "a combat change is read at once, not served from the cache"
+    lua.execute("clock = 101.7")
+    assert "secrets.ShouldAurasBeSecret=plain:true" in dc.CanaryCell("main")
+    assert lua.globals().refreshes == 0, "the canary never forces production's gate refresh"
+    tech = dc.CanaryCell("tech")
+    assert "tech.auraContainer=plain:ok" in tech and "secrets." not in tech, tech
+    lua.execute("clock = 120")
+    assert dc.CanaryCell("tech") == tech, "the technique cell holds within one combat state"
+    restrictions = dc.RestrictionCell()
+    assert restrictions == "Combat=plain:true Encounter=err: Map=plain:false", restrictions
+    lua.execute("C_RestrictedActions = {}")
+    assert dc.RestrictionCell() == "unavailable:API"
+    print("Standard canary cells: per-probe status, state values, range context, caching, technique cell"
+          " and restrictions passed")
+
+
+def test_session_error_cell():
+    lua = runtime()
+    start = CAPTURE_SOURCE.index("local ERRORLOG_MAX =")
+    end = CAPTURE_SOURCE.index("\nDebugCommands._Capture =")
+    lua.execute("clock = 1; function GetTime() return clock end; function UnitAffectingCombat() return true end")
+    lua.execute(CAPTURE_SOURCE[start:end])
+    dc = lua.globals().DebugCommands
+    dc.ErrorCapture(lua.globals().addon, "on")
+    fire = lua.globals().frames[1].scripts.OnEvent
+    lua.execute("DebugCommands._diagnosticSession = {id='S1'}")
+    fire(None, "ADDON_ACTION_BLOCKED", "JustAC", "CheckInteractDistance()")
+    fire(None, "ADDON_ACTION_BLOCKED", "JustAC", "CheckInteractDistance()")
+    fire(None, "ADDON_ACTION_FORBIDDEN", "JustAC_Research", "UNKNOWN()")
+    fire(None, "ADDON_ACTION_BLOCKED", "OtherAddon", "Frame:SetPassThroughButtons()")
+    cell, distinct = dc.SessionErrorCell()
+    assert distinct == 3, distinct
+    assert "JustAC.CheckInteractDistance=err:blocked" in cell, cell
+    assert "JustAC_Research.UNKNOWN=err:forbidden" in cell, cell
+    assert "otherAddonBlocks=plain:1" in cell and "capturing=plain:true" in cell, cell
+    lua.execute("DebugCommands._diagnosticSession = {id='S2'}")
+    cell, distinct = dc.SessionErrorCell()
+    assert distinct == 0 and "JustAC." not in cell, "a new session reports only its own entries"
+    assert dc.SessionErrorCell("S1")[1] == 3, "a stopped session's own entries stay countable"
+    # Full: the least recently seen entry makes room; a new block is never dropped.
+    lua.execute("""
+        local log = JustACGlobal.errorLog
+        for i = #log + 1, 250 do log[i] = {key='LUA|old'..i, kind='LUA', count=1, msg='old', seq=100 + i} end
+        log[1].seq = 0.5
+        clock = 0.1   -- a reboot: game time restarts, the saved log does not
+    """)
+    fire(None, "ADDON_ACTION_BLOCKED", "JustAC", "IsItemInRange()")
+    log = lua.globals().JustACGlobal.errorLog
+    assert len(log) == 250
+    assert "JustAC.IsItemInRange=err:blocked" in dc.SessionErrorCell()[0]
+    keys = [log[i + 1]["key"] for i in range(250)]
+    assert "BLOCKED|JustAC tried to call CheckInteractDistance()" not in keys, "the least recently seen entry was evicted"
+    fire(None, "ADDON_ACTION_BLOCKED", "JustAC", "UnitPosition()")
+    cell = dc.SessionErrorCell()[0]
+    assert "JustAC.IsItemInRange=err:blocked" in cell and "JustAC.UnitPosition=err:blocked" in cell,         "after a reboot a new entry never evicts the previous new one: " + cell
+    print("Session error cell: per-session blocks, other addons counted, stopped-session counts and eviction passed")
 
 
 def test_log_capacity():
     for research in ((False, True) if RESEARCH_FILES else (False,)):
         lua = loaded_runtime(True, research)
-        limit = 120000 if research else 30000
+        limit = 40000   # rows; the same with or without the Research companion
         lua.globals().limit = limit
         lua.execute("""
             JustACGlobal={
@@ -538,6 +760,30 @@ def test_log_capacity():
             emit('ENR target=SECRET name')
             assert(JustACGlobal.probeLog[#JustACGlobal.probeLog]=='<secret row>')
             issecretvalue=nil
+            -- Bounded by size too, so a multi-hour capture keeps the saved file small. Only
+            -- the running session's own rows count as its loss, and a loss asks for a
+            -- checkpoint of every current value.
+            JustACGlobal.probeLog={}
+            JustACGlobal.probeLogDropped=nil
+            DebugCommands._diagnosticSession={dropped=0, firstRow=101}
+            local row=string.rep('x', 994)   -- 1000 saved bytes with the per-row overhead
+            for i=1,100 do emit(row) end
+            assert(DebugCommands._diagnosticSession.checkpointDue==nil)
+            for i=1,3900 do emit(row) end
+            assert(#JustACGlobal.probeLog==4000, #JustACGlobal.probeLog)
+            emit(row)
+            assert(#JustACGlobal.probeLog==3600, #JustACGlobal.probeLog)
+            assert(JustACGlobal.probeLogDropped==401)
+            assert(DebugCommands._diagnosticSession.dropped==301, "older rows are not this session's loss")
+            assert(DebugCommands._diagnosticSession.firstRow==1)
+            assert(DebugCommands._diagnosticSession.checkpointDue==true)
+            -- A log saved before the limit (a reload) is measured on its first new row.
+            local big={}
+            for i=1,5000 do big[i]=row end
+            JustACGlobal.probeLog=big
+            DebugCommands._diagnosticSession=nil
+            emit('after reload')
+            assert(#JustACGlobal.probeLog<=3600 and JustACGlobal.probeLog[#JustACGlobal.probeLog]=='after reload')
         """)
 
 
@@ -744,17 +990,22 @@ def test_eligibility_evidence_capture():
         assert "recentCast=plain:679" in text and "association=unconfirmed" in text
         assert "localized error" not in text
         assert "notBehind=plain:unavailable:string" in text, "no client string: unavailable, not false"
+        assert "text=plain:unavailable:string" in text, "no direction string defined: not 'none'"
+        assert "failedCast=none" in text and "targetOnPlayer=" in text and "ownCC=" in text, text
         lua.execute("SPELL_FAILED_NOT_BEHIND='You must be behind your target.'")
         event(s.frame, "UI_ERROR_MESSAGE", 23, "localized error")
         s.ticker.fn()
         assert "notBehind=plain:false" in s.last["signal.failure.event"]
+        assert "text=plain:none" in s.last["signal.failure.event"]
         event(s.frame, "UI_ERROR_MESSAGE", 23, "You must be behind your target.")
         s.ticker.fn()
         text = s.last["signal.failure.event"]
         assert "notBehind=plain:true" in text and "behind your target" not in text
+        assert "text=plain:SPELL_FAILED_NOT_BEHIND" in text, "matched by global name, text kept out"
         event(s.frame, "UI_ERROR_MESSAGE", 23, lua.globals().secretPayload)
         s.ticker.fn()
         assert "notBehind=secret:<secret>" in s.last["signal.failure.event"]
+        assert "text=secret:<secret>" in s.last["signal.failure.event"]
         # A creature emote: from the target (GUID, the 12th argument), the text as a template
         # with the sender's name taken out, and the secrecy of each part.
         def last_emote():
@@ -792,7 +1043,14 @@ def test_eligibility_evidence_capture():
         assert "err:" in s.last["signal.failure.event"] and "mapping denied" in s.last["signal.failure.event"]
         event(s.frame, "UNIT_SPELLCAST_FAILED", "player", "cast-1", 679)
         s.ticker.fn()
-        assert "UNIT_SPELLCAST_FAILED spell=plain:679" in s.last["signal.failure.event"]
+        text = s.last["signal.failure.event"]
+        assert "UNIT_SPELLCAST_FAILED spell=plain:679" in text
+        assert "sinceError=" in text and "errorText=" in text, "a failed cast names the error before it"
+        assert "rear=true" not in text, "679 is no rear attack"
+        lua.execute("denyMapping=false")
+        event(s.frame, "UI_ERROR_MESSAGE", 23, "You must be behind your target.")
+        s.ticker.fn()
+        assert "failedCast=plain:679 age=" in s.last["signal.failure.event"], "and the error names the cast"
         lua.execute("combat=true")
         event(s.frame, "PLAYER_REGEN_DISABLED")
         event(s.frame, "DAMAGE_METER_COMBAT_SESSION_UPDATED", 0, 42)
@@ -815,14 +1073,15 @@ def test_eligibility_evidence_capture():
         assert "679:damage=plain:25" in s.last["signal.meter.postCombat"]
         assert ":creature=" in s.last["signal.meter.postCombat"], "each entry names its creature, if any"
         assert "Current=plain:11" in s.last["signal.meter.duration"]
-        lua.execute("meterSource={combatSpells=secretPayload};clock=clock+2")
+        lua.execute("meterSource={combatSpells=secretPayload};clock=clock+5.1")
         s.ticker.fn()
         assert "secret:<secret>" in s.last["signal.meter.postCombat"]
         assert "secret payload accessed" not in s.last["signal.meter.postCombat"]
-        lua.execute("meterSource=secretPayload;clock=clock+2")
+        lua.execute("meterSource=secretPayload;clock=clock+5.1")
         s.ticker.fn()
         assert "secret:<secret>" in s.last["signal.meter.postCombat"]
         event(s.frame, "DAMAGE_METER_RESET")
+        lua.execute("clock=clock+5.1")   # the scheduler reads this key every 5 s
         s.ticker.fn()
         assert "untested:no notified session" in s.last["signal.meter.postCombat"]
         log = list(lua.globals().JustACGlobal.probeLog.values())
@@ -1140,8 +1399,24 @@ def test_shared_health_fallback():
 
 
 def test_one_capture_switch():
-    """There is one capture. `audit` and `forever arm|off|toggle` are names for the standard
-    session's full mode, not recorders of their own."""
+    """There is one capture and one mode. The `audit` alias, the separate battery recorder and
+    the arm/off/toggle wording are gone; `stop clear` empties the log, never mid-capture."""
+    start = SOURCE.index("local INSPECT_TOPICS =")
+    end = SOURCE.index("--- topic -> method name", start)
+    registry = SOURCE[start:end]
+    assert '"audit"' not in registry and "[arm|off|toggle]" not in registry and "[full" not in registry
+    assert "function DebugCommands.AuditSession(" not in SOURCE
+    assert "function DebugCommands.ProbeSession(" not in SOURCE
+    lua = loaded_runtime(False, False)
+    g = lua.globals()
+    dc, addon = g.DebugCommands, g.addon
+    lua.execute("DebugCommands.RunProbeBattery=function() end")
+    dc.StartDiagnostics(addon)
+    dc.StopDiagnostics(addon, "clear")
+    assert g.JustACGlobal.probeLog is not None and "stop the capture before" in lines(lua)
+    dc.StopDiagnostics(addon)
+    dc.StopDiagnostics(addon, "clear")
+    assert g.JustACGlobal.probeLog is None and "capture log cleared" in lines(lua)
     lua = runtime()
     lua.execute("""
         calls = {}
@@ -1151,50 +1426,28 @@ def test_one_capture_switch():
         DebugCommands.StopDiagnostics=function()
             calls[#calls+1]='stop'; DebugCommands._diagnosticSession=nil
         end
-        DebugCommands.ProbeSession=function(_,arg)
-            calls[#calls+1]='battery:'..tostring(arg)
-            if arg=='off' then DebugCommands._probeSession=nil end
-        end
     """)
-    lua.execute(method("AuditSession"))
     g = lua.globals()
-    audit, addon = g.DebugCommands.AuditSession, g.addon
+    addon = g.addon
 
     def calls():
         made = list(g.calls.values())
         lua.execute("calls = {}")
         return made
 
-    audit(addon)
-    assert calls() == ["start:full"], "audit starts the standard session in full mode"
-    audit(addon)
-    assert calls() == ["stop"], "called again it stops that session"
-    audit(addon, "off")
-    assert calls() == [] and "already OFF" in list(g.output.values())[-1], "nothing running: nothing to stop"
-    lua.execute("DebugCommands._probeSession={}")
-    audit(addon, "off")
-    assert calls() == ["battery:off"], "a battery started on its own is still stopped"
-    audit(addon, "clear")
-    assert calls() == ["battery:clear"], "clear empties the log"
     if not RESEARCH_FILES:
         return
-    lua.execute(method("ForeverProbe"))
-    forever = g.DebugCommands.ForeverProbe
-    forever(addon, "arm")
-    forever(addon, "toggle")
-    forever(addon, "toggle")
-    forever(addon, "off")
-    assert calls() == ["start:full", "stop", "start:full", "stop"], "forever arm, off and toggle are the same session"
+    # `forever` is a snapshot only: its arm/off/toggle session aliases are retired.
+    assert "function DebugCommands.ForeverProbe(addon)" in SOURCE
+    assert not any("_ForeverWatch" in SOURCES[p] for p in RESEARCH_FILES)
 
 
 def test_shared_session():
     for existing in (False, True):
         lua = runtime()
         lua.execute("""
-            DebugCommands.ProbeSession=function(_,arg)
-                if arg=='off' then DebugCommands._probeSession=nil
-                else DebugCommands._probeSession={} end
-            end
+            now=10
+            function GetTime() return now end
             DebugCommands.ErrorCapture=function(_,arg)
                 if arg=='off' then DebugCommands._errorCapture=nil
                 else DebugCommands._errorCapture={} end
@@ -1273,21 +1526,20 @@ def test_shared_session():
                 metadataReads=metadataReads+1; return '6.0.0'
             end
             clock=0
-            function debugprofilestop() clock=clock+0.1; return clock end
+            -- Cheap reads, so the session's budget never defers one here (see test_scheduler).
+            function debugprofilestop() clock=clock+0.0001; return clock end
             for _,icons in ipairs({addon.spellIcons,addon.defensiveIcons}) do
                 for _,icon in ipairs(icons) do icon.iconTexture={IsShown=function() return true end} end
             end
         """)
         if existing:
-            lua.execute("DebugCommands._probeSession={}; DebugCommands._errorCapture={}")
-        for name in ("DiagnosticReport", "DiagnosticStatus", "StopDiagnostics", "StartDiagnostics"):
-            lua.execute(method(name))
+            lua.execute("DebugCommands._errorCapture={}")
+        lua.execute(session_module())
         dc = lua.globals().DebugCommands
-        dc.StartDiagnostics(lua.globals().addon, "full")
+        dc.StartDiagnostics(lua.globals().addon)
         s = dc._diagnosticSession
-        assert s.ownsAudit == (not existing)
         assert s.ownsErrors == (not existing)
-        dc.StartDiagnostics(lua.globals().addon, "full")
+        dc.StartDiagnostics(lua.globals().addon)
         assert len(lua.globals().timers) == 1
         assert "nil:" in s.last.powerBelow50
         assert "123" in s.last.displayed
@@ -1295,15 +1547,15 @@ def test_shared_session():
         assert s.last.mapID == "plain:1429"
         assert s.last.addonVersion == "plain:6.0.0"
         assert s.last.instanceType == "plain:none"
-        assert s.last.efficiencyMode == "plain:off"
-        assert s.last.efficiencyManaThreshold == "plain:40"
-        assert s.last.efficiencyReason == "plain:conserve mana"
-        assert s.last.efficiencyID == "plain:6603"
-        assert s.last.efficiencyRecoverySeconds == "plain:10"
-        assert "combatSeconds=20 baseSeconds=5" in s.last.efficiencyRecovery
-        assert s.last.efficiencyCandidates == "plain:6603=eligible: unknown"
-        assert s.last.efficiencyManaBelow == "plain:false", "false must not become nil"
-        assert s.last.efficiencyEnemies == "plain:1"
+        assert s.last.efficiencySettings == "plain:mode=off manaThreshold=40 recoverySeconds=10"
+        efficiency = s.last.efficiency
+        assert efficiency.startswith("plain:reason=conserve mana id=6603"), efficiency
+        assert "manaBelow=false" in efficiency, "false must not become nil"
+        assert "combatSeconds=20 baseSeconds=5" in efficiency
+        assert efficiency.endswith("candidates=6603=eligible: unknown"), efficiency
+        for retired in ("efficiencyMode", "efficiencyReason", "efficiencyID", "efficiencyCandidates",
+                        "efficiencyManaBelow", "efficiencyEnemies", "efficiencyRecovery"):
+            assert s.last[retired] is None, retired
         assert "883:true" in s.last.blacklist and "982:fixedQueue=true" in s.last.blacklist
         assert "main[1]=123" in s.last.displayed
         session_id = s.id
@@ -1340,6 +1592,9 @@ def test_shared_session():
         assert s.sampleMs > 0 and s.sampleMaxMs > 0
         lua.execute("profile.precombatBuffs.topoffHeal=false")
         s.ticker.fn()
+        assert s.last.topoffEnabled == "plain:true", "settings are read every few seconds, not every tick"
+        lua.execute("now=16")
+        s.ticker.fn()
         assert s.last.topoffEnabled == "plain:false", "in-place configuration changes remain live"
         lua.execute("profile.precombatBuffs.topoffHeal=true")
         lua.execute("combat=true; hurt=true; lowPower=true")
@@ -1369,13 +1624,15 @@ def test_shared_session():
         log = list(lua.globals().JustACGlobal.probeLog.values())
         assert any(f"session={session_id}" in row and "sample=" in row and "elapsed=" in row for row in log)
         dc.DiagnosticStatus(lua.globals().addon)
-        assert "diagnostics: ON (full) session " + session_id in lines(lua)
+        assert "diagnostics: ON (general) session " + session_id in lines(lua)
         # One capture: it runs the loggers itself, except one already running by hand and the
         # pick logger where there is no game pick.
+        # The maintenance, pick, top-off and enrage recorders are session steps or gone now,
+        # never started here.
         started = sorted(lua.globals().loggerCalls.values())
-        assert started == ["EnrageLog:on", "MaintenanceLog:on", "MobProfileProbe:arm", "PetProfileProbe:arm"], started
-        assert sorted(s.ownedLoggers.values()) == ["EnrageLog", "MaintenanceLog", "MobProfileProbe", "PetProfileProbe"]
-        assert ("also running: audit=true errors=true" in lines(lua)) == existing
+        assert started == ["MobProfileProbe:arm", "PetProfileProbe:arm"], started
+        assert sorted(s.ownedLoggers.values()) == ["MobProfileProbe", "PetProfileProbe"]
+        assert ("also running: errors=true" in lines(lua)) == existing
         assert "sampler ms:" in lines(lua)
         lua.execute("for i=1,120100 do ProbeLogEmit('fill '..i) end")
         assert s.dropped > 0 and lua.globals().JustACGlobal.probeLogDropped > 0
@@ -1386,16 +1643,15 @@ def test_shared_session():
         assert s.ticker.cancelled and s.frame.unregistered
         assert s.signalReads is None and s.signalEvent is None
         assert dc._diagnosticSession is None
-        assert (dc._probeSession is not None) == existing
         assert (dc._errorCapture is not None) == existing
         summary = lua.globals().JustACGlobal.diagnosticSummary
         assert summary.id == session_id and summary.samples == s.samples
         assert summary.last.mapID == s.last.mapID and summary.sampleMs == s.sampleMs
         assert summary.dropped == s.dropped
-        for stopped in ("MaintenanceLog:off", "MobProfileProbe:off", "PetProfileProbe:off"):
+        for stopped in ("MobProfileProbe:off", "PetProfileProbe:off"):
             assert stopped in list(lua.globals().loggerCalls.values()), "the session stops what it started"
-        assert "EnrageLog:off" in list(lua.globals().loggerCalls.values())
-        assert "TopoffWatch:off" not in list(lua.globals().loggerCalls.values()), "and leaves the hand-started one"
+        assert not any(c.startswith(("TopoffWatch", "MaintenanceLog", "PickLog", "EnrageLog"))
+                       for c in lua.globals().loggerCalls.values())
         assert summary.frame is None and summary.ticker is None and summary.audit is None
         # A fresh Lua runtime models reload: only SavedVariables cross the boundary.
         reloaded = runtime()
@@ -1418,15 +1674,15 @@ def test_shared_session():
         assert s.samples == samples, "stale ticker callback must not record"
         dc.StopDiagnostics(lua.globals().addon)
         assert "already OFF" in lines(lua)
-        dc.StartDiagnostics(lua.globals().addon, "full")
+        dc.StartDiagnostics(lua.globals().addon)
         s = dc._diagnosticSession
         assert s.id != session_id
-        s.started = -590
+        # No auto-stop: a capture runs for hours until stopped.
+        lua.execute("now=now+6*3600")
         s.ticker.fn()
-        assert dc._diagnosticSession is None
-        assert "sampling limit" in lines(lua)
-        dc.StartDiagnostics(lua.globals().addon, "full")
-        s = dc._diagnosticSession
+        running = dc._diagnosticSession
+        assert running is not None and running.id == s.id, lines(lua)
+        assert "sampling limit" not in lines(lua)
         lua.execute("addon.GetProfile=function() error('profile failed') end")
         s.ticker.fn()
         assert dc._diagnosticSession is None and s.failures > 0
@@ -1585,83 +1841,364 @@ def test_buff_unknown_and_preferences():
     assert "|cff00ff00active" not in lines(lua)
 
 
-def test_ticker_lifecycle():
-    for name, ticker, sampler in (
-        ("MaintenanceLog", "maintLogTicker", "MaintLogSample"),
-        ("PickLog", "pickLogTicker", "PickLogSample"),
-    ):
-        lua = runtime()
-        lua.execute(f"""
-            local {ticker}
-            local lastMaintPayload, lastPickPayload
-            local function {sampler}() if fail then error('sample failed') end end
-        """ + method(name))
-        fn = lua.globals().DebugCommands[name]
-        fn(lua.globals().addon, "on")
-        fn(lua.globals().addon, "on")
-        assert len(lua.globals().timers) == 1, name
-        fn(lua.globals().addon, "off")
-        assert lua.globals().timers[1].cancelled is True
-        fn(lua.globals().addon, "on")
-        lua.globals().fail = True
-        lua.globals().timers[2].fn()
-        assert lua.globals().timers[2].cancelled is True
-        assert "sample error" in lines(lua)
+def test_session_steppers():
+    """The former hand-switched loggers run on the session's clock: change-only rows, reset
+    per session, a failing sample reported once and then quiet until the next session."""
+    lua = loaded_runtime(True, False)
+    lua.execute("""
+        now = 10
+        function GetTime() return now end
+        mtState = 'up'
+        libraries['JustAC-MaintenanceTracker'] = {GetState=function() return mtState end}
+        B = libraries['JustAC-BlizzardAPI']
+        B.HasGamePick = function() return gamePick end
+        B.GetAnyNextCastSpell = function() error('pick broke') end
+        libraries['JustAC-SpellDB'] = {}
+        libraries['JustAC-PrecombatEngine'] = {GetMissingClassBuffs=function() return {} end}
+        addon.db = {profile={precombatBuffs={topoffHeal=true, topoffThreshold=80}}}
+        libraries['AceAddon-3.0'] = {GetAddon=function() return addon end}
+        JustACGlobal = {}
+        steppers = DebugCommands.SessionSteppers()
+        function rows(prefix)
+            local n = 0
+            for _, row in ipairs(JustACGlobal.probeLog or {}) do
+                if row:find(prefix, 1, true) then n = n + 1 end
+            end
+            return n
+        end
+        -- A step is a function (every tick) or { fn, every } like a read.
+        function stepAll()
+            for _, step in pairs(steppers) do
+                if type(step) == "table" then step.fn(now) else step(now) end
+            end
+        end
+    """)
+    g = lua.globals()
+    assert sorted(g.steppers.keys()) == ["maintLog", "pickLog", "topoff"], list(g.steppers.keys())
+    assert len(g.timers) == 0, "steppers start no tickers of their own"
+    assert lua.eval("type(steppers.topoff) == 'table' and steppers.topoff.every") == 1, \
+        "the top-off recorder steps once a second, not every tick"
+    lua.execute("DebugCommands._diagnosticSession = {id='one'}; stepAll(); now = 10.25; stepAll()")
+    assert lua.eval("rows('MAINT ')") == 1 and lua.eval("rows(' TOPOFF ')") == 1, "transitions only"
+    assert lua.eval("rows('PROBE ERROR')") == 0, "no game pick: the pick recorder sits out"
+    lua.execute("mtState = 'down'; stepAll()")
+    assert lua.eval("rows('MAINT ')") == 2
+    lua.execute("gamePick = true; stepAll(); stepAll()")
+    assert lua.eval("rows('PROBE ERROR pickLog')") == 1, "a failing sample is reported once"
+    lua.execute("local combat = UnitAffectingCombat; UnitAffectingCombat = function() error('denied') end;"
+                "mtState = 'up'; stepAll(); stepAll(); UnitAffectingCombat = combat")
+    assert lua.eval("rows('PROBE ERROR maintLog')") == 1
+    lua.execute("stepAll()")
+    assert lua.eval("rows('MAINT ')") == 2, "a failed recorder stays quiet for the session"
+    lua.execute("DebugCommands._diagnosticSession = {id='two'}; gamePick = false; stepAll()")
+    assert lua.eval("rows('MAINT ')") == 3 and lua.eval("rows(' TOPOFF ')") == 2, "a new session starts fresh"
+
+
+def test_system_reads():
+    """Bespoke diagnostics ride the standard capture as cheap change-only reads."""
+    lua = loaded_runtime(True, False)
+    lua.execute("""
+        now = 100
+        function GetTime() return now end
+        blank = nil
+        queue = {11, 22, 33}
+        hits, misses = 0, 0
+        SQ = {
+            GetQueueBlankInfo=function() return blank end,
+            GetCurrentSpellQueue=function() return queue end,
+            IsBurstCue=function(id) return id == 22 end,
+            GetBuildStats=function() return {buildCount=50, resetTime=0} end,
+        }
+        libraries['JustAC-SpellQueue'] = SQ
+        B = libraries['JustAC-BlizzardAPI']
+        B.GetThresholdGateStats = function() return hits, misses, 0, 4 end
+        libraries['JustAC-CastInterruptTracker'] = {DebugSuppression=function() return 0.5, 2, 9, 3 end}
+        addon.interruptIcon = {spellID=6552, IsShown=function() return true end, GetAlpha=function() return 1 end}
+        DebugCommands._diagnosticSession = {id='reads'}
+        reads = DebugCommands.SystemReads(addon)
+        function fn(key) local r = reads[key]; if type(r) == 'table' then return r.fn() end return r() end
+    """)
+    g = lua.globals()
+    reads = g.reads
+    assert sorted(reads.keys()) == ["burstCue", "canary", "canaryTech", "interruptCue", "queueBlank", "queueCost"]
+    assert reads.queueBlank.every == 1 and reads.queueBlank.edge is True
+    assert reads.canary.every == 2 and reads.canary.edge is True
+    assert reads.canaryTech.every == 60 and reads.canaryTech.edge is True
+    assert lua.eval("fn('queueBlank')") == "none"
+    lua.execute("blank = {reason='build produced no spells', at=95.25, inCombat=true, override=false,"
+                " vehicle=false, possess=false, formID=0}")
+    cell = lua.eval("fn('queueBlank')")
+    assert cell.startswith("at=95.2") and "combat=true" in cell and cell.endswith("reason=build_produced_no_spells"), cell
+    assert lua.eval("fn('burstCue')") == "cued=22"
+    lua.execute("queue = {11}")
+    assert lua.eval("fn('burstCue')") == "cued=none"
+    assert lua.eval("fn('queueCost')") == "curves=4 window=start"
+    lua.execute("now = 130; hits, misses = 45, 15")
+    cost = lua.eval("fn('queueCost')")
+    assert cost == "gateCallsPerSec=2.0 gateEvalsPerSec=0.5 curves=4 buildsPerSec=off defBuildsPerSec=off", cost
+    lua.execute("addon.db.profile.debugMode = true; now = 160")
+    assert "buildsPerSec=0.0 defBuildsPerSec=0.0" in lua.eval("fn('queueCost')"), "builds counted only in debug mode"
+    assert lua.eval("fn('interruptCue')") == "shown=true spell=6552 alpha=visible intHold=true ccHold=false"
+    lua.execute("addon.interruptIcon.GetAlpha = function() error('denied') end")
+    assert "alpha=err" in lua.eval("fn('interruptCue')")
+    lua.execute("addon.interruptIcon = nil")
+    assert lua.eval("fn('interruptCue')") is None
 
 
 def test_battery_failures():
-    lua = runtime()
-    start = SOURCE.index("local PROBE_BATTERY =")
-    end = SOURCE.index("\nfunction DebugCommands.RunProbeBattery(", start)
-    battery = SOURCE[start:end]
-    lua.execute(battery + method("RunProbeBattery"))
-    for forever, expected in ((False, 7), (True, 9)):
-        lua.execute("output={}; JustACGlobal={}")
-        lua.globals().forever = forever
-        lua.execute("LibStub=function() return {IsForever=function() return forever end} end")
-        lua.globals().DebugCommands.RunProbeBattery(lua.globals().addon, "TEST", False)
-        log = lua.globals().JustACGlobal.probeLog
-        assert any(f"{expected} failures" in msg for msg in log.values())
-        assert not any("snapshot" in msg for msg in lines(lua).splitlines()), "combat-edge snapshots stay out of chat"
-        assert sum("PROBE ERROR" in msg for msg in log.values()) == expected
+    """One battery runner: the shipped sweeps, then every PROBE_BATTERY_EXTRA method once;
+    failures are counted, missing methods skipped, and nothing reaches chat."""
+    definitions = [p for p, text in SOURCES.items() if "function DebugCommands.RunProbeBattery(" in text]
+    assert definitions == [ROOT / "Debug" / "Validation.lua"], definitions
+    lua = loaded_runtime(False, False)
+    lua.execute("""
+        JustACGlobal = {}
+        calls = {}
+        for _, name in ipairs({'SecrecyMapProbe', 'ValidateAssumptions', 'DurationProbe'}) do
+            DebugCommands[name] = function() calls[#calls+1] = name; error(name .. ' failed') end
+        end
+        DebugCommands.ExtraOk = function(proxy) calls[#calls+1] = 'ExtraOk'; proxy:Print('extra row') end
+        DebugCommands.ExtraBad = function() calls[#calls+1] = 'ExtraBad'; error('extra failed') end
+        DebugCommands.PROBE_BATTERY_EXTRA = {'ExtraOk', 'ExtraBad', 'NoSuchProbe', 'ValidateAssumptions'}
+        output = {}
+    """)
+    g = lua.globals()
+    g.DebugCommands.RunProbeBattery(g.addon, "TEST", True)
+    calls = list(g.calls.values())
+    assert calls == ["SecrecyMapProbe", "ValidateAssumptions", "DurationProbe", "ExtraOk", "ExtraBad"], calls
+    log = list(g.JustACGlobal.probeLog.values())
+    assert sum("PROBE ERROR" in row for row in log) == 4
+    assert any("TEST snapshot (4 failures" in row for row in log)
+    assert "extra row" in log, "extra sweeps write into the log"
+    assert len(g.output) == 0, "combat-edge snapshots stay out of chat"
+    lua.execute("DebugCommands.PROBE_BATTERY_EXTRA = nil; calls = {}")
+    g.DebugCommands.RunProbeBattery(g.addon, "PLAIN", False)
+    assert list(g.calls.values()) == ["ValidateAssumptions", "DurationProbe"], "nil extra list is fine"
     lua.execute("""
         clock=0
         function debugprofilestop() clock=clock+1; return clock end
         DebugCommands._diagnosticSession={id='timing-test',pulls=1,failures=0}
     """)
-    lua.globals().DebugCommands.RunProbeBattery(lua.globals().addon, "TIMED", False)
-    session = lua.globals().DebugCommands._diagnosticSession
+    g.DebugCommands.RunProbeBattery(g.addon, "TIMED", False)
+    session = g.DebugCommands._diagnosticSession
     assert session.batteries == 1 and session.batteryMs == 1 and session.batteryMaxMs == 1
+    assert session.failures == 2
+    assert any("TIMED session=timing-test pull=1 @" in row for row in g.JustACGlobal.probeLog.values())
 
 
-def test_delayed_snapshots():
+def test_scheduler():
+    """One clock: both read shapes from core, signal and system reads; session steps replace a
+    legacy logger's ticker; a per-tick budget defers reads round robin; probeCost records the
+    cost; legacy loggers are owned by instance; missing threat APIs read unavailable."""
+    lua = loaded_runtime(False, False)
+    lua.execute("""
+        now=100
+        function GetTime() return now end
+        clock=0
+        function debugprofilestop() return clock end
+        DebugCommands.RunProbeBattery=function() batteries=(batteries or 0)+1 end
+        calls={}
+        function counted(name, cost)
+            return function()
+                calls[name]=(calls[name] or 0)+1
+                clock=clock+(cost or 0)
+                return name..(calls[name] or 0)
+            end
+        end
+        heavy=false
+        function DebugCommands.SystemReads()
+            local reads={
+                sysEvery=counted('sysEvery'),
+                sysSlow={fn=counted('sysSlow'), every=2},
+                sysEdge={fn=counted('sysEdge'), every=100, edge=true},
+            }
+            if heavy then
+                for _,name in ipairs({'heavyA','heavyB','heavyC'}) do reads[name]=counted(name, 1.0) end
+            end
+            return reads
+        end
+        stepTimes={}
+        local baseSteppers=DebugCommands.SessionSteppers
+        function DebugCommands.SessionSteppers()
+            local steps=baseSteppers()
+            steps.PetProfileProbe=function(t) stepTimes[#stepTimes+1]=t end
+            steps.broken={fn=function() error('step broke') end, every=1}
+            steps.slowStep={fn=function() slowSteps=(slowSteps or 0)+1 end, every=1}
+            return steps
+        end
+        DebugCommands.PetProfileProbe=function(_,arg) DebugCommands._petProfileOn=(arg~='off') or nil end
+        -- A legacy logger whose every start is a new instance.
+        DebugCommands.MobProfileProbe=function(_,arg)
+            if arg=='off' then DebugCommands._mobProfileOn=nil else DebugCommands._mobProfileOn={} end
+        end
+        function UnitExists(unit) return unit=='target' end
+        UnitThreatSituation=nil; UnitThreatLeadSituation=nil; C_Secrets=nil
+    """)
+    g = lua.globals()
+    dc, addon = g.DebugCommands, g.addon
+    dc.StartDiagnostics(addon)
+    s = dc._diagnosticSession
+    assert s is not None, lines(lua)
+    assert g.batteries == 1, "the audit battery runs once, at the start"
+    assert g.calls.sysEvery == 1 and g.calls.sysSlow == 1 and g.calls.sysEdge == 1, "the baseline reads everything"
+    assert dc._petProfileOn is None and "PetProfileProbe" not in list(s.ownedLoggers.values()), \
+        "a session step replaces the legacy logger"
+    assert list(s.ownedLoggers.values()) == ["MobProfileProbe"]
+    threat = s.last.threat
+    assert "stateSecret=unavailable:API" in threat and "lead=unavailable:API" in threat, threat
+    assert "err" not in threat, threat
+    rows = list(g.JustACGlobal.probeLog.values())
+    keys_row = next(r for r in rows if r.startswith("DIAGNOSTICS KEYS"))
+    assert ",sysEvery," in keys_row and "probeCost" in keys_row and "step." not in keys_row
+    assert any("FOCUS SAMPLE ERROR: step.broken: " in r and "step broke" in r for r in rows)
+    s.ticker.fn()
+    assert g.calls.sysEvery == 2 and g.calls.sysSlow == 1 and g.calls.sysEdge == 1
+    assert list(g.stepTimes.values()) == [100, 100], "steps run on the session clock with its time"
+    assert g.slowSteps == 1, "a step with an interval does not run every tick"
+    lua.execute("now=102")
+    s.ticker.fn()
+    assert g.calls.sysSlow == 2, "an interval read runs once its interval has passed"
+    assert g.slowSteps == 2, "and so does a step with an interval"
+    s.frame.scripts.OnEvent(s.frame, "PLAYER_TARGET_CHANGED")
+    assert g.calls.sysEdge == 2 and g.calls.sysSlow == 2, "an event re-reads edge keys only"
+    # A checkpoint after the rolling log dropped this session's rows: every value, no reads.
+    s.checkpointDue = True
+    before = g.calls.sysEdge
+    s.ticker.fn()
+    rows = list(g.JustACGlobal.probeLog.values())
+    at = max(i for i, r in enumerate(rows) if r.startswith("DIAG ") and " CHECKPOINT " in r)
+    assert "  class=plain:ROGUE" in rows[at:] and s.checkpointDue is None and g.calls.sysEdge == before
+    # Ownership by instance: a logger the player restarted by hand is theirs.
+    dc.MobProfileProbe(addon, "off")
+    dc.MobProfileProbe(addon, "arm")
+    mine = dc._mobProfileOn
+    lua.globals().mine = mine
+    dc.StopDiagnostics(addon)
+    lua.execute("assert(DebugCommands._mobProfileOn==mine, 'stop left the restarted logger alone')")
+    rows = list(g.JustACGlobal.probeLog.values())
+    assert rows[-4].startswith("DIAGNOSTICS KEYS") and rows[-3].startswith("DIAGNOSTICS STOP")
+    assert rows[-2].startswith("DIAGNOSTICS TIMING") and "deferred=" in rows[-2]
+    # The session's costs once, at stop: the costliest keys with runs and interval, and events.
+    assert rows[-1].startswith("DIAGNOSTICS COSTS") and "demandMsPerSec=" in rows[-1], rows[-1]
+    assert " keys=" in rows[-1] and " events=" in rows[-1], rows[-1]
+
+    # The budget: three 1 ms reads each tick against 4 ms per second, at most 1.5 ms a tick.
+    lua.execute("heavy=true; calls={}; now=200; DebugCommands._mobProfileOn=nil")
+    dc.StartDiagnostics(addon)
+    s = dc._diagnosticSession
+    assert g.calls.heavyA == 1 and g.calls.heavyB == 1 and g.calls.heavyC == 1
+    spent = []
+    for _ in range(40):
+        lua.execute("now=now+0.25")
+        before = g.clock
+        s.ticker.fn()
+        spent.append(g.clock - before)
+    assert max(spent) <= 1.5, spent
+    heavy_reads = sum(g.calls[n] for n in ("heavyA", "heavyB", "heavyC")) - 3
+    assert 36 <= heavy_reads <= 44, heavy_reads   # 10 s at 4 ms/s
+    assert all(g.calls[n] >= 4 for n in ("heavyA", "heavyB", "heavyC")), "round robin: none starves"
+    # Over budget, cheap reads take their turn in the same round robin rather than every tick.
+    assert g.calls.sysEvery >= 8, g.calls.sysEvery
+    assert s.deferred > 0 and s.throttled > 0
+    lua.execute("now=now+60")
+    baseline_cost = s.last.probeCost
+    for _ in range(20):   # it waits its turn like any read
+        s.ticker.fn()
+        lua.execute("now=now+0.25")
+        if s.last.probeCost != baseline_cost:
+            break
+    cost = s.last.probeCost
+    assert cost.startswith("plain:window=") and "avgMsPerSec=" in cost and "maxCallbackMs=" in cost, cost
+    assert "throttledTicks=" in cost and "deferred=0" not in cost and "slow=heavy" in cost, cost
+    # Demand is every read at its own rate (three 1 ms reads every tick: 12 ms/s), and reads
+    # deferred behind the budget report how late they ran.
+    assert "demandMsPerSec=12." in cost and "maxLateSec=0.0" not in cost, cost
+    # Restrictions are read once per context event or SLOW_SECONDS, not every tick.
+    s.restrictionCell, s.restrictionAt = "memo", g.now
+    s.ticker.fn()
+    assert s.last.restrictions == "plain:memo", s.last.restrictions
+    lua.execute("now=now+5")
+    s.ticker.fn()
+    assert s.last.restrictions != "plain:memo", "a stale memo is re-read after SLOW_SECONDS"
+    s.restrictionCell, s.restrictionAt = "memo", g.now
+    s.frame.scripts.OnEvent(s.frame, "PLAYER_REGEN_DISABLED")
+    assert s.last.restrictions != "plain:memo", "a context event reads the restrictions afresh"
+    dc.StopDiagnostics(addon)
+    dc.DiagnosticReport(addon)
+    assert "probeCost=plain:window=" in lines(lua), "report keys come from the reads' own marks"
+
+    # A heavy interval read behind many cheap every-tick reads that eat the rate still runs:
+    # once deferred it waits at the head of the line and runs whenever allowance is left.
+    lua.execute("""
+        heavy=false; calls={}; now=300
+        function DebugCommands.SystemReads()
+            local reads={big={fn=counted('big', 0.5), every=1}}
+            for i=1,20 do reads['cheap'..i]=counted('cheap'..i, 0.02) end
+            return reads
+        end
+    """)
+    dc.StartDiagnostics(addon)
+    s = dc._diagnosticSession
+    for _ in range(400):
+        lua.execute("now=now+0.25")
+        s.ticker.fn()
+    assert g.calls.big >= 40, g.calls.big   # 100 s; once a second when unconstrained
+    assert s.allowance >= -6, s.allowance   # debt stays bounded
+    dc.StopDiagnostics(addon)
+
+    # Urgent reads that alone overrun the rate are not charged: the rest keeps running, and
+    # probeCost still reports (charged, the allowance would sit at its floor for good).
+    lua.execute("""
+        calls={}; now=400
+        function DebugCommands.SystemReads()
+            return {hot={fn=counted('hot', 0.3), urgent=true}, slow={fn=counted('slow', 0.1), every=1}}
+        end
+    """)
+    dc.StartDiagnostics(addon)
+    s = dc._diagnosticSession
+    for _ in range(400):
+        lua.execute("now=now+0.25")
+        s.ticker.fn()
+    assert g.calls.hot >= 400, g.calls.hot   # urgent: every tick
+    assert g.calls.slow >= 90, g.calls.slow   # 100 s at once a second, not starved
+    assert s.allowance > 0, s.allowance
+    assert s.last.probeCost.startswith("plain:window="), s.last.probeCost
+    dc.StopDiagnostics(addon)
+
+
+def test_plate_scan():
+    """One nameplate pass per moment; fields plain or nil; plates that plainly do not exist
+    are left out."""
     lua = runtime()
     lua.execute("""
-        cycles=0
-        curseTargetEpoch=0
-        f=CreateFrame()
-        DebugCommands._probeSession=f
-        captures={}
-        function DebugCommands.RunProbeBattery(_, tag) captures[#captures+1]=tag end
+        now=1
+        function GetTime() return now end
+        secret={}
+        function issecretvalue(v) return v==secret end
+        units={nameplate1=true, nameplate2=secret, nameplate3=true}
+        existsCalls=0
+        function UnitExists(u) existsCalls=existsCalls+1; return units[u] or false end
+        function UnitCanAttack(_, u) return u=='nameplate1' end
+        function UnitIsDeadOrGhost(u) if u=='nameplate3' then return secret end return false end
+        function UnitAffectingCombat() return true end
+        function UnitIsUnit(a) if a=='nameplate1target' then return true end error('denied') end
+        function UnitThreatSituation(_, u) if u=='nameplate1' then return 2 end return secret end
+        list=PlateScan()
+        assert(#list==3, #list)
+        assert(list[1].unit=='nameplate1' and list[1].exists==true and list[1].hostile==true)
+        assert(list[1].targetIsPlayer==true and list[1].threat==2 and list[1].threatStatus=='plain')
+        assert(list[1].dead==false and list[1].inCombat==true)
+        -- nameplate2's existence is secret: kept, but unread; its other fields stay nil.
+        assert(list[2].unit=='nameplate2' and list[2].exists==nil and list[2].hostile==nil)
+        assert(list[3].unit=='nameplate3' and list[3].dead==nil and list[3].targetIsPlayer==nil)
+        assert(list[3].threat==nil and list[3].threatStatus=='secret')
+        units.nameplate3=nil
+        now=2
+        list=PlateScan()
+        assert(#list==2 and list[2].unit=='nameplate2' and list[3]==nil, 'a gone plate leaves the list')
+        local calls=existsCalls
+        assert(PlateScan()==list and existsCalls==calls, 'cached within one moment')
     """)
-    start = SOURCE.index('    f:SetScript("OnEvent", function(_, event, unit, _, spellID)', SOURCE.index("function DebugCommands.ProbeSession("))
-    end = SOURCE.index("\n\n    local curseSample", start)
-    lua.execute(SOURCE[start:end])
-    event = lua.globals().f.scripts.OnEvent
-    event(None, "PLAYER_TARGET_CHANGED")
-    assert lua.globals().curseTargetEpoch == 1
-    event(None, "UNIT_SPELLCAST_SUCCEEDED", "player", None, 702)
-    assert any("epoch=1 spell=702" in line for line in lua.globals().JustACGlobal.probeLog.values())
-    lua.globals().combat = True
-    event(None, "PLAYER_REGEN_DISABLED")
-    event(None, "PLAYER_REGEN_DISABLED")
-    lua.globals().callbacks[1]()
-    assert len(lua.globals().captures) == 0, "old pull callback must be ignored"
-    lua.globals().callbacks[3]()
-    assert lua.globals().captures[1] == "COMBAT+4s#2"
-    lua.execute("DebugCommands._probeSession = CreateFrame()")
-    lua.globals().callbacks[4]()
-    assert len(lua.globals().captures) == 1, "old session callback must be ignored"
 
 
 def test_topoff_log():
@@ -1675,7 +2212,13 @@ def test_topoff_log():
             if name=='JustAC-PrecombatEngine' then return E end
         end
     """)
-    lua.execute(method("TopoffWatch"))
+    systems = SOURCES[ROOT / "Debug" / "Systems.lua"]
+    start = systems.index("local function TopoffState(")
+    end = systems.index("\nend", start) + len("\nend")
+    lua.execute(systems[start:end].replace("local function ", "function ") + "\n" + method("TopoffWatch"))
+    # A session whose topoff stepper is not running (an older or focused session): the
+    # watcher still writes its rows.
+    lua.execute("topoffStep = {}; DebugCommands._diagnosticSession = {id='no-stepper'}")
     fn = lua.globals().DebugCommands.TopoffWatch
     fn(lua.globals().addon, None)
     update = lua.globals().DebugCommands._topoffWatch.scripts.OnUpdate
@@ -1692,7 +2235,34 @@ def test_topoff_log():
     update(None, 0.25)
     assert lua.globals().DebugCommands._topoffWatch is None
     assert "TOPOFF ERROR" in lua.globals().JustACGlobal.probeLog[2]
-    limit = 120000 if RESEARCH_FILES else 30000
+    # While the capture's own stepper records this session, the watcher only prints.
+    lua.execute("""
+        E.GetMissingClassBuffs = function() return {} end
+        topoffStep.session, topoffStep.steppedAt = DebugCommands._diagnosticSession, GetTime()
+        output = {}
+    """)
+    fn(lua.globals().addon, None)
+    rows = len(lua.globals().JustACGlobal.probeLog)
+    lua.globals().DebugCommands._topoffWatch.scripts.OnUpdate(None, 0.25)
+    assert len(lua.globals().JustACGlobal.probeLog) == rows and "offer=" in lines(lua)
+    # The stepper runs once a second (up to a tick more): between its steps the watcher still
+    # leaves the rows to it. Long silent, it is taken for stopped and the watcher writes.
+    lua.execute("""
+        E.GetMissingClassBuffs = function() return {'between'} end
+        E.offeredTopoffHeal = 'between'   -- a change of state, so there is a row to write or leave
+        topoffStep.steppedAt = GetTime() - 1.2
+    """)
+    lua.globals().DebugCommands._topoffWatch.scripts.OnUpdate(None, 0.25)
+    assert len(lua.globals().JustACGlobal.probeLog) == rows, "1.2s after a step is still the stepper's"
+    lua.execute("""
+        E.GetMissingClassBuffs = function() return {'between', 'again'} end
+        E.offeredTopoffHeal = 'again'
+        topoffStep.steppedAt = GetTime() - 5
+    """)
+    lua.globals().DebugCommands._topoffWatch.scripts.OnUpdate(None, 0.25)
+    assert len(lua.globals().JustACGlobal.probeLog) == rows + 1, "a stepper silent for 5s: the watcher writes"
+    fn(lua.globals().addon, "off")
+    limit = 40000   # the capture log's row cap, with or without Research
     lua.globals().fill = limit + 100
     lua.execute("for i=1,fill do ProbeLogEmit('bounded') end")   # one call, not one per row
     assert len(lua.globals().JustACGlobal.probeLog) <= limit
@@ -1707,8 +2277,14 @@ def test_category_knowledge():
         hasEnchant, expiry = true, 600000
         BlizzardAPI = {
             AreAurasSecret=function() return restricted end,
-            GetWeaponEnhancementInfo=function() return hasEnchant, expiry end,
+            GetWeaponEnhancementInfo=function(slot)
+                if slot == 1 then return ohEnchant, expiry end
+                return hasEnchant, expiry
+            end,
         }
+        offHand, ohEnchant = nil, false
+        GetInventoryItemID=function(unit, slot) if slot == 17 then return offHand end end
+        C_Item={GetItemInfoInstant=function(id) return id, nil, nil, nil, nil, id == 77 and 2 or 4 end}
         SpellDB = {GetPrecombatBuffSet=function() return {[123]=true} end}
         PrecombatEngine = {}
         activeAuras={}
@@ -1746,6 +2322,17 @@ def test_category_knowledge():
     assert fn("weaponEnchant") == (True, False)
     lua.execute("hasEnchant=false")
     assert fn("weaponEnchant") == (False, True)
+    slot = lua.globals().PrecombatEngine.WeaponEnchantSlot
+    assert slot() == 16, "the main hand first"
+    # The off hand counts only while it holds a weapon (77 here; 78 is a shield).
+    lua.execute("hasEnchant=true; expiry=600000; offHand=78")
+    assert fn("weaponEnchant") == (True, True) and slot() is None, "a shield takes no stone"
+    lua.execute("offHand=77")
+    assert fn("weaponEnchant") == (False, True) and slot() == 17, "a bare off-hand weapon"
+    lua.execute("ohEnchant=true")
+    assert fn("weaponEnchant") == (True, True) and slot() is None
+    lua.execute("ohEnchant=nil")
+    assert fn("weaponEnchant") == (True, False) and slot() is None, "an unread off hand"
 
 
 def test_error_capture_lifecycle():
@@ -1760,30 +2347,6 @@ def test_error_capture_lifecycle():
     fn(lua.globals().addon, "off")
     assert lua.globals().frames[1].unregistered is True
     assert lua.globals().frames[1].scripts.OnEvent is None
-
-
-def test_audit_lifecycle():
-    lua = runtime()
-    lua.execute("""
-        function DebugCommands.RunProbeBattery() end
-        DebugCommands._locWatch={external=true}
-        DebugCommands._selfCast={external=true}
-        DebugCommands.LossOfControlWatch=function() error('external CC watcher stopped') end
-        DebugCommands.SelfCastProbe=function() error('external cast watcher stopped') end
-    """)
-    lua.execute(method("CurseDiagnostics"))
-    lua.execute(method("ProbeSession"))
-    fn = lua.globals().DebugCommands.ProbeSession
-    fn(lua.globals().addon, "on")
-    fn(lua.globals().addon, "on")
-    assert len(lua.globals().timers) == 1
-    assert len(lua.globals().frames) == 1
-    fn(lua.globals().addon, "off")
-    assert lua.globals().timers[1].cancelled is True
-    assert lua.globals().frames[1].scripts.OnEvent is None
-    assert lua.globals().DebugCommands._probeSession is None
-    assert lua.globals().DebugCommands._locWatch.external is True
-    assert lua.globals().DebugCommands._selfCast.external is True
 
 
 def test_curse_signals():
@@ -2072,10 +2635,13 @@ def test_combat_signal_reads():
         assert "netDebtZero=plain:true incomingZero=plain:false" in party
         assert "context=party" in party
         lua.execute("deniedOther=true; now=2")
+        # Group healers are read every 5 s; a roster change drops the memo.
+        lua.globals().event("GROUP_ROSTER_UPDATE")
         party = reads["signal.player.groupHealers"]()
         assert "party1{rawZero=plain:false calcError=" in party and "other healer denied" in party
         assert "party2{rawZero=plain:unknown:nil input" in party, "one healer denial must not stop sibling probes"
         lua.execute("inRaid=true; now=3")
+        lua.globals().event("GROUP_ROSTER_UPDATE")
         raid = reads["signal.player.groupHealers"]()
         assert "context=raid truncated=10" in raid
         assert "raid8{" in raid and "raid9{" not in raid
@@ -2091,6 +2657,14 @@ def test_combat_signal_reads():
         assert "type=secret:<secret>" in loc and "priority=plain:2 display=plain:1" in loc
         assert "123=plain:false" in reads["signal.spells.toggles"]()
         assert "456=secret:<secret>" in reads["signal.spells.toggles"]()
+        assert reads["signal.direction.reads"]() == "plain:unavailable:helper"
+        lua.execute("""now=now+1; B.GetDisplaySpellID=function(id) return id end
+            C_SpellBook=C_SpellBook or {}; C_SpellBook.IsSpellKnown=function(id) return id==1776 end""")
+        direction = reads["signal.direction.reads"]()
+        assert "facing:1776{" in direction and "slot=none" in direction, direction
+        assert "rear:" not in direction and "targetOnPlayer=" in direction, "unknown spells are left out"
+        lua.execute("C_SpellBook.IsSpellKnown=function() return false end; now=now+1")
+        assert reads["signal.direction.reads"]() == "plain:unavailable:no positional spells known"
         assert "IsActive=secret:<secret>" in reads["signal.spells.duration"]()
         assert "below1s=plain:false" in reads["signal.target.loc"]()
         assert "crowdControlList=plain:2" in reads["signal.target.nameplate"]()
@@ -2480,17 +3054,17 @@ def test_range_signal_capture():
             ref_items = reads["signal.range.refItems"]()
             assert "5yd:8149 cached=plain:true native=nil:nil" in ref_items and "10yd:17626" in ref_items
             assert "true-only" in ref_items and lua.globals().loadRequests == 9, "uncached items are requested once"
-            lua.execute("clock=clock+1.1")
+            lua.execute("clock=clock+5.1")
             reads["signal.range.refItems"]()
             assert lua.globals().loadRequests == 9, "load requests are not repeated"
             lua.execute("""
-                clock=clock+1.1;combat=true;interactCalls=0
+                clock=clock+5.1;combat=true;interactCalls=0
                 savedCID,savedCanAttack,savedExists=CheckInteractDistance,UnitCanAttack,UnitExists
                 CheckInteractDistance=function(...) interactCalls=interactCalls+1;return savedCID(...) end
                 UnitCanAttack=function() return false end
             """)
             assert "1=plain:unavailable:restricted in combat" in reads["signal.range.target"]()
-            lua.execute("clock=clock+1.1;UnitExists=function() return true end")
+            lua.execute("clock=clock+5.1;UnitExists=function() return true end")
             before = lua.globals().itemReads
             assert "1=plain:unavailable:restricted in combat" in reads["signal.range.target"]()
             assert "restricted in combat" in reads["signal.range.refItems"]()
@@ -2498,12 +3072,12 @@ def test_range_signal_capture():
             assert lua.globals().interactCalls == 0 and lua.globals().itemReads == before, \
                 "blocked range calls are never made in combat"
             # Build 71037 blocked them on an attackable target too (2026-11-20 capture).
-            lua.execute("clock=clock+1.1;UnitCanAttack=function() return true end")
+            lua.execute("clock=clock+5.1;UnitCanAttack=function() return true end")
             assert "3=plain:unavailable:restricted in combat" in reads["signal.range.target"]()
             assert "restricted in combat" in reads["signal.range.items"]()
             assert lua.globals().interactCalls == 0 and lua.globals().itemReads == before, \
                 "an attackable target in combat is no exception"
-            lua.execute("clock=clock+1.1;combat=false;CheckInteractDistance=savedCID;"
+            lua.execute("clock=clock+5.1;combat=false;CheckInteractDistance=savedCID;"
                         "UnitCanAttack=savedCanAttack;UnitExists=savedExists")
             for setup, expected in (
                 ("positions.target={13,24,0,2}", "distance=unknown:map differs"),
@@ -2512,7 +3086,7 @@ def test_range_signal_capture():
                 ("UnitPosition=function() error('position denied') end", "position denied"),
                 ("CheckInteractDistance=function() error('interact denied') end", "1=err:"),
             ):
-                lua.execute("clock=clock+1.1;" + setup)
+                lua.execute("clock=clock+5.1;" + setup)
                 row = reads["signal.range.target"]()
                 assert expected in row, (setup, row)
             swing = reads["signal.range.swing"]()
@@ -2526,7 +3100,7 @@ def test_range_signal_capture():
             assert "item=9001 count=plain:2 native=nil:nil action=plain:false" in items
             assert "9007" not in items and "no-assumed-yardage" in items
             before = lua.globals().actionReads
-            lua.execute("clock=clock+1.1")
+            lua.execute("clock=clock+5.1")
             reads["signal.range.items"]()
             assert lua.globals().actionReads == before + 6, "cached items only revalidate their six direct slots"
             before = lua.globals().nativeReads
@@ -2538,7 +3112,7 @@ def test_range_signal_capture():
             lua.execute("combat=false")
             event("CVAR_UPDATE", "SHOW_SWING_TIMER", "1")
             lua.execute("firstItem=9101")
-            lua.execute("clock=clock+1.1")
+            lua.execute("clock=clock+5.1")
             assert "unknown:slot identity changed" in reads["signal.range.items"]()
             event("ACTIONBAR_SLOT_CHANGED", 10)
             assert "item=9101" in reads["signal.range.items"]()
@@ -2550,14 +3124,14 @@ def test_range_signal_capture():
                 ("UnitDistanceSquared=function() error('distance denied') end", "distance denied"),
                 ("UnitDistanceSquared=nil", "unavailable:API"),
             ):
-                lua.execute("clock=clock+1.1;" + setup)
+                lua.execute("clock=clock+5.1;" + setup)
                 row = reads["signal.range.target"]()
                 assert expected in row and "interact=plain:true" in row, (setup, row)
-            lua.execute("clock=clock+1.1;C_SpellBook.FindSpellBookSlotForSpell=function() return secret,0 end")
+            lua.execute("clock=clock+5.1;C_SpellBook.FindSpellBookSlotForSpell=function() return secret,0 end")
             assert "book{secret:<secret>}" in reads["signal.range.spells"]()
-            lua.execute("clock=clock+1.1;C_SpellBook.FindSpellBookSlotForSpell=function() error('book denied') end")
+            lua.execute("clock=clock+5.1;C_SpellBook.FindSpellBookSlotForSpell=function() error('book denied') end")
             assert "book denied" in reads["signal.range.spells"]()
-            lua.execute("clock=clock+1.1;C_Item.IsItemInRange=function() error('item denied') end")
+            lua.execute("clock=clock+5.1;C_Item.IsItemInRange=function() error('item denied') end")
             assert "item denied" in reads["signal.range.items"]()
             lua.execute("C_SwingTimer.EnableRangeCheck(0,false)")
             assert lua.globals().nativeEnables == 1
@@ -2593,7 +3167,7 @@ def test_range_signal_capture():
             assert sum("EVIDENCE swingSubscription " in row for row in rows) == 2000
             assert lua.globals().stacks == 2000 and reads["signal.evidence.dropped"]() > 0
             lua.execute("""
-                clock=clock+1.1
+                clock=clock+5.1
                 B.GetBarSpells=function() return {
                     {id=1259718,slot=1},{id=20600,slot=2},{id=1278068,slot=3},
                     {id=2550,slot=4},{id=6603,slot=5},{id=8888,slot=6},
@@ -2633,21 +3207,21 @@ def test_range_signal_capture():
             assert "source=learned requested=2974" in spells
             assert "1259718" not in spells and "9999" not in spells
             assert lua.globals().rangeActionCalls == 0
-            lua.execute("clock=clock+1.1;lowerRank=true")
+            lua.execute("clock=clock+5.1;lowerRank=true")
             spells = reads["signal.range.spells"]()
             assert "2973 min=" in spells and "14260 min=" not in spells, "use the canonical selected rank"
-            lua.execute("clock=clock+1.1;rangeContext='aoe'")
+            lua.execute("clock=clock+5.1;rangeContext='aoe'")
             spells = reads["signal.range.spells"]()
             assert "source=rotation requested=1111" in spells and "source=learned requested=75" in spells
-            lua.execute("clock=clock+1.1;libraries['JustAC-RotationImport']=nil")
+            lua.execute("clock=clock+5.1;libraries['JustAC-RotationImport']=nil")
             assert "source=learned requested=14260" in reads["signal.range.spells"]()
-            lua.execute("clock=clock+1.1;B.GetRotationSpells=function() error('learned pool denied') end")
+            lua.execute("clock=clock+5.1;B.GetRotationSpells=function() error('learned pool denied') end")
             assert "learned pool denied" in reads["signal.range.spells"](), "source failures are not empty pools"
-            lua.execute("clock=clock+1.1;B.GetRotationSpells=nil")
+            lua.execute("clock=clock+5.1;B.GetRotationSpells=nil")
             assert "source=bar requested=1259718" in reads["signal.range.spells"]()
-            lua.execute("clock=clock+1.1;B.GetDisplaySpellID=function() return secret end")
+            lua.execute("clock=clock+5.1;B.GetDisplaySpellID=function() return secret end")
             assert "secret:<secret>" in reads["signal.range.spells"]()
-            lua.execute("clock=clock+1.1;B.GetBarSpells=function() return {} end")
+            lua.execute("clock=clock+5.1;B.GetBarSpells=function() return {} end")
             assert "unavailable:no rotation, learned or bar spells" in reads["signal.range.spells"]()
         else:
             assert lua.globals().hooks == 0
@@ -2675,6 +3249,90 @@ def test_range_signal_capture():
         assert lua.globals().hooks == int(forever), "capture restarts reuse one passive hook"
         lua.globals().DebugCommands.StopDiagnostics(lua.globals().addon)
         assert lua.globals().queueProbeEnabled is False
+
+
+def test_aoe_nearby_capture():
+    lua = loaded_runtime(True, True)
+    lua.execute("""
+        clock=10
+        function GetTime() return clock end
+        secret=setmetatable({}, {__index=function() error('secret field access') end})
+        function issecretvalue(value) return rawequal(value,secret) end
+        B=libraries['JustAC-BlizzardAPI']
+        combat=false
+        function InCombatLockdown() return combat end
+        function UnitAffectingCombat(unit)
+            if unit=='player' then return combat end
+            return unit~='nameplate3'
+        end
+        -- plate1 next to us, plate2 at range, plate3 near but out of combat, plate4 dead,
+        -- plate5 friendly, plate6 unreadable hostility, plate7 secret range.
+        plates={nameplate1=true,nameplate2=true,nameplate3=true,nameplate4=true,nameplate5=true,
+            nameplate6=true,nameplate7=true}
+        function UnitExists(unit) return plates[unit]==true or (unit=='softenemy' and softExists) end
+        function UnitIsDeadOrGhost(unit) return unit=='nameplate4' end
+        function UnitCanAttack(_,unit)
+            if unit=='nameplate5' then return false end
+            if unit=='nameplate6' then return secret end
+            return true
+        end
+        near={nameplate1=true,nameplate3=true}
+        spellReads={}
+        C_Spell={IsSpellInRange=function(id,unit)
+            spellReads[#spellReads+1]=id
+            assert(id~=2973 and id~=8888,'next-swing and minimum-range probes are skipped')
+            if unit=='nameplate7' then return secret end
+            if id==2094 then return unit~='nameplate2' end
+            return near[unit]==true
+        end}
+        B.SafeUnitIsUnit=function(a,b)
+            if b=='target' then return a=='nameplate1' end
+            if b=='softenemy' then return a=='nameplate1' end
+            if b=='player' then return a=='nameplate1target' end
+            return false
+        end
+        libraries['JustAC-SpellDB']={NEXT_SWING_SPELLS={[2973]=true},
+            IsTargetWithin=function(yards) return yards==5 end,
+            DebugRangeProbes=function() return {
+                {id=2973,minRange=0,maxRange=5},{id=1766,minRange=0,maxRange=5},
+                {id=6552,minRange=0,maxRange=5},{id=8888,minRange=8,maxRange=25},
+                {id=2094,minRange=0,maxRange=10},{id=686,minRange=0,maxRange=30},
+                {id=9999,minRange=0,maxRange=40},{id=7777,minRange=0,maxRange=secret},
+            } end}
+        itemCalls,interactCalls=0,0
+        C_Item={IsItemDataCachedByID=function(id) return id==8149 or id==9606 end,
+            IsItemInRange=function(id,unit) itemCalls=itemCalls+1;return near[unit]==true or id==9606 end,
+            RequestLoadItemDataByID=function() end}
+        function CheckInteractDistance(unit,index)
+            assert(index==3);interactCalls=interactCalls+1;return near[unit]==true
+        end
+        C_NamePlate={GetNamePlateForUnit=function(unit)
+            return {GetScale=function() return near[unit] and 1 or 0.8 end}
+        end}
+        cvarWrites=0
+        function SetCVar() cvarWrites=cvarWrites+1 end
+        C_CVar={GetCVar=function(name) if name=='nameplateMaxDistance' then return '41' end return '1' end,
+            SetCVar=function() cvarWrites=cvarWrites+1 end, GetCVarBool=function() return false end}
+        reads,event,cleanup=DebugCommands.CombatSignalReads()
+    """)
+    reads = lua.globals().reads
+    row = reads["signal.aoe.nearby"]()
+    assert "probe=1766 yards=5 hostile=4 nearIn=2 nearOut=1 nearUnknown=1" in row, row
+    assert "nearInCombat=1 nearOnPlayer=1 targetPlate=true targetWithin=plain:true item5In=2" in row, row
+    context = reads["signal.aoe.context"]()
+    assert "softEnemy=nil" in context and "nameplateMaxDistance=41" in context, context
+    assert "SoftTargetEnemyArc=1" in context, context
+    lua.execute("clock=clock+1.1;combat=true;itemCalls,interactCalls=0,0")
+    row = reads["signal.aoe.nearby"]()
+    assert "item5In=n/a" in row and "nearIn=2" in row, row
+    assert lua.globals().itemCalls == 0 and lua.globals().interactCalls == 0,         "item and interaction range are never called on plates in combat"
+    lua.execute("clock=clock+10.1;softExists=true;libraries['JustAC-SpellDB'].DebugRangeProbes=function() return {"
+                "{id=2973,minRange=0,maxRange=5},{id=8888,minRange=8,maxRange=25}} end")
+    assert "unavailable:no short range reference" in reads["signal.aoe.nearby"]()
+    assert "softEnemy=true" in reads["signal.aoe.context"]()
+    assert lua.globals().cvarWrites == 0, "settings are read, never written"
+    lua.globals().cleanup()
+    print("AoE nearby: per-plate spell bracket, skipped probes, target cross-check, combat item guard and context passed")
 
 
 def test_lookahead_evidence():
@@ -2764,7 +3422,7 @@ def test_flip_evidence():
         function IsPlayerMoving() return moving end
         function UnitCastingInfo() return castName end
         function UnitChannelInfo() return nil end
-        ctx = {pushbackID = 100}
+        ctx = {rangedSwap = 100}
         libraries['JustAC-SpellQueue'] = {DebugContextState=function() return ctx end}
         libraries['JustAC-SpellDB']=libraries['JustAC-SpellDB'] or {}
         libraries['JustAC-SpellDB'].NEXT_SWING_SPELLS={}
@@ -2808,7 +3466,7 @@ def test_flip_evidence():
     tick(10.05, "main[1]=200,main[2]=100")
     first = rows()[-1]
     assert "event=flip from=100 to=200 gap=0.050 back=false combat=true cast=none" in first, first
-    assert "stage=pushbackID ctx=pushbackID" in first and "sinceSend=none" in first, first
+    assert "stage=rangedSwap ctx=rangedSwap" in first and "sinceSend=none" in first, first
     assert "grouped=" in first and " pet=" in first, ("a change says who else is fighting", first)
     assert " phase=" in first and " after=" in first, ("a change says its fight stage", first)
     tick(10.1, "main[1]=100")
@@ -3012,6 +3670,124 @@ def test_wand_state_evidence():
     print("Wand evidence: state fields, change-only rows, other units and no wand passed")
 
 
+def test_research_session_clock():
+    """Research reads declare intervals (Contract 1), the audit samplers are steppers on the
+    session clock, nameplate loops use the shared scan (Contract 2) when core provides it, and
+    the reads folded in from the retired recorders answer."""
+    lua = loaded_runtime(True, True)
+    lua.execute("""
+        clock=100
+        function GetTime() return clock end
+        reads=DebugCommands.CombatSignalReads()
+    """)
+    reads = lua.globals().reads
+    plan = {"signal.range.items": (5, True), "signal.priorityGates": (5, True),
+            "signal.pet.foodCandidates": (30, None), "signal.viewers": (2, True),
+            "signal.player.exists": (1, True), "signal.target.health50": (1, True),
+            "signal.target.cast": (0.25, True), "signal.meter.enabled": (10, None)}
+    for key, (every, edge) in plan.items():
+        read = reads[key]
+        assert lua.eval("type")(read) == "table" and read.every == every and read.edge == edge, key
+        assert lua.eval("type")(read.fn) == "function", key
+        assert isinstance(read(), str), "the interval shape stays callable for a plain caller"
+    assert reads["signal.range.nextSwingEligibility"].every == 1
+    assert lua.eval("type")(reads["signal.range.hint"]) == "function", "hint decisions are read every tick"
+    assert reads["signal.enrage.cueShown"]() == "plain:unavailable:no soothe cue"
+    lua.execute("""
+        libraries['JustAC-BlizzardAPI'].GetAddon=function()
+            return {interruptIcon={sootheCue={IsShown=function() return true end}}}
+        end
+        clock=clock+1.1
+    """)
+    assert reads["signal.enrage.cueShown"]() == "plain:true"
+    assert reads["signal.pet.manaBelow"]() == "plain:unavailable:no pet"
+    assert reads["signal.queue.shownUsable"]() == "plain:unavailable:queue"
+    lua.execute("""
+        C_Spell={IsCurrentSpell=function(id) assert(id==6603); return true end}
+        function IsStealthed() return false end
+        libraries['JustAC-SpellQueue']={WAIT_SENTINEL=-1,
+            GetCurrentSpellQueue=function() return {-1,679} end}
+        C_Spell.IsSpellUsable=function(id) assert(id==679); return true,false end
+        libraries['JustAC-BlizzardAPI'].GetActionBarUsability=function() return false,true end
+        reads=DebugCommands.CombatSignalReads()
+    """)
+    reads = lua.globals().reads
+    assert reads["signal.player.state"]() == "plain:stealth=plain:false autoAttack=plain:true"
+    shown = reads["signal.queue.shownUsable"]()
+    assert shown.startswith("plain:WAIT 679{usable=plain:true noPower=plain:false"), shown
+    assert "bar=plain:false/plain:true live=-}" in shown, shown
+
+    # Contract 2: core's shared scan replaces the local plate pass.
+    lua.execute("""
+        scanned=0
+        DebugCommands._Common.PlateScan=function()
+            scanned=scanned+1
+            return {{unit='nameplate1',exists=true,hostile=true,dead=false,inCombat=true,targetIsPlayer=true},
+                    {unit='nameplate2',exists=true,hostile=true,dead=false,inCombat=true,targetIsPlayer=nil}}
+        end
+        function UnitExists() error('local plate loop must not run') end
+    """)
+    plates = lua.globals().DebugCommands._ResearchPlates()
+    assert len(plates) == 2 and lua.globals().scanned == 1
+    lua.execute("DebugCommands._Common.PlateScan=nil")
+
+    # Steppers: one per audit sampler, spread over the second, each once a second.
+    lua.execute("""
+        realSamples=DebugCommands.AuditSignalSamples
+        runs, perTick = {}, {}
+        DebugCommands.AuditSignalSamples=function(epochFn, names)
+            assert(#names==1 and epochFn()==0)
+            local name=names[1]
+            return {function()
+                if name=='curse' and failCurse then error('curse failed') end
+                runs[name]=(runs[name] or 0)+1
+                perTick[#perTick]=(perTick[#perTick] or 0)+1
+            end}
+        end
+        DebugCommands._diagnosticSession={id='clock-test',epoch=0}
+        steppers=DebugCommands.SessionSteppers()
+        for tick=0,7 do
+            perTick[#perTick+1]=0
+            for _, step in pairs(steppers) do
+                if type(step) == "function" then step(200+tick*0.25) end   -- the audit steps
+            end
+        end
+    """)
+    steppers = lua.globals().steppers
+    names = sorted(k for k in steppers.keys() if str(k).startswith("audit."))
+    assert names == ["audit.auraRoute", "audit.curse", "audit.dot", "audit.edge"], names
+    runs = lua.globals().runs
+    assert all(runs[name] == 2 for name in ("edge", "dot", "auraRoute", "curse")), dict(runs)
+    assert max(lua.globals().perTick.values()) == 1, "no tick runs two samplers"
+    lua.execute("""
+        failCurse=true
+        broken=DebugCommands.SessionSteppers()
+        for tick=0,11 do broken['audit.curse'](300+tick*0.25) end
+    """)
+    log = list(lua.globals().JustACGlobal.probeLog.values())
+    assert sum("FOCUS SAMPLE ERROR: curse" in row for row in log) == 1, log
+    lua.execute("""
+        DebugCommands._diagnosticSession={id='focus',epoch=0,question={id='debuffs',audit={'dot'}}}
+        focused=DebugCommands.SessionSteppers()
+        DebugCommands._diagnosticSession={id='bare',epoch=0,question={id='melee'}}
+        bare=DebugCommands.SessionSteppers()
+        DebugCommands.AuditSignalSamples=realSamples
+        DebugCommands._diagnosticSession=nil
+    """)
+    assert sorted(k for k in lua.globals().focused.keys() if str(k).startswith("audit.")) == ["audit.dot"]
+    assert not any(str(k).startswith("audit.") for k in lua.globals().bare.keys())
+    print("Research clock: interval shapes, folded recorder reads, shared plate scan and steppers passed")
+
+
+def test_gcd_reference_retired():
+    """The gcdref question is answered and adopted; its rows retired with it (the canary's
+    gcd.refSpell, gcd.refStart and cd.durationActive check the reference every session)."""
+    for path in RESEARCH_FILES:
+        assert '"gcdRef"' not in SOURCES[path] and 'id = "gcdref"' not in SOURCES[path], path
+    validation = SOURCES[ROOT / "Debug" / "Validation.lua"]
+    assert 'add("gcd.refSpell"' in validation and 'add("gcd.refStart"' in validation
+
+
 def test_gcd_haste_evidence():
     lua = loaded_runtime(True, True)
     lua.execute("""
@@ -3071,85 +3847,6 @@ def test_gcd_haste_evidence():
     event("UNIT_SPELLCAST_START", "target", "cast-4", 591)
     assert len(rows()) == count
     print("GCD evidence: start/success dedupe, haste, hidden and missing reads passed")
-
-
-def test_gcd_reference_evidence():
-    lua = loaded_runtime(True, True)
-    lua.execute("""
-        clock=10
-        function GetTime() return clock end
-        secret={}
-        function issecretvalue(value) return rawequal(value,secret) end
-        B=libraries['JustAC-BlizzardAPI']
-        B.GetBarSpells=function() return {} end
-        B.GetRotationSpells=nil
-        B.RunningAutoSwing=function() return 0 end
-        B.IsGlobalCooldownRunning=function() return nil end
-        B.IsDurationObjectActive=function(obj) return obj ~= nil and obj.active end
-        libraries['JustAC-RotationImport']={GetRotationGated=function() return {} end, RankBase=function(id) return id end}
-        libraries['JustAC-SpellDB']=libraries['JustAC-SpellDB'] or {}
-        libraries['JustAC-SpellDB'].NEXT_SWING_SPELLS={}
-        gcdUp, scorchSecret, fighting = true, false, false
-        C_Spell=C_Spell or {}
-        C_Spell.GetSpellInfo=function() return {castTime=0} end
-        C_Spell.DoesSpellExist=function(id) return id ~= 61304 end
-        C_Spell.GetSpellCooldown=function(id)
-            if id==29515 and scorchSecret then return {isActive=secret, duration=secret} end
-            if id==29515 or id==1283885 then return {isActive=gcdUp, duration=gcdUp and 1.5 or 0} end
-            return {duration=0, isOnGCD=true}
-        end
-        C_Spell.GetSpellCooldownDuration=function(id) return {active=gcdUp} end
-        C_Secrets={
-            GetSpellCooldownSecrecy=function(id) if id==1283885 then return 0 end;return 2 end,
-            ShouldSpellCooldownBeSecret=function(id) return id==29515 and scorchSecret end,
-        }
-        function UnitAffectingCombat() return fighting end
-        function UnitExists() return true end
-        function UnitCanAttack() return true end
-        function UnitGUID() return 'target-A' end
-        reads,event,cleanup=DebugCommands.CombatSignalReads(function() return 'none' end)
-        session={id='gcdref-test',signalEvent=event}
-        DebugCommands._diagnosticSession=session
-    """)
-    event = lua.globals().event
-
-    def rows():
-        store = lua.globals().JustACGlobal
-        log = store and store.probeLog
-        return [line for line in log.values() if "EVIDENCE gcdRef " in line] if log else []
-
-    def flush():
-        # The test stub's After queues the callbacks; run and clear them.
-        lua.execute("local queued=callbacks;callbacks={};for i=1,#queued do queued[i]() end")
-
-    lua.execute("callbacks={}")
-    event("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 1243)
-    row = rows()[-1]
-    for part in ("phase=cast spell=1243", "dummy=missing", "neverSecrecy=NeverSecret", "neverSecretNow=false",
-                 "neverActive=true", "neverDur=1.500", "neverObj=true", "scorchSecrecy=ContextuallySecret",
-                 "scorchActive=true", "prod=nil", "combat=false"):
-        assert part in row, (part, row)
-    # Two seconds on, the GCD is over: the idle read shows the falling edge.
-    lua.execute("gcdUp=false;clock=12")
-    flush()
-    assert "phase=idle" in rows()[-1] and "neverActive=false neverDur=0.000 neverObj=false" in rows()[-1], rows()
-    # Hidden reads print as hidden, never as a value.
-    lua.execute("gcdUp, scorchSecret, fighting = true, true, true")
-    event("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 1243)
-    assert "scorchSecretNow=true scorchActive=secret scorchDur=secret" in rows()[-1], rows()
-    assert "combat=true" in rows()[-1]
-    # A later cast supersedes the earlier idle read; a stopped session drops it.
-    count = len(rows())
-    lua.execute("clock=13")
-    event("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", 1243)
-    flush()
-    assert len(rows()) == count + 2 and "phase=idle" in rows()[-1], rows()
-    event("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 1243)
-    lua.execute("DebugCommands._diagnosticSession=nil")
-    count = len(rows())
-    flush()
-    assert len(rows()) == count, rows()
-    print("GCD reference evidence: both edges, secrecy, hidden reads and superseded idle passed")
 
 
 def test_swing_interaction_evidence():
@@ -3698,22 +4395,24 @@ def test_start_attack_conflicts():
 def main():
     tests = (
         test_rotation_target_enemy_context, test_eligibility_evidence_capture,
-        test_registry, test_loaded_modules, test_one_capture_switch, test_focused_session_and_marks, test_combat_edges_stay_quiet, test_validate_canaries, test_log_capacity, test_loaded_recovery_mana, test_shared_health_fallback, test_low_health_heal_glow, test_critical_preparation_glow, test_shared_session, test_threshold_verdicts, test_aura_denial, test_census_count, test_buff_unknown_and_preferences,
-        test_ticker_lifecycle, test_battery_failures, test_delayed_snapshots,
+        test_registry, test_loaded_modules, test_one_capture_switch, test_focused_session_and_marks, test_combat_edges_stay_quiet, test_validate_canaries, test_standard_canary_cells, test_session_error_cell, test_log_capacity, test_loaded_recovery_mana, test_shared_health_fallback, test_low_health_heal_glow, test_critical_preparation_glow, test_shared_session, test_threshold_verdicts, test_aura_denial, test_census_count, test_buff_unknown_and_preferences,
+        test_session_steppers, test_system_reads, test_battery_failures, test_scheduler, test_plate_scan,
         test_topoff_log, test_category_knowledge, test_error_capture_lifecycle,
-        test_audit_lifecycle, test_curse_signals, test_chat_output, test_combat_signal_reads,
-        test_priority_gate_capture, test_range_signal_capture, test_swing_activity_capture,
-        test_swing_interaction_evidence, test_gcd_haste_evidence, test_gcd_reference_evidence, test_wand_state_evidence,
+        test_curse_signals, test_chat_output, test_combat_signal_reads,
+        test_priority_gate_capture, test_range_signal_capture, test_aoe_nearby_capture, test_swing_activity_capture,
+        test_swing_interaction_evidence, test_gcd_haste_evidence, test_gcd_reference_retired, test_research_session_clock, test_wand_state_evidence,
         test_lockout_evidence, test_start_attack_conflicts, test_lookahead_evidence, test_flip_evidence,
         test_spell_bound_aura_capture, test_dot_provenance_capture, test_rogue_archetype_candidate,
         test_consolidated_gate_reports, test_rotation_probe_source, test_stack_shape_scope,
+        test_mob_profile_kill_record,
     )
     research_tests = {
+        test_mob_profile_kill_record,
         test_eligibility_evidence_capture,
-        test_shared_session, test_census_count, test_battery_failures,
-        test_delayed_snapshots, test_audit_lifecycle, test_curse_signals,
-        test_combat_signal_reads, test_priority_gate_capture, test_range_signal_capture, test_swing_activity_capture,
-        test_swing_interaction_evidence, test_gcd_haste_evidence, test_gcd_reference_evidence, test_wand_state_evidence,
+        test_shared_session, test_census_count,
+        test_curse_signals,
+        test_combat_signal_reads, test_priority_gate_capture, test_range_signal_capture, test_aoe_nearby_capture, test_swing_activity_capture,
+        test_swing_interaction_evidence, test_gcd_haste_evidence, test_gcd_reference_retired, test_research_session_clock, test_wand_state_evidence,
         test_lockout_evidence, test_lookahead_evidence, test_flip_evidence,
         test_spell_bound_aura_capture, test_dot_provenance_capture, test_rogue_archetype_candidate,
         test_rotation_probe_source, test_stack_shape_scope,
@@ -3724,7 +4423,7 @@ def main():
         test()
     if not RESEARCH_FILES:
         print("research companion absent: research-only regressions skipped")
-    print("debug probes: TOC-ordered Lua 5.1 loading, both clients, registry, focused questions, marks, quiet combat edges, denial/unknown, preferences, lifecycle, failures, delayed snapshots and saved transitions passed")
+    print("debug probes: TOC-ordered Lua 5.1 loading, both clients, registry, focused questions, marks, quiet combat edges, denial/unknown, preferences, lifecycle, failures, one-clock scheduler budget, plate scan and saved transitions passed")
 
 
 if __name__ == "__main__":

@@ -16,8 +16,7 @@ def check_pushback_events():
     lua.execute("""
         BlizzardAPI = {IsSecretValue=function(v) return v == "secret" end}
         IsSecretValue = BlizzardAPI.IsSecretValue
-        SpellQueue = {NotePushback=function() noted = noted + 1 end,
-            NoteIncomingHit=function() hits = hits + 1; return fresh end,
+        SpellQueue = {NoteIncomingHit=function() hits = hits + 1; return fresh end,
             NoteAbsorbedHit=function() absorbed = absorbed + 1; return fresh end}
         JustAC = {MarkQueueDirty=function() dirty = dirty + 1 end}
         function UnitAffectingCombat() return combat end
@@ -34,12 +33,8 @@ def check_pushback_events():
         end
     """)
     core = (root / "JustAC.lua").read_text(encoding="utf-8")
-    start = core.index("function JustAC:OnPlayerCastDelayed")
-    end = core.index("\nend", start) + len("\nend")
-    lua.execute(core[start:end])
     start = core.index("function JustAC:OnPlayerCombatHit")
     lua.execute(core[start:core.index("\nend", start) + len("\nend")])
-    assert 'uf:RegisterUnitEvent("UNIT_SPELLCAST_DELAYED", "player")' in core
     assert 'uf:RegisterUnitEvent("UNIT_COMBAT", "player")' in core
     lua.execute("""
         hits, dirty, fresh, absorbed = 0, 0, true, 0
@@ -56,15 +51,6 @@ def check_pushback_events():
         fresh = false
         JustAC:OnPlayerCombatHit("UNIT_COMBAT", "player", "WOUND", "")
         assert(hits == 3 and dirty == 3, 'a hit inside the window does not rebuild again')
-    """)
-    lua.execute("""
-        noted, dirty, combat = 0, 0, true
-        JustAC:OnPlayerCastDelayed("UNIT_SPELLCAST_DELAYED", "player")
-        JustAC:OnPlayerCastDelayed("UNIT_SPELLCAST_DELAYED", "target")
-        JustAC:OnPlayerCastDelayed("UNIT_SPELLCAST_DELAYED", "secret")
-        combat = false
-        JustAC:OnPlayerCastDelayed("UNIT_SPELLCAST_DELAYED", "player")
-        assert(noted == 1 and dirty == 1)
     """)
     state = (root / "BlizzardAPI" / "StateHelpers.lua").read_text(encoding="utf-8")
     first = state[state.index("local targetCastInterruptible ="):state.index("local function SuggestedCCEntry")]
@@ -85,207 +71,6 @@ def check_pushback_events():
         frame.handler(frame, "PLAYER_TARGET_CHANGED")
         assert(BlizzardAPI.HasTargetCastSinceSelected())
     """)
-
-
-def check_pushback_priority():
-    lua = create_runtime(real_gates=True)
-    lua.execute("""
-        clock = 100
-        function GetTime() return clock end
-        function geterrorhandler() return function(e) error(e) end end
-        function UnitIsPlayer() return targetPlayer end
-        function UnitPlayerControlled() return targetControlled end
-        BlizzardAPI.IsTargetBoss = function() return targetBoss end
-        BlizzardAPI.GetCachedSpellInfo = function(id)
-            if times[id] == nil then return nil end
-            return {castTime=times[id]}
-        end
-        BlizzardAPI.IsSpellAvailable = function(id) return not unavailable[id] end
-        BlizzardAPI.GetTargetCastInterruptState = function() return targetCasting end
-        BlizzardAPI.HasTargetCastSinceSelected = function() return targetHasCast end
-        SpellDB.IsChanneled = function(id) return channels[id] == true end
-        SpellDB.IsTargetDot = function(id) return dots[id] == true end
-        SpellDB.IsInterruptTypeSpell = function(id) return RotationImport.RankBase(id) == 8042 end
-        SpellDB.GetForeverAbilityRole = function(id)
-            if RotationImport.RankBase(id) == 8042 then return "utility" end
-        end
-        local originalReady, originalUsable = BlizzardAPI.IsSpellReady, BlizzardAPI.IsSpellUsable
-        function SetupPushback()
-            Reset()
-            BlizzardAPI.IsSpellReady, BlizzardAPI.IsSpellUsable = originalReady, originalUsable
-            SpellQueue.ResetPushback()
-            clock = 100
-            times = {[403]=2500,[8042]=0,[8044]=0,[8056]=0,[2136]=0,[15237]=0,[120]=0}
-            unavailable, channels, dots, syntheticProcs = {}, {}, {}, {}
-            targetCasting, targetHasCast = false, false
-            targetPlayer, targetControlled, targetBoss = false, false, false
-            C_Spell.IsSpellHarmful = function() return true end
-            entries = {{id=403,gates={}}, {id=8056,gates={}},
-                       {id=2136,gates={}}, {id=15237,gates={}}, {id=120,gates={}}}
-            pool = {403,8042}
-            b.inCombat, b.now, b.contextOrder = true, 100, "simc"
-            b.recommendedSpells, b.spellCount = {403}, 1
-            ranges = setmetatable({}, {__index=function() return true end})
-        end
-        function PushbackResult()
-            SpellQueue._StagePushback(b, pool)
-            return b.recommendedSpells[1]
-        end
-    """)
-
-    def check(setup, expected, description):
-        lua.globals().SetupPushback()
-        lua.execute(setup)
-        actual = lua.globals().PushbackResult()
-        assert actual == expected, (description, actual, expected)
-
-    check("", 403, "no observed pushback")
-    check("SpellQueue.NotePushback()", 8042, "short interrupt fills when no caster observed")
-    check("SpellQueue.NotePushback(); pool={403,8044}", 8044, "ranked Earth Shock")
-    check("SpellQueue.NotePushback(); targetCasting=true", 403, "active target cast")
-    check("SpellQueue.NotePushback(); targetHasCast=true", 403, "previous target cast")
-    check("SpellQueue.NotePushback(); targetCasting=nil", 403, "unknown cast state")
-    check("SpellQueue.NotePushback(); targetPlayer=true", 403, "player target")
-    check("SpellQueue.NotePushback(); targetControlled=true", 403, "player-controlled target")
-    check("SpellQueue.NotePushback(); targetBoss=true", 403, "boss target")
-    check("SpellQueue.NotePushback(); targetBoss=nil", 403, "unknown target type")
-    check("SpellQueue.NotePushback(); b.now=105", 8042, "recent boundary")
-    check("SpellQueue.NotePushback(); b.now=105.01", 403, "expired")
-    check("SpellQueue.NotePushback(); clock=104; SpellQueue.NotePushback(); b.now=108", 8042, "renewed")
-    check("SpellQueue.NotePushback(); SpellQueue.ResetPushback()", 403, "combat reset")
-    check("SpellQueue.NotePushback(); b.inCombat=false", 403, "out of combat")
-    check("SpellQueue.NotePushback(); forever=false", 403, "Retail unchanged")
-    check("SpellQueue.NotePushback(); SpellQueue._rotationIsCustom=true", 403, "custom queue")
-    check("SpellQueue.NotePushback(); b.contextOrder='off'", 403, "explicit order")
-    check("SpellQueue.NotePushback(); targetExists=false", 403, "no target")
-    check("SpellQueue.NotePushback(); procs[403]=true", 403, "preserve proc")
-    check("SpellQueue.NotePushback(); entries[1].gates={{t='stack',required=true}}", 403, "instant stack lead")
-    check("SpellQueue.NotePushback(); times[403]=0", 403, "instant lead")
-    check("SpellQueue.NotePushback(); times[403]=nil", 403, "unknown lead cast time")
-    check("SpellQueue.NotePushback(); cooldown[8042]=true", 403, "interrupt on cooldown")
-    check('SpellQueue.NotePushback(); BlizzardAPI.IsSpellReady=function() return true, "no cooldown API" end',
-          403, "missing cooldown API")
-    check('SpellQueue.NotePushback(); BlizzardAPI.IsSpellReady=function() return true, "cooldown query failed (fail-open)" end',
-          403, "failed cooldown query")
-    check("SpellQueue.NotePushback(); BlizzardAPI.IsSpellUsable=function(_, failOpen) return failOpen, nil end",
-          403, "unknown usability")
-    check("SpellQueue.NotePushback(); starved[8042]=true", 403, "unaffordable")
-    check("SpellQueue.NotePushback(); ranges[8042]=false", 403, "out of range")
-    check("SpellQueue.NotePushback(); ranges=setmetatable({}, {})", 403, "unknown range")
-    check("SpellQueue.NotePushback(); blacklisted[8042]=true", 403, "blacklist")
-    check("SpellQueue.NotePushback(); locked[8042]=true", 403, "school lock")
-    check("SpellQueue.NotePushback(); holdPoints[8042]=3; points=0", 403, "user hold")
-    check("SpellQueue.NotePushback(); C_Spell.IsSpellHarmful=function() return false end",
-          403, "non-harmful ability")
-    check("SpellQueue.NotePushback(); sunkSet[8042]=true", 403, "sunk candidate")
-    check("SpellQueue.NotePushback(); dots[8042]=true", 403, "DoT")
-    check("SpellQueue.NotePushback(); channels[8042]=true", 403, "channel")
-    for auto in (2480, 7918, 7919):
-        check(f"""SpellQueue.NotePushback(); pool={{403,{auto}}}; times[{auto}]=0;
-              entries[2]={{id={auto},gates={{}}}}""",
-              403, f"ranged filler {auto} is not an instant damage filler")
-    check("SpellQueue.NotePushback(); pool={403,120}", 403, "10-second cooldown excluded")
-    check("SpellQueue.NotePushback(); pool={403,120}; pushbackDamage[120]=10",
-          403, "10-second cooldown rejected at runtime")
-    check("SpellQueue.NotePushback(); pool={403,8042,8056}", 8056, "prefer non-interrupt")
-    check("SpellQueue.NotePushback(); pool={403,2136,8056}", 8056, "prefer shorter cooldown")
-    check("SpellQueue.NotePushback(); pool={403,8056,15237}", 15237, "zero cooldown")
-    check("SpellQueue.NotePushback(); pool={403,8056}; entries[2].gates={{t='unconfirmed'}}",
-          403, "unknown priority gate")
-    check("SpellQueue.NotePushback(); pool={403,8056}; entries[2].delegated=true",
-          403, "delegated priority")
-    lua.globals().SetupPushback()
-    lua.execute("""
-        local read = BlizzardAPI.IsSpellUsable
-        local calls = 0
-        BlizzardAPI.IsSpellUsable = function(id, failOpen)
-            calls = calls + 1
-            return read(id, failOpen)
-        end
-        SpellQueue.NotePushback()
-        assert(PushbackResult() == 8042 and calls == 1)
-    """)
-    lua.globals().SetupPushback()
-    # The real Enhancement list: Earth Shock shares the shocks' cooldown, so it answers pushback
-    # only while Flame Shock is known to have more than that cooldown left.
-    # Alone it is the shock on cooldown (a group only waits on Flame Shock): it answers either way.
-    for grouped, below, expected in (("true", "false", "8042"), ("true", "true", "nil"), ("true", "nil", "nil"),
-                                     ("false", "true", "8042"), ("false", "nil", "8042")):
-        lua.globals().SetupPushback()
-        lua.execute(f"""
-            BlizzardAPI.IsGrouped = function() return {grouped} end
-            local saved = DotTracker
-            DotTracker = {{ IsTimeLeftBelow = function(id, seconds)
-                assert(id == 8050 and seconds == 4)
-                return {below}
-            end }}
-            SpellQueue.NotePushback()
-            entries = classes.SHAMAN_F.enhancement.st
-            sunkSet[403] = true
-            SpellQueue._StagePushback(b, pool)
-            DotTracker = saved
-            assert(b.recommendedSpells[1] == 403 and b.recommendedSpells[2] == {expected},
-                   "grouped = {grouped}, Flame Shock below 4s left = {below}")
-        """)
-    lua.globals().SetupPushback()
-    lua.execute("""
-        SpellQueue.NotePushback()
-        procs[403] = true
-        SpellQueue._StagePushback(b, pool)
-        assert(b.recommendedSpells[1] == 403 and b.recommendedSpells[2] == 8042)
-    """)
-    lua.globals().SetupPushback()
-    lua.execute("""
-        SpellQueue.NotePushback()
-        procs[403] = true
-        b.maxIcons = 1
-        SpellQueue._StagePushback(b, pool)
-        assert(b.spellCount == 1 and b.recommendedSpells[1] == 403)
-    """)
-    lua.globals().SetupPushback()
-    lua.execute("""
-        SpellQueue.NotePushback()
-        entries = classes.SHAMAN_F.enhancement.st
-        pool = {6603,8042,403}
-        times[6603] = 0
-        b.recommendedSpells, b.spellCount, b.leadMode = {}, 0, "mylist"
-        function PassesRotationFilters(id)
-            return RotationImport.RankBase(id) ~= 8042
-        end
-        Build()
-        assert(b.recommendedSpells[1] == 6603 and sunkSet[403])
-        -- Flame Shock running with time to spare: the shared shock cooldown costs nothing.
-        local saved = DotTracker
-        DotTracker = { IsTimeLeftBelow = function() return false end }
-        SpellQueue._StagePushback(b, pool)
-        DotTracker = saved
-        assert(b.recommendedSpells[1] == 6603 and b.recommendedSpells[2] == 8042)
-    """)
-    lua.globals().SetupPushback()
-    lua.execute("""
-        SpellQueue.NotePushback()
-        pool={403,8056}
-        b.recommendedSpells={403,2136,8056}
-        b.spellCount=3
-    """)
-    assert lua.globals().PushbackResult() == 8056
-    assert list(lua.globals().b.recommendedSpells.values()) == [8056, 403, 2136], "move without duplicate"
-    lua.globals().SetupPushback()
-    lua.execute("""
-        pushbackDamage[120] = nil
-        SpellQueue.NotePushback()
-        entries = classes.SHAMAN_F.elemental.st
-        pool = {403,8042}
-        b.recommendedSpells, b.spellCount, b.leadMode = {}, 0, "mylist"
-        function PassesRotationFilters(id)
-            return RotationImport.RankBase(id) ~= 8042
-        end
-        Build()
-        assert(b.recommendedSpells[1] == 403)
-        SpellQueue._StagePushback(b, pool)
-        assert(b.recommendedSpells[1] == 8042)
-    """)
-    print("Pushback: event window, priority, cooldown, cast evidence and safety checks passed")
 
 
 def check_pushback_weapon_dps():
@@ -362,14 +147,12 @@ def check_pushback_weapon_dps():
         end
         function WeaponResult()
             PrimeWeaponBaseline()
-            SpellQueue.NotePushback()
             for _ = 1, hits do SpellQueue.NoteIncomingHit() end
             return BuildWeaponFillers()
         end
         function BuildWeaponFillers()
             b.leadMode='mylist';b.recommendedSpells={};b.addedSpellIDs={};b.spellCount=0
             BuildStage()
-            SpellQueue._StagePushback(b,pool)
             SpellQueue._StageForeverWait(b)
             return b.recommendedSpells[1]
         end
@@ -422,8 +205,6 @@ def check_pushback_weapon_dps():
         assert actual == expected, (why, actual, expected)
     lua.globals().SetupWeapons()
     lua.execute("""
-        SpellQueue._StagePushback(b,pool)
-        assert(b.recommendedSpells[1]==585, 'no pushback means no weapon promotion')
         assert(WeaponResult()==5019)
         SpellQueue.ResetPushback()
         assert(BuildWeaponFillers()==585, 'leaving or entering combat clears being hit')
@@ -564,7 +345,7 @@ def check_pushback_weapon_dps():
     # a shot just fired was fired at a target in range, so the wand stays.
     lua.execute("ranges[5019]=false; BlizzardAPI.GetSwingWindow=function(t) if t==2 then return shotAt end end")
     lua.execute("shotAt=b.now-0.03")
-    lua.eval("WeaponResult()")
+    assert lua.eval("WeaponResult()") == 5019, "and the wand keeps slot 1: the walk does not sink the chosen weapon"
     assert lua.eval("b.weaponFillerID") == 5019, "out of range for a frame right after a shot keeps the wand"
     lua.execute("shotAt=b.now-2")
     lua.eval("WeaponResult()")
@@ -736,6 +517,17 @@ def check_pushback_weapon_dps():
                 and b.recommendedSpells[2]==585 and b.recommendedSpells[3]==6603,
                 'shot lockouts do not shuffle fillers or show the running wand')
         end
+        -- Out of range for a frame right after a shot: the running wand still leads as WAIT
+        -- and takes no slot of its own.
+        cooldown[585],cooldown[5019],cooldown[6603]=nil,nil,nil
+        ranges[5019]=false
+        BlizzardAPI.GetSwingWindow=function(t) if t==2 then return b.now-0.03 end end
+        BuildWeaponFillers()
+        assert(b.spellCount==3 and b.recommendedSpells[1]==W
+            and b.recommendedSpells[2]==585 and b.recommendedSpells[3]==6603,
+            'a shot just fired keeps the running wand leading through a red range frame')
+        BlizzardAPI.GetSwingWindow=nil
+        ranges[5019]=true
         b.ctxEnemies=0
         assert(BuildWeaponFillers()==W, 'confirmed running repeat survives initial threat-count delay')
         b.ctxEnemies=1;meleeReach=true;locked[585]=true
@@ -852,7 +644,6 @@ def check_pushback_weapon_dps():
             b.leadMode='mylist';b.recommendedSpells={{}};b.spellCount=0
             BuildStage()
             assert(b.recommendedSpells[1]==5019, 'weapon preference is integrated into categorization')
-            SpellQueue._StagePushback(b,pool)
             assert(NormalWeaponResult()==5019, 'strong wand leads the assembled Priest queue')
             SpellQueue._StageForeverWait(b)
             assert(b.recommendedSpells[1]==5019, 'actionable wand is not replaced by WAIT')
@@ -1068,7 +859,6 @@ def check_shifting_power():
 
 def main():
     check_pushback_events()
-    check_pushback_priority()
     check_pushback_weapon_dps()
     check_burst_queue_placement()
     check_shaman_priorities()

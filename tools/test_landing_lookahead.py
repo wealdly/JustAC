@@ -54,11 +54,12 @@ def main():
         assert(Q._LandingInFlight(now + 3) == true, "inside the window")
         assert(Q._LandingInFlight(now + 3.01) == false, "the window passed")
         Q.NoteLandingCast(100)
-        target = "Creature-B"
+        Q._ClearLanding()   -- SpellQueue.OnTargetChanged
         assert(Q._LandingInFlight(now + 1) == false, "a different target is not the one charged")
         target = secret
         Q.NoteLandingCast(100)
-        assert(Q._LandingInFlight(now + 1) == false, "an unreadable target records nothing")
+        assert(Q._LandingInFlight(now + 1) == true, "a secret target GUID (instanced combat) keeps the landing")
+        Q._ClearLanding()
         -- The carrier's gain (spell data) is due on landing, and only while in flight.
         target = "Creature-A"
         Q.NoteLandingCast(6178)
@@ -79,7 +80,7 @@ def main():
         assert(not Q._IsMeleeReach(999), "a hidden range is not melee")
         assert(not Q._IsMeleeReach(12345), "an unknown spell is not melee")
     """)
-    print("Charge look-ahead: data-marked closers, until arrival, same target, bounded window; melee reach")
+    print("Charge look-ahead: data-marked closers, until arrival or a target change (secret GUIDs too), bounded window; melee reach")
     return 0
 
 

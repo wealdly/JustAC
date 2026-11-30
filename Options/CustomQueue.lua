@@ -30,6 +30,9 @@ local function RotationKey(id)
     return (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(resolved)) or resolved
 end
 
+-- DiffRotation's per-frame answer; a new baseline drops it (snapshotBaseline).
+local diffAt, diffKey, diffAdded, diffRemoved
+
 --- Invalidate SpellQueue's rotation cache so changes take effect immediately.
 local function InvalidateRotationCache()
     local SpellQueueLib = LibStub("JustAC-SpellQueue", true)
@@ -38,27 +41,61 @@ local function InvalidateRotationCache()
     end
 end
 
---- Return the spec key for the current player.
-local function GetSpecKey()
-    if SpellDB and SpellDB.GetSpecKey then
-        return SpellDB.GetSpecKey()
-    end
-    return nil
+--- The key the current list is stored under: the spec on Retail, the talent tree on Forever.
+local function ListKey()
+    return SpellDB and SpellDB.GetCustomListKey and (SpellDB.GetCustomListKey()) or nil
+end
+
+--- The current list (read only), or nil.
+local function CurrentList(profile)
+    if not (SpellDB and SpellDB.GetCustomList) then return nil end
+    return (SpellDB.GetCustomList(profile))
+end
+
+--- True unless your own list is the tab on screen (the add button and the no-pick note).
+local function NotCustomTab(addon)
+    local PL = LibStub("JustAC-PriorityList", true)
+    return not PL or PL.CurrentSource(addon:GetProfile()) ~= "custom"
 end
 
 --- True when custom queue is NOT enabled for current spec.
 local function IsCustomQueueOff(addon)
-    local profile = addon:GetProfile()
-    local specKey = GetSpecKey()
-    return not (profile and profile.customQueue
-        and specKey and profile.customQueue[specKey]
-        and profile.customQueue[specKey].enabled)
+    local cq = CurrentList(addon:GetProfile())
+    return not (cq and cq.enabled)
 end
 
---- Build a master ordering toggle. `field` is a profile-level key; the toggle
---- applies universally - to positions 2+ of both the custom list and Blizzard's
---- default rotation. All three default to enabled (nil → true: smart order);
---- turning all three off renders positions 2+ in their exact source order.
+--- The one line under the list, or nil: a parked list on its own tab, and with no game pick
+--- (Forever) what the tree's tab and an in-use list each do.
+local function ListNote(addon)
+    local PL = LibStub("JustAC-PriorityList", true)
+    if not PL then return nil end
+    local profile = addon:GetProfile()
+    local source = PL.CurrentSource(profile)
+    local cq = CurrentList(profile)
+    local inUse = cq and cq.enabled
+    if source == "custom" then
+        if not inUse then
+            if cq and cq.spells and #cq.spells > 0 then return L["My List Parked Note"] end
+            return nil
+        end
+        -- An empty list keeps only its empty hint.
+        if not (cq.spells and #cq.spells > 0) then return nil end
+        if not BlizzardAPI.HasGamePick() then return L["Custom List No Pick Note"] end
+        return nil
+    end
+    if source == "simc" and not BlizzardAPI.HasGamePick() then return L["Tree List Note"] end
+    return nil
+end
+
+--- The Order choice as stored: "adapt", "listed" (my order, unavailable last) or "literal".
+--- Adapting with unavailable abilities left in place reads as "adapt", as JustAC.lua migrates it.
+function CustomQueue.OrderMode(profile)
+    if not (profile and profile.orderExact) then return "adapt" end
+    return profile.orderSinkCooldowns == false and "literal" or "listed"
+end
+
+--- Build a master ordering toggle. `field` is a profile-level key that defaults to on
+--- (nil → true); it applies to every list, the game's included.
 local function MakeOrderingToggle(addon, field, name, desc, order)
     return {
         type = "toggle",
@@ -82,9 +119,6 @@ local function MakeOrderingToggle(addon, field, name, desc, order)
     }
 end
 
---- The "Context ordering" select for positions 2+: Off / Match Blizzard's pick (the
---- context-aware heuristic) / SimC priority (imported theorycraft order). The SimC
---- tier only appears where we have data for the current spec.
 --- Copy the current Blizzard rotation into cq.baseline. Returns the rotation
 --- list (never empty), or nil when unavailable.
 local function snapshotBaseline(cq)
@@ -94,6 +128,7 @@ local function snapshotBaseline(cq)
     local rotationSpells = BlizzardAPI.GetRotationSpells(true)
     if not rotationSpells then return nil end
     cq.baseline = {}
+    diffAt = nil
     for i, spellID in ipairs(rotationSpells) do
         cq.baseline[i] = spellID
     end
@@ -118,7 +153,9 @@ local function SnapshotRotation(addon, specKey)
     for _, spellID in ipairs(rotationSpells) do
         -- Upkeep is excluded HERE rather than pruned later: copying it in and deleting it
         -- one call afterwards told the player we had removed entries they never added.
-        if not (PL and PL.IsUpkeep and PL.IsUpkeep(spellID)) then
+        -- So is everything else the automatic queue would not offer (taunts, stances,
+        -- abilities the tree's list leaves out): search still adds any of them.
+        if not (PL and PL.IsSuggestable and not PL.IsSuggestable(spellID)) then
             cq.spells[#cq.spells + 1] = spellID
         end
     end
@@ -133,7 +170,19 @@ end
 
 --- Compare current rotation against stored baseline.
 --- Returns: added (array), removed (array), or nil,nil if no diff.
+local DiffRotationUncached
+--- One panel render asks for the diff several times (banner text, banner and button
+--- visibility); it is computed once per frame per list.
 local function DiffRotation(addon, specKey)
+    local now = GetTime()
+    if diffAt ~= now or diffKey ~= specKey then
+        diffAt, diffKey = now, specKey
+        diffAdded, diffRemoved = DiffRotationUncached(addon, specKey)
+    end
+    return diffAdded, diffRemoved
+end
+
+function DiffRotationUncached(addon, specKey)
     if not BlizzardAPI or not BlizzardAPI.GetRotationSpells then return nil, nil end
 
     local profile = addon and addon.db and addon.db.profile
@@ -170,8 +219,11 @@ local function DiffRotation(addon, specKey)
 
     local added = {}
     local removed = {}
+    -- New to the pool is news only if Merge would offer it: a level-up teaching a taunt must
+    -- not say "1 spell added" for a button that adds nothing.
+    local PL = LibStub("JustAC-PriorityList", true)
     for key, sid in pairs(currentSet) do
-        if not baselineSet[key] then
+        if not baselineSet[key] and not (PL and PL.IsSuggestable and not PL.IsSuggestable(sid)) then
             added[#added + 1] = sid
         end
     end
@@ -212,30 +264,40 @@ function CustomQueue.CreateTabArgs(addon)
                 -- "Which list" moved to the widget's tab strip; what stays here is how the
                 -- chosen list is treated, which is the same question for all three.
                 args = {
-                    procsFirst    = MakeOrderingToggle(addon, "orderProcsFirst", L["Custom Queue Procs First"], L["Custom Queue Procs First desc"], 1),
-                    sinkCooldowns = MakeOrderingToggle(addon, "orderSinkCooldowns", L["Custom Queue Sink Cooldowns"],
-                        W.spellDesc("Custom Queue Sink Cooldowns desc", 163201), 2),  -- Execute
-                    -- Last, and with its warning in the panel rather than in a tooltip: it
-                    -- switches OFF the situational reordering the other two build on, so
-                    -- the consequence should be readable without hovering anything.
-                    orderExact = {
-                        type = "toggle",
-                        name = W.risky(L["Order Exact"]),
-                        desc = L["Order Exact desc"],
-                        order = 10,
-                        width = "full",
+                    -- On the Move (order 4) joins this group from Options/Offensive.lua: it
+                    -- moves entries rather than adds content.
+                    procsFirst = MakeOrderingToggle(addon, "orderProcsFirst", L["Custom Queue Procs First"], L["Custom Queue Procs First desc"], 1),
+                    -- One choice for how literal the order is. Stored in the two fields the
+                    -- engine reads (orderExact, orderSinkCooldowns); the fourth combination,
+                    -- adapting while unavailable abilities keep their place, is not offered
+                    -- (JustAC.lua migrates it to Adapt).
+                    orderMode = {
+                        type = "select",
+                        name = L["Order Mode"],
+                        desc = L["Order Mode desc"],
+                        order = 3,
+                        -- Double: the risky answers carry the caution mark, which pushes
+                        -- their names past a normal box.
+                        width = "double",
+                        values = {
+                            adapt = L["Order Adapt"],
+                            listed = W.risky(L["Order Listed"]),
+                            literal = W.risky(L["Order Literal"]),
+                        },
+                        sorting = { "adapt", "listed", "literal" },
                         get = function()
-                            local profile = addon:GetProfile()
-                            return (profile and profile.orderExact) == true
+                            return CustomQueue.OrderMode(addon:GetProfile())
                         end,
                         set = function(_, val)
                             local profile = addon:GetProfile()
                             if not profile then return end
-                            -- Its OWN field: stored in contextOrder it fought the tab strip,
-                            -- which reads that field to say which source is live.
-                            profile.orderExact = val or nil
+                            -- orderExact is its OWN field: stored in contextOrder it fought the
+                            -- tab strip, which reads that field to say which source is live.
+                            profile.orderExact = (val ~= "adapt") or nil
+                            profile.orderSinkCooldowns = val ~= "literal"
                             InvalidateRotationCache()
                             addon:ForceUpdateAll()
+                            -- Hold Until dials and On the Move grey with this choice.
                             if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end
                         end,
                     },
@@ -243,9 +305,10 @@ function CustomQueue.CreateTabArgs(addon)
                         type = "description",
                         name = function()
                             local profile = addon:GetProfile()
-                            return (profile and profile.orderExact)
-                                and ("|cffffcc00" .. L["Order Exact note on"] .. "|r")
-                                or L["Order Exact note off"]
+                            if not (profile and profile.orderExact) then return L["Order Exact note off"] end
+                            -- A literal Order with another list in use leaves that list unranked.
+                            local note = IsCustomQueueOff(addon) and L["Order Exact No List"] or L["Order Exact note on"]
+                            return "|cffffcc00" .. note .. "|r"
                         end,
                         order = 11,
                         fontSize = "small",
@@ -253,96 +316,11 @@ function CustomQueue.CreateTabArgs(addon)
                     },
                 },
             },
-            staleWarning = {
-                type = "description",
-                name = function()
-                    local specKey = GetSpecKey()
-                    if not specKey then return "" end
-                    local added, removed = DiffRotation(addon, specKey)
-                    if not added and not removed then return "" end
-                    return BuildStaleWarning(added, removed) or ""
-                end,
-                order = 2.5,
-                fontSize = "medium",
-                hidden = function()
-                    local profile = addon:GetProfile()
-                    local specKey = GetSpecKey()
-                    if not profile or not specKey then return true end
-                    local cq = profile.customQueue and profile.customQueue[specKey]
-                    if not cq or not cq.enabled or not cq.baseline then return true end
-                    local added, removed = DiffRotation(addon, specKey)
-                    return not added and not removed
-                end,
-            },
-            mergeNewSpells = {
-                type = "execute",
-                name = L["Merge New Spells"],
-                desc = L["Merge New Spells desc"],
-                order = 2.7,
-                width = "normal",
-                hidden = function()
-                    local profile = addon:GetProfile()
-                    local specKey = GetSpecKey()
-                    if not profile or not specKey then return true end
-                    local cq = profile.customQueue and profile.customQueue[specKey]
-                    if not cq or not cq.enabled or not cq.baseline then return true end
-                    local added, removed = DiffRotation(addon, specKey)
-                    return not added and not removed
-                end,
-                func = function()
-                    local specKey = GetSpecKey()
-                    if not specKey then return end
-                    local profile = addon:GetProfile()
-                    if not profile or not profile.customQueue or not profile.customQueue[specKey] then return end
-                    local cq = profile.customQueue[specKey]
-                    local added, removed = DiffRotation(addon, specKey)
-
-                    -- Append added spells
-                    if added then
-                        if not cq.spells then cq.spells = {} end
-                        local PL = LibStub("JustAC-PriorityList", true)
-                        -- New to the game's list is not new to yours: a list copied from
-                        -- the theorycraft tab can already carry it.
-                        local have = {}
-                        for _, sid in ipairs(cq.spells) do have[RotationKey(sid)] = true end
-                        for _, sid in ipairs(added) do
-                            if not (PL and PL.IsUpkeep and PL.IsUpkeep(sid)) and not have[RotationKey(sid)] then
-                                cq.spells[#cq.spells + 1] = sid
-                                have[RotationKey(sid)] = true
-                            end
-                        end
-                    end
-
-                    -- Remove spells that no longer exist in the rotation
-                    if removed then
-                        local removedSet = {}
-                        for _, sid in ipairs(removed) do
-                            removedSet[RotationKey(sid)] = true
-                        end
-                        if cq.spells then
-                            local newSpells = {}
-                            for _, sid in ipairs(cq.spells) do
-                                if sid and sid > 0 and not removedSet[RotationKey(sid)] then
-                                    newSpells[#newSpells + 1] = sid
-                                end
-                            end
-                            cq.spells = newSpells
-                        end
-                    end
-
-                    -- Update baseline to current rotation
-                    snapshotBaseline(cq)
-
-                    InvalidateRotationCache()
-                    CustomQueue.UpdateCustomQueueOptions(addon)
-                    addon:ForceUpdateAll()
-                end,
-            },
             -- SPELL LIST GROUP (10+)
             spellListGroup = {
                 type = "group",
                 inline = true,
-                name = SpellSearch.SpecHeader(L["Priority Section"]),
+                name = SpellSearch.SpecHeader(L["Priority Section"], true),
                 order = 1,
                 args = {
                     leadMode = {
@@ -355,9 +333,10 @@ function CustomQueue.CreateTabArgs(addon)
                         -- Sunk below the list on purpose: it is a rarely-useful expert
                         -- setting, and sitting above the list it read as a headline feature.
                         order = 40,
-                        -- Default width: the longest answer is nine characters, and a
-                        -- stretched dropdown reads as the headline control on this page
-                        -- when it is a rarely-touched expert setting.
+                        -- Default width on purpose: a stretched dropdown reads as the headline
+                        -- control on this page when it is a rarely-touched expert setting.
+                        -- The longest answer ("Replace with my list" plus the caution mark)
+                        -- is near the limit of a normal box; widen only if it shows cut off.
                         -- All three, always. Hiding the list answer until a list existed
                         -- made the control read as broken on every spec without one, and
                         -- it was never needed: choosing it without a list already falls
@@ -370,15 +349,20 @@ function CustomQueue.CreateTabArgs(addon)
                             mylist = W.risky(L["Lead My List"]),
                         },
                         sorting = { "off", "safe", "mylist" },
+                        -- With no game pick (Forever) a list always leads, so there is no choice.
+                        hidden = function() return not BlizzardAPI.HasGamePick() end,
                         get = function()
                             local SQ = LibStub("JustAC-SpellQueue", true)
                             -- The queue owns the reading, including what a pre-dropdown
                             -- save meant, so the panel cannot drift from the behaviour.
-                            return (SQ and SQ.LeadMode and SQ.LeadMode(addon:GetProfile())) or "off"
+                            -- Shows the stored answer; the note below says when it is not in effect.
+                            if not (SQ and SQ.LeadMode) then return "off" end
+                            local _, stored = SQ.LeadMode(addon:GetProfile())
+                            return stored or "off"
                         end,
                         set = function(_, val)
                             local profile = addon:GetProfile()
-                            local specKey = GetSpecKey()
+                            local specKey = ListKey()
                             if not (profile and specKey) then return end
                             profile.customQueue = profile.customQueue or {}
                             profile.customQueue[specKey] = profile.customQueue[specKey]
@@ -390,6 +374,20 @@ function CustomQueue.CreateTabArgs(addon)
                             -- position-1 row says, and only a rebuild repaints the widget.
                             local PL = LibStub("JustAC-PriorityList", true)
                             if PL and PL.Changed then PL.Changed(addon) else addon:ForceUpdateAll() end
+                        end,
+                    },
+                    leadNote = {
+                        type = "description",
+                        name = L["Lead Not In Effect"],
+                        order = 41,
+                        fontSize = "small",
+                        width = "full",
+                        hidden = function()
+                            if not BlizzardAPI.HasGamePick() then return true end
+                            local SQ = LibStub("JustAC-SpellQueue", true)
+                            if not (SQ and SQ.LeadMode) then return true end
+                            local effective, stored = SQ.LeadMode(addon:GetProfile())
+                            return not (stored == "mylist" and effective ~= "mylist")
                         end,
                     },
                     priorityList = {
@@ -409,41 +407,107 @@ function CustomQueue.CreateTabArgs(addon)
                             return nil
                         end)(),
                     },
+                    -- One line under the list: a parked list says so, and with no game pick
+                    -- (Forever) the tree's tab and your list say what each one does.
+                    noPickNote = {
+                        type = "description",
+                        name = function() return ListNote(addon) or "" end,
+                        order = 11.9,
+                        fontSize = "small",
+                        width = "full",
+                        hidden = function() return ListNote(addon) == nil end,
+                    },
+                    -- The rotation-changed banner and its button sit under the list they update.
+                    staleWarning = {
+                        type = "description",
+                        name = function()
+                            local specKey = ListKey()
+                            if not specKey then return "" end
+                            local added, removed = DiffRotation(addon, specKey)
+                            if not added and not removed then return "" end
+                            return BuildStaleWarning(added, removed) or ""
+                        end,
+                        order = 12.0,
+                        fontSize = "medium",
+                        hidden = function()
+                            local cq, specKey = SpellDB.GetCustomList(addon:GetProfile())
+                            if not cq or not cq.enabled or not cq.baseline then return true end
+                            local added, removed = DiffRotation(addon, specKey)
+                            return not added and not removed
+                        end,
+                    },
+                    mergeNewSpells = {
+                        type = "execute",
+                        name = L["Merge New Spells"],
+                        desc = L["Merge New Spells desc"],
+                        order = 12.1,
+                        width = "normal",
+                        hidden = function()
+                            local cq, specKey = SpellDB.GetCustomList(addon:GetProfile())
+                            if not cq or not cq.enabled or not cq.baseline then return true end
+                            local added, removed = DiffRotation(addon, specKey)
+                            return not added and not removed
+                        end,
+                        func = function()
+                            local cq, specKey = SpellDB.GetCustomList(addon:GetProfile())
+                            if not cq then return end
+                            local added, removed = DiffRotation(addon, specKey)
+
+                            -- Append added spells
+                            if added then
+                                if not cq.spells then cq.spells = {} end
+                                local PL = LibStub("JustAC-PriorityList", true)
+                                -- New to the game's list is not new to yours: a list copied from
+                                -- the theorycraft tab can already carry it.
+                                local have = {}
+                                for _, sid in ipairs(cq.spells) do have[RotationKey(sid)] = true end
+                                for _, sid in ipairs(added) do
+                                    if not (PL and PL.IsUpkeep and PL.IsUpkeep(sid)) and not have[RotationKey(sid)] then
+                                        cq.spells[#cq.spells + 1] = sid
+                                        have[RotationKey(sid)] = true
+                                    end
+                                end
+                            end
+
+                            -- Remove spells that no longer exist in the rotation
+                            if removed then
+                                local removedSet = {}
+                                for _, sid in ipairs(removed) do
+                                    removedSet[RotationKey(sid)] = true
+                                end
+                                if cq.spells then
+                                    local newSpells = {}
+                                    for _, sid in ipairs(cq.spells) do
+                                        if sid and sid > 0 and not removedSet[RotationKey(sid)] then
+                                            newSpells[#newSpells + 1] = sid
+                                        end
+                                    end
+                                    cq.spells = newSpells
+                                end
+                            end
+
+                            -- Update baseline to current rotation
+                            snapshotBaseline(cq)
+
+                            -- Through Changed, so the removal lands on Undo like any list edit.
+                            local PL = LibStub("JustAC-PriorityList", true)
+                            if PL and PL.Changed then
+                                PL.Changed(addon)
+                            else
+                                InvalidateRotationCache()
+                                CustomQueue.UpdateCustomQueueOptions(addon)
+                                addon:ForceUpdateAll()
+                            end
+                        end,
+                    },
                     -- The add button belongs to YOUR list: on the read-only previews there
                     -- is nothing to add to.
                     priorityAdd = (function()
                         local add = SpellLists.AddButton(addon, "custom", 30)
-                        add.hidden = function()
-                            local PL = LibStub("JustAC-PriorityList", true)
-                            return not PL or PL.CurrentSource(addon:GetProfile()) ~= "custom"
-                        end
+                        add.hidden = function() return NotCustomTab(addon) end
                         return add
                     end)(),
                 },
-            },
-            -- RESET (990+)
-            resetHeader = {
-                type = "header",
-                name = "",
-                order = 990,
-            },
-            refreshFromRotation = {
-                type = "execute",
-                name = L["Refresh from Rotation"],
-                desc = L["Refresh from Rotation desc"],
-                order = 991,
-                width = "normal",
-                disabled = function() return IsCustomQueueOff(addon) end,
-                confirm = true,
-                confirmText = L["Refresh from Rotation confirm"],
-                func = function()
-                    local specKey = GetSpecKey()
-                    if not specKey then return end
-                    SnapshotRotation(addon, specKey)
-                    InvalidateRotationCache()
-                    CustomQueue.UpdateCustomQueueOptions(addon)
-                    addon:ForceUpdateAll()
-                end,
             },
         },
     }
@@ -453,8 +517,7 @@ function CustomQueue.UpdateCustomQueueOptions(addon)
     if not (addon and addon.optionsTable) then return end
     local profile = addon:GetProfile()
     local PriorityList = LibStub("JustAC-PriorityList", true)
-    local specKey = GetSpecKey()
-    local cq = profile and specKey and profile.customQueue and profile.customQueue[specKey]
+    local cq = CurrentList(profile)
     -- A list made before upkeep abilities were excluded still carries them, and they stall
     -- the queue. Repair it here, once, and tell the player why their list got shorter.
     if cq and cq.enabled and PriorityList and PriorityList.PruneUpkeep then
@@ -473,7 +536,7 @@ end
 --- Called on spec load / combat exit. Only notifies once per session per spec.
 local notifiedSpecs = {}
 function CustomQueue.CheckStaleNotification(addon)
-    local specKey = GetSpecKey()
+    local specKey = ListKey()
     if not specKey or notifiedSpecs[specKey] then return end
 
     local profile = addon and addon.db and addon.db.profile
@@ -495,12 +558,14 @@ end
 --- Default state is disabled; snapshot only when explicitly enabled.
 --- Called on spec change alongside the gap-closer init.
 function CustomQueue.EnsureInitialized(addon)
-    local specKey = GetSpecKey()
+    local specKey = ListKey()
     if not specKey then return end
 
     local profile = addon and addon.db and addon.db.profile
     if not profile then return end
     if not profile.customQueue then profile.customQueue = {} end
+    -- Before the empty default below: a tree without a list starts from your last one.
+    if SpellDB and SpellDB.EnsureCustomList then SpellDB.EnsureCustomList(profile) end
 
     local cq = profile.customQueue[specKey]
     if not cq then

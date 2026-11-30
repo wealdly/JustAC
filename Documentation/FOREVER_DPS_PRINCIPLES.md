@@ -69,8 +69,8 @@ one clears its margin and stays reliable.
 6. **Easy to follow.** The player should always know what to press next.
    - The first slot is the press for now; waits and blocked entries trail behind it.
    - The order is stable. It moves only on a confirmed change that lasts, not on a momentary
-     read: a wait that ends within one global cooldown keeps its place, and movement is
-     debounced before the queue reorders for it.
+     read: a wait that ends by the time the player can next press keeps its place, and movement
+     is debounced before the queue reorders for it.
    - The same situation gives the same answer.
    - The queue never asks the player to switch targets.
 7. **General rules over special cases.** Prefer one data-derived rule for every tree to a
@@ -139,10 +139,11 @@ a signal the player follows at the pace they act.
 - **Stability is measured.** How often the first slot changes per press is a tested property.
   A change that makes it flip more without a clear damage gain fails principle 6.
 
-In place today: the global cooldown look-ahead, waits and costs due within one global cooldown
-keeping their place, a held execute and pack context, the channel hold, the debounced On the
-Move stage, the charge arrival look-ahead, the pending-cast bridge for damage over time and the slot 2
-forecast of cooldowns ending before the next press.
+In place today: the global cooldown look-ahead, waits and costs due by the time the player can
+next press keeping their place, a held execute and pack context, the channel hold, the debounced On the
+Move stage, the charge arrival look-ahead, the pending-cast bridge for damage over time, the slot 2
+forecast of cooldowns ending before the next press, and long cooldown waits trailing the waits that
+may clear sooner (2026-11-29: the entry behind WAIT had matched the next lead in 0 of 20 waits).
 
 ### Net damage: adding to or displacing the auto attack
 
@@ -274,7 +275,7 @@ All are **model** findings unless marked; each is a question to ask of a line, n
 
 - **Setup has to pay back inside the fight.** Damage over time, stacking debuffs and long
   ramps lose value as fights shorten. The runtime already refuses a new damage over time on
-  a dying non-boss target. One application of an armour debuff can pay where five do not;
+  a dying regular target (not an elite or a boss). One application of an armour debuff can pay where five do not;
   the reverse holds on an elite.
 - Relative target level is a narrow signal for slow target-only payoffs: a regular target at
   least one level below is not assumed to live long enough; one or more levels above is.
@@ -290,9 +291,17 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   outright on such a target is **not** supported: in the simulator it gained at some levels
   and lost at others (Bane of Agony dropped: 9% slower at level 10, 13% at level 18), because
   the same level and kind covers a 9 second kill at level 4 and a 20 second kill at level 18.
-  An elite, a boss, a higher-level enemy, a pack or any unknown read keeps the ordinary
-  dying-target rule. A group is stricter on one regular target: for the first 20 seconds only a
+  A higher-level regular enemy, a pack or any unknown read keeps the ordinary dying-target rule;
+  an elite or a boss has none (decided 2026-11-26), since the same share of its health outlasts
+  any DoT. A group is stricter on one regular target: for the first 20 seconds only a
   DoT with a real hit up front goes out, because that target dies too fast for the rest.
+  **Model** (2026-11-26, client 1.60.1, 17 DoT trees, levels 10 to 60, `behind` and `lucky` gear,
+  5 batches of 300): lifting the dying-target rule on elites was 0 to 40% faster on elites
+  (Affliction up to 40%, Destruction and Demonology about 20%, Bear, Feral, Subtlety and
+  Discipline 12 to 17%); the worst cases, rerun at 12 batches of 600, were at most 0.4 s slower.
+  The same runs re-tested the fast-fight floor: removing it lost up to 10% (warlocks at level 10),
+  15% (Arms and Fury at level 10) and 23% (Marksmanship at level 24) on short even-level kills,
+  so it stays. Not measured in game.
 - **Long cooldowns are a safety margin as well as damage** (decided 2026-11-20). A cooldown
   spent to shorten an ordinary kill is missing on the pull that needs it, and that can cost the
   player the fight. A self-buff with a cooldown of two minutes or more is offered only in a fight
@@ -302,7 +311,11 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   longer, against 10 to 25% at two above; releasing the cooldowns at the pull there is 2 to 9%
   faster. Time already spent on an ordinary target does not release them: used late in that kill
   they are missing on the next pull. The price in the same runs is 10 to 18% on even-level kills
-  for a Combat rogue and 0 to 5% for the other five trees. Not measured in game.
+  for a Combat rogue and 0 to 5% for the other five trees. Not measured in game. Caveats from the
+  2026-11-27 simulator review: the Combat figure includes Adrenaline Rush, a `delegated` entry
+  the Forever queue never leads with (it waits behind every timed entry), so the price in the
+  first slot is lower; and every simulated fight starts with every cooldown ready, so the
+  gains and prices are per fight when ready, an upper bound on chained or dungeon pulls.
 - **The tank's threat feeds the group's damage** (decided 2026-11-24). With a strong tank
   signal (grouped, and the assigned role is Tank, or no role and a tank aura is up), a list entry
   with bonus threat in the client data (Sunder Armor) ranks just ahead of the list's filler: the
@@ -339,7 +352,7 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   past 20 seconds. Level and kind cannot tell those fights apart, so no entry is dropped.
   Captures showing a DoT delivering 34 to 59 percent of its listed damage do not change this:
   a partial DoT still beats the direct damage or wand shots that would replace it. The bench
-  does not run the queue's own wand comparison or pushback response, so the Shadow Bolt and
+  does not run the queue's own wand comparison, so the Shadow Bolt and
   wand-only fillers bracket real play. Priest and hunter are untested: the bench supports
   warrior and warlock only.
 - **Model.** Level gaps (2026-11-19). The target's level and kind read plain in combat
@@ -411,9 +424,12 @@ needs approval and an in-game check before it becomes a change.
 
 | Candidate | Evidence | Grade |
 |---|---|---|
-| Arms: Slam only while Mortal Strike is not known, or with Improved Slam | At level 40 the list kills 10 to 17 percent faster without the Slam entry at three gear points; at level 20 the entry helps by 1 to 5 percent | Model |
-| Protection: one Sunder Armor application, as Arms has | On a real level 12 character the Protection list is 6 percent slower than the simulator's preset on an elite and slower than the Arms list in every scenario; it never applies Sunder | Model |
-| Arms level 40: a further gap of about 4 percent to the source preset with average or better gear | Remains after removing Slam; cause not investigated | Open |
+| Arms level 40: a gap of about 4 percent to the source preset with average or better gear | Remained after the Slam change; cause not investigated | Open |
+
+Since decided (see the [Warrior guide](forever-guides/warrior-rogue.md)): Arms offers Slam
+only with Improved Slam (2026-11-20), and Protection applies Sunder Armor once per target,
+stacking it on elites and bosses (2026-11-18, revised 2026-11-24). Both are model results not
+yet checked in game.
 
 Things the model assumes and nobody has measured on Forever: Slam's swing reset and cast
 time while levelling, rage per hit dealt and taken, miss, dodge, parry and glancing rates

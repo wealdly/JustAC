@@ -33,6 +33,12 @@ local function SpecKey()
     local SpellDB = LibStub("JustAC-SpellDB", true)
     return SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
 end
+--- Your custom priority list for this spec (talent tree on Forever), and its key.
+local function CustomList(profile)
+    local SpellDB = LibStub("JustAC-SpellDB", true)
+    if not (SpellDB and SpellDB.GetCustomList) then return nil, nil end
+    return SpellDB.GetCustomList(profile)
+end
 local function NotifyChange()
     local reg = LibStub("AceConfigRegistry-3.0", true)
     if reg then reg:NotifyChange("JustAssistedCombat") end
@@ -297,23 +303,19 @@ local LISTS = {
         key = "custom", name = L["Priority Tab Custom"],
         spellsOnly = false,
         resolve = function(addon)
-            local specKey = SpecKey()
-            local profile = addon:GetProfile()
-            local cq = specKey and profile and profile.customQueue and profile.customQueue[specKey]
+            local cq = CustomList(addon:GetProfile())
             return cq and cq.spells
         end,
         -- Kept while the queue is not using your list: the Abilities tab says so rather
         -- than offering to edit a list that changes nothing.
         inactive = function(addon)
-            local specKey = SpecKey()
-            local profile = addon:GetProfile()
-            local cq = specKey and profile and profile.customQueue and profile.customQueue[specKey]
+            local cq = CustomList(addon:GetProfile())
             if cq and cq.enabled then return nil end
             return L["Custom Priority Disabled"]
         end,
         ensure = function(addon)
-            local specKey = SpecKey()
             local profile = addon:GetProfile()
+            local _, specKey = CustomList(profile)
             if not (specKey and profile) then return nil end
             profile.customQueue = profile.customQueue or {}
             profile.customQueue[specKey] = profile.customQueue[specKey] or { enabled = false }
@@ -345,8 +347,9 @@ local LISTS = {
         -- Party-wide buttons. Only honoured in combat, so like the gap-closer and burst
         -- lists it has no per-entry settings.
         -- Spell names come from the game (W.spellDesc): Rallying Cry, Darkness, Vampiric Embrace.
+        -- The empty line stands in for a blank pane on classes with no default list.
         key = "grouphelp", name = L["Group Help List"], header = false,
-        info = W.spellDesc("Group Help desc", 97462, 196718, 15286),
+        info = W.spellDesc("Group Help desc", 97462, 196718, 15286), empty = L["Group Help None"],
         spellsOnly = true,
         resolve = ClassList("groupHelpSpells"), ensure = EnsureClassList("groupHelpSpells"),
         after = AfterDefensiveList,
@@ -354,7 +357,8 @@ local LISTS = {
                     func = RestoreDefensive("grouphelp") },
     },
     {
-        key = "gap", name = L["Gap-Closers"], header = L["Gap-Closer Priority List"],
+        -- No inner header: the box around the list already carries the title.
+        key = "gap", name = L["Gap-Closers"], header = false,
         info = L["Gap-Closer Priority desc"], empty = L["No Gap-Closer Spells"],
         spellsOnly = true,
         resolve = GapResolve, ensure = GapEnsure,
@@ -503,10 +507,19 @@ function SpellLists.Args(addon, key, order, args)
     args[key .. "Add"].hidden = hidden
     if d.restore then
         local r = d.restore
+        -- A restore throws away a hand-built list and its order with no undo, so it asks
+        -- first. The question names the list; if a translation's placeholder ever drifts,
+        -- confirmText stays nil and AceConfigDialog falls back to the name and desc.
+        local confirmText
+        if type(d.name) == "string" then
+            local ok, text = pcall(string.format, L["Restore List Confirm"], d.name)
+            if ok then confirmText = text end
+        end
         args[key .. "Restore"] = {
             type = "execute", name = r.name, desc = r.desc, order = order + 0.4, width = "normal",
             hidden = hidden,
             disabled = r.disabled and function() return r.disabled(addon) end or nil,
+            confirm = true, confirmText = confirmText,
             func = function() r.func(addon) end,
         }
     end
@@ -639,9 +652,9 @@ function methods:RowTooltip(row)
     elseif w == nil and row.id > 0 then
         -- Auto, for a spell with a level of its own (SpellDB.GetDefaultWaitBelow).
         local d = BY_KEY[self.listKey]
-        local def = d and d.wait and self.addon and self.addon:GetProfile().defensives
+        local hasWait = d and d.wait and self.addon
         local SpellDB = LibStub("JustAC-SpellDB", true)
-        local auto = def and def.hideEmergencyUntilLow and SpellDB and SpellDB.GetDefaultWaitBelow
+        local auto = hasWait and SpellDB and SpellDB.GetDefaultWaitBelow
             and SpellDB.GetDefaultWaitBelow(row.id)
         if auto then GameTooltip:AddLine(string.format(L["Wait Row Note"], auto), 1, 0.82, 0.4, true) end
     end

@@ -199,13 +199,15 @@ end
 -- proving the technique before it is trusted.
 local checkScratch
 local CHECK_TEXT = "1"
+-- Hoisted like ZeroProbe: this runs on every secret zero verdict.
+local function CheckProbe()
+    checkScratch:SetText(CHECK_TEXT)
+    return checkScratch:GetText()
+end
 local function TextReadbackWorks()
     if checkScratch == nil then checkScratch = NewScratchFontString() or false end
     if not checkScratch then return false end
-    local ok, back = pcall(function()
-        checkScratch:SetText(CHECK_TEXT)
-        return checkScratch:GetText()
-    end)
+    local ok, back = pcall(CheckProbe)
     return ok and back == CHECK_TEXT
 end
 

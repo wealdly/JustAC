@@ -7,6 +7,7 @@
 # (tools/gen_forever_defaults.py exits 1); this checks how the data is applied.
 #
 # Run: python tools/test_forever_defaults.py
+import re
 import sys
 from pathlib import Path
 
@@ -168,6 +169,24 @@ def main():
     check(gear is not None and gear.WARRIOR_F.arms is None and gear.ROGUE_F is None,
           "Forever: gear every tree of a class shares rules no tree out")
     check(r.FOREVER_TREE_GEAR is None, "retail: no Forever tree gear data")
+    # Gear each cast needs, every rank: the queue drops a spell the worn gear rules out.
+    for sid, want, why in ((53, (2, 32768, 1), "Backstab: daggers, main hand"),
+                           (11281, (2, 32768, 1), "every Backstab rank"),
+                           (1329283, (2, 173555, 2), "Shank: a melee weapon, off hand"),
+                           (399956, (2, 32768, 3), "Mutilate: daggers, both hands"),
+                           (1680, (2, 173555, None), "Whirlwind: a melee weapon, any slot"),
+                           (3044, (2, 262156, None), "Arcane Shot: bow, gun or crossbow"),
+                           (5019, (2, 524288, None), "wand Shoot: wands"),
+                           (23922, (4, 64, None), "Shield Slam: shield")):
+        got = sdb.GetSpellGear(sid)
+        check(tuple(got) == want if isinstance(got, tuple) else False, "Forever gear: " + why)
+    defaults_text = (ROOT / "Data" / "Forever" / "Defaults.lua").read_text(encoding="utf-8")
+    gear_block = defaults_text.split("local SPELL_GEAR = {")[1].split("\n}")[0]
+    gear_rows = re.findall(r"\[\d+\] = \{4, (\d+)", gear_block)
+    check(gear_rows and all(int(m) & ~0xFC0 == 0 for m in gear_rows),
+          "Forever gear: armor needs only for gear worn in a weapon slot (shield, relic)")
+    check(sdb.GetSpellGear(686) is None, "Forever: Shadow Bolt needs no gear")
+    check(r.FOREVER_SPELL_GEAR is None and r.GetSpellGear(53) is None, "retail: no Forever spell gear data")
     for sid, held, why in ((7386, True, "Sunder Armor remains classified as a target armor payoff"),
                            (11597, True, "every Sunder Armor rank"), (770, True, "Faerie Fire"),
                            (704, True, "Curse of Recklessness"), (8647, True, "Expose Armor"),

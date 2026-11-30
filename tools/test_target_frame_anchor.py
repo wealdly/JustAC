@@ -131,12 +131,45 @@ def test_never_moves_in_combat():
     assert lua.eval("#mainFrame.points") == 0
 
 
+def test_dock_flip_rebuilds_the_target_bar():
+    lua = load()
+    # The target health bar exists only while undocked, so every pass that flips the dock
+    # rebuilds it, whichever caller ran the pass (target change and combat exit included).
+    lua.execute("""
+        rebuilds = 0
+        LibStub:NewLibrary("JustAC-UIHealthBar", 1).UpdateTargetSize = function(a)
+            assert(a == addon)
+            rebuilds = rebuilds + 1
+        end
+        TargetFrame = NewFrame('TargetFrame', {events = {UNIT_NAME_UPDATE = true}})
+    """)
+    update(lua)
+    assert lua.eval("addon.targetframe_anchored") is True and lua.eval("rebuilds") == 1
+    update(lua)
+    assert lua.eval("rebuilds") == 1, "still docked: nothing to rebuild"
+    lua.execute("TargetFrame.buffsOnTop = true")
+    update(lua)
+    assert lua.eval("addon.targetframe_anchored") is False and lua.eval("rebuilds") == 2
+    update(lua)
+    assert lua.eval("rebuilds") == 2, "still undocked"
+    # In combat the pass does nothing, so there is no flip to follow.
+    lua.execute("TargetFrame.buffsOnTop = false; combat = true")
+    update(lua)
+    assert lua.eval("addon.targetframe_anchored") is False and lua.eval("rebuilds") == 2
+    lua.execute("combat = false")
+    update(lua)
+    assert lua.eval("addon.targetframe_anchored") is True and lua.eval("rebuilds") == 3
+    # A caller that rebuilds the bar itself right after the pass says so: no second build here.
+    lua.execute("TargetFrame.buffsOnTop = true; TFA.InvalidateCache(); TFA.UpdateTargetFrameAnchor(addon, true)")
+    assert lua.eval("addon.targetframe_anchored") is False and lua.eval("rebuilds") == 3
+
+
 def main():
     for test in (test_standard_frame, test_shadowed_unit_frames_replacement, test_replacement_visibility,
-                 test_nothing_to_dock_to, test_never_moves_in_combat):
+                 test_nothing_to_dock_to, test_never_moves_in_combat, test_dock_flip_rebuilds_the_target_bar):
         test()
     print("target frame anchor: Blizzard's frame first, Shadowed Unit Frames' replacement, "
-          "visibility, fallbacks and combat passed")
+          "visibility, fallbacks, combat and the target bar rebuild passed")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,9 @@ STUBS = """
     BlizzardAPI = { IsForever = function() return forever end, GetAddon = function() return nil end }
     function IsSecretValue(v) return rawequal(v, secret) end
     function GetTime() return now end
+    -- Leaving combat also releases the defensive item latch (covered in test_state_learning).
+    itemUsedInCombat = {}
+    function wipe(t) for k in pairs(t) do t[k] = nil end end
     function UnitExists(u)
         local i = tonumber(u:match("^nameplate(%d+)$"))
         return i ~= nil and i <= plates
@@ -37,6 +40,9 @@ STUBS = """
     function UnitAffectingCombat(u) if u == "player" then return inCombat end return true end
     function UnitIsUnit() return false end
     function UnitIsTapDenied() return false end
+    cvar = "1"
+    function GetCVar(name) if name ~= "nameplateShowEnemies" then return nil end
+        if cvar == "error" then error("denied") end return cvar end
 """
 
 
@@ -47,7 +53,7 @@ def check_client(forever):
                 + BLOCK + LEFT_COMBAT)
     g = lua.globals()
     g.forever = forever
-    count = lua.eval("function() return BlizzardAPI.GetEngagedEnemyCount() end")
+    count = lua.eval("function() return (BlizzardAPI.GetEngagedEnemyCount()) end")
     raw = lua.eval("function() local t = {} BlizzardAPI.GetEngagedEnemyCount(t) return t.threat end")
 
     def at(time, visible, combat=True):
@@ -80,13 +86,20 @@ def check_client(forever):
     g.BlizzardAPI.NotePlayerLeftCombat()
     assert at(31.125, 0) == 0, "combat-end notification clears the cache even on rapid reengagement"
     assert at(31.5, 0) == 0, "the previous fight's held pack cannot return"
+    # Enemy nameplates off: reported only on a plain "0"; on, secret, denied or missing is not.
+    off = lua.eval("function() return BlizzardAPI.EnemyNameplatesOff() end")
+    for value, want in (("1", False), ("0", True), (g.secret, False), ("error", False)):
+        g.cvar = value
+        assert off() is want, ("nameplates off", value)
+    g.GetCVar = None
+    assert off() is False, "no GetCVar: not reported"
 
 
 def main():
     for forever in (False, True):
         check_client(forever)
     print("enemy count hold: both clients passed four-second expiry, quarter-second "
-          "reacquisition, renewal, steps of one, sudden drops, rises, combat end, unknown and diagnostics")
+          "reacquisition, renewal, steps of one, sudden drops, rises, combat end, unknown, diagnostics and nameplates off")
 
 
 if __name__ == "__main__":

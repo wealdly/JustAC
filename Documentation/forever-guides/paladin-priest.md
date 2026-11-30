@@ -97,8 +97,9 @@ Seal of Command and Seal of Righteousness right after each auto attack. Not avai
 - Holy Light / Flash of Light self-heal ("mana as a second health bar" for leveling - icy).
 
 **Forever-specific changes**
-- Holy Strike baseline at level 6, Holy damage from weapon + spell power, 10 s CD.
+- Holy Strike baseline at level 6, Holy damage from weapon + spell power, 10 s CD; its rank scaling was reworked (dev notes 2026-09-24).
 - Judgement does not consume the seal.
+- Lay on Hands has a 20 min cooldown; Holy Wrath stuns Undead and Demons (BlizzCon changelist recaps, 2026-09-13).
 - Consecration trained at 20; Blessing of Kings trained (20); Blessings 60 min.
 - Twist of Light (capstone), Sacred Arbiter, Sanctified Judgement (Judgement refunds part of seal cost),
   Benediction (instant spell cost -2%/pt), Holy Conduit (-20%/pt Consecration/Holy Wrath/Exorcism/HoW cost),
@@ -167,9 +168,11 @@ Seal of Command and Seal of Righteousness right after each auto attack. Not avai
 **Forever-specific changes**
 - Seal of Fury (new): small Holy damage per swing; with a shield equipped you gain an absorb worth 50% of the Holy damage; Judgement of it taunts 4 s.
 - First real taunt for Paladins; Righteous Fury, Retribution Aura at 16; Consecration at 20; Templar's Bulwark at 30.
+- Talent tiers (lfcarry and warcrafttavern recaps of the BlizzCon changelist, 2026-09-13): Improved Seal of Fury 11-pt, Swift Judgement 16-pt (recovers a missed taunt), Templar's Bulwark 21-pt.
+- A beta bug let Power Word: Shield override the Seal of Fury absorb; fixed (noted 2026-10-07).
 - Hammer of the Righteous at 40+ (target + 3 nearby, 6 s CD - kami). JustAC lists it ahead of Holy Strike (2026-11-22).
 - **JustAC (2026-11-24):** Protection's list keeps Holy Shield up (wowtbc: maintain it). Its blocks return mana through Shield Specialization and deal Holy damage; at 60 (the simulator's builds have it there) kills were 8 to 19% faster and threat 12 to 27% higher, solo and grouped, with Righteous Fury up. Not checked in game.
-- Seal of Command (Retribution talent) is left to the player: Command or Righteousness follows weapon speed, and the seal entries already wait while any seal is up (2026-11-22).
+- Seal of Command (Retribution talent) is left to the player: Command or Righteousness follows weapon speed, and the seal entries already wait while any seal is up (2026-11-22). Seal of Fury is left to the player in every tree (2026-11-26): Retribution's source listed it behind Seal of Righteousness, where it only showed as the next press whenever no seal was up; a tank who chooses it keeps it the same way.
 - Stats: spell power valued for threat (icy: SP first); mobalytics: Stamina first then Str/Agi. Disagreement.
 
 **Gaps**
@@ -221,6 +224,7 @@ Seal of Righteousness -> Judgement -> Holy Strike -> Exorcism (Undead/Demon) -> 
 **Forever-specific changes**
 - Holy Shock: 20-point talent (trainable at 30), 10 s CD, 40 yd, 160 mana. Light's Vigil replaced Holy Shock as the capstone (icy) - wowhead says it is learned at 40.
 - New: Infusion of Light, Reverence, Voice of Truth, Divine Precision, Consecrated Ground, Purifying Power, Light's Vigil.
+- Divine Favor is the 16-pt talent (lfcarry, 2026-09-13).
 - Paladins benefit from Spirit for regen now.
 
 **Gaps**
@@ -298,8 +302,9 @@ the player: 46 damage on a 2 min cooldown, humanoids only, and its root is crowd
 - Desperate Prayer is listed as a Dwarf priest racial (mobalytics), not baseline. Human: Divine Grace (ally < 40% heal, clears Weakened Soul). Gnome: Contingency Plan (cheat-death-like ward). Undead: Dark Sacrifice (HP -> mana).
 
 **Forever-specific changes**
-- New: Penance, Divine Aegis, Renewed Hope, Soul Warding (cheaper/faster PW:S, 16-pt), Twin Disciplines (+instant spell power), Power in Light, Holy Precision.
+- New: Penance, Divine Aegis, Renewed Hope, Soul Warding (cheaper/faster PW:S, 16-pt), Twin Disciplines (+instant spell power), Power in Light, Holy Precision (removes the hit need for healers).
 - Power Infusion requires Penance; Wand Specialization now 2 ranks (13%/rank); Divine Spirit baseline.
+- Race spells for every tree (Blizzard deep dive, 2026-09-30): Gnome Confounding Flash (10), Contingency Plan (20, absorb ward); Dwarf Desperate Prayer (10), Chastise (20); Human Divine Grace (10, heals an ally below 50% and clears Weakened Soul; mobalytics says 40%), Feedback; Night Elf Starshards (10, 30 s cd), Elune's Grace (20, -50% chance to be hit for 15 s); Troll Hex of Weakness, Shadowguard; Undead Touch of Weakness, Dark Sacrifice (20, health to mana).
 
 **Gaps**
 - No raid-healing or level-60 Disc priority from any site. Pain Suppression not mentioned. PW:S overwrite/Weakened Soul change wording ambiguous.
@@ -343,8 +348,8 @@ the player: 46 damage on a 2 min cooldown, humanoids only, and its root is crowd
 **Defensives**: Fade (keybind it in dungeons), PW:S self, Psychic Scream; race-specific ones as in Discipline.
 
 **Forever-specific changes**
-- New: Binding Heal (16-pt tier per Blizzard / 15 points per wowhead), Prayer of Mending (31-pt), Litany of Light, Twilight Focus (pushback protection on all spells).
-- Removed: Lightwell, Improved Prayer of Healing. Searing Light reworked (Holy damage + free Holy Nova proc). Inspiration = armor on crit heals.
+- New: Binding Heal (16-pt tier per Blizzard / 15 points per wowhead; no cooldown), Prayer of Mending (31-pt), Litany of Light, Twilight Focus (pushback protection on all spells).
+- Removed: Lightwell, Improved Prayer of Healing. Searing Light reworked (Holy damage + free Holy Nova proc). Inspiration = armor on crit heals, now from any non-periodic crit heal (deep dive 2026-09-30).
 - Improved Healing now also cheapens Penance and Prayer of Mending.
 
 **Gaps**: no raid or 60 priority; Circle of Healing not mentioned anywhere.
@@ -355,12 +360,13 @@ the player: 46 damage on a 2 min cooldown, humanoids only, and its root is crowd
 
 ### Launch rotation (Icy Veins, added 2026-11-04)
 
-Source: https://www.icy-veins.com/wow-forever/shadow-priest-ranged-dps-pve-rotation-cooldowns-abilities (read 2026-11-16).
+Source: https://www.icy-veins.com/wow-forever/shadow-priest-ranged-dps-pve-rotation-cooldowns-abilities (read 2026-11-16; rechecked 2026-11-26 after its 2026-11-17 Vampiric Embrace update: priority and AoE unchanged).
 Paraphrased priority; the beta-era notes below are historical.
 
 - Opener: Fade, pre-cast Mind Blast (the only hard cast) so it lands as combat starts, then Shadow Word: Pain, Devouring Plague, Shadow Word: Death, Vampiric Embrace, Mind Blast, Mind Flay.
 - Priority: Shadow Word: Pain, Devouring Plague, Mind Blast, Shadow Word: Death, Vampiric Embrace, Mind Flay. Refresh DoTs right after they expire (no clipping); never clip Mind Flay (Improved Mind Flay ramps each tick). Inner Focus with Mind Flay.
 - AoE: Shadow Word: Pain on every target, Devouring Plague on the lowest-health target, the rest on the primary target. No debuff limit in Forever.
+- Rechecked 2026-11-26: the page now states that Vampiric Embrace deals no damage and is group healing a raid leader may call for, so it stays out of the damage list (it is in none); Shadow Word: Pain on every enemy is not worth it when they die within 9 seconds; Shadow Word: Death costs 30% of your health when the target survives.
 - Leveling (Icy Veins leveling guide, updated 2026-11-17, read 2026-11-24 in a browser): Power Word: Shield, Mind Blast to pull, Shadow Word: Pain, Devouring Plague, Mind Flay, then finish with the wand; Smite opens before Mind Flay is learned; skip Devouring Plague and Mind Flay when short on mana (rarely needed before 30); Shadow Word: Death for burst, as it costs health when the target survives.
 - JustAC (2026-11-24): the order stays. Simulated at 10 to 40: Mind Blast before Shadow Word: Pain was mixed (13% faster to 12% slower, elites slower at 20 and 40); without Devouring Plague 6 to 21% slower from 20; Shadow Word: Death only below 20% target health 10 to 15% slower at 40. Shadow Word: Death now waits at half health or less (no change in kill time at 40 and 50). Finishing with the wand is Mana Conservation's job.
 - Simulator fix (2026-11-24, local core change in the simulator checkout): a cast ending at the same instant as its global cooldown (a 1.5 s Mind Blast) was overwritten by the next cast when a wand shot fired first at that instant, and never landed. A level 10 Shadow priest's Mind Blast landed in 9% of fights; kills went from 14.4 s to 11.2 s once fixed. Earlier low-level caster results with a wand may be slightly slow.
@@ -406,7 +412,7 @@ Endgame-ish priority (wowtbc, method 40-60):
 **Forever-specific changes**
 - Devouring Plague (20) and Fear Ward (20) baseline for all races; Shadow Word: Death baseline at **32** (beyond beta cap) - 15 s CD, self-damage 10% max HP on non-kill.
 - Shadowform: +10% Shadow damage, -50% Shadow spell mana cost, +100% crit damage bonus on Shadow spells, -15% physical damage taken; blocks only HEALING spells now (shields/utility allowed).
-- New talents: Improved Mind Flay (more damage/range, weaker slow), Devouring Contagion, Early Demise; Shadow Weaving now a self-buff stacking to 5; Vampiric Embrace moved to 16-pt tier.
+- New talents: Improved Mind Flay (more damage/range, weaker slow), Devouring Contagion, Early Demise; Shadow Weaving now a self-buff stacking to 5; Vampiric Embrace moved to 16-pt tier (30 s, 1 min cd per the deep dive 2026-09-30).
 - No snapshotting of DoTs.
 
 **Gaps**: Vampiric Touch not present in any source (likely not in Forever). Exact Shadowform level/tier: wowhead says 40; Blizzard says row 6.

@@ -40,47 +40,35 @@ Options.UpdateHotkeyOverrideOptions = Options.UpdateBlacklistOptions
 
 -------------------------------------------------------------------------------
 -- WoW Forever: settings with nothing to act on there - no game pick, one spec per class.
--- (Gap-closer defaults exist there: Data/Forever/Defaults.lua GAP_CLOSER.) Greyed rather than hidden, the reason in the
--- tooltip, so a player who knows them from retail is not left guessing. Applied after
--- every rebuild (RefreshAllDynamic runs before every way into the panel), because a
--- rebuilt sub-tree is a fresh table. Paths are option keys, the `args` levels implied.
+-- (Gap-closer defaults exist there: Data/Forever/Defaults.lua GAP_CLOSER.) Hidden there, the
+-- same rule as every other Retail-only row: a greyed tick shows no tooltip, so a reason
+-- attached to one reached nobody. Applied after every rebuild (RefreshAllDynamic runs before
+-- every way into the panel), because a rebuilt sub-tree is a fresh table. Paths are option
+-- keys, the `args` levels implied.
 -------------------------------------------------------------------------------
 local FOREVER_UNUSED = {
     "general.disableBlizzardHighlight",                                 -- the assisted-highlight CVar
-    "offensive.customQueue.spellListGroup.leadMode",                    -- always "your list" there
-    "offensive.customQueue.queueContentGroup.includeHiddenAbilities",   -- only fed the game's pick
     "profiles.specSwitching",                                           -- one spec per class
-    -- NOT showMaintenanceSlot: the same slot carries the crowd-control escape, which works.
+    -- The mitigation-buff toggle only: no tank buff data there. The slot itself still
+    -- carries the crowd-control escape, which has its own toggle.
+    "defensives.general.sustainGroup.showMaintenanceSlot",
 }
--- Nodes already greyed. Weak keys: AceConfig rejects unknown fields on an option, so the
--- mark cannot live on the node, and a rebuilt node is simply a new key.
-local foreverGreyed = setmetatable({}, { __mode = "k" })
 
 local function ApplyForeverUnused(addon)
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     if not (BAPI and BAPI.HasGamePick) or BAPI.HasGamePick() then return end
-    local note = "|cffff6600" .. L["Not used in WoW Forever"] .. "|r"
     -- A path that stops resolving is an option that moved: recorded, not silently left
-    -- live. `/jac inspect forever` prints the list.
+    -- showing. `/jac inspect forever` prints the list.
     Options.foreverUnresolved = {}
     for _, path in ipairs(FOREVER_UNUSED) do
         local node = addon and addon.optionsTable
         for key in path:gmatch("[^.]+") do
             node = node and node.args and node.args[key]
         end
-        if not node then table.insert(Options.foreverUnresolved, path) end
-        if node and not foreverGreyed[node] then
-            foreverGreyed[node] = true
-            node.disabled = true
-            local desc = node.desc
-            if type(desc) == "function" then
-                node.desc = function(...)
-                    local d = desc(...)
-                    return (d and d ~= "") and (d .. "\n\n" .. note) or note
-                end
-            else
-                node.desc = (desc and desc ~= "") and (desc .. "\n\n" .. note) or note
-            end
+        if node then
+            node.hidden = true
+        else
+            table.insert(Options.foreverUnresolved, path)
         end
     end
 end
@@ -117,6 +105,16 @@ function Options.IsFullyDisabled(addon)
     return dm == "disabled"
 end
 
+--- True when the Main Queue's defensive icons can be on screen: Show Defensive Icons is
+--- on, and the Main Queue is on or the icons are detached (a detached frame shows with
+--- the Main Queue off). Preparation and click to cast live on these icons only.
+function Options.MainDefensivesCanShow(addon)
+    local profile = addon and addon.db and addon.db.profile
+    local def = profile and profile.defensives
+    if not (def and def.enabled) then return false end
+    return def.detached == true or not Options.IsStandardQueueDisabled(addon)
+end
+
 --- True when NEITHER surface would show a defensive icon, so defensive-behaviour
 --- options have nothing to act on. Both surfaces read the same shared builder, so
 --- this must consider both - gating on the standard queue alone wrongly greys the
@@ -125,10 +123,9 @@ function Options.AreDefensivesUnreachable(addon)
     local profile = addon and addon.db and addon.db.profile
     if not profile then return true end
     local dm = profile.displayMode or "queue"
-    if dm == "disabled" then return true end
     local npo = profile.nameplateOverlay
     local overlayEnabled = (dm == "overlay" or dm == "both") and npo and npo.showDefensives
-    return not (profile.defensives and profile.defensives.enabled) and not overlayEnabled
+    return not Options.MainDefensivesCanShow(addon) and not overlayEnabled
 end
 
 -------------------------------------------------------------------------------
@@ -239,6 +236,9 @@ local function HandleSlashCommand(addon, input)
                 addon:ForceUpdateAll()
                 addon:Print("Display resumed")
             end
+            -- The General page names a paused queue; redraw it if the panel is open.
+            local AceConfigRegistry = LibStub("AceConfigRegistry-3.0", true)
+            if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end
         end
 
     elseif command == "debug" then
@@ -291,7 +291,11 @@ local function HandleSlashCommand(addon, input)
         -- The options panel may be open on the very settings just changed underneath it.
         local AceConfigRegistry = LibStub("AceConfigRegistry-3.0", true)
         if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end
-        addon:Print("Panel unlocked, undocked and moved back to the centre of the screen.")
+        if p.defensives and p.defensives.detached then
+            addon:Print("Panel unlocked, undocked and moved back to the centre of the screen - the detached defensive frame too.")
+        else
+            addon:Print("Panel unlocked, undocked and moved back to the centre of the screen.")
+        end
 
     elseif command == "hud" then
         local DebugHUD = LibStub("JustAC-DebugHUD", true)
@@ -416,6 +420,22 @@ function Options.Initialize(addon)
         if localArgs.deldesc then localArgs.deldesc = { type = "description", name = "", order = localArgs.deldesc.order } end
         if localArgs.resetdesc then localArgs.resetdesc = { type = "description", name = "", order = localArgs.resetdesc.order } end
 
+        -- Reset Profile and Copy From overwrite every list, hidden ability, hotkey label
+        -- and position for every character on the profile, with no undo, so they ask
+        -- first, as AceDBOptions' own Delete does. Copies, not edits: the shared entries
+        -- belong to every addon's panel. AceConfigDialog builds the question from their
+        -- localized name and desc; a select asks on the pick, before `set` runs, and a
+        -- cancel leaves the profile as it was.
+        for _, k in ipairs({ "reset", "copyfrom" }) do
+            local shared = localArgs[k]
+            if type(shared) == "table" then
+                local copy = {}
+                for field, value in pairs(shared) do copy[field] = value end
+                copy.confirm = true
+                localArgs[k] = copy
+            end
+        end
+
         -- Add per-spec profile switching to the profiles section
         if not Profiles then Profiles = LibStub("JustAC-OptionsProfiles", true) end
         if Profiles and Profiles.AddSpecProfileOptions then
@@ -427,7 +447,14 @@ function Options.Initialize(addon)
     -- Wide enough that a three-tab row (Display, Defensives) stays under the
     -- tab widget's 75%-of-width fill threshold - past it, AceGUI stretches every
     -- tab in the row to fill the panel instead of fitting them to their text.
-    AceConfigDialog:SetDefaultSize("JustAssistedCombat", 800, 550)
+    -- Tall enough that the heavier pages open with their lower boxes in view, capped
+    -- to the screen so the frame never runs off a small or high-scale display.
+    local screenHeight = UIParent and UIParent:GetHeight()
+    local panelHeight = 640
+    if type(screenHeight) == "number" and screenHeight > 0 then
+        panelHeight = math.min(680, math.floor(screenHeight - 60))
+    end
+    AceConfigDialog:SetDefaultSize("JustAssistedCombat", 800, panelHeight)
     local blizFrame = AceConfigDialog:AddToBlizOptions("JustAssistedCombat", "JustAssistedCombat")
 
     -- Blizzard's Settings panel is the THIRD way in, and the only one that opens the

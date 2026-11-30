@@ -259,35 +259,51 @@ end
 local RotationImport = LibStub("JustAC-RotationImport", true)
 local function R1(id) return RotationImport and RotationImport.RankBase(id) or id end
 
+local function MatchesID(entry, v)
+    return type(v) == "number" and (v == entry.cast or v == entry.aura or R1(v) == R1(entry.aura))
+end
+
 local function Matches(entry, info)
     if type(info) ~= "table" then return false end
-    local function hit(v)
-        return type(v) == "number" and (v == entry.cast or v == entry.aura or R1(v) == R1(entry.aura))
+    if MatchesID(entry, info.spellID) or MatchesID(entry, info.overrideSpellID)
+       or MatchesID(entry, info.overrideTooltipSpellID) or MatchesID(entry, info.linkedSpellID) then
+        return true
     end
-    if hit(info.spellID) or hit(info.overrideSpellID)
-       or hit(info.overrideTooltipSpellID) or hit(info.linkedSpellID) then return true end
     local ls = info.linkedSpellIDs
     if type(ls) == "table" then
-        for i = 1, #ls do if hit(ls[i]) then return true end end
+        for i = 1, #ls do if MatchesID(entry, ls[i]) then return true end end
     end
     return false
 end
 
---- Every Cooldown Manager id that maps to this entry, as `id -> category`. The
---- category is carried because it costs nothing here and the diagnostic probe
---- would otherwise re-implement this whole scan to report it - which is how a
---- probe ends up describing a code path production does not take (it did, and it
---- kept a hardcoded 0..3 range that 12.1.0's nine categories broke).
---- Categories start at 0 and 0 is truthy in Lua, so `wantIDs[cid]` membership
---- tests are unaffected.
-local function ResolveCooldownIDs(entry)
-    local s = S(entry)
-    if not s then return nil end
-    if s.cooldownIDs ~= nil then return s.cooldownIDs end
-    s.cooldownIDs = {}
+-- The catalog scanned ONCE and shared by every entry, as spell id -> { cooldownID = category }:
+-- under the id as listed (exact) and under its rank base (rank). It answers exactly what
+-- Matches answers: an entry's ids are exact[cast] plus rank[R1(aura)]. A scan per looked-up
+-- spell repeated the same category and info calls for each of them. The tracked-aura lookups
+-- (IsTrackedAuraActive, which re-resolve on a timer) share one scan for CATALOG_TTL seconds;
+-- any other entry resolves once and scans afresh, sharing only within the frame.
+local CATALOG_TTL = 5
+local catalogExact, catalogRank, catalogAt
+
+local function IndexCatalogID(exact, rank, v, cid, cat)
+    if IsSecret(v) or type(v) ~= "number" then return end
+    local set = exact[v]
+    if not set then set = {}; exact[v] = set end
+    set[cid] = cat
+    local base = R1(v)
+    set = rank[base]
+    if not set then set = {}; rank[base] = set end
+    set[cid] = cat
+end
+
+local function CatalogIndex(maxAge)
+    local now = GetTime()
+    if catalogExact and now - catalogAt <= maxAge then return catalogExact, catalogRank end
+    local exact, rank = {}, {}
+    catalogExact, catalogRank, catalogAt = exact, rank, now
     local CV = C_CooldownViewer
     if not (CV and CV.GetCooldownViewerCategorySet and CV.GetCooldownViewerCooldownInfo) then
-        return s.cooldownIDs
+        return exact, rank
     end
     -- Scan EVERY category and keep every hit. No early return.
     -- Enumerated from Enum.CooldownViewerCategory rather than a literal range: 12.0.7
@@ -308,14 +324,49 @@ local function ResolveCooldownIDs(entry)
         local okC, ids = pcall(CV.GetCooldownViewerCategorySet, cat, true)
         if okC and type(ids) == "table" then
             for j = 1, #ids do
-                local okN, info = pcall(CV.GetCooldownViewerCooldownInfo, ids[j])
-                if okN and Matches(entry, info) and type(ids[j]) == "number" then
-                    s.cooldownIDs[ids[j]] = cat
+                local cid = ids[j]
+                local okN, info = pcall(CV.GetCooldownViewerCooldownInfo, cid)
+                if okN and type(info) == "table" and not IsSecret(cid) and type(cid) == "number" then
+                    IndexCatalogID(exact, rank, info.spellID, cid, cat)
+                    IndexCatalogID(exact, rank, info.overrideSpellID, cid, cat)
+                    IndexCatalogID(exact, rank, info.overrideTooltipSpellID, cid, cat)
+                    IndexCatalogID(exact, rank, info.linkedSpellID, cid, cat)
+                    local ls = info.linkedSpellIDs
+                    if type(ls) == "table" then
+                        for i = 1, #ls do IndexCatalogID(exact, rank, ls[i], cid, cat) end
+                    end
                 end
             end
         end
     end
-    return s.cooldownIDs
+    return exact, rank
+end
+
+--- Every Cooldown Manager id that maps to this entry, as `id -> category`. The
+--- category is carried because it costs nothing here and the diagnostic probe
+--- would otherwise re-implement this whole scan to report it - which is how a
+--- probe ends up describing a code path production does not take (it did, and it
+--- kept a hardcoded 0..3 range that 12.1.0's nine categories broke).
+--- Categories start at 0 and 0 is truthy in Lua, so `wantIDs[cid]` membership
+--- tests are unaffected.
+local function ResolveCooldownIDs(entry)
+    local s = S(entry)
+    if not s then return nil end
+    if s.cooldownIDs ~= nil then return s.cooldownIDs end
+    local found = {}
+    s.cooldownIDs = found
+    local maxAge = 0
+    if entry.stateKey then maxAge = CATALOG_TTL end
+    local exact, rank = CatalogIndex(maxAge)
+    local byCast = entry.cast ~= nil and exact[entry.cast]
+    if byCast then
+        for cid, cat in pairs(byCast) do found[cid] = cat end
+    end
+    local byAura = entry.aura ~= nil and rank[R1(entry.aura)]
+    if byAura then
+        for cid, cat in pairs(byAura) do found[cid] = cat end
+    end
+    return found
 end
 
 --- Path (a0), the only source of EXACT identity in combat: Blizzard's Cooldown Manager.
@@ -328,16 +379,26 @@ end
 local VIEWER_NAMES = { "UtilityCooldownViewer", "EssentialCooldownViewer",
                        "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
 
-local function FindInstanceViaCooldownManager(entry)
+-- Only a VISIBLE viewer keeps updating. IsVisible, not IsShown: hiding a parent (the whole UI,
+-- Alt+Z) fires the viewer's OnHide too while IsShown stays true, and its last reads would be
+-- served as live. IsVisible can return a secret when the Shown aspect is secret
+-- (SecretReturnsForAspect): no evidence the viewer updates, so it counts as hidden.
+local function ViewerVisible(viewer)
+    if not (viewer and viewer.IsVisible) then return false end
+    local visible = viewer:IsVisible()
+    if IsSecret(visible) then return false end
+    return visible
+end
+
+local function FindInstanceViaCooldownManagerRaw(entry)
     local wantIDs = ResolveCooldownIDs(entry)
     if not (wantIDs and next(wantIDs)) then return nil end
     for v = 1, #VIEWER_NAMES do
         local viewer = _G[VIEWER_NAMES[v]]
         -- A HIDDEN viewer never computes auraInstanceID (OnHide drops its UNIT_AURA
         -- registration) and serves a stale id forever. Measured: hidden => cooldownID nil on
-        -- every pooled frame. Alpha 0 is fine - only Hide() empties the pool.
-        local shown = viewer and viewer.IsShown and viewer:IsShown()
-        local pool = shown and viewer.itemFramePool
+        -- every pooled frame. Alpha 0 is fine - only Hide() empties the pool (ViewerVisible).
+        local pool = ViewerVisible(viewer) and viewer.itemFramePool
         if pool and pool.EnumerateActive then
             -- Re-resolve every call: frames are pooled by layoutIndex and RefreshLayout
             -- releases the whole pool, so a cached frame reference goes stale silently.
@@ -358,6 +419,14 @@ local function FindInstanceViaCooldownManager(entry)
             end
         end
     end
+    return nil
+end
+
+-- A viewer frame that errors (a future patch forbidding these frames) is no answer, never a
+-- broken queue build: the cast bridge stays the fallback.
+local function FindInstanceViaCooldownManager(entry)
+    local ok, inst = pcall(FindInstanceViaCooldownManagerRaw, entry)
+    if ok then return inst end
     return nil
 end
 
@@ -400,7 +469,13 @@ local function IsAuraCategory(cat)
     return auraCategories[cat] == true
 end
 
-local function ViewerBuffActive(entry, auraOnly, diagnostic)
+-- A viewer has proved itself live this session once an item asked about read active. Until
+-- then its "inactive" is no evidence: a viewer a patch froze (or never wired up) would report
+-- every aura down forever, and DoTs and buffs would be re-offered right after each cast. Its
+-- "active" is always believed; that is what makes it live.
+local viewerLive = {}
+
+local function ViewerBuffActiveRaw(entry, auraOnly, diagnostic)
     local wantIDs = ResolveCooldownIDs(entry)
     if not (wantIDs and next(wantIDs)) then
         if diagnostic then diagnostic.reason = "no-resolved-entry" end
@@ -409,9 +484,9 @@ local function ViewerBuffActive(entry, auraOnly, diagnostic)
     if diagnostic then diagnostic.reason = "viewer-hidden-or-unavailable" end
     local sawFalse = false
     for v = 1, #BUFF_VIEWER_NAMES do
-        local viewer = _G[BUFF_VIEWER_NAMES[v]]
-        -- Same rule as the instance path: only a SHOWN viewer keeps updating.
-        local pool = viewer and viewer.IsShown and viewer:IsShown() and viewer.itemFramePool
+        local viewerName = BUFF_VIEWER_NAMES[v]
+        local viewer = _G[viewerName]
+        local pool = ViewerVisible(viewer) and viewer.itemFramePool
         if pool and pool.EnumerateActive then
             if diagnostic and diagnostic.reason == "viewer-hidden-or-unavailable" then
                 diagnostic.reason = "no-matching-item"
@@ -424,11 +499,15 @@ local function ViewerBuffActive(entry, auraOnly, diagnostic)
                     local active = item.isActive
                     if not IsSecret(active) then
                         if active == true then
+                            viewerLive[viewerName] = true
                             if diagnostic then diagnostic.reason = "aura-active" end
                             return true
                         end
-                        if active == false then sawFalse = true end
-                        if diagnostic then diagnostic.reason = "activity-unavailable" end
+                        local unproven = active == false and not viewerLive[viewerName]
+                        if active == false and not unproven then sawFalse = true end
+                        if diagnostic then
+                            diagnostic.reason = unproven and "viewer-unproven" or "activity-unavailable"
+                        end
                     elseif diagnostic then
                         diagnostic.reason = "activity-secret"
                     end
@@ -444,6 +523,13 @@ local function ViewerBuffActive(entry, auraOnly, diagnostic)
         if diagnostic then diagnostic.reason = "aura-inactive" end
         return false
     end
+    return nil
+end
+
+local function ViewerBuffActive(entry, auraOnly, diagnostic)
+    local ok, active = pcall(ViewerBuffActiveRaw, entry, auraOnly, diagnostic)
+    if ok then return active end
+    if diagnostic then diagnostic.reason = "viewer-error" end
     return nil
 end
 
@@ -693,13 +779,19 @@ local function ExpireStalePendingCast(entry)
 end
 
 --- Still live? An instance id we hold is only meaningful while the engine still knows it.
+--- true: the instance is on the player; false: the game confirms it is not; nil: unknown. The
+--- read requires unit aura access (RequiresUnitAuraAccess) and is refused while auras are
+--- secret; a refusal is no evidence of a drop, so it answers unknown, never false.
 local function InstanceAlive(instanceID)
     if not instanceID then return false end
     local fn = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
     if not fn then return IsOurs(instanceID) end
     local ok, d = pcall(fn, "player", instanceID)
-    return ok and d ~= nil
+    if not ok then return nil end
+    if IsSecret(d) then return true end   -- a secret payload is still an aura that exists
+    return d ~= nil
 end
+MaintenanceTracker._InstanceAlive = InstanceAlive   -- tests
 
 --- Player cast something. If it is the spec's maintenance button, open a bridge window so
 --- the next OUR-buff instance to appear gets bound to it.
@@ -749,6 +841,13 @@ function MaintenanceTracker.OnCastSucceeded(spellID)
     return true
 end
 
+-- A bridge candidate: one of our own buffs. auraInstanceID is documented NeverSecret, but
+-- guard anyway: these get compared against trackedInstance later, and the cost of being wrong
+-- is a throw. File-level: as closures these were allocated on every player aura event.
+local function IsBridgeCandidate(id)
+    return not IsSecret(id) and type(id) == "number" and IsOurs(id)
+end
+
 --- Player aura change. Binds a pending cast to its new instance, and clears the tracked
 --- instance the moment the engine says it was removed.
 --- @return boolean changed - true when the up/down state may have flipped (redraw)
@@ -782,11 +881,6 @@ local function UpdateEntry(entry, updateInfo)
     -- Bridge: bind a waiting cast to its instance. ADDED and UPDATED both, because re-casting
     -- a live buff refreshes the aura and the engine reports that as an update, not an addition.
     if updateInfo and s.pendingCastAt and (GetTime() - s.pendingCastAt) <= BRIDGE_WINDOW then
-        -- auraInstanceID is documented NeverSecret, but guard anyway: these get compared
-        -- against trackedInstance later, and the cost of being wrong is a throw.
-        local function IsCandidate(id)
-            return not IsSecret(id) and type(id) == "number" and IsOurs(id)
-        end
         -- IsOurs answers "a player-cast helpful buff", NOT "the maintenance buff" - spellId is
         -- secret in combat, so nothing here can tell two of our own buffs apart. Taking the
         -- first match meant a trinket/talent proc landing in the same batch could win the bind,
@@ -796,16 +890,14 @@ local function UpdateEntry(entry, updateInfo)
         -- glow) rather than state a confident wrong number. pendingCastAt is deliberately left
         -- set so a later, cleaner batch can still bind before ExpireStalePendingCast drops it.
         local only, count = nil, 0
-        local function Collect(id)
-            if IsCandidate(id) then
-                count = count + 1
-                if only == nil then only = id end
-            end
-        end
         local added = Unsecret(updateInfo.addedAuras)
         if added then
             for _, aura in ipairs(added) do
-                if aura then Collect(aura.auraInstanceID) end
+                local id = aura and aura.auraInstanceID
+                if IsBridgeCandidate(id) then
+                    count = count + 1
+                    if only == nil then only = id end
+                end
             end
         end
         -- Only fall through to updates when ADDED offered nothing; an ambiguous ADDED batch
@@ -813,7 +905,10 @@ local function UpdateEntry(entry, updateInfo)
         local updated = count == 0 and Unsecret(updateInfo.updatedAuraInstanceIDs)
         if updated then
             for _, id in ipairs(updated) do
-                Collect(id)
+                if IsBridgeCandidate(id) then
+                    count = count + 1
+                    if only == nil then only = id end
+                end
             end
         end
         diag.batches = diag.batches + 1
@@ -852,6 +947,10 @@ end
 function MaintenanceTracker.OnPlayerAuraUpdate(updateInfo)
     local list = SpellDB and SpellDB.GetMaintenanceDefensives and SpellDB.GetMaintenanceDefensives()
     if not list then return false end
+    -- Upkeep slot switched off: nothing reads this state (IsSlotActive never asks GetState),
+    -- and EntryState re-syncs from the exact sources when it is switched back on.
+    local profile = BlizzardAPI and BlizzardAPI.GetProfile and BlizzardAPI.GetProfile()
+    if profile and profile.showMaintenanceSlot == false then return false end
     local changed = false
     for e = 1, #list do
         if UpdateEntry(list[e], updateInfo) then changed = true end
@@ -866,6 +965,7 @@ function MaintenanceTracker.Reset()
     -- Drop every entry's state wholesale: a different spec has different buffs, different
     -- cooldownIDs and different durations, so nothing here survives the switch.
     wipe(states)
+    catalogExact, catalogRank, catalogAt = nil, nil, nil
     -- And invalidate the per-frame pick, or a spec change inside one frame would keep serving
     -- the OLD spec's entry until the next tick.
     pickCache.t = nil
@@ -1030,7 +1130,8 @@ local function EntryState(entry)
     local trackedInstance = s.trackedInstance
     ExpireStalePendingCast(entry)
 
-    if trackedInstance and InstanceAlive(trackedInstance) then
+    local alive = trackedInstance and InstanceAlive(trackedInstance)
+    if alive == true then
         -- We have the instance, so nothing is waiting on the bridge any more. Clearing here
         -- covers the refresh case, where the recast never produced an addedAuras entry to
         -- bind against because the aura was updated rather than added.
@@ -1050,7 +1151,8 @@ local function EntryState(entry)
         -- sense for a resource dump (Ironfur, Marrowrend) where an early press costs nothing.
         return LiveVerdict(entry, s, trackedInstance), entry, trackedInstance
     end
-    if trackedInstance then
+    -- Refused (auras secret): keep the binding and let the rest of the ladder answer.
+    if trackedInstance and alive == false then
         -- Held an id the engine no longer knows: it expired without a removal batch. Still
         -- evidence of a drop - we watched a live instance stop existing.
         -- EXCEPT for projecting STACKING entries, where it is evidence of nothing. Those buffs
@@ -1080,7 +1182,9 @@ local function EntryState(entry)
         s.trackedInstance = direct
         s.bindExact = true
         s.observedDrop = false
-        return "up", entry, direct
+        -- The live verdict, not a flat "up": while the instance read above is refused this
+        -- branch answers every frame, and the refresh window would never be reported.
+        return LiveVerdict(entry, s, direct), entry, direct
     end
 
     -- Engine-truth up/down WITHOUT an instance: the buff-viewer isActive boolean.

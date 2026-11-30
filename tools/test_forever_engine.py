@@ -71,6 +71,44 @@ return RI
 """
 
 
+# An entry whose top-level "known" condition fails is left out of the list: the spellbook
+# decides it, so shown it would be a wait that never clears.
+def known_conditions():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(PRELUDE)
+    lua.execute("specKey = 'MAGE_F'; C_SpellBook = { IsSpellKnown = function(id) return known[id] == true end }")
+    lua.execute(SRC.read_text(encoding="utf-8"))
+    RI = lua.execute("""
+        local RI = LibStub("JustAC-RotationImport")
+        RI.RegisterForever({ MAGE_F = { default = "frost", frost = { st = {
+            {id=5143,gates={{t="known",id=400588},{t="buff",id=400589,dur=15}}},   -- needs an engraving
+            {id=116,gates={}},                                                      -- Frostbolt
+            {id=133,gates={{t="known",id=116,neg=true}}},                           -- Fireball until then
+            {id=2136,gates={{t="any",g={{t="known",id=999},{t="hit"}}}}},           -- nested: the fight decides
+        } } } }, { [116] = {116, 205} }, { MAGE_F = { 116, 133, 5143, 2136 } }, {})
+        return RI
+    """)
+    bad = []
+
+    def ids():
+        got = RI.GetRotation("st")
+        return [got[i] for i in range(1, len(got) + 1)] if got is not None else []
+
+    lua.execute("known = { [133] = true, [5143] = true, [2136] = true }")
+    RI.InvalidateLookup()
+    if ids() != [133, 2136]:
+        bad.append("before Frostbolt: Fireball stays, the engraving spell is left out: %s" % ids())
+    lua.execute("known[205] = true")   # Frostbolt learned, at rank 2 only
+    RI.InvalidateLookup()
+    if ids() != [116, 2136] and ids() != [205, 2136]:
+        bad.append("Frostbolt known at any rank: Fireball is left out, not kept as a wait: %s" % ids())
+    lua.execute("known[400588] = true")
+    RI.InvalidateLookup()
+    if 5143 not in ids():
+        bad.append("with the engraving its spell is listed again: %s" % ids())
+    return bad
+
+
 def main():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
@@ -187,7 +225,7 @@ def main():
     g.shield, g.spent = lua.eval("false"), lua.eval("{[1]=6, [3]=5}")
     RI.OnGearChanged()
     RI.InvalidateLookup()
-    check(RI.HasPlayStyles() is True, "the class has trees to choose between")
+    check(RI.PlayStyleChoices() is not None, "the class has trees to choose between")
     check(RI.OnGearChanged() is False, "a chosen tree does not follow gear")
     g.profile = lua.eval("{}")
     g.shield = lua.eval("nil")
@@ -297,7 +335,19 @@ def main():
     RI.InvalidateLookup()
     check(RI.GetForeverTree() == "balance", "caster form: the Balance list again")
     check(RI.IsLeftOut(8921, "st") is False, "caster form: Moonfire is not left out")
+    # The shapeshift itself re-picks, from any installed tree: no talent change is needed.
+    g.form = 5
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear",
+          "entering Bear Form from the Balance list -> the bear list")
+    check(RI.OnFormChanged() is False, "still in Bear Form -> no re-pick")
+    g.form = 0
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "balance",
+          "leaving Bear Form -> the Balance list again")
     g.form = 31
+    check(RI.OnFormChanged() is False, "a form that is not Bear Form re-picks nothing")
+    g.specKey = "WARRIOR_F"
+    check(RI.OnFormChanged() is False, "a class with no bear list never re-picks on a stance")
+    g.specKey = "DRUID_M"
     RI.InvalidateLookup()
     check(RI.IsLeftOut(8921, "st") is False, "Moonkin Form casts Moonfire")
     # Back to the Feral druid in Bear Form for the cases below.
@@ -326,7 +376,7 @@ def main():
     g.groups = lua.eval("{ {groupID=1, displayName='Arms'} }")
     g.spent = lua.eval("{[1]=5}")
     RI.InvalidateLookup()
-    check(RI.IsWideOnly(6343) is True, "generated Arms data: Thunder Clap is wide-only")
+    check(RI.IsWideOnly(12292) is True, "generated Arms data: Sweeping Strikes is wide-only")
     check(RI.IsWideOnly(772) is False and RI.IsWideOnly(78) is False,
           "generated Arms data: Rend and Heroic Strike are single-target entries")
     check(RI.IsWideOnly(999999) is False, "an unlisted spell is not wide-only")
@@ -350,6 +400,7 @@ def main():
     check(RI.IsLeftOut(1715, "st") is False, "no data -> not left out")
     check(RI.IsNamed(20230) is True, "no data (retail) -> every spell counts as named")
 
+    bad.extend(known_conditions())
     for why in bad:
         print("  FAIL", why)
     print("forever engine: %d failure(s)" % len(bad))

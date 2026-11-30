@@ -14,9 +14,11 @@ module versions, constants, exports and cache invalidation live in code.
 | CurseForge description copy | [CurseForge_JustAC.md](CurseForge_JustAC.md) |
 | Shared Retail/Forever rules | [CLIENT_COMPAT.md](CLIENT_COMPAT.md#rules) |
 | Lua static checks | [DEV_TOOLING.md](DEV_TOOLING.md#lua-static-analysis) |
+| Offline regression tests | [DEV_TOOLING.md](DEV_TOOLING.md#regression-tests) |
 | Runtime test sync | [DEV_TOOLING.md](DEV_TOOLING.md#runtime-test-sync) |
 | Data refresh | [DEV_TOOLING.md](DEV_TOOLING.md#two-client-update-check-and-refresh) |
 | Core principles for lists and queues; refining a Forever list: rules, evidence grades, open candidates | [FOREVER_DPS_PRINCIPLES.md](FOREVER_DPS_PRINCIPLES.md) |
+| Forever list sources, generator, damage-only queue and gates (sections 5 to 7 are current; the rest is the 2026-10-07 design) | [FOREVER_ENGINE_DESIGN.md](FOREVER_ENGINE_DESIGN.md#5-data) |
 | Forever priority lists, interrupt and soothe tables | [DEV_TOOLING.md](DEV_TOOLING.md#changing-a-forever-priority-list) |
 | Forever rotation guides (launch summaries per tree) | [forever-guides/README.md](forever-guides/README.md) |
 | Lua patterns, modules, options and compile limits | [STYLE_GUIDE_JUSTAC.md](STYLE_GUIDE_JUSTAC.md#module-system-libstub); read only the needed section |
@@ -47,7 +49,8 @@ liveness, correct subject and explicit unknown/error handling.
 ## Historical plans and research
 
 Open these only for a named question, prior decision or contradictory evidence.
-They are not task queues or current implementation inventories.
+They are not task queues or current implementation inventories. They are kept
+local only (listed in [.gitignore](../.gitignore)), so a fresh clone does not have them.
 
 | Document | Scope / caution |
 |---|---|
@@ -56,10 +59,10 @@ They are not task queues or current implementation inventories.
 | [PROBE_PLAN_68887.md](PROBE_PLAN_68887.md) | Build-68887 hypotheses; current interrupt/CC corrections are in active research |
 | [MIDNIGHT_POST_LAUNCH_RESEARCH.md](MIDNIGHT_POST_LAUNCH_RESEARCH.md) | Launch-era API research, with some later corrections |
 | [AURA_DETECTION_ALTERNATIVES.md](AURA_DETECTION_ALTERNATIVES.md) | Earlier aura techniques; later denial/identity references take precedence |
-| [FOREVER_ENGINE_DESIGN.md](FOREVER_ENGINE_DESIGN.md) | Design rationale and rotation provenance, not current port status |
 | [FOREVER_DEAD_CODE.md](FOREVER_DEAD_CODE.md) | Historical inventory, not permission to delete shared Retail paths |
 | [PRIORITY_AUDIT_2026-07-19.md](PRIORITY_AUDIT_2026-07-19.md) | Single-pass audit with unverified findings; leads only, not current task guidance |
 | [HEAL_MODE_PLAN.md](HEAL_MODE_PLAN.md) | Design proposal, not proof that listed features are absent or implemented |
+| [KILL_TIME_ESTIMATE_PLAN.md](KILL_TIME_ESTIMATE_PLAN.md) | Design proposal (2026-11-26): graded expected kill time and one damage-over-time payback rule; not implemented |
 | [SAFE_LEAD_PLAN.md](SAFE_LEAD_PLAN.md) | Ordering rationale; verify actual queue behavior in code |
 | [ASSISTED_COMBAT_DATA_PLAN.md](ASSISTED_COMBAT_DATA_PLAN.md) | Data-audit history; read tools for current output and flags |
 

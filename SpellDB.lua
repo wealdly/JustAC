@@ -303,6 +303,17 @@ function SpellDB.GetForeverAbilityRole(spellID)
     return SpellDB.FOREVER_ABILITY_ROLES and StaticLookup(SpellDB.FOREVER_ABILITY_ROLES, spellID) or nil
 end
 
+--- A role that keeps a spell out of the automatic damage queue ("mixed" is damage too).
+function SpellDB.IsReservedRole(spellID)
+    local role = SpellDB.GetForeverAbilityRole(spellID)
+    return role ~= nil and role ~= "mixed", role
+end
+
+--- Attack or a Forever ranged weapon filler: weapon attacks every Forever list may use.
+function SpellDB.IsWeaponAttack(spellID)
+    return spellID == 6603 or SpellDB.IsForeverRangedFiller(spellID)
+end
+
 function SpellDB.GetForeverTotemSlot(spellID)
     return SpellDB.FOREVER_TOTEM_SLOTS and StaticLookup(SpellDB.FOREVER_TOTEM_SLOTS, spellID) or nil
 end
@@ -321,6 +332,15 @@ function SpellDB.GetEnergize(spellID)
     local gain = SpellDB.FOREVER_ENERGIZE and StaticLookup(SpellDB.FOREVER_ENERGIZE, spellID)
     if type(gain) ~= "table" then return nil end
     return gain[1], gain[2]
+end
+
+--- The gear casting this needs, from the spell data: item class, subclass mask (one bit per
+--- subclass; Backstab: weapon, daggers) and the hands whose weapon the strike uses (1 main, 2 off,
+--- 3 both; nil: any weapon slot). nil when it needs none. Forever data, every rank; empty on retail.
+function SpellDB.GetSpellGear(spellID)
+    local need = SpellDB.FOREVER_SPELL_GEAR and StaticLookup(SpellDB.FOREVER_SPELL_GEAR, spellID)
+    if type(need) ~= "table" then return nil end
+    return need[1], need[2], need[3]
 end
 
 --- How long the aura this cast puts on yourself lasts, in seconds (its own, or one from the
@@ -503,6 +523,13 @@ function SpellDB.IsPureSelfAura(spellID)
     return selfAuras ~= nil and StaticLookup(selfAuras, spellID) == true
 end
 
+--- A pure buff on the player's pet (Forever generated data: every effect an aura on the pet,
+--- Bestial Wrath). The game's self-buff read answers only for the player.
+function SpellDB.IsPurePetAura(spellID)
+    local pet = SpellDB.FOREVER_PET_AURAS
+    return pet ~= nil and spellID ~= nil and StaticLookup(pet, spellID) == true
+end
+
 -- Maintained enemy DoT applicators (generated): rotation cast spells that apply
 -- a non-stacking periodic-damage debuff to the target, mapped to the debuff's
 -- estimated duration in seconds (0 = unknown). DotTracker sinks these in
@@ -603,9 +630,12 @@ do
     -- them instant (Hot Streak, Lava Surge, ...). Channels are excluded (movement
     -- breaks them) even though they also report cast time 0.
     --
-    -- The static class is cached per spell; the proc state is read live per render.
-    -- castTime is static spell metadata (not a live/secret value), but the compare is
-    -- guarded just in case, failing safe to "hardcast" (proc-gated, never a false yes).
+    -- Channel and auto-repeat are static and cached per spell. Instant or hardcast comes
+    -- from the cast time of the info the caller holds, re-read whenever info is given: a
+    -- talent can move a spell to or from instant, and that info is refreshed when spells
+    -- change. The last class read answers a call without info. The proc state is read
+    -- live per render. The compare is guarded, failing safe to "hardcast" (proc-gated,
+    -- never a false yes).
     local issecretvalue = issecretvalue
     local C_SpellActivationOverlay_IsSpellOverlayed =
         C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
@@ -617,20 +647,22 @@ do
     local function MoveCastClass(spellID, spellInfo)
         if not spellID then return nil end
         local cached = moveCastClassCache[spellID]
-        if cached ~= nil then return cached end
-        if SpellDB.IsChanneled(spellID) then
-            moveCastClassCache[spellID] = "channel"
-            return "channel"
-        end
-        local autoOk, autoRepeat = false, false
-        if IsAutoRepeatSpell then autoOk, autoRepeat = pcall(IsAutoRepeatSpell, spellID) end
-        if issecretvalue and issecretvalue(autoRepeat) then autoOk = false end
-        if AUTO_REPEAT_IDS[spellID] or (autoOk and autoRepeat == true) then
-            moveCastClassCache[spellID] = "autorepeat"
-            return "autorepeat"
+        if cached == "channel" or cached == "autorepeat" then return cached end
+        if cached == nil then
+            if SpellDB.IsChanneled(spellID) then
+                moveCastClassCache[spellID] = "channel"
+                return "channel"
+            end
+            local autoOk, autoRepeat = false, false
+            if IsAutoRepeatSpell then autoOk, autoRepeat = pcall(IsAutoRepeatSpell, spellID) end
+            if issecretvalue and issecretvalue(autoRepeat) then autoOk = false end
+            if AUTO_REPEAT_IDS[spellID] or (autoOk and autoRepeat == true) then
+                moveCastClassCache[spellID] = "autorepeat"
+                return "autorepeat"
+            end
         end
         local ct = spellInfo and spellInfo.castTime
-        if ct == nil then return nil end               -- no info yet; retry next render
+        if ct == nil then return cached end            -- no info: the last class read; nil = retry next render
         if issecretvalue and issecretvalue(ct) then return "hardcast" end  -- unreadable; proc-gate it
         local class = (ct == 0) and "instant" or "hardcast"
         moveCastClassCache[spellID] = class
@@ -996,17 +1028,6 @@ SpellDB.CLASS_TOPOFF_HEALS = {
     SHAMAN  = { 8004 },       -- Healing Surge
 }
 
---- First top-off heal the player's class knows, or nil.
-function SpellDB.GetKnownTopoffHeal()
-    local _, class = UnitClass("player")
-    local list = class and SpellDB.CLASS_TOPOFF_HEALS[class]
-    if not list then return nil end
-    for i = 1, #list do
-        if IsPlayerSpell(list[i]) then return list[i] end
-    end
-    return nil
-end
-
 --- Register generated buff categories: { flask = { {id=,buff=,stat=}, ... }, food = ... }.
 function SpellDB.RegisterPrecombatBuffs(t)
     if type(t) ~= "table" then return end
@@ -1033,7 +1054,7 @@ end
 
 local PlayerHasToy = PlayerHasToy
 
--- Bag ownership memo for the consumable scans: [itemID] = true/false. The buff and
+-- Bag ownership memo for the consumable scans: [itemID] = count carried. The buff and
 -- recovery lists hold hundreds of items, and a scan asked GetItemCount for every one
 -- of them up to twice a second out of combat. Counts only change when the bags do, so
 -- the answer is kept until BAG_UPDATE_DELAYED (SpellDB.MarkConsumableBagsDirty) and,
@@ -1049,18 +1070,22 @@ function SpellDB.MarkConsumableBagsDirty()
     ownedItemMemoAt = -1
 end
 
-local function OwnsItem(itemID)
+local function OwnedCount(itemID)
     local now = GetTime()
     if now - ownedItemMemoAt > OWNED_ITEM_MAX_AGE then
         wipe(ownedItemMemo)
         ownedItemMemoAt = now
     end
-    local owned = ownedItemMemo[itemID]
-    if owned == nil then
-        owned = (C_Item.GetItemCount(itemID) or 0) > 0
-        ownedItemMemo[itemID] = owned
+    local count = ownedItemMemo[itemID]
+    if count == nil then
+        count = C_Item.GetItemCount(itemID) or 0
+        ownedItemMemo[itemID] = count
     end
-    return owned
+    return count
+end
+
+local function OwnsItem(itemID)
+    return OwnedCount(itemID) > 0
 end
 
 -- Does the player have this buff entry available to use right now? Source-aware:
@@ -1119,37 +1144,81 @@ end
 --- The best recovery item of `kind` ("food" / "drink" / "bandage") the player owns and can
 --- use now (usability covers the level requirement), or nil. Plain food before Well Fed
 --- food: that one is worth more as a pre-pull buff, so it is eaten for recovery only when
---- nothing else is in the bags.
+--- nothing else is in the bags. Conjured items cost nothing, so the best conjured one goes
+--- before anything bought. A conjured Well Fed food is buff food first: it keeps its place.
+--- @return number|nil itemID, boolean conjured (true when the pick is a conjured item)
 function SpellDB.GetBestRecoveryItem(kind)
     local list = RECOVERY[kind]
-    if not list then return nil end
-    local fallback
+    if not list then return nil, false end
+    local plain, fallback
     for i = 1, #list do
         local e = list[i]
-        if OwnsItem(e.id) and C_Item.IsUsableItem(e.id) then
-            if not e.wellfed then return e.id end
-            fallback = fallback or e.id
+        local free = e.conjured and not e.wellfed
+        if (free or not plain) and OwnsItem(e.id) and C_Item.IsUsableItem(e.id) then
+            if free then return e.id, true end
+            if e.wellfed then
+                fallback = fallback or e.id
+            else
+                plain = e.id
+            end
         end
     end
-    return fallback
+    return plain or fallback, false
+end
+
+--- How many usable conjured items of `kind` ("food" / "drink") the bags hold, all ranks
+--- together. Zero on retail (nothing registered).
+function SpellDB.GetConjuredRecoveryCount(kind)
+    local list = RECOVERY[kind]
+    if not list then return 0 end
+    local total = 0
+    for i = 1, #list do
+        local e = list[i]
+        if e.conjured and not e.wellfed then   -- buff food is not a recovery stock
+            local count = OwnedCount(e.id)
+            if count > 0 and C_Item.IsUsableItem(e.id) then total = total + count end
+        end
+    end
+    return total
+end
+
+-- Spells that create a recovery item (WoW Forever: a mage's conjured food and water):
+-- kind -> spell ids, the best product first. Filled by Data/Forever/Consumables.lua; empty
+-- on retail.
+local RECOVERY_CONJURES = {}
+function SpellDB.RegisterRecoveryConjures(t)
+    if type(t) ~= "table" then return end
+    for kind, list in pairs(t) do RECOVERY_CONJURES[kind] = list end
+end
+
+--- The known spell that creates the best recovery item of `kind` ("food" / "drink"), or nil.
+--- Every learned rank stays known on Forever, so the first known entry is the highest rank.
+function SpellDB.GetRecoveryConjure(kind)
+    local list = RECOVERY_CONJURES[kind]
+    if not list or not IsPlayerSpell then return nil end
+    for i = 1, #list do
+        if IsPlayerSpell(list[i]) then return list[i] end
+    end
+    return nil
 end
 
 --- Best owned buff entry for a category, honoring a stat preference, or nil. statPref
 --- nil/"optimal" keeps the list's newest-first order; a stat string ("haste", "crit",
 --- "mastery", "versatility", "primary") floats matching entries to the top. Out of combat
 --- only for the bag scan; entries are ranked, the first owned match wins ties by recency.
-function SpellDB.GetBestOwnedBuff(cat, statPref)
+--- weaponSlot (weaponEnchant only): the inventory slot it goes on, main hand (16) by default.
+function SpellDB.GetBestOwnedBuff(cat, statPref, weaponSlot)
     local b = PRECOMBAT_BUFFS[cat]
     if not b then return nil end
     -- Weapon enhancements only apply to weapons from their own expansion or earlier - a
     -- newer weapon rejects an older oil/stone as "too high level". Skip any enhancement
-    -- older than the equipped main-hand (expansion read from GetItemInfo's expacID, #15).
+    -- older than the weapon in that slot (expansion read from GetItemInfo's expacID, #15).
     -- They're also weapon-type restricted (whetstone = bladed, weightstone = blunt):
     -- each entry's wmask is the enchant's allowed weapon-subclass bitmask; test the
-    -- main hand's subclass bit against it so a spear never gets a weightstone offered.
+    -- weapon's subclass bit against it so a spear never gets a weightstone offered.
     local weaponExp, weaponTypeBit
     if cat == "weaponEnchant" and GetInventoryItemID then
-        local mh = GetInventoryItemID("player", 16)
+        local mh = GetInventoryItemID("player", weaponSlot or 16)
         weaponExp = mh and select(15, C_Item.GetItemInfo(mh))
         local getInstant = C_Item.GetItemInfoInstant
         if mh and getInstant then
@@ -1690,6 +1759,70 @@ function SpellDB.GetSpecKey()
     specKeyClass, specKeySpec = playerClass, spec
     specKeyCache = spec and (playerClass .. "_" .. spec) or nil
     return specKeyCache, playerClass
+end
+
+local customKeyCache, customKeyTree, customKeySpec
+
+--- One level of copy: a custom list entry holds plain fields and arrays of ids.
+local function CopyCustomList(src)
+    local dst = {}
+    for k, v in pairs(src) do
+        if type(v) == "table" then
+            local t = {}
+            for i, x in pairs(v) do t[i] = x end
+            dst[k] = t
+        else
+            dst[k] = v
+        end
+    end
+    return dst
+end
+
+--- The key the player's custom priority list is stored under (profile.customQueue[key]).
+--- Retail: the spec key. Forever: the class key, unless the player chose a tree in Play
+--- Style; then that tree's own list, "<CLASS>_F:<tree>". Never the automatic pick: a levelling
+--- hybrid can flip trees with one talent point, and the list would swap under the player.
+--- Pure: EnsureCustomList is the one writer.
+function SpellDB.GetCustomListKey()
+    local specKey, playerClass = SpellDB.GetSpecKey()
+    if not specKey or not SpellDB.IsForever() then return specKey, playerClass end
+    local RI = LibStub("JustAC-RotationImport", true)
+    local tree = RI and RI.GetChosenTree and RI.GetChosenTree()
+    if type(tree) ~= "string" then return specKey, playerClass end
+    -- Read on every queue build: reuse the string while the choice stands.
+    if tree ~= customKeyTree or specKey ~= customKeySpec then
+        customKeyCache = specKey .. ":" .. tree
+        customKeyTree, customKeySpec = tree, specKey
+    end
+    return customKeyCache, playerClass, specKey
+end
+
+--- The player's custom list entry for the current spec or tree, or nil; and its key.
+function SpellDB.GetCustomList(profile)
+    local key = SpellDB.GetCustomListKey()
+    local lists = key and type(profile) == "table" and profile.customQueue
+    return type(lists) == "table" and lists[key] or nil, key
+end
+
+--- A chosen tree that has no list yet starts from a copy of the list last used for this class
+--- (or the class-wide list), so choosing a tree never empties it. Copied, never
+--- moved: the class-wide entry stays for older versions. Run where the list is (re)read for
+--- the queue and on spec load, never from a reader.
+function SpellDB.EnsureCustomList(profile)
+    local key, playerClass, specKey = SpellDB.GetCustomListKey()
+    if not specKey or key == specKey or type(profile) ~= "table" then return end
+    local lists = profile.customQueue
+    if type(lists) ~= "table" then return end
+    local lastTree = profile.customQueueLastTree
+    if type(lastTree) ~= "table" then
+        lastTree = {}
+        profile.customQueueLastTree = lastTree
+    end
+    if lists[key] == nil then
+        local src = (lastTree[playerClass] and lists[lastTree[playerClass]]) or lists[specKey]
+        if type(src) == "table" then lists[key] = CopyCustomList(src) end
+    end
+    lastTree[playerClass] = key
 end
 
 -- Ranged-DPS spec IDs (healers resolve via role below). Everything else - melee
@@ -2738,6 +2871,14 @@ function SpellDB.ResolveInterruptSpells()
     return ResolveAbilitiesByKind(INTERRUPT_KINDS)
 end
 
+--- Is an enabling talent known? The plain known read, not IsSpellAvailable: these
+--- talents are passives, which IsSpellAvailable refuses because they cannot be cast.
+local function IsEnablingTalentKnown(talentID)
+    if not IsPlayerSpell then return false end
+    local ok, known = pcall(IsPlayerSpell, talentID)
+    return ok and not IsSecret(known) and known == true
+end
+
 --- Resolve the player's usable enrage-dispel ("soothe") abilities from SOOTHE_ABILITIES.
 --- Usually 0 or 1 (class-specific). Talent-gated entries (meta.requires) only count when at
 --- least one enabling talent is known - so a Monk without Pressure Points isn't offered
@@ -2758,7 +2899,7 @@ function SpellDB.ResolveSootheSpells()
             if meta.requires then
                 gated = true
                 for _, talentID in ipairs(meta.requires) do
-                    if BlizzardAPI.IsSpellAvailable(talentID) then gated = false; break end
+                    if IsEnablingTalentKnown(talentID) then gated = false; break end
                 end
             end
             if not gated then

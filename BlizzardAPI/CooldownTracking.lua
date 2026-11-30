@@ -312,11 +312,29 @@ local lastCast, lastGcdCast
 -- Hunter spells, 1.500s after ranged shots) and haste moves them, so each keeps its own.
 local gcdBySpell = {}
 local GCD_START_WINDOW = 0.5   -- a GCD that began this long ago or less was started by this cast
+-- GCD look-ahead memos (GCDLookahead and ReadyByGCDEnd, below). Declared here so our own cast,
+-- which may have just started a GCD, drops them.
+local lookaheadAt, lookaheadSecs = -1, nil
+local readyByGcdMemo, readyByGcdAt = {}, -1
+-- Spells answered "ready by the end of this GCD", and the look-ahead step they were last asked
+-- at. The step moves down as the GCD runs out while the cooldown runs down with it, so a
+-- cooldown ending within a step of the GCD's end answered yes and no in turn (capture
+-- 2026-11-29: Thunder Clap led, waited and led again inside 0.26s of one GCD). One yes holds
+-- until that GCD ends: until our own cast starts the next one (NoteCastGCD), the step rises, or
+-- no GCD runs.
+local readyByGcdHeld, readyByGcdStep = {}, nil
 
 --- Record the GCD this cast started: called at a cast's start (cast-time spells start the GCD
 --- there) and at its success (instants). A GCD already running before the cast is not its own.
 function BlizzardAPI.NoteCastGCD(spellID)
-    if not spellID or IsSecretValue(spellID) or not BlizzardAPI.GetGCDInfo then return end
+    -- Before any read or return: the next look-ahead asks the game again, not a pre-cast memo.
+    lookaheadAt, readyByGcdAt = -1, -1
+    if not spellID or IsSecretValue(spellID) then return end
+    -- A cast on the global cooldown starts a new one: the last GCD's held answers end with it.
+    -- (ReadyByGCDEnd is not asked about a spell whose cooldown is over, so it cannot be left
+    -- to notice the new GCD by itself.)
+    if not (BlizzardAPI.IsOffGCDSpell and BlizzardAPI.IsOffGCDSpell(spellID)) then wipe(readyByGcdHeld) end
+    if not BlizzardAPI.GetGCDInfo then return end
     local start, duration = BlizzardAPI.GetGCDInfo()
     if IsSecretValue(start) or IsSecretValue(duration) or type(start) ~= "number" or type(duration) ~= "number"
        or not (duration > 0 and duration < 5) then
@@ -536,7 +554,9 @@ end
 -- [6] school; then [7] 1 when a damage over time follows (or, with base 0, is) the hit, and that
 -- damage over time's [8] full-duration base, [9] per-level gain, [10] SP coefficient and
 -- [11] seconds when the data has them; [12] 1 for a measure-only row (an instant damage over time
--- with no hit: priced for measured damage, never by the public reads) else 0, [13] tick period.
+-- with no hit: priced for measured damage, never by the public reads) else 0, [13] tick period,
+-- [14] 1 when the ticks ramp (Bane of Agony: the base part deals 50%, 100% and 150% over each
+-- third of the ticks; spell power flat).
 local function ScaledDamage(e, baseline, base, perLevel, coefficient)
     if baseline and not damageBaseline then return nil end
     local level
@@ -715,11 +735,15 @@ function BlizzardAPI.RefreshDamageBaseline()
         -- mid-fight, so the comparison charges mana at the pre-combat rate like its damage.
         manaRegen = BlizzardAPI.GetBaseManaRegen and BlizzardAPI.GetBaseManaRegen(),
         -- Average damage of one swing by PLAYER_SWING type (0 main hand, 1 off hand, 2 ranged):
-        -- the price of each auto attack the measurement counts.
+        -- the price of each auto attack the measurement counts; and the sheet's swing time for it.
         swingHit = {},
+        swingSpeed = {},
     }
-    if melee then snapshot.swingHit[0], snapshot.swingHit[1] = mainHit, offHit end
-    if ranged then snapshot.swingHit[2] = rangedHit end
+    if melee then
+        snapshot.swingHit[0], snapshot.swingHit[1] = mainHit, offHit
+        snapshot.swingSpeed[0], snapshot.swingSpeed[1] = mainSpeed, offSpeed
+    end
+    if ranged then snapshot.swingHit[2], snapshot.swingSpeed[2] = rangedHit, rangedSpeed end
     for school = 1, 7 do snapshot.bonuses[school] = ReadDamageNumber(GetSpellBonusDamage, school) end
     damageBaseline, damageBaselineAt = snapshot, now
 end
@@ -753,6 +777,13 @@ local MEASURE_KEEP = 0.7            -- weight of earlier fights each time a figh
 local MEASURE_MIN_CASTS, MEASURE_MIN_SWINGS = 3, 8
 local MEASURE_RATIO_MIN, MEASURE_RATIO_MAX = 0.25, 4   -- outside: the identities did not match
 local MEASURE_SKILL_STEP = 5        -- weapon skill this much higher: earlier misses no longer apply
+-- Weapon procs (FOREVER_WEAPON_PROCS) are measured apart from the white hits, as a share of the
+-- swings' paper damage. A proc is lumpy (a 20% proc lands 0 to 4 times in 10 swings), so its
+-- share is damped toward NO proc, as if PROC_PRIOR_SWINGS more swings had set none off, and
+-- earlier fights fade more slowly (PROC_KEEP): a proc's value builds over many fights and one
+-- lucky one moves it little. Judgement values, not measured.
+local MELEE_PROC_KEY = -6603
+local PROC_KEEP, PROC_PRIOR_SWINGS = 0.9, 15
 -- Normal levelling targets only: misses and resists climb steeply three or more levels above,
 -- and a grey mob dies to overkill. The gap is the target's level minus the player's.
 local MEASURE_GAP_MIN, MEASURE_GAP_MAX = -4, 2
@@ -810,9 +841,21 @@ local function Tally(key, price, n)
     end
 end
 
---- Pre-combat sheet price of one swing of PLAYER_SWING type swingType, or nil.
-local function SwingPrice(swingType)
-    return damageBaseline and damageBaseline.swingHit[swingType]
+--- Pre-combat sheet price of one swing of PLAYER_SWING type swingType, or nil. With the swing's
+--- own duration (PLAYER_SWING, plain in combat) the price is the sheet's damage per second over
+--- that time: a hasted swing (Flurry, a quiver) costs less time, so damage over these prices is
+--- the weapon's real damage per second against the sheet's, haste included. A duration outside
+--- half to twice the sheet's swing time is not a plain haste change and prices at the sheet's.
+local SWING_SCALE_MIN, SWING_SCALE_MAX = 0.5, 2
+local function SwingPrice(swingType, duration)
+    local hit = damageBaseline and damageBaseline.swingHit[swingType]
+    if not hit then return nil end
+    local speed = damageBaseline.swingSpeed and damageBaseline.swingSpeed[swingType]
+    if PlainDamageNumber(duration) and PlainDamageNumber(speed) and speed > 0 then
+        local scale = duration / speed
+        if scale >= SWING_SCALE_MIN and scale <= SWING_SCALE_MAX then return hit * scale end
+    end
+    return hit
 end
 
 --- The skill line of the weapon in the attack's slot (the feral skill in a druid form, Unarmed
@@ -879,13 +922,27 @@ end
 --- files a pet's damage under its owner (a warlock's imp Firebolt, 2026-11-18 captures); whether
 --- a pet's white swings land in the owner's melee row is not known, so a fight with a pet out is
 --- not measured for melee.
-local function NoteSwing(swingType)
+local function NoteSwing(swingType, duration)
     local key = SWING_KEYS[swingType]
     if key then
-        Tally(key, SwingPrice(swingType))
+        Tally(key, SwingPrice(swingType, duration))
         if key == MELEE_KEY and not fightTally.bad[MELEE_KEY] and PetOut() then fightTally.bad[MELEE_KEY] = true end
     end
     SampleEnemies()
+end
+
+--- Share of a ramping damage over time's base part dealt by its first `ticks` of `n`: each third
+--- of the ticks deals 50%, 100% and 150% of an even tick (row field 14).
+local RAMP_WEIGHTS = { 0.5, 1, 1.5 }
+local function RampShare(ticks, n)
+    local dealt, total = 0, 0
+    for i = 1, n do
+        local w = RAMP_WEIGHTS[math.min(3, math.floor((i - 1) * 3 / n) + 1)]
+        total = total + w
+        if i <= ticks then dealt = dealt + w end
+    end
+    if total <= 0 then return 0 end
+    return dealt / total
 end
 
 --- The run of key's damage over time ends at now: it is counted, priced for the part of its
@@ -898,8 +955,14 @@ local function CloseDot(key, now)
     local ran
     if d.period then
         -- Ticks land every period after the cast: a run cut short has ticked whole periods.
-        local ticks = math.min(math.floor(elapsed / d.period + 1e-6), math.floor(d.seconds / d.period + 1e-6))
+        local n = math.floor(d.seconds / d.period + 1e-6)
+        local ticks = math.min(math.floor(elapsed / d.period + 1e-6), n)
         ran = ticks * d.period / d.seconds
+        if d.rampBase and n > 0 then
+            -- A ramping run: its base part arrives slowly first, its spell power part evenly.
+            Tally(key, d.hit + d.rampBase * RampShare(ticks, n) + (d.dot - d.rampBase) * ran)
+            return
+        end
     else
         ran = math.min(1, elapsed / d.seconds)
     end
@@ -922,7 +985,13 @@ local function OpenDot(spellID, e)
     end
     local period = e[13]
     if not (PlainDamageNumber(period) and period > 0) then period = nil end
-    openDots[key] = { at = now, hit = hit, dot = dot, seconds = seconds, period = period }
+    -- A ramp needs whole ticks to place the run in its curve; without a period it prices evenly.
+    local rampBase
+    if e[14] == 1 and period then
+        rampBase = ScaledDamage(e, true, e[8], e[9], 0)
+        if rampBase and rampBase > dot then rampBase = dot end
+    end
+    openDots[key] = { at = now, hit = hit, dot = dot, seconds = seconds, period = period, rampBase = rampBase }
     local t = fightTally
     t.dotKeys[key] = true
     local ok, guid = pcall(UnitGUID, "target")
@@ -953,7 +1022,7 @@ end
 NoteDamageCast = function(spellID)
     if type(spellID) ~= "number" or METER_ALIAS[spellID] or spellID == RANGED_KEY then return end
     if SpellDB and SpellDB.NEXT_SWING_SPELLS and SpellDB.NEXT_SWING_SPELLS[spellID] then
-        Tally(MELEE_KEY, SwingPrice(0), -1)
+        Tally(MELEE_KEY, SwingPrice(0, swingDur[SWING_MH]), -1)
         return
     end
     local e = DamageEstimate(spellID)
@@ -968,15 +1037,16 @@ NoteDamageCast = function(spellID)
     SampleEnemies()
 end
 
-local function Credit(key, damage, paper, count, skill, gap)
+local function Credit(key, damage, paper, count, skill, gap, keep)
     local m = measured[key]
     if not m or (skill and m.skill and skill - m.skill >= MEASURE_SKILL_STEP) then
         m = { damage = 0, paper = 0, count = 0 }
         measured[key] = m
     end
-    m.damage = m.damage * MEASURE_KEEP + damage
-    m.paper = m.paper * MEASURE_KEEP + paper
-    m.count = m.count * MEASURE_KEEP + count
+    keep = keep or MEASURE_KEEP
+    m.damage = m.damage * keep + damage
+    m.paper = m.paper * keep + paper
+    m.count = m.count * keep + count
     m.skill, m.gap = skill, gap
 end
 
@@ -989,13 +1059,22 @@ local function SessionDamage(sessionID, guid, tally)
     local list = source.combatSpells
     if IsSecretValue(list) or type(list) ~= "table" then return nil end
     local damage = {}
+    -- Damage a melee hit set off (an imbue, a seal, a poison, a talent's proc: generated from the
+    -- spell data as FOREVER_WEAPON_PROCS) is the weapon's, kept apart from the white hits: a proc
+    -- is lumpy, so its share is measured on its own and counts only as it is seen to hold up
+    -- (RatioForKey).
+    local procs = SpellDB and SpellDB.FOREVER_WEAPON_PROCS
     for i = 1, #list do
         local spell = list[i]
         if type(spell) ~= "table" or IsSecretValue(spell) then return nil end
         local id, amount = spell.spellID, spell.totalAmount
         if not (PlainDamageNumber(id) and PlainDamageNumber(amount)) then return nil end
         local key = MeasureKey(id)
-        if tally.count[key] then damage[key] = (damage[key] or 0) + amount end
+        if procs and procs[id] then
+            if tally.count[MELEE_KEY] then damage[MELEE_PROC_KEY] = (damage[MELEE_PROC_KEY] or 0) + amount end
+        elseif tally.count[key] then
+            damage[key] = (damage[key] or 0) + amount
+        end
     end
     return damage
 end
@@ -1012,7 +1091,8 @@ local function ReadMeterSessions(onlySession)
     local skills
     for _, sessionID in ipairs(sessionOrder) do
         local tally = (onlySession == nil or sessionID == onlySession) and sessionTallies[sessionID]
-        local damage = tally and SessionDamage(sessionID, guid, tally)
+        -- A fight that was only skipped left nothing to credit: no meter read for it.
+        local damage = tally and next(tally.count) ~= nil and SessionDamage(sessionID, guid, tally)
         if damage then
             for key, count in pairs(tally.count) do
                 local total, paper = damage[key], tally.paper[key]
@@ -1022,6 +1102,16 @@ local function ReadMeterSessions(onlySession)
                         skills = { [RANGED_KEY] = WeaponSkill(RANGED_KEY), [MELEE_KEY] = WeaponSkill(MELEE_KEY) }
                     end
                     Credit(key, gained, paper, count, skills[key], tally.gap)
+                    if key == MELEE_KEY then
+                        -- The procs those same swings set off (none listed: none landed), over
+                        -- the same paper, kept longer than the white hits.
+                        local procTotal = damage[MELEE_PROC_KEY] or 0
+                        local procGained = procTotal - (tally.credited[MELEE_PROC_KEY] or 0)
+                        if procGained >= 0 then
+                            Credit(MELEE_PROC_KEY, procGained, paper, count, skills[key], tally.gap, PROC_KEEP)
+                            tally.credited[MELEE_PROC_KEY] = procTotal
+                        end
+                    end
                     tally.credited[key], tally.count[key], tally.paper[key] = total, 0, 0
                 end
             end
@@ -1041,10 +1131,6 @@ local function CloseFight()
     elseif not fight.gap or fight.gap < MEASURE_GAP_MIN or fight.gap > MEASURE_GAP_MAX then
         reason = "level"
     end
-    if reason then
-        skipped[reason] = skipped[reason] + 1
-        return
-    end
     local tally = sessionTallies[sessionID]
     if not tally then
         tally = NewTally()
@@ -1053,6 +1139,13 @@ local function CloseFight()
         if #sessionOrder > MEASURE_SESSIONS_KEPT then
             sessionTallies[table.remove(sessionOrder, 1)] = nil
         end
+    end
+    if reason then
+        skipped[reason] = skipped[reason] + 1
+        -- Its damage is in the session's totals all the same: like an unpriced press, the
+        -- session can no longer be split for these keys (one session can span pulls).
+        for key in pairs(fight.count) do tally.bad[key] = true end
+        return
     end
     for key, count in pairs(fight.count) do
         tally.count[key] = (tally.count[key] or 0) + count
@@ -1116,7 +1209,16 @@ local function ForgetSessions()
     fightSession = nil
 end
 
+--- The weapon procs' measured share of the swings' paper damage, damped toward none (see
+--- PROC_PRIOR_SWINGS): 0 until any has been measured.
+local function ProcShare()
+    local m = measured[MELEE_PROC_KEY]
+    if not m or m.paper <= 0 or m.count <= 0 or m.damage <= 0 then return 0 end
+    return m.damage / (m.paper + PROC_PRIOR_SWINGS * m.paper / m.count)
+end
+
 local function RatioForKey(key)
+    if key == MELEE_PROC_KEY then return ProcShare(), measured[key] and measured[key].count end
     local m = measured[key]
     if not m or m.paper <= 0 then return nil end
     local need = MEASURE_MIN_CASTS
@@ -1127,6 +1229,8 @@ local function RatioForKey(key)
     local prior = need * m.paper / m.count
     local ratio = (m.damage + prior) / (m.paper + prior)
     if ratio < MEASURE_RATIO_MIN or ratio > MEASURE_RATIO_MAX then return nil end
+    -- The weapon is valued with what its hits set off, as far as that has held up.
+    if key == MELEE_KEY then ratio = ratio + ProcShare() end
     return ratio, m.count
 end
 
@@ -1201,18 +1305,80 @@ function BlizzardAPI.GetSwingHaste(swingType)
     return base / dur
 end
 
--- The base speeds: read only while they are plain (out of combat). ponytail: a haste buff
--- already up when this reads inflates the base; refreshed on every equip / speed change OOC.
-local function RefreshSwingBase()
-    if InCombatLockdown() then return end
-    local okA, mh, oh = pcall(UnitAttackSpeed, "player")
-    if okA then
-        if type(mh) == "number" and not IsSecretValue(mh) and mh > 0 then swingBase[SWING_MH] = mh end
-        if type(oh) == "number" and not IsSecretValue(oh) and oh > 0 then swingBase[SWING_OH] = oh end
+--- Is spellID's buff on the player by a plain aura read, any rank? true / false; nil while
+--- auras cannot be read.
+local function PlainOwnAuraUp(spellID)
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and BlizzardAPI.AreAurasSecret)
+       or BlizzardAPI.AreAurasSecret() then return nil end
+    if rotationImport == nil then rotationImport = LibStub("JustAC-RotationImport", true) or false end
+    local chain = rotationImport and rotationImport.RankChain and rotationImport.RankChain(spellID)
+    for i = 1, chain and #chain or 1 do
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, chain and chain[i] or spellID)
+        if not ok or IsSecretValue(aura) then return nil end
+        if aura then return true end
     end
-    local okR, ranged = pcall(UnitRangedDamage, "player")
-    if okR and type(ranged) == "number" and not IsSecretValue(ranged) and ranged > 0 then
-        swingBase[SWING_RANGED] = ranged
+    return false
+end
+
+--- May an attack-speed buff the swing evidence models (SpellDB.HASTE_BUFFS) be speeding
+--- swingType now? A plain aura read decides; while auras cannot be read, our own cast inside
+--- the buff's longest run does.
+local function HasteBuffMayBeUp(swingType)
+    local buffs = SpellDB and SpellDB.HASTE_BUFFS
+    if not buffs then return false end
+    local now = GetTime()
+    for spellID, h in pairs(buffs) do
+        if h.swing == swingType then
+            local up = PlainOwnAuraUp(spellID)
+            if up == nil then
+                local castAt = ownCastAt[spellID]
+                up = castAt ~= nil and now - castAt <= h.max
+            end
+            if up then return true end
+        end
+    end
+    return false
+end
+
+local SWING_BASE_RETRY = 2   -- seconds between reads while a held swing type has no base at all
+local swingBaseRetryPending
+
+-- The base speeds: read only while they are plain (out of combat) and no modelled haste buff
+-- may be up. Read under one, its speed would become the base and its own swings would then
+-- prove it down. Held, the earlier base stands; after an equipment change that base belongs
+-- to other gear, so it is unknown until a clean read. In combat nothing can be read, so a
+-- change there leaves every base unknown until the first clean read after the fight.
+local function RefreshSwingBase(equipmentChanged)
+    if InCombatLockdown() then
+        if equipmentChanged then wipe(swingBase) end
+        return
+    end
+    local meleeHeld, rangedHeld = HasteBuffMayBeUp(SWING_MH), HasteBuffMayBeUp(SWING_RANGED)
+    if equipmentChanged then
+        if meleeHeld then swingBase[SWING_MH], swingBase[SWING_OH] = nil, nil end
+        if rangedHeld then swingBase[SWING_RANGED] = nil end
+    end
+    if not meleeHeld then
+        local okA, mh, oh = pcall(UnitAttackSpeed, "player")
+        if okA then
+            if type(mh) == "number" and not IsSecretValue(mh) and mh > 0 then swingBase[SWING_MH] = mh end
+            if type(oh) == "number" and not IsSecretValue(oh) and oh > 0 then swingBase[SWING_OH] = oh end
+        end
+    end
+    if not rangedHeld then
+        local okR, ranged = pcall(UnitRangedDamage, "player")
+        if okR and type(ranged) == "number" and not IsSecretValue(ranged) and ranged > 0 then
+            swingBase[SWING_RANGED] = ranged
+        end
+    end
+    -- Held with no base to stand on: ask again until the buff has gone or combat starts.
+    if ((meleeHeld and not swingBase[SWING_MH]) or (rangedHeld and not swingBase[SWING_RANGED]))
+       and not swingBaseRetryPending and C_Timer and C_Timer.After then
+        swingBaseRetryPending = true
+        C_Timer.After(SWING_BASE_RETRY, function()
+            swingBaseRetryPending = false
+            RefreshSwingBase()
+        end)
     end
 end
 
@@ -1253,7 +1419,7 @@ do
                    and type(swingType) == "number" and type(duration) == "number" and duration > 0 then
                     swingLast[swingType], swingDur[swingType] = GetTime(), duration
                     if swingType == SWING_RANGED then rangedShotAt = swingLast[swingType] end
-                    NoteSwing(swingType)
+                    NoteSwing(swingType, duration)
                     if swingType == SWING_MH or swingType == SWING_OH then
                         meleeActivityTargetEpoch = nil
                         meleeActivityAt = nil
@@ -1295,7 +1461,7 @@ do
                     pcall(C_SwingTimer.EnableRangeCheck, SWING_MH, true)
                     pcall(C_SwingTimer.EnableRangeCheck, SWING_RANGED, true)
                 end
-                RefreshSwingBase()
+                RefreshSwingBase(event == "PLAYER_EQUIPMENT_CHANGED")
             end
         end)
     end
@@ -1446,8 +1612,9 @@ local BUFF_EVIDENCE = {
 }
 
 --- IsBuffWindowActive's verdict with the quality of the evidence behind it: active, grade
---- ("confirmed" / "estimated" / "none"), source. Diagnostics: read fresh, never cached, and
---- nothing on the queue path decides from the grade.
+--- ("confirmed" / "estimated" / "none"), source. Read fresh, never cached. The one queue-path
+--- reader is RedundancyFilter's cast latch on clients without a game pick: any graded "down"
+--- ends it, "none" (no evidence, no duration) keeps it.
 function BlizzardAPI.GetBuffWindowEvidence(spellID, durSecs)
     if not spellID then return false, "none", "invalid-spell" end
     local active, source = BuffWindowEvidence(spellID, nil)
@@ -1582,7 +1749,8 @@ function BlizzardAPI.GetBuffWindowSnapshot(ids)
     return out
 end
 
--- Talents change base cooldowns; the cache refills on the next out-of-combat read.
+-- Talents change base cooldowns: the cache is dropped and refills at the next out-of-combat
+-- pre-cache. Talents, a level and a form change the sheet the damage baseline priced.
 do
     local f = CreateFrame("Frame")
     f:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
@@ -1590,8 +1758,25 @@ do
     f:RegisterEvent("TRAIT_CONFIG_UPDATED")
     f:RegisterEvent("PLAYER_LEVEL_UP")
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-    f:SetScript("OnEvent", function()
-        wipe(baseCdSecondsCache)
+    pcall(f.RegisterEvent, f, "UPDATE_SHAPESHIFT_FORMS")
+    local lastForm   -- nil: not read yet, or unreadable
+    f:SetScript("OnEvent", function(_, event)
+        if event == "UPDATE_SHAPESHIFT_FORMS" then
+            lastForm = nil   -- form indices renumbered: the next form event counts as a change
+            return
+        end
+        if event == "UPDATE_SHAPESHIFT_FORM" then
+            -- Also fires for stance-bar state updates with no form change: nothing moved.
+            local ok, form = pcall(GetShapeshiftForm)
+            if ok and not IsSecretValue(form) and type(form) == "number" then
+                if form == lastForm then return end
+                lastForm = form
+            else
+                lastForm = nil   -- unreadable: counts as a change
+            end
+        elseif event ~= "PLAYER_LEVEL_UP" then
+            wipe(baseCdSecondsCache)
+        end
         BlizzardAPI.InvalidateDamageBaseline()
     end)
 end
@@ -1678,9 +1863,7 @@ end
 -- trip), so this costs at most 4 per 0.1s plus one per ability on cooldown - and 0.4s is the
 -- game's default spell-queue window, so rounding up by a step never shows a press that fails.
 local LOOKAHEAD_STEPS = { 0.4, 0.8, 1.2, 1.6 }
-local LOOKAHEAD_MEMO = 0.1
-local lookaheadAt, lookaheadSecs = -1, nil
-local readyByGcdMemo, readyByGcdAt = {}, -1
+local LOOKAHEAD_MEMO = 0.1   -- the memos themselves sit above NoteCastGCD, which drops them
 
 --- Seconds of GCD left, rounded up to a step; nil when no GCD is running or the gate
 --- cannot answer (then there is no lookahead and readiness stays literal).
@@ -1769,6 +1952,9 @@ end
 --- Will this ability's own cooldown be over by the time the GCD ends?
 local function ReadyByGCDEnd(spellID)
     local secs = GCDLookahead()
+    -- No GCD, or a step above the last one (steps only fall within one GCD): a new GCD.
+    if not secs or (readyByGcdStep and secs > readyByGcdStep) then wipe(readyByGcdHeld) end
+    readyByGcdStep = secs
     if not secs then return false end
     local now = GetTime()
     if now - readyByGcdAt >= LOOKAHEAD_MEMO then
@@ -1780,7 +1966,12 @@ local function ReadyByGCDEnd(spellID)
     local result = false
     if not IsOffGCD(spellID) then
         local ok, own = pcall(C_Spell.GetSpellCooldownDuration, spellID, true)
-        result = ok and own ~= nil and BlizzardAPI.IsDurationBelowSeconds(own, secs) == true
+        -- A held yes is asked against the longest step, which does not move: only a cooldown
+        -- that started again inside this GCD drops it.
+        local within = secs
+        if readyByGcdHeld[spellID] then within = LOOKAHEAD_STEPS[#LOOKAHEAD_STEPS] end
+        result = ok and own ~= nil and BlizzardAPI.IsDurationBelowSeconds(own, within) == true
+        readyByGcdHeld[spellID] = result or nil
     end
     readyByGcdMemo[spellID] = result
     return result
@@ -1809,11 +2000,13 @@ function BlizzardAPI.IsSpellReady(spellID)
     -- However, unflagged spells with real CDs also show isOnGCD=true during
     -- GCD (~1.5s). Check local tracking: if a real CD is ticking underneath,
     -- don't short-circuit - the spell is NOT ready.
+    local ownCooldown   -- the ignore-GCD probe's answer: asked at most once per call
     if cd.isOnGCD == true then
         -- Is a REAL cooldown ticking under the GCD? The ignore-GCD duration object
         -- answers this as engine truth - immune to the CDR / proc-reset / refund drift
         -- the local timer suffers.
-        if not BlizzardAPI.IsSpellOnCooldown(spellID) then
+        ownCooldown = BlizzardAPI.IsSpellOnCooldown(spellID)
+        if not ownCooldown then
             return true, "isOnGCD (GCD only)"
         end
         -- Real CD ticking under the GCD: ready only if it ends by the time the GCD does.
@@ -1859,7 +2052,8 @@ function BlizzardAPI.IsSpellReady(spellID)
     -- The ignore-GCD duration object (documented on Forever) says whether a cooldown of
     -- the spell's own is running.
     if cd.isActive and BlizzardAPI.IsForever() and C_Spell and C_Spell.GetSpellCooldownDuration then
-        if not BlizzardAPI.IsSpellOnCooldown(spellID) then
+        if ownCooldown == nil then ownCooldown = BlizzardAPI.IsSpellOnCooldown(spellID) end
+        if not ownCooldown then
             return true, "isActive without own cooldown (Forever)"
         end
     end

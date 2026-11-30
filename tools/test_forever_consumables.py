@@ -89,18 +89,28 @@ def main():
                                   + '; LibStub("JustAC-SpellDB").MarkConsumableBagsDirty()')
 
     own([159, 5350])          # Refreshing Spring Water (756), Conjured Water (756)
-    check(sdb.GetBestRecoveryItem("drink") in (159, 5350), "a drink the player carries")
+    check(sdb.GetBestRecoveryItem("drink") == (5350, True), "conjured (free) before bought")
+    own([1179, 5350])         # Ice Cold Milk restores more than Conjured Water
+    check(sdb.GetBestRecoveryItem("drink") == (5350, True), "conjured first even when a bought drink restores more")
+    own([5350, 2288])         # Conjured Water + Conjured Fresh Water
+    check(sdb.GetBestRecoveryItem("drink") == (2288, True), "the best conjured one")
+    own([159])
+    check(sdb.GetBestRecoveryItem("drink") == (159, False), "a bought drink is not conjured")
     own([159, 231778])        # + Mountain Spring Water (25,500, level 55)
     lua.execute("usable = { [231778] = false }")
-    check(sdb.GetBestRecoveryItem("drink") == 159, "too high level to use: the best usable one instead")
+    check(sdb.GetBestRecoveryItem("drink")[0] == 159, "too high level to use: the best usable one instead")
     lua.execute("usable = {}")
-    check(sdb.GetBestRecoveryItem("drink") == 231778, "the most restored per drink wins")
+    check(sdb.GetBestRecoveryItem("drink")[0] == 231778, "the most restored per drink wins")
     own([117, 13935])         # Tough Jerky (plain) + Baked Salmon (Well Fed, restores far more)
-    check(sdb.GetBestRecoveryItem("food") == 117, "plain food before Well Fed food (keep that for the buff)")
+    check(sdb.GetBestRecoveryItem("food")[0] == 117, "plain food before Well Fed food (keep that for the buff)")
     own([13935])
-    check(sdb.GetBestRecoveryItem("food") == 13935, "Well Fed food when it is all there is")
+    check(sdb.GetBestRecoveryItem("food")[0] == 13935, "Well Fed food when it is all there is")
+    own([117, 268912])        # Tough Jerky + Expiring Crab Cake (flagged conjured, but Well Fed food)
+    check(sdb.GetBestRecoveryItem("food") == (117, False),
+          "a conjured Well Fed food is buff food: plain food is still eaten first")
+    check(sdb.GetConjuredRecoveryCount("food") == 0, "and it is not counted as conjured recovery stock")
     own([1251])               # Linen Bandage
-    check(sdb.GetBestRecoveryItem("bandage") == 1251 and sdb.GetBestRecoveryItem("food") is None,
+    check(sdb.GetBestRecoveryItem("bandage")[0] == 1251 and sdb.GetBestRecoveryItem("food")[0] is None,
           "bandages ranked separately; no food carried")
 
     own([3383, 2454])         # Elixir of Wisdom (intellect) + Elixir of Minor Strength
@@ -113,7 +123,7 @@ def main():
     check(sdb.GetPrecombatBuffItems("scroll") is not None, "Forever: scrolls registered")
 
     rlua, r = load(False)
-    check(r.GetBestRecoveryItem("food") is None, "retail: no recovery items")
+    check(r.GetBestRecoveryItem("food")[0] is None, "retail: no recovery items")
     check(r.GetPrecombatBuffItems("scroll") is None, "retail: no Forever scroll category")
     check(r.GetPrecombatBuffItems("flask") is not None and r.GetPrecombatBuffItems("augmentRune") is not None,
           "retail: its own consumable lists are loaded")

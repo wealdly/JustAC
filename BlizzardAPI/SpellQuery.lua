@@ -158,10 +158,10 @@ local function QueryNextCastSpell(checkForVisibleButton)
     return nil
 end
 
+--- The game's pick, including abilities with no visible bar button (behind a macro
+--- conditional or off the bars). A per-spell Never suggested hides any one of them.
 function BlizzardAPI.GetNextCastSpell()
-    local profile = BlizzardAPI.GetProfile()
-    local includeHidden = profile and profile.includeHiddenAbilities or false
-    return QueryNextCastSpell(not includeHidden)
+    return QueryNextCastSpell(false)
 end
 
 --- Highlight-mode lookahead: always calls GetNextCastSpell(true) so the engine
@@ -288,11 +288,14 @@ function BlizzardAPI.InvalidateBarSpells()
     barSpells, barRankOf = nil, nil
 end
 
+local rotationImportRef   -- resolved on first use; a missing module is asked again
+
 --- Forever: which rank of a spell's chain the player presses - the one on their bars (a
 --- button keeps the rank it was dragged with, and the hotkey is there), else the highest
 --- they know. nil when the spell has no ranks, i.e. always on retail.
 local function PressedRank(spellID)
-    local RI = LibStub("JustAC-RotationImport", true)
+    if not rotationImportRef then rotationImportRef = LibStub("JustAC-RotationImport", true) end
+    local RI = rotationImportRef
     local chain = RI and RI.RankChain and RI.RankChain(spellID)
     if not chain then return nil end
     if not barRankOf then
@@ -416,13 +419,18 @@ function BlizzardAPI.IsAssistedCombatAvailable()
     return false, "API call failed"
 end
 
+local spellDBRef   -- resolved on first use; a missing module is asked again, never latched
+
 --- The WoW Forever client - SpellDB.IsForever, the one definition (SpellDB loads first, and
 --- the Data files need it). Every Forever-only path keys off this property of the CLIENT, so
 --- retail never takes one because Assisted Combat is briefly unavailable (low level,
 --- loading screens).
 function BlizzardAPI.IsForever()
-    local SpellDB = LibStub("JustAC-SpellDB", true)
-    return SpellDB ~= nil and SpellDB.IsForever() or false
+    if not spellDBRef then
+        spellDBRef = LibStub("JustAC-SpellDB", true)
+        if not spellDBRef then return false end
+    end
+    return spellDBRef.IsForever() or false
 end
 
 --- Is there a game pick to own slot 1? The ONE question behind the no-pick rules (lead
@@ -552,6 +560,7 @@ function BlizzardAPI.IsSpellUsable(spellID, failOpen)
     if failOpen == nil then failOpen = true end
     if not spellID or spellID == 0 then return false, false, "invalid spell" end
     if BlizzardAPI.HasRequiredAttackWeapon(spellID) ~= true then return false, false, "required weapon" end
+    if BlizzardAPI.IsGearRuledOut(spellID) then return false, false, "required gear" end
 
     local isUsable, notEnoughResources
     local source = "spell API unavailable"
@@ -814,6 +823,8 @@ local attackWeaponTypes = {
     [7919] = {"Crossbow"},
     [5019] = {"Wand"},
 }
+-- [subclass key] = the client's localized subclass name: constant, kept once read plain.
+local weaponSubclassNames = {}
 
 -- Learned ranged attacks can survive unequipping their weapon. Query equipment
 -- live, outside the learned-spell cache, including on clients with no ranged slot.
@@ -826,8 +837,15 @@ function BlizzardAPI.HasRequiredAttackWeapon(spellID)
         and C_Item.IsEquippedItemType) then return nil end
     local unknown = false
     for _, key in ipairs(required) do
-        local ok, name = pcall(C_Item.GetItemSubClassInfo, weaponClass, subclasses[key])
-        if ok and not IsSecretValue(name) and type(name) == "string" then
+        local name = weaponSubclassNames[key]
+        if not name then
+            local ok, read = pcall(C_Item.GetItemSubClassInfo, weaponClass, subclasses[key])
+            if ok and not IsSecretValue(read) and type(read) == "string" then
+                name = read
+                weaponSubclassNames[key] = read
+            end
+        end
+        if name then
             local equippedOk, equipped = pcall(C_Item.IsEquippedItemType, name)
             if equippedOk and not IsSecretValue(equipped) and type(equipped) == "boolean" then
                 if equipped then return true end
@@ -842,30 +860,75 @@ function BlizzardAPI.HasRequiredAttackWeapon(spellID)
     return false
 end
 
+-- The worn weapon-slot items, read once per frame: every spell a queue build asks about
+-- shares one read.
+local WORN_UNKNOWN = "unknown"
+local wornClass, wornSubclass, wornReadAt = {}, {}, nil   -- [slot]: class / subclass / WORN_UNKNOWN
+
+local function ReadWornWeapons()
+    local now = GetTime()
+    if wornReadAt == now then return end
+    wornReadAt = now
+    for slot = 16, 18 do   -- main hand, off hand, ranged (no ranged slot on Retail: empty)
+        wornClass[slot], wornSubclass[slot] = nil, nil
+        local ok, itemID = pcall(GetInventoryItemID, "player", slot)
+        if not ok or IsSecretValue(itemID) then
+            wornClass[slot] = WORN_UNKNOWN
+        elseif itemID then
+            local okInfo, _, _, _, _, _, itemClass, subclass = pcall(C_Item.GetItemInfoInstant, itemID)
+            if okInfo and not IsSecretValue(itemClass) and not IsSecretValue(subclass)
+               and type(itemClass) == "number" and type(subclass) == "number" then
+                wornClass[slot], wornSubclass[slot] = itemClass, subclass
+            else
+                wornClass[slot] = WORN_UNKNOWN
+            end
+        end
+    end
+end
+
+local function WornMatch(firstSlot, lastSlot, classID, subclassMask)
+    ReadWornWeapons()
+    local unknown = false
+    for slot = firstSlot, lastSlot do
+        local itemClass = wornClass[slot]
+        if itemClass == WORN_UNKNOWN then
+            unknown = true
+        elseif itemClass == classID and bit.band(subclassMask, bit.lshift(1, wornSubclass[slot])) ~= 0 then
+            return true
+        end
+    end
+    if unknown then return nil end
+    return false
+end
+
 --- Is an item of this item class and one of these subclasses (one bit per subclass, as the
 --- client's own spell requirements give them) in a weapon slot? true or false; nil when a worn
 --- item cannot be read. Plain reads in and out of combat.
 function BlizzardAPI.HasEquippedItemClass(classID, subclassMask)
     if not (GetInventoryItemID and C_Item and C_Item.GetItemInfoInstant)
        or type(classID) ~= "number" or type(subclassMask) ~= "number" then return nil end
-    local unknown = false
-    for slot = 16, 18 do   -- main hand, off hand, ranged (no ranged slot on Retail: empty)
-        local ok, itemID = pcall(GetInventoryItemID, "player", slot)
-        if not ok or IsSecretValue(itemID) then
-            unknown = true
-        elseif itemID then
-            local okInfo, _, _, _, _, _, itemClass, subclass = pcall(C_Item.GetItemInfoInstant, itemID)
-            if okInfo and not IsSecretValue(itemClass) and not IsSecretValue(subclass)
-               and type(itemClass) == "number" and type(subclass) == "number" then
-                if itemClass == classID and bit.band(subclassMask, bit.lshift(1, subclass)) ~= 0 then
-                    return true
-                end
-            else
-                unknown = true
-            end
-        end
+    return WornMatch(16, 18, classID, subclassMask)
+end
+
+--- Does the worn gear rule this spell out (Forever spell data, every rank: Backstab's dagger,
+--- Arcane Shot's bow, gun or crossbow, Shield Slam's shield)? true only on a confirmed miss, so an
+--- unreadable item never empties the rotation. A strike that uses one hand's weapon (the data's
+--- hands: Backstab the main hand, Shank the off hand, Mutilate both) needs the gear in that slot:
+--- a sword with an off-hand dagger cannot Backstab. Otherwise any weapon slot will do. Read live,
+--- per frame, apart from the learned-spell cache: a weapon swap in combat shows at once, and lists
+--- built from learned spells (interrupts, the options spell search) keep the spell.
+function BlizzardAPI.IsGearRuledOut(spellID)
+    if not spellDBRef then spellDBRef = LibStub("JustAC-SpellDB", true) end
+    if not (spellDBRef and spellDBRef.GetSpellGear) then return false end
+    local itemClass, mask, hands = spellDBRef.GetSpellGear(spellID)
+    if not itemClass or not (GetInventoryItemID and C_Item and C_Item.GetItemInfoInstant) then
+        return false
     end
-    if unknown then return nil end
+    if type(hands) ~= "number" or hands == 0 then
+        return WornMatch(16, 18, itemClass, mask) == false
+    end
+    if bit.band(hands, 1) ~= 0 and WornMatch(16, 16, itemClass, mask) == false then return true end
+    if bit.band(hands, 2) ~= 0 and WornMatch(17, 17, itemClass, mask) == false then return true end
     return false
 end
 
@@ -875,6 +938,7 @@ function BlizzardAPI.ClearAvailabilityCache()
     wipe(spellAvailabilityCache)
     wipe(passiveMemo)   -- the spellbook half of IsPassiveID moves with talents
     foreverSpellbookSpells = nil
+    wornReadAt = nil    -- equipment changed: read the worn items again this frame
 end
 
 -- Event-only invalidation: cleared by SPELLS_CHANGED, PLAYER_SPECIALIZATION_CHANGED,

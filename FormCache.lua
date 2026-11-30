@@ -20,6 +20,15 @@ local cachedFormData = {
     lastFullScan = 0,
 }
 
+-- Two cadences. The ACTIVE stance is polled: a cheap read, and the form event is not a
+-- complete signal for it. The form LIST moves only with the form events, which call
+-- InvalidateCache; its timer is a backstop for a missed one.
+local FORM_POLL_INTERVAL = 0.1
+local FORM_LIST_TTL = 1.0
+local formListStale = true   -- invalidated, or a form's name has not loaded yet
+local lastFormListScan = 0
+local listedForms = 0        -- stance count at the last list scan
+
 local function ScanSpellbookForFormSpells()
     local formSpells = {}
 
@@ -103,10 +112,55 @@ local function FindActiveStanceIndex(numForms)
     return 0  -- No active form = caster form
 end
 
+local function FormSpellName(spellID)
+    local spellInfo = spellID and BlizzardAPI.GetSpellInfo(spellID)
+    if not spellInfo then return nil end
+    return spellInfo.name
+end
+
+-- Refill the form list in place. Only name/spellID are consumed (GetFormIDBySpellID match loops).
+local function RefreshFormList(numForms, stanceIndex, currentTime)
+    local forms = cachedFormData.availableForms
+    local namesKnown = true
+    for i = 1, numForms do
+        local icon, _, _, spellID = BlizzardAPI.GetShapeshiftFormInfo(i)
+        if icon and spellID then
+            local entry = forms[i]
+            if not entry then
+                entry = {}
+                forms[i] = entry
+            end
+            entry.spellID = spellID
+            entry.name = FormSpellName(spellID)
+            if not entry.name then namesKnown = false end
+        else
+            forms[i] = nil
+        end
+    end
+    for i = numForms + 1, listedForms do forms[i] = nil end
+    listedForms = numForms
+
+    -- Caster/no-form has no spell, so the name stays "" - the only consumers compare
+    -- form names against spell names, which "" can never match.
+    local formName = ""
+    if stanceIndex > 0 and stanceIndex <= numForms then
+        local _, _, _, spellID = BlizzardAPI.GetShapeshiftFormInfo(stanceIndex)
+        if spellID then
+            local name = FormSpellName(spellID)
+            if name then formName = name else namesKnown = false end
+        end
+    end
+    cachedFormData.currentFormName = formName
+
+    -- A name that has not loaded is retried on the next poll.
+    formListStale = not namesKnown
+    lastFormListScan = currentTime
+end
+
 local function UpdateFormCache()
     local currentTime = GetTime()
     
-    if (currentTime - cachedFormData.lastUpdate) < 0.1 then
+    if (currentTime - cachedFormData.lastUpdate) < FORM_POLL_INTERVAL then
         return
     end
     
@@ -114,35 +168,14 @@ local function UpdateFormCache()
     
     local stanceIndex = FindActiveStanceIndex(numForms)
     
-    -- Caster/no-form has no spell, so the name stays "" - the only consumers compare
-    -- form names against spell names, which "" can never match.
-    local formName = ""
-    if stanceIndex > 0 and stanceIndex <= numForms then
-        local _, _, _, spellID = BlizzardAPI.GetShapeshiftFormInfo(stanceIndex)
-        local spellInfo = spellID and BlizzardAPI.GetSpellInfo(spellID)
-        if spellInfo and spellInfo.name then
-            formName = spellInfo.name
-        end
-    end
-
-    -- Only name/spellID are consumed (GetFormIDBySpellID match loops)
-    local availableForms = {}
-    for i = 1, numForms do
-        local icon, _, _, spellID = BlizzardAPI.GetShapeshiftFormInfo(i)
-        if icon and spellID then
-            local spellInfo = BlizzardAPI and BlizzardAPI.GetSpellInfo(spellID)
-            availableForms[i] = {
-                name = spellInfo and spellInfo.name,
-                spellID = spellID,
-            }
-        end
-    end
-    
     local formChanged = cachedFormData.currentStanceIndex ~= stanceIndex
     cachedFormData.currentStanceIndex = stanceIndex
-    cachedFormData.currentFormName = formName
-    cachedFormData.availableForms = availableForms
     cachedFormData.lastUpdate = currentTime
+
+    if formListStale or formChanged or numForms ~= listedForms
+       or (currentTime - lastFormListScan) >= FORM_LIST_TTL then
+        RefreshFormList(numForms, stanceIndex, currentTime)
+    end
     
     if formChanged or (currentTime - cachedFormData.lastFullScan) > 30 then
         BuildSpellToFormMapping()
@@ -161,6 +194,7 @@ end
 
 function FormCache.InvalidateCache()
     cachedFormData.lastUpdate = 0
+    formListStale = true
 end
 
 function FormCache.InvalidateSpellMapping()

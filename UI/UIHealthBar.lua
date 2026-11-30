@@ -599,9 +599,50 @@ function UIHealthBar.CreatePetHealthBar(addon)
     return frame
 end
 
+-- Same liveness the pet-heal cue uses: a dismissed-but-lingering pet (mounting)
+-- would otherwise show an empty bar for a beat.
+local function HasLivePet()
+    if BlizzardAPI and BlizzardAPI.HasActionablePet then
+        return BlizzardAPI.HasActionablePet()
+    end
+    return UnitExists("pet")
+end
+
+-- True while the bar is hidden for a pet unit that still exists (mounted, vehicle,
+-- lingering). Whether a pet event marks that state ending is unverified, so the
+-- periodic UpdatePet rechecks it instead of relying on one.
+local petHiddenWhileExists = false
+
+local function HidePetBarForNoPet()
+    petHealthBarFrame:Hide()
+    petHiddenWhileExists = UnitExists("pet") and true or false
+end
+
 -- Update pet health bar value on timer
 function UIHealthBar.UpdatePet(addon)
-    if not petHealthBarFrame or not petHealthBarFrame:IsVisible() then return end
+    if not petHealthBarFrame then return end
+    if petHiddenWhileExists then
+        local now = GetTime()
+        if now - lastPetUpdate < UPDATE_INTERVAL then return end
+        lastPetUpdate = now
+        if HasLivePet() then
+            local profile = addon and addon.db and addon.db.profile
+            local def = profile and profile.defensives
+            if def and def.detached and lastPetVisibleCount == 0 then
+                -- Detached with an empty cluster: the count keeps the bar hidden, and
+                -- its next resize shows it.
+                petHiddenWhileExists = false
+                return
+            end
+            -- What a pet event would do: show, refresh, and close the resource-bar gap.
+            UIHealthBar.UpdatePetVisibility(addon)
+            UIHealthBar.ReanchorPower(addon)
+        elseif not UnitExists("pet") then
+            petHiddenWhileExists = false
+        end
+        return
+    end
+    if not petHealthBarFrame:IsVisible() then return end
 
     local now = GetTime()
     if now - lastPetUpdate < UPDATE_INTERVAL then return end
@@ -650,20 +691,18 @@ end
 function UIHealthBar.UpdatePetVisibility(addon)
     if not petHealthBarFrame then return end
 
-    -- Same liveness the pet-heal cue uses: a dismissed-but-lingering pet (mounting)
-    -- would otherwise show an empty bar for a beat.
-    local BAPI = LibStub("JustAC-BlizzardAPI", true)
-    local exists = (BAPI and BAPI.HasActionablePet) and BAPI.HasActionablePet() or UnitExists("pet")
-    if exists then
+    if HasLivePet() then
+        petHiddenWhileExists = false
         petHealthBarFrame:Show()
         lastPetUpdate = 0  -- force fresh values now (pet just (re)summoned / shown)
         UIHealthBar.UpdatePet(addon)
     else
-        petHealthBarFrame:Hide()
+        HidePetBarForNoPet()
     end
 end
 
 function UIHealthBar.HidePet()
+    petHiddenWhileExists = false  -- hidden on purpose: UpdatePetVisibility decides the re-show
     if petHealthBarFrame then
         petHealthBarFrame:Hide()
     end
@@ -686,6 +725,8 @@ function UIHealthBar.ResizePetToCount(addon, visibleCount)
     lastPetVisibleCount = visibleCount
 
     ResizeBarToCount(addon, petHealthBarFrame, BAR_KINDS.pet, visibleCount)
+    -- The shared resizer ends in Show(); a pet bar with no pet behind it stays hidden.
+    if petHealthBarFrame:IsShown() and not HasLivePet() then HidePetBarForNoPet() end
 end
 
 function UIHealthBar.UpdatePetSize(addon)
@@ -704,6 +745,7 @@ function UIHealthBar.DestroyPet()
     end
     lastPetUpdate = 0
     lastPetVisibleCount = -1
+    petHiddenWhileExists = false
 end
 
 --------------------------------------------------------------------------------
@@ -961,13 +1003,14 @@ end
 --- points exist in Cat but not Boomkin, chi for Windwalker only, etc. No recreation.
 function UIHealthBar.RefreshSecondaryPowerVisibility(addon)
     if not secondaryPowerBarFrame then return end
-    local prev = secondarySegments
     RefreshSecondaryCache()
     if secondarySegments > 0 then
         -- Rebuild only when the count actually changed (form/spec swap, or a talent that
         -- raises the cap - e.g. a rogue trait taking combo points past 5). Keeps this
-        -- safe to call from high-frequency max-power events.
-        if secondarySegments ~= prev then
+        -- safe to call from high-frequency max-power events. Compared against the FRAME's
+        -- own count (as the overlay does): a recreated bar starts with no dividers while
+        -- the cached count is unchanged.
+        if secondaryPowerBarFrame.segmentCount ~= secondarySegments then
             RebuildSegments(secondaryPowerBarFrame, secondarySegments)
         end
         secondaryPowerBarFrame:Show()
@@ -1209,12 +1252,20 @@ local function ShouldShowTargetBar()
     return true
 end
 
+-- The game never frees a frame, and a dock flip rebuilds this bar (TargetFrameAnchor), so a
+-- retired bar is parked here and taken back by the next build on the same axis.
+local spareTargetBar
+
+local function ParkTargetBar()
+    if not targetHealthBarFrame then return end
+    targetHealthBarFrame:Hide()
+    if spareTargetBar and spareTargetBar ~= targetHealthBarFrame then spareTargetBar:SetParent(nil) end
+    spareTargetBar = targetHealthBarFrame
+    targetHealthBarFrame = nil
+end
+
 function UIHealthBar.CreateTargetHealthBar(addon)
-    if targetHealthBarFrame then
-        targetHealthBarFrame:Hide()
-        targetHealthBarFrame:SetParent(nil)
-        targetHealthBarFrame = nil
-    end
+    ParkTargetBar()
 
     if not addon or not addon.db or not addon.db.profile then return nil end
     local profile = addon.db.profile
@@ -1227,8 +1278,23 @@ function UIHealthBar.CreateTargetHealthBar(addon)
     if addon.targetframe_anchored then return nil end
     if not addon.mainFrame then return nil end
 
-    local frame = CreateFrame("Frame", nil, addon.mainFrame)
+    local frame = spareTargetBar
+    spareTargetBar = nil
+    if frame then
+        frame:SetParent(addon.mainFrame)
+        local sameAxis = PositionTargetBar(frame, addon.mainFrame, profile) == frame.barIsHorizontal
+        if sameAxis then
+            targetHealthBarFrame = frame
+            UIHealthBar.UpdateTargetVisibility(addon)
+            return frame
+        end
+        -- The gloss and bevel are built for one axis: an orientation change builds afresh.
+        frame:Hide()
+        frame:SetParent(nil)
+    end
+    frame = CreateFrame("Frame", nil, addon.mainFrame)
     local barIsHorizontal = PositionTargetBar(frame, addon.mainFrame, profile)
+    frame.barIsHorizontal = barIsHorizontal
 
     -- StatusBar (accepts secrets), shared dark background, red fill.
     local statusBar = CreateFrame("StatusBar", nil, frame)
@@ -1307,10 +1373,6 @@ function UIHealthBar.UpdateTargetSize(addon)
 end
 
 function UIHealthBar.DestroyTarget()
-    if targetHealthBarFrame then
-        targetHealthBarFrame:Hide()
-        targetHealthBarFrame:SetParent(nil)
-        targetHealthBarFrame = nil
-    end
+    ParkTargetBar()
     lastTargetUpdate = 0
 end

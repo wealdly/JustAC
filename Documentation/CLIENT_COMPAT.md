@@ -8,8 +8,8 @@ not the plan.
 ## Rules
 
 1. **One client predicate.** `SpellDB.IsForever()` (and `BlizzardAPI.IsForever()`, which
-   delegates). `BlizzardAPI.HasGamePick()` is the other gate: false where Assisted Combat is
-   absent (Forever). Nothing else tests the client.
+   delegates). `BlizzardAPI.HasGamePick()` is derived from it (`not IsForever()`): use it
+   where the question is whether Assisted Combat supplies a pick. Nothing else tests the client.
 2. **Gate where everything routes through.** A guard in the one function every consumer
    reaches (example: `RotationImport.RegisterForever`) beats a guard at each caller, and it
    survives regenerating the data.
@@ -25,7 +25,7 @@ not the plan.
    defaults, and check a shared id against the Forever data before relying on it.
 6. **Every leak is a test.** `tools/test_forever_defaults.py` loads the real SpellDB,
    RotationImport, Forever lists and Forever defaults as retail and asserts nothing Forever
-   registers there. `tools/test_forever_dots.py` checks the DoT tracker's retail half.
+   registers there. `tools/test_forever_dots.py` checks the DoT tracker on both clients.
 
 ## Current workflow
 
@@ -42,8 +42,7 @@ not the plan.
   capability module or client-specific TOC split.
 - Use the [two-client refresh workflow](DEV_TOOLING.md#two-client-update-check-and-refresh)
   for source/data checks and authorized deployment verification.
-- One shared `main` branch supports both clients. The branch review below is
-  historical, not a pending merge or a description of every current code path.
+- One shared `main` branch supports both clients.
 
 ## Forever rotation source review
 
@@ -64,7 +63,10 @@ effects, not only maximum damage. See
 [intentional downranking](FOREVER_ENGINE_DESIGN.md#intentional-downranking-future-requirement)
 before changing rank normalization or explicit player spell selection.
 
-## Review of 2026-10-07 (branch `forever` vs its base 4b0a2f1)
+## Historical: review of 2026-10-07 (branch `forever` vs its base 4b0a2f1)
+
+Kept for provenance. The `forever` branch has since merged into `main`; read current code,
+not this table, for present behavior.
 
 Fixed - retail behaviour that had changed by accident:
 

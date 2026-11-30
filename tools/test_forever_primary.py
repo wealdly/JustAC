@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-# Forever primary-pick handling: out-of-range Attack yields to the next pick.
+# Primary-pick handling: with no game pick (Forever) the list owns slot 1 and a pick is never
+# inserted; on Retail the game's pick leads, Attack included.
 #
 # Run: python tools/test_forever_primary.py
 from pathlib import Path
@@ -12,7 +13,8 @@ SRC = ROOT / "SpellQueue.lua"
 
 PRELUDE = r"""
 SpellQueue = {
-    LeadMode = function() return "game" end,
+    -- SpellQueue.LeadMode: no game pick (Forever) always means "mylist".
+    LeadMode = function() return forever and "mylist" or "game" end,
     IsCasterSuppressedPick = function() return false end,
     IsSpellBlacklisted = function() return false end,
 }
@@ -63,10 +65,10 @@ def main():
     )
 
     cases = [
-        (True, False, 403, 403, "Forever out-of-range Attack yields to Lightning Bolt"),
-        (True, True, 403, 6603, "Forever Attack stays in melee"),
-        (True, None, 403, 6603, "unknown range preserves Forever Attack"),
-        (False, False, 403, 6603, "Retail behavior stays unchanged"),
+        (True, False, 403, None, "Forever: the list owns slot 1, no pick is inserted"),
+        (True, True, 403, None, "Forever in melee: still no pick inserted"),
+        (False, False, 403, 6603, "Retail: the game's Attack pick leads"),
+        (False, True, 403, 6603, "Retail in melee: the game's Attack pick leads"),
     ]
     failures = []
     for forever, in_range, lookahead, expected, message in cases:

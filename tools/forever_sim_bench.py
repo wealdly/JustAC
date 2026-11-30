@@ -664,7 +664,8 @@ def calibration_factor(ratios, quantile):
 
 def recorded_kills(path):
     """Solo kills JustAC recorded in game (JustACGlobal.mobProfile): one dict per kill with the
-    creature's name, level range and kind, the player's level and the seconds it took."""
+    creature's name, level range and kind, the player's level and the seconds it took. A kill
+    that recorded the mob's own level when engaged (mlvl) uses that level alone."""
     text = open(path, encoding="utf-8", errors="replace").read()
     at = text.find('["mobProfile"] = {')
     if at < 0:
@@ -680,7 +681,11 @@ def recorded_kills(path):
             continue
         for kill in npc.get("kills") or []:
             if isinstance(kill, dict) and kill.get("group") is False and kill.get("d") and kill.get("plvl"):
-                out.append({"name": npc.get("name", "?"), "levels": list(range(int(npc["lvMin"]), int(npc.get("lvMax") or npc["lvMin"]) + 1)),
+                if isinstance(kill.get("mlvl"), (int, float)) and kill["mlvl"] > 0:
+                    levels = [int(kill["mlvl"])]
+                else:
+                    levels = list(range(int(npc["lvMin"]), int(npc.get("lvMax") or npc["lvMin"]) + 1))
+                out.append({"name": npc.get("name", "?"), "levels": levels,
                             "elite": SOLO_KINDS[kind], "plvl": int(kill["plvl"]), "seconds": float(kill["d"])})
     return out
 
@@ -874,7 +879,7 @@ def load_rotations(path=None):
 
 
 def dot_floor_pct():
-    """The runtime's rule: no new damage over time on a non-boss target below this health."""
+    """The runtime's rule: no new damage over time on a regular target below this health."""
     m = re.search(r"local DOT_MIN_TARGET_PCT = (\d+)", open(SPELL_QUEUE, encoding="utf-8").read())
     return int(m.group(1)) if m else None
 
@@ -930,6 +935,9 @@ def runtime_data():
         "stacks": dict((k, int(v)) for k, v in _lua_table(text, "STACKING_AURAS").items()),
         "threat": dict((k, v.strip('"')) for k, v in _lua_table(text, "THREAT_ROLES").items()),
         "burst": _class_lists(text, "BURST"),
+        # HoldAutomaticBurst's own test, from data: a buff on the caster (or pure pet buff) whose
+        # base cooldown is two minutes or more (the live client's IsSelfBuff is not available here).
+        "long_self_buffs": long_self_buffs(text),
         "tank_trees": _tree_sets(text, "FOREVER_TANK_TREES"),
         "early_armor_trees": _tree_spenders(text, "FOREVER_EARLY_ARMOR_TREES"),
         "dot_floor": constant("DOT_MIN_TARGET_PCT", 35),
@@ -955,6 +963,8 @@ class RuntimeRules:
         self.pack = pack
         # IsWorthwhileFight(b, true) without its age clause: a boss, an elite, a higher level.
         self.lasting = boss or elite or level_delta >= 1
+        # IsStackPayoffContext: an elite or a boss, grouped or solo.
+        self.stack_ok = boss or elite
         # IsWorthwhileFight(b) for a multi-minute self-buff: several enemies, a boss, an elite or
         # a regular target HIGHER_LEVEL_FIGHT levels above (--cooldown-gap tries another gap).
         # Time already spent on the target does not count.
@@ -971,8 +981,8 @@ class RuntimeRules:
         """IsStackPayoffContext: one stack becomes the full stack where stacks pay."""
         if (g.get("t") == "stack" and g.get("tgt") and g.get("id") == e["id"] and g.get("op") == "<"
                 and g.get("n") == 1 and not g.get("once") and e["id"] in self.d["delayed"]
-                and self.d["stacks"].get(e["id"], 0) > 1 and (self.lasting or GROUPED["on"])):
-            return dict(g, n=self.d["stacks"][e["id"]]), "stacked to %d on this target (runtime: grouped, elite or higher level)" % self.d["stacks"][e["id"]]
+                and self.d["stacks"].get(e["id"], 0) > 1 and self.stack_ok):
+            return dict(g, n=self.d["stacks"][e["id"]]), "stacked to %d on this target (runtime: elite or boss)" % self.d["stacks"][e["id"]]
         return g, None
 
     def hold(self, e):
@@ -984,6 +994,11 @@ class RuntimeRules:
             if self.worthwhile:
                 return None, "major cooldown allowed: an elite, several enemies or a much higher level"
             return Converter.const("false"), "major cooldown held: needs an elite, several enemies or a much higher level"
+        if sid in self.d.get("long_self_buffs", ()):
+            # Not in BURST, but the runtime's own test (a pure self-buff, cooldown of two minutes
+            # or more) may hold it too: whether the live client calls it a self-buff is unverified.
+            return None, ("not held here, but the runtime may hold it as a long self-buff (2 min or more; "
+                          "unverified whether the client calls it a pure self-buff)")
         if sid in self.d["area_dots"]:
             # Area damage over time waits on a dying last enemy: the damage over time line.
             if self.pack:
@@ -1012,6 +1027,8 @@ class RuntimeRules:
         """The dying-target and fast-fight rules for a new damage over time: (condition, note)."""
         if self.pack:
             return value, "dying-target rules not modelled in a fixed pull (targets do not die)"
+        if self.d.get("dot_floor_off"):
+            return value, "no dying-target or fast-fight floor (--no-dot-floor)"
         share = self.d["frontal"].get(g.get("id"))
         floor, fast = self.d["dot_floor"], self.d["fast_floor"]
         parts, said = [value], []
@@ -1020,8 +1037,9 @@ class RuntimeRules:
             parts.append({"cmp": {"op": OPS[">="], "lhs": {"currentTime": {}},
                                   "rhs": {"const": {"val": "%gs" % seconds}}}})
             said.append("short group fight: not for the first %d s" % seconds)
-        if self.boss:
-            said.append("a boss: no dying-target floor")
+        if self.stack_ok:
+            # DotWontStart: an elite or a boss (IsStackPayoffContext, IsTargetBoss) has no floor.
+            said.append("an elite or a boss: no dying-target floor")
         elif share is None:
             parts.append(conv.health_fraction(">=", floor))
             said.append("not below %d%% health" % floor)
@@ -1039,7 +1057,7 @@ class RuntimeRules:
             parts.append({"or": {"vals": [conv.health_fraction(">=", fast), late]}})
             said.append("fast fight: not below %d%% for the first %g s (approximates first application only)" % (fast, until))
         if len(parts) == 1:
-            return value, "mostly its hit: no health rule"
+            return value, "; ".join(said) if said else "mostly its hit: no health rule"
         return {"and": {"vals": parts}}, "; ".join(said)
 
 
@@ -1398,6 +1416,23 @@ class IdMap:
 # Gate -> simulator condition
 # ---------------------------------------------------------------------------------------
 EXACT, APPROX, LOST = "exact", "approximated", "not expressible"
+BLOCKED_THRESHOLDS = None   # --blocked-thresholds mode (Converter.blocked_threshold), or None
+BLOCKED_AURAS = None        # --blocked-auras mode: "open" or "absent", or None
+# Where each resource rests when it cannot be read: the shipped rule, mirrored from SpellQueue.lua.
+RESTS_BELOW = {"health": False, "mana": False, "rage": True}
+# --placement: where entries the Forever queue cannot time go. queue (default) = as the queue places
+# them with no button glow: delegated entries and entries waiting on a proc window the list never
+# casts sort after every timeable entry (SpellQueue leadBarred), the proc condition read as no
+# opinion; glow = proc-window entries lead while the proc is up (the button glows); list = as written.
+PLACEMENT = "queue"
+# --clock: when the pull's fight clock starts (simulator WOWSIM_PULL_CLOCK): "land" at the first
+# landed effect (a cast opener costs no time), "cast" at the start of the first harmful cast.
+PULL_CLOCK = {"at": "land"}
+# --player-stacks: exact (read the simulator's stacks) or unreadable (Forever in combat: a player
+# stack condition is no opinion, a required one is not met, as GateVerdict reads an unknown stack).
+PLAYER_STACKS = "exact"
+# The "out of mana for every listed spell" proxy (`starved`): mana below this share of the bar.
+STARVED_MANA_PCT = 0.06
 # The game's totem slots -> the simulator's totem types.
 TOTEM_SLOTS = {1: "Fire", 2: "Earth", 3: "Water", 4: "Air"}
 
@@ -1443,11 +1478,58 @@ class Converter:
         # Fight sized by health, one target: remaining fraction of the fight IS the health fraction.
         return {"cmp": {"op": OPS[op], "lhs": {"remainingTimePercent": {}}, "rhs": {"const": {"val": "%g" % (pct / 100.0)}}}}
 
+    def arrival(self):
+        """Seconds until the target reaches a character standing off under the pull model, or
+        None when it starts in melee, never walks in, or the pull model is off."""
+        distance = self.engagement.get("distance")
+        if not (PULL_MODEL["on"] and distance and distance > MELEE_YARDS and self.engagement["target_attacks_player"]):
+            return None
+        return distance / APPROACH_YARDS_PER_SECOND
+
+    @staticmethod
+    def after(seconds):
+        return {"cmp": {"op": OPS[">="], "lhs": {"currentTime": {}}, "rhs": {"const": {"val": "%gs" % seconds}}}}
+
+    def blocked_threshold(self, t, g):
+        """What-if (--blocked-thresholds): the engine's threshold technique is blocked, so health,
+        power and execute gates never read. open = they never block (the old runtime rule);
+        closed = never met; full = health and power read full; manarage = each resource read
+        where it rests, the shipped rule (SpellQueue.lua RESTS_BELOW). The target's health keeps
+        no opinion except under closed."""
+        mode = BLOCKED_THRESHOLDS
+        self.note(APPROX, "%s gate forced %s (--blocked-thresholds)" % (t, mode))
+        if g.get("required"):
+            return self.const("false")   # GateVerdict: an unreadable required gate is not met
+        if mode in ("open", "closed"):
+            return self.const("true" if mode == "open" else "false")
+        if t == "execute":
+            return self.const("true")
+        below = False if mode == "full" else RESTS_BELOW.get("health" if t == "health" else g.get("res"))
+        if below is None:
+            return self.const("true")
+        want_below = g.get("op") in ("<", "<=")
+        if g.get("deficit"):
+            want_below = not want_below
+        holds = g.get("op") in ("<", "<=", ">", ">=") and below == want_below
+        return self.const("true" if holds else "false")
+
     def gate(self, g):
         t = g.get("t")
+        if BLOCKED_THRESHOLDS and t in ("execute", "health", "power"):
+            return self.blocked_threshold(t, g)
         if t in ("any", "all"):
             vals = [self.gate(m) for m in g.get("g", [])]
             return {"or" if t == "any" else "and": {"vals": vals}}
+        if t == "buff" and BLOCKED_AURAS and g["id"] not in getattr(self, "list_ids", ()):
+            # What-if: the Cooldown Manager is blocked, so a buff the player never casts (a proc)
+            # has no cast to time it from: no opinion either way. Own buffs keep their cast timer,
+            # which the simulator's exact aura already stands for.
+            if BLOCKED_AURAS == "absent":
+                # A proc rests absent: "during X" does not hold, "not during X" does.
+                self.note(APPROX, "buff %d not cast by the list: read as absent (--blocked-auras)" % g["id"])
+                return self.const("true" if g.get("neg") else "false")
+            self.note(APPROX, "buff %d not cast by the list: no opinion (--blocked-auras)" % g["id"])
+            return self.const("true")
         if t == "buff":
             aid, _, warn = self.ids.aura(g["id"])
             if warn:
@@ -1503,6 +1585,10 @@ class Converter:
             else:
                 self.note(EXACT, "debuff %d %s on the target" % (aid, "absent" if want_absent else "present"))
             return value
+        if t == "stack" and PLAYER_STACKS == "unreadable" and not g.get("tgt"):
+            self.note(APPROX, "player stacks of %d unreadable (--player-stacks): %s"
+                      % (g["id"], "required, not met" if g.get("required") else "no opinion"))
+            return self.const("false" if g.get("required") else "true")
         if t == "stack":
             aid, _, warn = self.ids.aura(g["id"])
             if warn:
@@ -1572,11 +1658,27 @@ class Converter:
         if t == "near":
             distance = self.engagement.get("distance")
             near = distance is None or distance <= (g.get("n") or 0)
-            self.note(APPROX, "target within %s yards: constant %s (the character stands %s)"
-                      % (g.get("n"), str(near).lower(), "in melee range" if distance is None else "%g yards away" % distance))
+            arrives = self.arrival()
+            if not near and arrives is not None:
+                # Under the pull model the target walks up to the character: within reach once there.
+                self.note(APPROX, "target %s %s yards: from %.1f s, when the target arrives (pull model)"
+                          % ("beyond" if g.get("neg") else "within", g.get("n"), arrives))
+                return self.neg(self.after(arrives), g.get("neg"))
+            if g.get("neg"):
+                near = not near
+            self.note(APPROX, "target %s %s yards: constant %s (the character stands %s)"
+                      % ("beyond" if g.get("neg") else "within", g.get("n"), str(near).lower(),
+                         "in melee range" if distance is None else "%g yards away" % distance))
             return self.const("true" if near else "false")
+        if t == "flee":
+            self.note(APPROX, "an enemy near you fleeing: constant false (the simulator's enemies never flee)")
+            return self.const("false")
         if t == "hit":
             hit = self.engagement["target_attacks_player"]
+            arrives = self.arrival()
+            if hit and arrives is not None:
+                self.note(APPROX, "being hit: from %.1f s, when the target arrives (pull model)" % arrives)
+                return self.after(arrives)
             self.note(APPROX, "being hit: constant %s for the %s engagement" % (str(hit).lower(), self.engagement_name))
             return self.const("true" if hit else "false")
         if t == "totem" and g.get("slot") in TOTEM_SLOTS:
@@ -1588,8 +1690,10 @@ class Converter:
             self.note(EXACT, "unconfirmed gate: false, as at runtime")
             return self.const("false")
         if t == "starved":
-            self.note(APPROX, "mana-starved gate: read as false (the runtime derives it from what is affordable; no simulator value matches)")
-            return self.const("false")
+            # The runtime: no listed mana spell is affordable (IsSpellUsable). Stood in for by mana
+            # below a small share of the bar, which is about the cheapest listed spell's cost.
+            self.note(APPROX, "mana-starved gate: mana below %d%% of the bar" % round(STARVED_MANA_PCT * 100))
+            return self.cmp({"currentManaPercent": {}}, "<", STARVED_MANA_PCT)
         if t == "stealth" and self.ids.cfg.get("stealth"):
             self.note(EXACT, "stealthed: the fight opens from Stealth (cast before the pull in every arm)")
             return {"auraIsActive": {"auraId": {"spellId": self.ids.cfg["stealth"]["aura"]}}}
@@ -1598,9 +1702,33 @@ class Converter:
                   % json.dumps(g, separators=(",", ":")))
         return self.const("true")
 
+    def proc_window(self, e):
+        """The entry's top-level positive buff conditions on auras the list never casts (procs),
+        which the queue cannot time without the Cooldown Manager."""
+        return [g for g in (e.get("gates") or []) if g.get("t") == "buff" and not g.get("neg")
+                and g.get("id") not in self.list_ids]
+
+    def place(self, entries):
+        """--placement: the queue's order for entries it cannot time (see PLACEMENT)."""
+        if PLACEMENT == "list":
+            return entries
+        timed, barred, front = [], [], []
+        for e in entries:
+            window = self.proc_window(e)
+            if PLACEMENT == "glow" and window:
+                front.append(dict(e, placed="glow"))
+            elif PLACEMENT == "queue" and (e.get("delegated") or window):
+                kept = [g for g in (e.get("gates") or []) if g not in window]
+                barred.append(dict(e, gates=kept, placed="barred"))
+            else:
+                timed.append(e)
+        return front + timed + barred
+
     def convert(self, entries):
         """List entries -> simulator priorityList. Every entry and gate is reported."""
         out = []
+        self.list_ids = {e["id"] for e in entries}
+        entries = self.place(entries)
         # Next-swing attacks (a tagged queue action: Heroic Strike, Cleave, Maul). The queue never
         # displaces one already queued by another (SpellQueue: a queued next-swing attack is never
         # displaced); the simulator replaces it, so each waits while another is queued (its queue
@@ -1622,7 +1750,13 @@ class Converter:
                 ref["tag"] = rec["tag"]
             self.note(EXACT, "cast -> simulator action %d%s [%s]" % (rec["id"], " tag %d" % rec["tag"] if rec.get("tag") else "",
                                                                      self.ids.notes.get(jid, "")))
-            if e.get("delegated"):
+            if e.get("placed") == "barred":
+                self.note(APPROX, "queue placement: %s, so it waits behind every entry the queue can time "
+                                  "(no button glow assumed; --placement glow or list for the other readings)"
+                          % ("delegated" if e.get("delegated") else "its proc window cannot be read"))
+            elif e.get("placed") == "glow":
+                self.note(APPROX, "glow placement: leads while its proc is up (the button glows)")
+            elif e.get("delegated"):
                 self.note(APPROX, "delegated entry: its source condition was given up at generation, so it is cast whenever "
                                   "ready at this position")
             gates = list(e.get("gates") or [])
@@ -2337,6 +2471,57 @@ PREPULL = {4: [(1784, -1.0)], 5: [(17, -1.5)]}
 ONCE_PER_RUN_MS = 600000
 
 
+def long_self_buffs(defaults_text):
+    """Rank-1 and every-rank ids of a buff on the caster or a pure pet buff (Defaults.lua
+    SELF_AURA_SECONDS, PET_AURAS) with a base cooldown of 120 s or more (client SpellCooldowns)."""
+    auras = set(_lua_table(defaults_text, "SELF_AURA_SECONDS")) | set(_lua_table(defaults_text, "PET_AURAS"))
+    out = set()
+    for r in client_rows("SpellCooldowns"):
+        try:
+            ms = max(int(r.get("RecoveryTime") or 0), int(r.get("CategoryRecoveryTime") or 0))
+        except ValueError:
+            continue
+        if ms >= 120000 and r["SpellID"].isdigit() and r.get("DifficultyID", "0") == "0" \
+                and int(r["SpellID"]) in auras:
+            out.add(int(r["SpellID"]))
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def drink_mana_per_second():
+    """Required level -> the best drink's mana per second at or below it, from the client data:
+    an item whose use spell is named Drink carries a power-regeneration aura (85) whose base points
+    are mana per 5 seconds (Refreshing Spring Water: 42, which is 151 mana over 18 s)."""
+    names = {r["ID"]: r["Name_lang"] for r in client_rows("SpellName")}
+    regen = {}
+    for r in client_rows("SpellEffect"):
+        if names.get(r["SpellID"]) == "Drink" and r.get("EffectAura") == "85":
+            regen[r["SpellID"]] = max(regen.get(r["SpellID"], 0.0), float(r.get("EffectBasePoints") or r.get("EffectBasePointsF") or 0) / 5)
+    effect_spell = {r["ID"]: r["SpellID"] for r in client_rows("ItemEffect")}
+    # A drink is usable from its required level, or from its item level less ten where the client
+    # leaves the requirement at 1 (Morning Glory Dew 287964: item level 55); deprecated items are out.
+    item_level = {r["ID"]: max(int(r.get("RequiredLevel") or 0), int(r.get("ItemLevel") or 0) - 10)
+                  for r in client_rows("ItemSparse") if not r.get("Display_lang", "").startswith("Deprecated")}
+    best = {}
+    for r in client_rows("ItemXItemEffect"):
+        mps = regen.get(effect_spell.get(r["ItemEffectID"]))
+        req = item_level.get(r["ItemID"])
+        if mps and req is not None:
+            best[req] = max(best.get(req, 0.0), mps)
+    return best
+
+
+def sustained_seconds(kill, mana, level):
+    """Kill time plus the drinking it takes to win back the mana spent, at the best drink a
+    player of this level can use; None when no mana was spent or no drink is known."""
+    if not mana:
+        return None
+    rates = [mps for req, mps in drink_mana_per_second().items() if req <= level]
+    if not rates:
+        return None
+    return kill + mana / max(rates)
+
+
 def once_per_run_ids():
     """Client spell ids (every rank) whose cooldown is ONCE_PER_RUN_MS or longer."""
     out = set()
@@ -2398,7 +2583,8 @@ def run_cli(cli, request, keep, label):
         proc = subprocess.run([cli, "sim", "--infile", infile, "--outfile", outfile], capture_output=True, text=True,
                               timeout=RUN_TIMEOUT["seconds"],
                               env=dict(os.environ, GOMAXPROCS=str(SIM_THREADS["n"]),
-                                       WOWSIM_PULL_MODEL="1" if PULL_MODEL["on"] else "0"), **low_priority_args())
+                                       WOWSIM_PULL_MODEL="1" if PULL_MODEL["on"] else "0",
+                                       WOWSIM_PULL_CLOCK=PULL_CLOCK["at"]), **low_priority_args())
     except subprocess.TimeoutExpired:
         return None, "the simulator did not finish within %d s (a rotation that never advances time)" % RUN_TIMEOUT["seconds"]
     if proc.returncode != 0 or not os.path.exists(outfile):
@@ -2678,6 +2864,24 @@ def main():
     ap.add_argument("--no-runtime-rules", action="store_true",
                     help="run the lists alone, without the queue's rules outside them (stacking, slow-payoff hold, "
                          "dying-target and fast-fight DoT rules)")
+    ap.add_argument("--blocked-thresholds", choices=("open", "closed", "full", "manarage"),
+                    help="what-if: health, power and execute gates cannot be read; open = they never "
+                         "block (the old rule), closed = not met, full = health and power read full, "
+                         "manarage = each resource where it rests (the shipped rule)")
+    ap.add_argument("--placement", choices=("queue", "glow", "list"), default="queue",
+                    help="entries the Forever queue cannot time (delegated, or waiting on a proc window "
+                         "the list never casts): queue = behind every timeable entry, as the queue places "
+                         "them with no button glow (default); glow = proc entries lead while the proc is up; "
+                         "list = as written")
+    ap.add_argument("--clock", choices=("land", "cast"), default="land",
+                    help="start the pull's fight clock at the first landed effect (default) or at the start "
+                         "of the first harmful cast, which charges a cast-time opener its cast")
+    ap.add_argument("--player-stacks", choices=("exact", "unreadable"), default="exact",
+                    help="player stack conditions: exact, or unreadable as in combat on Forever "
+                         "(no opinion; a required one is not met)")
+    ap.add_argument("--blocked-auras", choices=("open", "absent"),
+                    help="what-if: the Cooldown Manager is blocked, so buffs the list never casts (procs) "
+                         "cannot be read: open = no opinion, absent = read as not up")
     ap.add_argument("--no-weapon-rule", action="store_true",
                     help="press a caster's list as written, instead of leaving a cast-time spell to the wand where "
                          "the queue would (its weapon stage)")
@@ -2716,6 +2920,13 @@ def main():
     ap.add_argument("--keep", help="folder for the request and result JSON of every run")
     ap.add_argument("--out", help="write the report (Markdown) here as well as to stdout")
     args = ap.parse_args()
+    global BLOCKED_THRESHOLDS
+    BLOCKED_THRESHOLDS = args.blocked_thresholds
+    global BLOCKED_AURAS, PLACEMENT, PLAYER_STACKS
+    BLOCKED_AURAS = args.blocked_auras
+    PLACEMENT = args.placement
+    PLAYER_STACKS = args.player_stacks
+    PULL_CLOCK["at"] = args.clock
 
     cls, cfg = args.cls, CLASSES[args.cls]
     if args.tree not in cfg["trees"]:
@@ -2785,8 +2996,10 @@ def main():
         if other not in lists:
             raise SystemExit("--other-lists %r: no such tree for %s" % (other, cls))
         other_arms.append(("list-" + other, lists[other][args.context], None))
-    floor = None if args.no_dot_floor else dot_floor_pct()
-    data = None if args.no_runtime_rules or args.no_dot_floor else runtime_data()
+    floor = None if args.no_dot_floor or args.no_runtime_rules else dot_floor_pct()
+    data = None if args.no_runtime_rules else runtime_data()
+    if data is not None and args.no_dot_floor:
+        data["dot_floor_off"] = True
     GROUP["tank"] = args.group and args.tree in _tree_sets(open(DEFAULTS_LUA, encoding="utf-8").read(),
                                                             "FOREVER_TANK_TREES").get(cls, set())
 
@@ -2939,11 +3152,11 @@ def main():
     if data is None:
         say("- Runtime rules: off; the lists run alone.")
     else:
-        say("- Runtime rules (SpellQueue.lua) applied per scenario: stacking to the full stack on an elite or higher-level "
+        say("- Runtime rules (SpellQueue.lua) applied per scenario: stacking to the full stack on an elite or boss "
             "target, the slow-payoff hold, the major-cooldown hold (the class's burst cooldowns wait for an elite, "
             "several enemies or a target three or more levels above, however long the fight lasts; slow payoffs wait "
             "%d s) and the dying-target and fast-fight rules for new damage "
-            "over time. Not modelled: the weapon filler comparison, the pushback response, On the Move, the rest of the "
+            "over time. Not modelled: the weapon filler comparison, On the Move, the rest of the "
             "spellbook pool (learned abilities no list names) and every group rule (the bench fights alone)."
             % data["long_fight"])
     say("- Every fight starts with every cooldown ready, in every arm. The presets press theirs at once on any target; "
@@ -3095,8 +3308,8 @@ def main():
                 % ("; ".join(rule_notes) or "every weighed cast beats the wand"))
         say("")
         say("| Gear | Scenario | Target health | Arm | Kill time s (95% CI) | DPS (95% CI) | Damage taken per fight | "
-            "vs sim preset, % (95% CI) | Threat per second |")
-        say("|---|---|---|---|---|---|---|---|---|")
+            "vs sim preset, % (95% CI) | Threat per second | Sustained s (kill + drinking) |")
+        say("|---|---|---|---|---|---|---|---|---|---|")
         cast_tables, clocks, drift = [], set(), []
         speed = ASSUMPTIONS["target_swing_speed"]
         health_mults = [float(x) for x in args.health_mults.split(",")] if args.health_mults else None
@@ -3165,8 +3378,16 @@ def main():
                     pairs = [100 * (a[measure] - b[measure]) / b[measure] for a, b in zip(got[name], got["sim"])]
                     rel = "%+.1f [%+.1f, %+.1f]" % mean_ci(pairs)
                 tps = sum(r.get("tps", float("nan")) for r in got[name]) / len(got[name])
-                say("| %s | %s | %d | %s | %s | %.1f [%.1f, %.1f] | %.0f | %s | %.1f |"
-                    % ((label, sc["name"], health, name, kill) + dps + (taken, rel, tps)))
+                # F6 (2026-11-27 review): every fight starts at full mana, so charge the mana spent
+                # as the drinking that wins it back (no out-of-combat regen counted).
+                sustained = ""
+                if not pack:
+                    mean_kill = sum(r["kill"] for r in got[name]) / len(got[name])
+                    mean_mana = sum(r["mana"] for r in got[name]) / len(got[name])
+                    value = sustained_seconds(mean_kill, mean_mana, level)
+                    sustained = "%.1f" % value if value is not None else ""
+                say("| %s | %s | %d | %s | %s | %.1f [%.1f, %.1f] | %.0f | %s | %.1f | %s |"
+                    % ((label, sc["name"], health, name, kill) + dps + (taken, rel, tps, sustained)))
             cast_tables.append((sc["name"], dict((k, {"casts": merge_casts(v), "mana": sum(r["mana"] for r in v) / len(v)})
                                                  for k, v in got.items())))
         say("")
@@ -3184,6 +3405,16 @@ def main():
         clocks.clear()
         del drift[:]
         say("")
+        # What every row assumes, so a reader does not take the sizes further than they go
+        # (adversarial review 2026-11-27, findings F6, F7, F11, F14).
+        say("Read with care: every fight starts at full mana with every cooldown ready, so mana is "
+            "not charged (see damage per mana below) and cooldown gains are per fight when ready, an "
+            "upper bound on chained or dungeon pulls. Target health is ExpectedStat unless --calibrate "
+            "is given; recorded solo kills (levels 9 to 19) ran shorter, most of all against lower-level "
+            "targets, which favours damage over time here. The simulator's presets press every major "
+            "cooldown under ten minutes on any target and some read the fight's remaining time, so "
+            "'vs sim preset' favours the presets.")
+        say("")
         say("Casts per fight (damage per fight in brackets), by simulator action id:")
         say("")
         for name, got in cast_tables:
@@ -3192,7 +3423,10 @@ def main():
                 parts = ["%s x%.2f (%.0f)" % (k, c, d) for k, (c, d) in sorted(got[arm]["casts"].items(), key=lambda kv: -kv[1][1])
                          # The simulator counts no casts for some spells (Execute) though they land: damage shows them.
                          if c > 0.005 or d > 0.5]
-                spent = "; mana spent per fight %.0f" % got[arm]["mana"] if got[arm]["mana"] else ""
+                spent = ""
+                if got[arm]["mana"]:
+                    dealt = sum(d for _, d in got[arm]["casts"].values())
+                    spent = "; mana spent per fight %.0f, damage per mana %.2f" % (got[arm]["mana"], dealt / got[arm]["mana"])
                 say("  - %s: %s%s" % (arm, ", ".join(parts), spent))
         say("")
 

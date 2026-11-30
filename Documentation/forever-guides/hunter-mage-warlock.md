@@ -61,6 +61,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - 2-7 targets: Multi-Shot and Explosive Trap on cooldown, hawks, Arcane Shot as above, Volley. 8+: Explosive Trap, Volley, Multi-Shot while moving.
 - Leveling (Icy Veins beast mastery leveling guide, updated 2026-11-16, read 2026-11-24 in a browser): Hunter's Mark before combat, pet attacks first, Serpent Sting, Summon Hawk on cooldown (two hawks), Aimed Shot on cooldown, Auto Shot; Arcane Shot only when mana is capped; Bestial Wrath and Rapid Fire saved for elites.
 - JustAC (2026-11-24): no change. Simulated at 10 to 50 with a cat: Arcane Shot held to 80% mana up to 13% slower (elites at 20 and 30); Summon Hawk before Serpent Sting within 2%.
+- JustAC (2026-11-26): Bestial Wrath joins the list after the Serpent Sting and Auto Shot opener. It is held for worthwhile fights like every long cooldown (an elite, a boss, a pack, a target three or more levels above); its buff is on the pet, so the hold now covers pet buffs too. Simulated at 40 and 60, average and behind gear: no change on ordinary targets, 5 to 8% faster on solo elites, 2 to 11% on dungeon elites and bosses. Not checked in game.
 
 **Sources**
 
@@ -133,7 +134,8 @@ section). Bear pet Swipe for pet AoE threat (IV).
 **Defensives**: Feign Death (threat reset; pet still gets attacked) - MGG lists
 it at level 30. Disengage (threat drop). Concussive Shot / Wing Clip to kite;
 Freezing Trap on one of two attackers; Frost Trap slow. Intimidation (pet stun,
-level 30 talent). Health potions/bandages.
+level 30 talent). Health potions/bandages. Aspect of the Monkey dodge doubled (noted
+2026-10-07, source not recorded).
 
 **Forever-specific changes**
 - **Summon Hawk** (BM talent, level 25 per IV and MGG): summons a hawk for
@@ -143,8 +145,13 @@ level 30 talent). Health potions/bandages.
   (IV overview). Intended 0.5 s pre-shot cast (blue post, see top).
 - **Aimed Shot is baseline** (learned level 20 per MGG/IV) and **shares its
   cooldown with Multi-Shot** (IV overview; WGG gives 6 s shared cd).
-- Traps usable in combat.
+- Traps usable in combat (30 s cooldown; Frost and Fire traps separate).
 - Aspect of the Beast now grants melee attack power.
+- Official (Blizzard deep dive 2026-09-30; dev notes 2026-10-01): Arcane Shot does not
+  share Aimed Shot's cooldown; Disengage threat drop doubled; Scorpid Sting reduces hit;
+  every pet learns Bite or Claw; Aggressive pet mode restored (Oct 1). BM: Summon Hawk is
+  the 16-pt talent (instant damage, then the hawk attacks for 18 s); Intimidation gives the
+  pet 100% crit.
 - New/changed BM talents: Deadly Aspects (Hawk-aspect haste proc), Focused Fire
   (+dmg while pet is out), Pathfinding, Improved Revive Pet, Bestial Swiftness.
 - Trainer milestones (MOB): 10 Tame Beast, 18 Multi-Shot, 26 Rapid Fire.
@@ -219,8 +226,10 @@ disorient), Concussive Shot, Wing Clip, Freezing/Frost Trap.
   **cooldown**; IV overview and WGG say a **4 s cast time**, WGG adds a 15 s
   cooldown and 8-35 yd range; kami-labs (pre-beta) describes +160 ranged damage
   and +10 yd range on the next 3 shots. Not usable at 30 without Legacy points
-  per IV (needs deep MM).
-- **Lone Wolf** (early MM talent): +20% damage with no pet.
+  per IV (needs deep MM). Blizzard deep dive (2026-09-30): 31-pt, 4 s cast, 15 s
+  cooldown, 45 yd.
+- **Lone Wolf** (11-pt MM talent): +20% damage with no pet. Trueshot Aura is the
+  21-pt talent (deep dive).
 - **Rapid Killing**: Rapid Fire cd -1 min; a kill under your Serpent Sting
   grants +10% damage on the next shot within 20 s (MOB overview).
 - **Rapid Recuperation**: Serpent Sting hits and consuming Rapid Killing grant
@@ -241,13 +250,14 @@ Rapid Killing proc window handling not in any priority list.
 
 ### Launch rotation (Icy Veins, added 2026-11-06)
 
-Source: https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-rotation-cooldowns-abilities (read 2026-11-16).
+Source: https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-rotation-cooldowns-abilities (read 2026-11-16; rechecked 2026-11-26 after its 2026-11-20 post-launch update: ranged, multi-target and melee rotations unchanged).
 Paraphrased priority; the beta-era notes below are historical.
 
 - Ranged: Hunter's Mark, Serpent Sting (do not reapply early), Aimed Shot and Arcane Shot on cooldown; multi-target Multi-Shot, Explosive Trap, Volley.
 - Melee: Hunter's Mark, pre-cast Aimed Shot before running in, Serpent Sting on the way, Immolation Trap once in melee and on cooldown, Summon Hawk keeping two, then Raptor Strike, Mongoose Bite and Strider Kick on cooldown.
 - Leveling (Icy Veins survival leveling guide, updated 2026-11-20, read 2026-11-24 in a browser): Hunter's Mark before combat, pet in, Serpent Sting, Arcane Shot, then Raptor Strike and Mongoose Bite in melee, Strider Kick and back to range for Arcane Shot.
 - JustAC (2026-11-24): no change. The weave between range and melee is positioning, which stays with the player; the list already leads with the ranged shots out of melee and the melee attacks in range. The simulator's Survival fight is melee only, so it cannot judge the weave.
+- JustAC (2026-11-26): Rapid Fire joins the list after the Serpent Sting and Auto Shot opener, held for worthwhile fights like every long cooldown (Forever's Rapid Fire also speeds melee). Simulated at 40 and 60: no change on ordinary targets, 1 to 9% faster on elites and dungeon fights; one case (level 60, behind gear, solo elite) 1.1% slower. Not checked in game.
 
 **Sources**
 
@@ -299,7 +309,9 @@ Survival Tactics (+hit on traps and Feign Death); Survivalist's Discipline
 **Forever-specific changes**
 - Survival is now a **melee spec**; Classic-style melee weaving removed
   (IV: you specialise into ranged or melee).
-- **Strider Kick** (level 30 talent per IV): 100% weapon damage melee kick.
+- **Strider Kick** (level 30 talent per IV): 100% weapon damage melee kick. Deep dive
+  (2026-09-30): 21-pt talent, +30% run speed for 3 s. Counterattack is the 16-pt talent;
+  Lacerating Strikes is the 31-pt capstone and can crit. Deflection parry lowered (Oct 1).
 - **Expose Prey**: attacks on a Hunter's Marked target have a chance to make
   Mongoose Bite usable for 5 s (no dodge needed).
 - **Lacerating Strikes**: Mongoose Bite applies a 21 s bleed (40% of the hit).
@@ -325,6 +337,7 @@ Paraphrased priority; the beta-era notes below are historical.
 
 - Arcane Fire single target: open with Pyroblast; Pyroblast at 3 Heating Up, Fire Blast on cooldown until then, Arcane Wrath on cooldown, Arcane Missiles with Missile Barrage, Arcane Blast filler.
 - AoE: open with Flamestrike, Blink in, Arcane Explosion on cooldown, Presence of Mind Flamestrike when the first one ends, then Arcane Explosion.
+- JustAC (2026-11-26): Arcane Power joins the list first, held for worthwhile fights like every long cooldown. Simulated at 40 and 60: no change on ordinary targets, 7 to 8% faster on a level 60 solo elite, 3 to 19% on dungeon elites and bosses. Not checked in game.
 
 **Sources**
 
@@ -390,6 +403,7 @@ Ward vs casters; Improved Channeling (pushback protection); Polymorph; Countersp
   Arcane; Arcane Impact = +crit to all Arcane; Arcane Focus = +5% hit; Arcane
   Geometry +6 yd range; Arcane Shielding (Mana Shield efficiency, Mage Armor resist).
 - Spec is non-functional before 25 (MOB: level as Frost and respec).
+- Arcane Intellect lasts 60 min; Teleport: Dalaran at 50 (kami-labs, 2026-09-26).
 
 **Gaps**: no source gives a tested mana-threshold rule for when to stop
 blasting; Evocation/gem timing only in general terms; Arcane Power at 30 not
@@ -462,7 +476,10 @@ pushback and add range (IV).
 **Forever-specific changes**
 - **Hot Streak** (1-pt talent, available by 30): non-periodic crits from
   Fireball, Frostfire Bolt, Fire Blast, Scorch give a stack (15 s, max 3); each
-  stack -25% Pyroblast cast time; consumed by Pyroblast.
+  stack -25% Pyroblast cast time; consumed by Pyroblast. Renamed **Heating Up** on
+  Oct 1, buff 20 s (dev notes).
+- Combustion has 3 charges (4 earlier in beta, back to 3 on Oct 1); Ignite no longer
+  double-dips (kami-labs 2026-09-26, dev notes; Med).
 - **Wake of Fire** (first-row talent, from 10): Fire Blast cd -2 s; killing a
   non-trivial mob gives the next Fire Blast +50% crit (IV) / +25% (MOB) - feeds
   Hot Streak.
@@ -557,7 +574,8 @@ Ice Block is reachable by 30 in MOB builds.
   IV spec guide = consumed by any spell cast.
 - **Frostbite**: chance to freeze from chill (Frostbolt hit); Ice Lance window.
 - **Shatter**: +50% crit vs frozen at 3 points, no longer needs Improved Frost Nova.
-- **Winter's Chill**: now only buffs Frostbolt and Ice Lance.
+- **Winter's Chill**: now only buffs Frostbolt and Ice Lance; never resisted (Oct 1).
+- **Ice Block**: 5 min cooldown, reset by Cold Snap (kami-labs 2026-09-26).
 - **Improved Blizzard** slow reduced (45-40%, 1.5 s); overall Frost slows nerfed.
 - **Elemental Precision**: +5% hit (Fire/Frost), 5 ranks.
 - **Frostfire Bolt** baseline at 40 (see Fire).
@@ -565,6 +583,8 @@ Ice Block is reachable by 30 in MOB builds.
 **Gaps**: Fingers of Frost charge count and chance conflict; nothing tested at
 60 on bosses where freezes break immediately (IV warns freeze is unreliable
 in groups).
+
+- **Default queue (2026-11-29):** Fireball follows Frostbolt in the Frost list, offered only until Frostbolt is learned at 4. Frost is also the list with no talent points, it named nothing a level 1 to 3 mage knows, and the lists are closed, so those levels were offered only Attack. Found by reading the code and running `RotationImport.lua` against the generated data; not checked in game. It is a general rule in the generator (core rule 11, `early_level_fallback`), not a Mage entry, and `tools/test_closed_lists.py` now checks every tree at every level. Leveling guides: Icy Veins has per-spec pages (`frost-mage-leveling`, `fire-mage-leveling`, `arcane-mage-leveling`, updated 2026-11-17 and 11-19) that the tables above do not list yet.
 
 ---
 
@@ -652,7 +672,9 @@ Voidwalker Sacrifice (MGG), Drain Life, Shadow Ward, Banish (28).
 - Improved Corruption also +10% Corruption damage; Malediction, Malevolence,
   Improved Bane of Agony, Suppression (hit + threat), Amplify Curse buffs Bane.
 - **Wrack** (deep talent): 6 s shadow DoT that buffs your other shadow DoTs 10%.
-- Improved Drains / Soul Siphon / Soul Harvesting (drain-centric playstyle).
+- Improved Drains / Soul Siphon / Soul Harvesting (drain-centric playstyle; Soul
+  Harvest gives mana regen while casting after a Drain Soul kill, MOB 2026-09-18).
+- Portal of Summoning is new for the class (MOB overview, 2026-09-18).
 - Life Tap now scales with Spirit.
 - Felhunter at 30; demons have a Move To command (100 yd).
 - Spellstone reworked into a weapon oil (trained 36); Firestone oil (28).
@@ -740,11 +762,13 @@ Sacrifice, Demonic Aegis.
 - **Demonic Knowledge**: spell damage scaled from your level while a demon is out.
 - Incubus is a separate summon from Succubus (same kit).
 - Pets scale with warlock stats.
+- Also new or changed: Fel Vitality, Improved Felhunter; Voidwalker Sacrifice scales with
+  healing (MOB overview 2026-09-18, foreverchanges.pro build 70245; Med).
 
 **Gaps**: no tested Soul Fire/Decimation execute rotation; Sacrifice-vs-Soul
 Link choice at 60 unresolved.
 
-- **Default queue (2026-11-20, no change):** Searing Pain applies Demonic Brand, which only pays through the demon's attacks. With no demon out the entry repeats for nothing; the lists have no condition for a pet, and the tree is not played without one, so it is left to the player.
+- **Default queue (2026-11-20, no change):** Searing Pain applies Demonic Brand, which only pays through the demon's attacks. With no demon out the entry repeats for nothing; the lists have no condition for a pet, and the tree is not played without one, so Searing Pain stays in the Demonology list and having a demon out is left to the player.
 
 ---
 
@@ -830,6 +854,7 @@ Soulstone, Fear, Death Coil, Voidwalker, Shadow Ward.
   **Fire and Brimstone** (Conflagrate crit); **Cataclysm** (mana);
   **Destructive Reach** (+20% range); Aftermath dazes on Conflagrate.
 - Improved Shadow Bolt now a personal vulnerability (WGG).
+- Hellfire can crit (dev notes, Oct 1).
 
 **Gaps**: no tested Incinerate/Conflagrate/Shadow and Flame priority at 60;
 Soul Fire use for Destruction only from TBC.

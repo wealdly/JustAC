@@ -33,13 +33,14 @@ Usage:
     python tools/audit_secret_channels.py [--docs DIR] [--absence] [--doors]
 """
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
-DEFAULT_DOCS = Path(
-    r"<sources>\wow-ui-source\Interface\AddOns\Blizzard_APIDocumentationGenerated"
-)
+# The source mirrors sit beside the checkout (Documentation/DEV_TOOLING.md#source-and-enum-mirrors).
+DEFAULT_DOCS = (Path(__file__).resolve().parents[2] / "wow-ui-source" / "Interface" / "AddOns"
+                / "Blizzard_APIDocumentationGenerated")
 
 # One entry per `{ Name = "X", Type = "Function", ... }` block. The docs are generated and
 # uniformly formatted, so a block scanner beats a Lua parser here - and a malformed block
