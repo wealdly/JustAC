@@ -89,7 +89,7 @@ local function BuildSharedPanel(addon)
             p.showFlash            = D.showFlash
             p.greyOutWhileCasting  = D.greyOutWhileCasting
             p.showUsabilityTint    = D.showUsabilityTint
-            p.showMoveCastDot      = nil  -- back to the per-spec auto default
+            p.showMoveCastDot      = nil  -- back to the automatic default
             p.showOffGcdDot        = D.showOffGcdDot
             if Labels and Labels.ResetToDefaults then Labels.ResetToDefaults(addon) end
             addon:ForceUpdateAll()

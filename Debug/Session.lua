@@ -628,9 +628,15 @@ function DebugCommands.StartDiagnostics(addon, arg)
         end },
         -- The shared time-left band (shadow: no rule uses it) beside the tests the rules use
         -- today: where "fits" disagrees with "today" is where one rule would decide differently.
+        -- Beside it, the learned kill-time estimate (KillTime, display only): band, expected kill,
+        -- typical even kill and its basis, time left.
         timeLeft={ report=true, fn=function()
             local queue = LibStub("JustAC-SpellQueue", true)
-            return queue and queue.DebugTimeLeft and queue.DebugTimeLeft() or nil
+            local shadow = queue and queue.DebugTimeLeft and queue.DebugTimeLeft() or nil
+            local killTime = LibStub("JustAC-KillTime", true)
+            local learned = killTime and killTime.Describe and killTime.Describe() or nil
+            if not learned then return shadow end
+            return (shadow and (shadow .. " ") or "") .. "learned{" .. learned .. "}"
         end },
         weaponComparison={ report=true, fn=function()
             local ctx = context()

@@ -138,18 +138,16 @@ function BlizzardAPI.IsSpellChargeCapped(spellID)
 end
 
 --------------------------------------------------------------------------------
--- Secret-safe readiness probes (12.0). Cooldown-remaining and aura durations are
--- secret in combat, but a DurationObject fed into a scratch Cooldown widget drives
--- that widget's SHOWN state, and IsShown() is a plain, branchable boolean. So we
--- read "on cooldown?" / "buff active?" as engine truth without ever touching the
--- secret numbers. (Verified in combat: numeric startTime SECRET, probe still correct.)
--- The remaining TIME stays unreadable - only the boolean is exposed, which is all a
--- gate needs. Reads fail safe: no duration object / no aura -> false.
--- This is an UNINTENDED workaround Blizzard could close - see
--- Documentation/SECRET_VALUE_READINESS_PROBE.md for the /jac inspect durprobe
--- detector and the fallback ladder if it stops working.
+-- Is a duration object running? Cooldown and aura times are secret in combat, but feeding the
+-- object to a scratch Cooldown widget drives its SHOWN state. Retail 12.1.7 closed that: IsShown()
+-- comes back secret there (2026-12-02, build 71240), and a branch on it throws. So a secret shown
+-- state is no answer, and the duration threshold gate is asked instead ("less than a tenth of a
+-- second left"). No duration object -> false; neither read answers -> nil, unknown.
+-- See Documentation/SECRET_VALUE_READINESS_PROBE.md.
 local scratchCooldown
-local function DurationObjectActive(durObj)
+local seenReadyAt = {}   -- [spellID] = when the flags last showed no cooldown (IsSpellOnCooldown)
+--- The widget's answer alone: true / false, nil when its shown state is secret.
+local function WidgetShown(durObj)
     if durObj == nil then return false end
     if not scratchCooldown then
         local holder = CreateFrame("Frame", nil, UIParent)
@@ -160,7 +158,19 @@ local function DurationObjectActive(durObj)
     scratchCooldown:SetCooldownFromDurationObject(durObj)
     local shown = scratchCooldown:IsShown()
     scratchCooldown:SetCooldown(0, 0)
+    if IsSecretValue(shown) then return nil end
     return shown and true or false
+end
+--- The threshold gate's answer alone: true / false, nil when it cannot say.
+local function DurationGateActive(durObj)
+    local over = BlizzardAPI.IsDurationBelowSeconds and BlizzardAPI.IsDurationBelowSeconds(durObj, 0.1)
+    if over == nil then return nil end
+    return not over
+end
+local function DurationObjectActive(durObj)
+    local shown = WidgetShown(durObj)
+    if shown ~= nil then return shown end
+    return DurationGateActive(durObj)
 end
 
 --------------------------------------------------------------------------------
@@ -221,7 +231,7 @@ function BlizzardAPI.FlushGroupBuffItems()
     groupBuffCache, groupBuffCacheAt = nil, -1
 end
 
---- The active/not boolean for any duration object, exposed so diagnostics can use
+--- The active/not boolean for any duration object (nil = unreadable), exposed so diagnostics can use
 --- the SAME trusted baseline the production readers do rather than a lookalike.
 function BlizzardAPI.IsDurationObjectActive(durObj)
     return DurationObjectActive(durObj)
@@ -252,13 +262,46 @@ function BlizzardAPI.IsTotemSlotOccupied(slot)
     return occupied
 end
 
+--- Seconds left of the spell's base cooldown since our own cast, or nil: no cast seen, charges (a
+--- cast leaves the spell usable), or seen ready since (a reset). The fallback where the client hides
+--- the running cooldown. Cooldown reduction makes it long, never short.
+local function EstimatedCooldownLeft(spellID)
+    local age = BlizzardAPI.GetOwnCastAge(spellID)
+    if not age or IsChargeSpell(spellID) then return nil end
+    local readyAt = seenReadyAt[spellID]
+    -- Half a second's grace: the flags may lag the cast.
+    if readyAt and readyAt > GetTime() - age + 0.5 then return nil end
+    local base = BlizzardAPI.PeekBaseCooldownSeconds(spellID)
+    if base <= 0 then return nil end   -- none, or unknown
+    return math.max(0, base - age)
+end
+
 --- True while spellID is on a REAL cooldown (GCD excluded), read as engine truth.
 function BlizzardAPI.IsSpellOnCooldown(spellID)
     if not (spellID and C_Spell and C_Spell.GetSpellCooldownDuration) then return false end
     -- pcall like every sibling read: this runs inside the queue build, where a throw on
     -- an odd id blanks the queue instead of degrading one entry.
     local ok, dur = pcall(C_Spell.GetSpellCooldownDuration, spellID, true)
-    return ok and DurationObjectActive(dur) or false
+    if not ok then return false end
+    local shown = WidgetShown(dur)
+    if shown ~= nil then return shown end
+    -- Unreadable (Retail 12.1.7 in combat): the game's own flags, plain there (measured 2026-12-02).
+    local okInfo, cd = pcall(C_Spell_GetSpellCooldown, spellID)
+    if not okInfo or not cd or IsSecretValue(cd.isActive) or IsSecretValue(cd.isOnGCD) then return false end
+    if cd.isActive ~= true then
+        seenReadyAt[spellID] = GetTime()
+        return false
+    end
+    local flagged = cd.isOnGCD ~= true
+    if flagged and not BlizzardAPI.IsForever() then return true end
+    -- The flags cannot tell under a running GCD, nor on WoW Forever, where a wand shot or Auto Shot
+    -- sets them on every spell (IsSpellReady). The threshold gate, else our own cast. With no cast
+    -- seen (a reload mid-fight) the flag stands for a spell that has a cooldown at all.
+    local active = DurationGateActive(dur)
+    if active ~= nil then return active end
+    local left = EstimatedCooldownLeft(spellID)
+    if left then return left > 0 end
+    return flagged and BlizzardAPI.PeekBaseCooldownSeconds(spellID) > 0
 end
 
 --- Does the spell's own cooldown (GCD excluded) end within `seconds`? true / false, nil when
@@ -269,8 +312,12 @@ function BlizzardAPI.CooldownEndsWithin(spellID, seconds)
     end
     local ok, dur = pcall(C_Spell.GetSpellCooldownDuration, spellID, true)
     if not ok then return nil end
-    if not DurationObjectActive(dur) then return true end
-    return BlizzardAPI.IsDurationBelowSeconds(dur, seconds)
+    if DurationObjectActive(dur) == false then return true end
+    local below = BlizzardAPI.IsDurationBelowSeconds(dur, seconds)
+    if below ~= nil then return below end
+    local left = EstimatedCooldownLeft(spellID)
+    if left then return left <= seconds end
+    return nil
 end
 
 -- Our own casts, [spell id] = GetTime(). Player buffs are SECRET in combat (measured: the
@@ -1991,7 +2038,7 @@ local function ReadyByGCDEnd(spellID)
         -- that started again inside this GCD drops it.
         local within = secs
         if readyByGcdHeld[spellID] then within = LOOKAHEAD_STEPS[#LOOKAHEAD_STEPS] end
-        result = ok and own ~= nil and BlizzardAPI.IsDurationBelowSeconds(own, within) == true
+        result = ok and own ~= nil and BlizzardAPI.CooldownEndsWithin(spellID, within) == true
         readyByGcdHeld[spellID] = result or nil
     end
     readyByGcdMemo[spellID] = result
@@ -2078,5 +2125,6 @@ function BlizzardAPI.IsSpellReady(spellID)
             return true, "isActive without own cooldown (Forever)"
         end
     end
+    if not cd.isActive then seenReadyAt[spellID] = GetTime() end
     return not cd.isActive, "isActive (in combat)"
 end

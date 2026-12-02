@@ -84,17 +84,24 @@ RotationImport.RegisterForever({
         {id=5229,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Enrage
         {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
         {id=407995,gates={}},  -- Primal Bite
+        {id=1328617,gates={}},  -- Lacerate
         {id=779,gates={{t="known",id=1328617,neg=true},{t="known",id=407995,neg=true}}},  -- Swipe
         {id=6807,gates={{t="any",g={{t="power",res="rage",op=">=",n=25},{t="all",g={{t="known",id=1328617,neg=true},{t="known",id=407995,neg=true}}}}}},w=true},  -- Maul
-        {id=1328617,gates={{t="debuff",id=1328617,neg=true,refresh=true}}},  -- Lacerate
       },
       aoe = {
         {id=5229,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Enrage
         {id=779,gates={{t="targets",op=">=",n=2}}},  -- Swipe
         {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
         {id=407995,gates={}},  -- Primal Bite
+        {id=1328617,gates={}},  -- Lacerate
         {id=6807,gates={{t="any",g={{t="power",res="rage",op=">=",n=25},{t="all",g={{t="known",id=1328617,neg=true},{t="known",id=407995,neg=true}}}}}},w=true},  -- Maul
-        {id=1328617,gates={{t="debuff",id=1328617,neg=true,refresh=true}}},  -- Lacerate
+      },
+    },
+    feral_caster = {  -- pin:druid_feral_caster
+      st = {
+        {id=8921,gates={{t="dot",id=8921}}},  -- Moonfire
+        {id=5487,gates={},form=true},  -- Bear Form
+        {id=5176,gates={}},  -- Wrath
       },
     },
     restoration = {  -- pin:druid_restoration
@@ -576,7 +583,7 @@ RotationImport.RegisterForever({
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group"}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
-        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true}}}},w=true},  -- Lightning Bolt
+        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true},{t="known",id=8042,neg=true}}}},w=true},  -- Lightning Bolt
         {id=8042,gates={{t="any",g={{t="group",neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
@@ -587,7 +594,7 @@ RotationImport.RegisterForever({
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group"}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
-        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true}}}},w=true},  -- Lightning Bolt
+        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true},{t="known",id=8042,neg=true}}}},w=true},  -- Lightning Bolt
         {id=8042,gates={{t="any",g={{t="group",neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
@@ -599,7 +606,7 @@ RotationImport.RegisterForever({
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
-        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true}}}},w=true},  -- Lightning Bolt
+        {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true},{t="known",id=8042,neg=true}}}},w=true},  -- Lightning Bolt
         {id=8042,gates={{t="debuff",id=8050,op=">",n=4}}},  -- Earth Shock
       },
     },
@@ -780,7 +787,7 @@ RotationImport.RegisterForever({
         {id=1240193,gates={{t="cast",id=1240193,op="<",n=1.5}}},  -- Slam
         {id=1310222,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="power",res="rage",op=">=",n=20}}},  -- Spearing Strike
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=78,gates={{t="targets",op="=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=90},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1240193,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
+        {id=78,gates={{t="targets",op="=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=90},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1310222,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
@@ -835,11 +842,10 @@ RotationImport.RegisterForever({
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
-        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40},{t="known",id=7384}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
         {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}},tank=12},  -- Sunder Armor
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}},tank=11},  -- Sunder Armor
         {id=78,gates={{t="targets",op="<=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=50},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1240193,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
         {id=1329555,gates={}},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
@@ -854,7 +860,6 @@ RotationImport.RegisterForever({
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
-        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40},{t="known",id=7384}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
         {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
@@ -873,7 +878,6 @@ RotationImport.RegisterForever({
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
-        {id=2457,gates={{t="buff",id=1282733,dur=5},{t="buff",id=2457,neg=true},{t="power",res="rage",op="<=",n=40},{t="known",id=7384}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=40},{t="execute",op="<",pct=20}}}}},  -- Cleave
@@ -1682,15 +1686,20 @@ RotationImport.RegisterForever({
   ["DRUID_F"] = {feral={29166}},
   ["MAGE_F"] = {fire={2948}},
   ["PALADIN_F"] = {retribution={1311649}},
-  ["WARRIOR_F"] = {fury={1715},protection={1715,1719,7386}},
+  ["WARRIOR_F"] = {fury={1715,2457},protection={1715,1719,7386}},
 }, {
   -- Forms a class ability can be cast in (bit form-1, ShapeshiftMask): in a form it leaves
-  -- out, an unlisted ability is not offered (casting it would leave the form).
+  -- out, an unlisted ability is not offered (casting it would leave the form), and a heal
+  -- comes after the defensives that work in the form.
+  [139] = 2147483648,  -- Renew
   [586] = 134217728,  -- Fade
   [589] = 134217728,  -- Shadow Word: Pain
+  [596] = 2147483648,  -- Prayer of Healing
   [703] = 536870912,  -- Garrote
+  [740] = 2,  -- Tranquility
   [770] = 1073741969,  -- Faerie Fire
   [772] = 196608,  -- Rend
+  [774] = 2,  -- Rejuvenation
   [779] = 144,  -- Swipe
   [871] = 131072,  -- Shield Wall
   [1079] = 1,  -- Rip
@@ -1701,6 +1710,10 @@ RotationImport.RegisterForever({
   [1719] = 262144,  -- Recklessness
   [1822] = 1,  -- Rake
   [1833] = 536870912,  -- Cheap Shot
+  [2050] = 2147483648,  -- Lesser Heal
+  [2054] = 2147483648,  -- Heal
+  [2060] = 2147483648,  -- Greater Heal
+  [2061] = 2147483648,  -- Flash Heal
   [2096] = 134217728,  -- Mind Vision
   [2565] = 131072,  -- Shield Block
   [2651] = 134217728,  -- Elune's Grace
@@ -1708,6 +1721,7 @@ RotationImport.RegisterForever({
   [2912] = 1073741824,  -- Starfire
   [2944] = 134217728,  -- Devouring Plague
   [5176] = 1073741824,  -- Wrath
+  [5185] = 2,  -- Healing Touch
   [5221] = 1,  -- Shred
   [5229] = 144,  -- Enrage
   [5308] = 327680,  -- Execute
@@ -1720,18 +1734,21 @@ RotationImport.RegisterForever({
   [8092] = 134217728,  -- Mind Blast
   [8676] = 536870912,  -- Ambush
   [8921] = 1073741824,  -- Moonfire
+  [8936] = 2,  -- Regrowth
   [10797] = 134217728,  -- Starshards
   [12292] = 65536,  -- Sweeping Strikes
   [13896] = 134217728,  -- Feedback
   [15407] = 134217728,  -- Mind Flay
   [16914] = 1073741824,  -- Hurricane
   [18137] = 134217728,  -- Shadowguard
+  [18562] = 2,  -- Swiftmend
   [20230] = 65536,  -- Retaliation
   [20252] = 262144,  -- Intercept
   [22842] = 144,  -- Frenzied Regeneration
   [29166] = 1073741826,  -- Innervate
   [401977] = 134217728,  -- Shadowfiend
   [407995] = 144,  -- Primal Bite
+  [408120] = 2,  -- Wild Growth
   [1309595] = 134217728,  -- Shadow Word: Death
   [1310222] = 65536,  -- Spearing Strike
   [1322605] = 1,  -- Shifting Power

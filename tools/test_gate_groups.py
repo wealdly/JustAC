@@ -288,6 +288,8 @@ def check_forever_lockout_readiness():
     end = text.index("\nend\n", start) + len("\nend\n")
     lua.execute("""
         BlizzardAPI = {}
+        seenReadyAt = {}
+        function EstimatedCooldownLeft() return nil end
         forever, ownCooldown, cdInfo = true, false, nil
         C_Spell = { GetSpellCooldownDuration = function() end }
         function C_Spell_GetSpellCooldown() return cdInfo end

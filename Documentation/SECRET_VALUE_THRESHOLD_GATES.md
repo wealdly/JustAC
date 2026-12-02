@@ -186,6 +186,10 @@ Run these after every patch. Closure looks like:
 - **zero-gate**: `textlaunder` reports the empty readback as secret, or `GetText()`
   stops returning plain nil for empty -> `IsSecretZero` returns nil everywhere ->
   every consumer falls back. Graceful but total.
+- **zero-gate, the other way**: a secret zero reads back as text, so every value looks non-zero and
+  every threshold says "below". `IsSecretZeroReadable` tests a known secret zero once per frame and
+  the gates answer nil when it fails (`validate`: `tech.zeroGateSecret`, also in `durprobe`).
+  Not seen yet: on Retail 12.1.7 (71240) in combat the zero reads empty and the gates work.
 - **threshold curves**: `durcurve` columns stop changing as the subject changes (a
   column that never moves is not measuring), or the self-test fails and curves stop
   building.
@@ -196,7 +200,10 @@ Run these after every patch. Closure looks like:
 
 ## If Blizzard closes it - fallbacks (in order)
 
-Every consumer already fails to these; nothing needs rewriting to degrade.
+Every consumer already fails to these; nothing needs rewriting to degrade. The source is picked by
+whether it reads, never by client: expect a Retail closure to reach WoW Forever, and test that path
+with the read closed when Retail loses one. Cooldowns fall back to the game's flags, then to the
+player's own cast plus the base cooldown (`IsSpellOnCooldown`, `CooldownEndsWithin`).
 
 1. **The exact percent where the client still offers one** -
    `GetPlayerHealthPercentSafe` in unrestricted contexts.

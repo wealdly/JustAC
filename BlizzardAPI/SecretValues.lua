@@ -211,6 +211,26 @@ local function TextReadbackWorks()
     return ok and back == CHECK_TEXT
 end
 
+-- Does a SECRET zero still come back empty? Text coming back is only a real non-zero while it
+-- does: if a secret empty string reads back as text, every value looks non-zero and every
+-- threshold answers "below". Not seen yet (Retail 12.1.7 in combat: fine, 2026-12-02); a guard for
+-- the patch that does it. Same widget, same path, a known zero. Once per frame: access can flip at
+-- combat edges. Without secretwrap it cannot be asked, and the gate is trusted as before.
+local secretZeroAt, secretZeroOk = -1, true
+function BlizzardAPI.IsSecretZeroReadable()
+    local now = GetTime()
+    if now == secretZeroAt then return secretZeroOk end
+    secretZeroAt, secretZeroOk = now, true
+    if not (secretwrap and C_StringUtil and C_StringUtil.TruncateWhenZero and GetZeroScratch()) then return true end
+    local okWrap, zero = pcall(secretwrap, 0)
+    if not okWrap or not IsSecretValue(zero) then return true end
+    zeroProbeArg = zero
+    local ok, text = pcall(ZeroProbe)
+    zeroProbeArg = nil
+    secretZeroOk = ok and not text
+    return secretZeroOk
+end
+
 function BlizzardAPI.IsSecretZero(v)
     if v == nil then return true end
     if not (IsSecretValue and IsSecretValue(v)) then
@@ -226,9 +246,11 @@ function BlizzardAPI.IsSecretZero(v)
     if not ok then return nil end
     -- Truthiness on a (secret) string is legal - the non-boolean rule.
     --
-    -- Text CAME BACK: the readback demonstrably works, so this is a real non-zero and
-    -- no verification is needed. The common branch stays exactly as cheap as before.
-    if text then return false end
+    -- Text CAME BACK: a real non-zero, as long as a secret zero does not come back too.
+    if text then
+        if not BlizzardAPI.IsSecretZeroReadable() then return nil end
+        return false
+    end
     -- Text did NOT come back, and that is AMBIGUOUS - a genuine zero and a GetText that
     -- has stopped answering are the same nil. Only here is the extra round-trip worth
     -- paying for. Deliberately live rather than cached: the access predicates flip at

@@ -373,6 +373,21 @@ for _tree in ("fury", "protection"):
 members = [dict(g) for gate in gate_list(entry_of(classes.WARRIOR_F.arms.st, 1715))
            if gate["t"] == "any" for g in gate["g"].values()]
 assert members and all(g["t"] == "known" for g in members), "Arms keeps only the spare-rage Hamstring rule"
+# Combat hides the Overpower window the Battle Stance swap waits on, so it and the Berserker Stance
+# entry asked for each other with little rage (2026-12-02): Fury's list swaps one way only.
+for _context in ("st", "cleave", "aoe"):
+    _fury = ids_of(classes.WARRIOR_F.fury[_context])
+    assert 2457 not in _fury and 2458 in _fury and 7384 in _fury, (_context, "Fury: one stance, Overpower still listed")
+# No form press may wait on a buff window being up: unconfirmed, it is not held back and swaps anyway.
+for _cls, _trees in classes.items():
+    for _tree, _lists in _trees.items():
+        if _tree == "default":
+            continue
+        for _context, _list in _lists.items():
+            for _entry in _list.values():
+                if _entry["form"]:
+                    assert not any(gate["t"] == "buff" and not gate["neg"] for gate in gate_list(_entry)), \
+                        (_cls, _tree, _context, _entry["id"], "a form press on an unreadable window")
 fury_st = ids_of(classes.WARRIOR_F.fury.st)
 assert fury_st.index(23881) < fury_st.index(7386) < fury_st.index(78), "Fury's Sunder follows its attacks on one target"
 for _tree in ("arms", "fury"):
@@ -500,8 +515,10 @@ heroic = entry_of(classes.WARRIOR_F.arms.st, 78)
 assert any(g["t"] == "power" and g["res"] == "rage" and g["n"] == 90 for g in flat_gates(gate_list(heroic))), \
     "an unreachable rage threshold reads as near the cap"
 # Before a main rage spender is learned all rage is excess: Heroic Strike's rage condition
-# also holds while none of Mortal Strike, Slam, Whirlwind, Bloodthirst is known (Arms, Fury).
+# also holds while none of Mortal Strike, Slam, Whirlwind, Bloodthirst is known (Fury). Arms looks
+# for Spearing Strike instead of Slam, which it offers only with Improved Slam.
 SPENDERS = {12294, 1240193, 1680, 23881}
+FILLER_UNTIL = {"arms": SPENDERS - {1240193} | {1310222}, "fury": SPENDERS}
 for tree in ("arms", "fury"):
     hs = entry_of(classes.WARRIOR_F[tree].st, 78)
     alt = [g for g in gate_list(hs) if g["t"] == "any"]
@@ -509,7 +526,7 @@ for tree in ("arms", "fury"):
     members = [alt[0]["g"][i] for i in range(1, len(alt[0]["g"]) + 1)]
     assert members[0]["t"] == "power" and members[1]["t"] == "all", (tree, members)
     inner = [members[1]["g"][i] for i in range(1, len(members[1]["g"]) + 1)]
-    assert {g["id"] for g in inner if g["t"] == "known" and g["neg"]} == SPENDERS, (tree, inner)
+    assert {g["id"] for g in inner if g["t"] == "known" and g["neg"]} == FILLER_UNTIL[tree], (tree, inner)
 # ...and Arms' Hamstring waits until one of those spenders is learned (no spare rage before).
 for tree in ("arms",):
     for ham in (e for e in classes.WARRIOR_F[tree].st.values() if e["id"] == 1715):
@@ -636,11 +653,15 @@ def maelstrom_or_instant(e):
     g = e["gates"][1]
     if g["t"] != "any":
         return False
-    stack, cast = g["g"][1], g["g"][2]
-    return (stack["t"] == "stack" and stack["n"] == 5 and stack["required"] and stack["castOnly"]
+    stack, cast, unlearned = g["g"][1], g["g"][2], g["g"][3]
+    # ...or Earth Shock not learned yet (levels 1 to 3: the bolt is the only spell).
+    return ((unlearned["t"], unlearned["id"], unlearned["neg"]) == ("known", 8042, True)
+            and stack["t"] == "stack" and stack["n"] == 5 and stack["required"] and stack["castOnly"]
             and (cast["t"], cast["id"], cast["op"], cast["n"], cast["required"]) == ("cast", 403, "<=", 0, True))
 
 
+assert all(maelstrom_or_instant(entry_of(classes.SHAMAN_F.enhancement[context], 403))
+           for context in ("st", "cleave", "aoe")), "every Enhancement list has the same Lightning Bolt condition"
 assert any(e["id"] == 403 and maelstrom_or_instant(e) for e in enh.values()),     "Combat Maelstrom requires confirmed stacks, or the instant cast they make"
 for tree in ("frost",):
     blast = next(e for e in classes.MAGE_F[tree].st.values() if e["id"] == 2136)
@@ -757,6 +778,12 @@ for _entries, _sid in ((classes.WARLOCK_F.affliction.st, 603), (classes.HUNTER_F
     assert any(g["t"] == "debuff" and g["id"] == _sid and g["refresh"] for g in gate_list(entry_of(_entries, _sid))), \
         (_sid, "a pure damage over time needs its own refresh condition")
 
+# Bear: Lacerate is the filler, pressed whenever rage allows and ahead of Maul; never "only when missing".
+for _context in ("st", "aoe"):
+    _list = classes.DRUID_F.feral_bear[_context]
+    _ids = ids_of(_list)
+    assert not gate_list(entry_of(_list, 1328617)), (_context, "Lacerate has no condition")
+    assert _ids.index(407995) < _ids.index(1328617) < _ids.index(6807), (_context, "Primal Bite, Lacerate, Maul", _ids)
 # Bear Maul spends at its cost until Lacerate or Primal Bite is learned, then banks 25 rage.
 for _context in ("st", "aoe"):
     _maul = entry_of(classes.DRUID_F.feral_bear[_context], 6807)

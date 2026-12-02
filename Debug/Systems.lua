@@ -242,7 +242,12 @@ function DebugCommands.DefensiveDiagnostics(addon)
 
             if icon.cooldown then
                 addon:Print("    Cooldown frame: |cff00ff00EXISTS|r")
-                addon:Print("      CD Visible: " .. (icon.cooldown:IsShown() and "|cff00ff00YES|r" or "|cffff0000NO|r"))
+                local cdShown = icon.cooldown:IsShown()
+                if IsSecret(cdShown) then   -- Retail 12.1.7, in combat
+                    addon:Print("      CD Visible: |cffff6600SECRET|r")
+                else
+                    addon:Print("      CD Visible: " .. (cdShown and "|cff00ff00YES|r" or "|cffff0000NO|r"))
+                end
                 addon:Print("      DrawSwipe: " .. tostring(icon.cooldown:GetDrawSwipe()))
                 addon:Print("      DrawEdge: " .. tostring(icon.cooldown:GetDrawEdge()))
 

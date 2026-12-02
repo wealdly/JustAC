@@ -123,7 +123,7 @@ local defaults = {
             urgentThreshold = 50,     -- an ally this hurt is an emergency on their own
         },
         -- Cue dots on queue icons. showMoveCastDot is deliberately NOT declared here:
-        -- nil means "per-spec auto" (ranged/healer on, melee off) - see MoveCastDotEnabled.
+        -- nil means automatic (SpellDB.MoveCuesByDefault) - see MoveCastDotEnabled.
         -- promoteOnTheMove is left undeclared for the same reason (SpellQueue.OnTheMoveEnabled).
         showOffGcdDot = false,             -- Amber dot marking off-GCD (weave-in) abilities
         -- Tank maintenance slot + crowd-control escape (defensive "position 0")
@@ -2115,7 +2115,7 @@ function JustAC:OnNamePlateRemoved()
 end
 
 -- Delegated to TargetFrameAnchor module (thin wrappers for the options panel)
---- A frame to dock to: Blizzard's TargetFrame or a supported unit-frame addon's replacement.
+--- A frame to dock to: Blizzard's TargetFrame or a unit-frame addon's replacement.
 function JustAC:HasTargetFrameAnchor()
     if TargetFrameAnchor and TargetFrameAnchor.GetAnchorFrame then
         return TargetFrameAnchor.GetAnchorFrame(self) ~= nil
@@ -2208,6 +2208,7 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
 
     if BlizzardAPI and BlizzardAPI.NoteOwnCast then BlizzardAPI.NoteOwnCast(spellID) end
     if SpellQueue and SpellQueue.NoteLandingCast then SpellQueue.NoteLandingCast(spellID) end
+    if SpellQueue and SpellQueue.NoteFormPress then SpellQueue.NoteFormPress(spellID) end
     local FightWindow = LibStub("JustAC-FightWindow", true)
     if FightWindow and UnitAffectingCombat("player") then FightWindow.Used(spellID) end
     if UnitAffectingCombat("player") and RedundancyFilter and RedundancyFilter.RecordSpellActivation then

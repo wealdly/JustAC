@@ -95,6 +95,20 @@ function BlizzardAPI.GetCachedSpellInfo(spellID)
     return spellInfo
 end
 
+-- The game draws Attack as the form's own attack (SpellShapeshiftForm.AttackIconFileID, client
+-- 1.60.1.71139): the cat's claws and the bear's paw.
+local FORM_ATTACK_ICON = { [1] = 132116, [5] = 132143, [8] = 132143 }   -- Cat, Bear, Dire Bear
+
+--- Attack's picture now. It follows the form and the weapon, so it is never cached; nil = unknown.
+function BlizzardAPI.GetAttackIcon()
+    local form = GetShapeshiftFormID and GetShapeshiftFormID()
+    local icon = form and FORM_ATTACK_ICON[form]
+    if icon then return icon end
+    local GetTexture = C_Spell and C_Spell.GetSpellTexture
+    icon = GetTexture and GetTexture(6603)
+    return icon
+end
+
 function BlizzardAPI.ClearSpellCache()
     wipe(spellInfoCache)
     if BlizzardAPI.InvalidateBarSpells then BlizzardAPI.InvalidateBarSpells() end

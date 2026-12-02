@@ -127,7 +127,7 @@ function DotGateBlocks() return false end
 function RotationImport.GetEntry(id)
     local base = RotationImport.RankBase(id)
     for i, e in ipairs(entries) do
-        if e.id == base then return {rank = i, gates = e.gates, delegated = e.delegated, w = e.w} end
+        if e.id == base then return {rank = i, gates = e.gates, delegated = e.delegated, w = e.w, form = e.form} end
     end
 end
 function rankOf(id, rec) return rec and rec.rank or 999 end
@@ -160,7 +160,7 @@ function Reset()
     points = nil
     maximum, resourceName, resourceReads = 5, "combo_points", 0
     capped, minimum, costAura, hasCostAura = false, 1, 0, false
-    stealthed, targetingMe, talents, buffs = false, false, {}, {}
+    stealthed, targetingMe, talents, buffs = false, false, {[8042] = true}, {}
     targetOfTarget = nil
     hits, unpriced, briefWait, cdLeft = {}, {}, {}, {}
     actWindow, windowSeen, windowLast = 1.5, {}, {}
@@ -277,6 +277,8 @@ def create_runtime(real_gates=False):
     power_start = source.index("function SpellQueue.PowerGateThreshold(")
     power_end = source.index("\nend", power_start) + len("\nend")
     lua.execute(source[power_start:power_end])
+    far_start = source.index("SpellQueue._formAttacks = {}")
+    lua.execute(source[far_start:source.index("\nend", far_start) + len("\nend")])
     return lua
 
 
@@ -625,6 +627,47 @@ def check_positioning_openers():
         actual = list(queue.values())
         assert actual == expected, (extra, actual, expected)
     print(f"Pre-pull positioning: {len(cases)} cases preserve attacks over self buffs, safety gates and explicit ordering")
+
+
+def check_buff_before_reach():
+    """A melee cue still out of reach yields to a missing long self-buff the list ranks above it."""
+    lua = create_runtime(real_gates=True)
+    setup = """
+        specKey='PALADIN_F'
+        pool={20154,407778,6603}
+        entries={{id=20154,gates={{t="buff",id=20154,dur=30,neg=true}}},{id=407778,gates={}}}
+        ranges={[407778]=false}
+        melee={[407778]=true,[1752]=true}
+        SpellQueue._IsMeleeReach=function(id) return melee[id] == true end
+        SpellDB.LandsAtTarget=function(id) return id==100 end
+        SpellDB.IsPureSelfAura=function(id) return id==20154 end
+        IsSpenderSpell=function(id) return id==20154 end
+        C_Spell.IsSpellHarmful=function(id) return id~=20154 and id~=6603 end
+    """
+    seal, strike, attack = 20154, 407778, 6603
+    cases = [
+        ("", [seal, strike, attack], "the seal goes up on the way in"),
+        ("ranges[407778]=true", [strike, seal, attack], "in reach, the attack keeps the front"),
+        ("ranges[407778]=nil", [strike, seal, attack], "an unknown range keeps the front"),
+        ("melee={}", [strike, seal, attack], "a ranged attack out of range stays the cue"),
+        ("cooldown[20154]=true", [strike, attack, seal], "a buff that cannot be pressed yields"),
+        ("starved[20154]=true", [strike, attack, seal], "a buff that cannot be paid for yields"),
+        ("entries[1].gates[1].dur=10", [strike, seal, attack], "a short rotation buff is not upkeep"),
+        ("entries={entries[2],entries[1]}", [strike, seal, attack], "a buff the list ranks lower yields"),
+        ("pool={20154,407778,1752,100}; entries[3]={id=1752}; entries[4]={id=100}; "
+         "ranges[1752]=false; ranges[100]=true", [100, seal, strike, 1752],
+         "Charge still leads; every melee cue goes behind the buff in list order"),
+        ("pool={407778,2764}; entries={{id=407778},{id=2764}}; ranges[2764]=true", [strike, 2764],
+         "with no buff to press a thrown weapon does not pass the melee cue"),
+        ("SpellQueue._rotationIsCustom=true; b.inCombat=false", [seal, attack, strike], "a custom list is unchanged"),
+        ("forever=false", [seal, attack, strike], "retail is unchanged"),
+        ("b.inCombat=true", [seal, attack, strike], "in combat the list order is unchanged"),
+    ]
+    for extra, expected, label in cases:
+        lua.execute("Reset(); " + setup + extra)
+        actual = list(lua.globals().Build().values())
+        assert actual == expected, (label, actual, expected)
+    print(f"Buff before an out-of-reach melee cue: {len(cases)} cases passed")
 
 
 def check_charge_before_ranged_pull():
@@ -1495,6 +1538,7 @@ def main():
     check_resource_wait_lead()
     check_point_cost_cache()
     check_buff_upkeep()
+    check_buff_before_reach()
     check_priest_wand_fallback()
     check_queue_fast_paths()
     check_spellbook_proc_pipeline()
@@ -1509,6 +1553,10 @@ def main():
         ("", [403, 8042], "OOC bolt leads without Maelstrom stacks"),
         ("pool = {10414, 15208}", [15208, 10414], "highest-rank entries use the same opener"),
         ("b.inCombat = true", [8042, 403], "combat retains the five-stack gate"),
+        ("b.inCombat = true; talents = {}; pool = {6603, 403}", [403, 6603],
+         "before Earth Shock is learned the bolt is cast in combat"),
+        ("b.inCombat = true; pool = {6603, 403}", [6603, 403],
+         "once it is learned the bolt waits behind a press that works"),
         ("b.inCombat = true; stacks = 5", [403, 8042], "combat instant bolt keeps imported rank"),
         ("forever = false", [8042, 403], "retail has no opener exception"),
         ("SpellQueue._rotationIsCustom = true", [8042, 403], "custom list retains combat gates"),
@@ -1973,7 +2021,45 @@ def main():
     print(f"Forever openers and prerequisites: {len(cases)} cases, spend transition and 5 early-proc checks passed")
 
 
+def check_feral_caster_opener():
+    """Feral before Cat Form, the shipped list: Wrath before the pull, then Moonfire, then Bear
+    Form; Wrath again when the mana for the form is missing."""
+    lua = create_runtime(real_gates=True)
+    lua.execute("""
+        function Setup()
+            Reset(); specKey='DRUID_F'
+            entries = classes.DRUID_F.feral_caster.st
+            pool = {}
+            for i, e in ipairs(entries) do pool[i] = e.id end
+            ranges = {[8921]=true, [5176]=true}
+            castTimes[5176] = 1500
+            IsSpenderSpell = function() return true end   -- all three cost mana
+        end
+        RotationImport.AttacksBeforeForm = function() return {8921} end
+        function Order() return table.concat(Build(), ",") end
+    """)
+    for setup, expected, why in (
+        ("", "5176,8921,5487", "before the pull: the hard cast opens"),
+        ("b.inCombat=true", "8921,5487,5176", "the fight started: Moonfire, then the form"),
+        ("b.inCombat=true; filtered[8921]=true", "5487,5176", "Moonfire already up: shift now"),
+        ("b.inCombat=true; filtered[8921]=true; starved[5487]=true", "5176,5487", "no mana for the form: keep casting"),
+        # A step beyond casting range is not melee: the form must not lead as the melee attack.
+        ("ranges[8921]=false; ranges[5176]=false", "5176,8921,5487", "too far before the pull: Wrath stays"),
+        ("b.inCombat=true; ranges[8921]=false; ranges[5176]=false", "8921,5487,5176",
+         "too far in the fight: the casts and the form all wait"),
+        ("b.inCombat=true; filtered[8921]=true; ranges[8921]=false; ranges[5176]=false", "5487,5176",
+         "the same with Moonfire up"),
+    ):
+        lua.execute("Setup(); " + setup)
+        actual = lua.eval("Order()")
+        assert actual == expected, (why, actual, expected)
+        far = "ranges[8921]=false" in setup
+        assert bool(lua.eval("sunkSet[5487]")) == (far or "starved" in setup), (why, "the form press waits when too far")
+    print("Feral caster opener: Wrath, Moonfire, Bear Form, and Wrath without the mana passed")
+
+
 if __name__ == "__main__":
+    check_feral_caster_opener()
     check_target_setup_openers()
     check_positioning_openers()
     check_charge_before_ranged_pull()

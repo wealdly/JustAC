@@ -951,7 +951,7 @@ def main():
                     if state == "blacklisted":
                         assert queue == []
                     builds += 1
-    assert contexts == 84 and builds == 420
+    assert contexts == 87 and builds == 435
 
     for cls, tree, sid in (
         ("DRUID_F", "balance", 16914),

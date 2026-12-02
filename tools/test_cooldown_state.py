@@ -41,7 +41,7 @@ function CreateFrame(kind)
     if kind == "Cooldown" then
         function f:SetCooldownFromDurationObject(d) self.shown = d ~= nil and d.left > 0 end
         function f:SetCooldown() self.shown = false end
-        function f:IsShown() return self.shown end
+        function f:IsShown() if shownSecret then return "secret" end return self.shown end
     end
     frames[#frames + 1] = f
     return f
@@ -135,6 +135,74 @@ def main():
     g.probes = 0
     check(ready(302) is True and g.probes == 1, ("GCD only: ready on the first probe", g.probes))
     lua.execute("forever = false")
+
+    # Retail 12.1.7: the widget's shown state is secret. The threshold gate answers instead, and
+    # when that cannot either, the cooldown flags do. Never an error, never "on cooldown" by doubt.
+    lua.execute("""
+        local B = LibStub("JustAC-BlizzardAPI")
+        shownSecret = true
+        below = B.IsDurationBelowSeconds
+        own[500], own[501] = { left = 30 }, { left = 0 }
+        cooldownInfo[500] = { isActive = true, isOnGCD = true, duration = "secret", startTime = "secret" }
+        cooldownInfo[501] = { isActive = true, isOnGCD = true, duration = "secret", startTime = "secret" }
+        gcd = { left = 1.0 }
+    """)
+    at(250)
+    check(B.IsSpellOnCooldown(500) is True and B.IsSpellOnCooldown(501) is False, "secret shown state: the threshold gate")
+    check(ready(500) is False and ready(501) is True, "readiness through it, a cooldown under the GCD included")
+    check(B.IsGlobalCooldownRunning() is True, "GCD running")
+    check(B.CooldownEndsWithin(500, 10) is False and B.CooldownEndsWithin(501, 10) is True, "ends within")
+    lua.execute("LibStub('JustAC-BlizzardAPI').IsDurationBelowSeconds = function() return nil end")
+    lua.execute("cooldownInfo[502] = { isActive = true, isOnGCD = false }; own[502] = { left = 9 }")
+    lua.execute("cooldownInfo[503] = { isActive = false }; own[503] = { left = 0 }")
+    lua.execute("cooldownInfo[504] = { isActive = 'secret' }; own[504] = { left = 9 }")
+    at(260)
+    check([B.IsSpellOnCooldown(i) for i in (500, 502, 503, 504)] == [False, True, False, False], "then the flags")
+    # Under a GCD the flags cannot tell: our own cast and the base cooldown do, until seen ready.
+    lua.execute("""
+        baseCdMs[505] = 30000
+        own[505] = { left = 30 }
+        cooldownInfo[505] = { isActive = true, isOnGCD = true, duration = "secret", startTime = "secret" }
+    """)
+    B.GetBaseCooldownSeconds(505)
+    B.NoteOwnCast(505)
+    at(261)
+    check(B.IsSpellOnCooldown(505) is True and ready(505) is False, "our cast a second ago: on cooldown under the GCD")
+    lua.execute("cooldownInfo[505].isActive, cooldownInfo[505].isOnGCD = false, nil")
+    at(263)
+    check(ready(505) is True, "a reset: the flags show no cooldown")
+    lua.execute("cooldownInfo[505].isActive, cooldownInfo[505].isOnGCD = true, true")
+    at(264)
+    check(ready(505) is True, "and the next GCD does not bring the old cast back")
+    B.NoteOwnCast(505)
+    at(295)
+    check(B.IsSpellOnCooldown(505) is False, "past its base cooldown")
+    # The same closure on WoW Forever: a wand shot flags every spell, so the flag alone is no cooldown.
+    lua.execute("""
+        forever = true
+        LibStub("JustAC-BlizzardAPI").GetSwingWindow = function() end
+        baseCdMs[506], baseCdMs[507] = 0, 8000
+        for id = 506, 507 do
+            own[id] = { left = 8 }
+            cooldownInfo[id] = { isActive = true, duration = "secret", startTime = "secret" }
+        end
+    """)
+    B.GetBaseCooldownSeconds(506); B.GetBaseCooldownSeconds(507)
+    check(ready(506) is True and ready(507) is False, "no cooldown of its own: ready; with one and no cast seen: the flag")
+    B.NoteOwnCast(507)
+    at(298)
+    check(ready(507) is False and B.CooldownEndsWithin(507, 4) is False and B.CooldownEndsWithin(507, 6) is True, "cast 3s ago, 8s cooldown")
+    at(304)
+    check(ready(507) is True, "over: a shot's flag does not hold it back")
+    lua.execute("forever = false")
+    # The flags come before the gate: a gate that calls every cooldown over (12.1.7) changes nothing.
+    lua.execute("LibStub('JustAC-BlizzardAPI').IsDurationBelowSeconds = function() return true end")
+    check(B.IsSpellOnCooldown(502) is True and B.IsSpellOnCooldown(503) is False, "flags before a wrong gate")
+    lua.execute("LibStub('JustAC-BlizzardAPI').IsDurationBelowSeconds = function() return nil end")
+    at(296)
+    check(B.IsGlobalCooldownRunning() is None and B.CooldownEndsWithin(502, 10) is None, "unknown stays unknown")
+    check(B.IsDurationObjectActive(lua.eval("own[500]")) is None, "unreadable is nil")
+    lua.execute("shownSecret = false; LibStub('JustAC-BlizzardAPI').IsDurationBelowSeconds = below; gcd = nil")
 
     # Base cooldowns move with talents only; the damage baseline also with a level and a real
     # form change. A form event that changes no form drops neither.

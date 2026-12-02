@@ -683,7 +683,8 @@ end
 function BlizzardAPI.GetLowHealthState()
     local frame = LowHealthFrame ---@diagnostic disable-line: undefined-global
     if not frame then return false end
-    return frame:IsShown() and true or false
+    local shown = frame:IsShown()
+    return not BlizzardAPI.IsSecretValue(shown) and shown and true or false
 end
 
 --------------------------------------------------------------------------------

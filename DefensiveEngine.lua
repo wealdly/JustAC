@@ -1688,6 +1688,33 @@ local function EntryWaits(def, e, isLow)
     return type(w) == "number" and PlayerBelow(w) == false
 end
 
+--- In a form, a heal that works in it (Frenzied Regeneration, a potion) comes before the first heal
+--- that would leave it (Healing Touch in Bear Form): leaving costs the form's armor and rage and a
+--- global cooldown to shift back. Everything else keeps its place. Ahead of the waiting and called
+--- sorts, so a called heal still beats an uncalled one. Only where the form data exists (WoW
+--- Forever); otherwise the list as it was.
+local formOrderBuf = {}
+local function OrderFormHealsFirst(list)
+    local RI = LibStub("JustAC-RotationImport", true)
+    if not (RI and RI.LeavesForm) then return list end
+    local first
+    for i = 1, #list do
+        if list[i] > 0 and RI.LeavesForm(list[i]) then first = i break end
+    end
+    if not first then return list end
+    local function worksInForm(id)
+        return id < 0 or (SpellDB.IsHealingSpell(id) and not RI.LeavesForm(id))
+    end
+    wipe(formOrderBuf)
+    for i = 1, first - 1 do formOrderBuf[i] = list[i] end
+    for pass = 1, 2 do
+        for i = first, #list do
+            if (pass == 1) == worksInForm(list[i]) then formOrderBuf[#formOrderBuf + 1] = list[i] end
+        end
+    end
+    return formOrderBuf
+end
+
 --- The personal list with every entry that will wait moved behind the live ones (stable,
 --- so the band's order still decides inside each half). Only this list waits: the group
 --- lists carry no per-entry settings. Fills `waitingIDs` with the list ids that wait.
@@ -2191,6 +2218,7 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         -- Waiting entries sink BEFORE the cut to maxIcons, so a WAIT icon never takes the
         -- slot of a button that is live right now.
         if listToShow then
+            listToShow = OrderFormHealsFirst(listToShow)
             if callMode then
                 listToShow = SortForCall(profile.defensives, listToShow, isLow, GetTime())
             else

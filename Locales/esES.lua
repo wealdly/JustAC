@@ -43,7 +43,7 @@ L["Modifier Emphasis desc"] = "Mientras mantienes Mayús, Ctrl o Alt, los atajos
 L["Casting Feedback"] = "Indicador de lanzamiento"
 L["Casting Feedback desc"] = "Mientras lanzas o canalizas un hechizo, pone en gris los demás iconos de la cola. El hechizo que se está lanzando conserva todo su color con un borde blanco y se va llenando mientras lo canalizas."
 L["Mark Move-Castable Spells"] = "Marcar hechizos lanzables en movimiento"
-L["Mark Move-Castable Spells desc"] = "Muestra un marcador en las habilidades de la cola que puedes lanzar en movimiento: las instantáneas, y las de tiempo de lanzamiento en cuanto un proc las vuelve instantáneas. Una opción rápida cuando necesitas reposicionarte. Activado por defecto en especializaciones a distancia y de sanación, desactivado en cuerpo a cuerpo."
+L["Mark Move-Castable Spells desc"] = "Muestra un marcador en las habilidades de la cola que puedes lanzar en movimiento: las instantáneas, y las de tiempo de lanzamiento en cuanto un proc las vuelve instantáneas. Una opción rápida cuando necesitas reposicionarte. Activado por defecto en especializaciones a distancia y de sanación, desactivado en cuerpo a cuerpo. En WoW Forever no se marcan las habilidades cuerpo a cuerpo y está activado por defecto para todas las clases."
 L["On the Move"] = "En movimiento"
 L["On the Move desc"] = "Mientras te mueves en combate, los ataques que puedes lanzar en movimiento pasan por delante de los hechizos que requieren estar quieto."
 L["Show Usability Tint"] = "Teñir iconos no utilizables"
@@ -196,7 +196,7 @@ L["Top to Bottom, Sidebar Right"] = "De arriba abajo, barra lateral a la derecha
 
 -- Target frame anchor
 L["Target Frame Anchor"] = "Anclaje al marco de objetivo"
-L["Target Frame Anchor desc"] = "Anclar la cola al marco de objetivo predeterminado en lugar de una posición fija en pantalla"
+L["Target Frame Anchor desc"] = "Anclar la cola al marco de objetivo en lugar de una posición fija en pantalla"
 L["Attach Screen"] = "Pantalla"
 L["Target Frame Replaced"] = "Marco de objetivo estándar no detectado (reemplazado por otro addon)"
 L["Top"] = "Arriba"
@@ -691,6 +691,7 @@ L["WoW Forever desc"] = "Qué rama de talentos sigue la cola, y el Gestor de reu
 L["WoW Forever intro"] = "Qué rama de talentos sigue la cola, y el Gestor de reutilización que permite a JustAC leer los beneficios de tu rotación en combate.\n\nLos demás ajustes de WoW Forever están junto a lo que cambian: el botón de Avisos de amenaza en General > Disrupción, y los recordatorios de recuperación y pergaminos en Defensivos > Preparación."
 L["Play Style Following"] = "En uso: %s, %s."
 L["Play Style Bear Form"] = "%s en forma de oso"
+L["Play Style Cat Form"] = "%s en forma felina"
 L["Play Style Reason Chosen"] = "tu elección"
 L["Play Style Reason Points"] = "la mayoría de puntos de talento"
 L["Play Style Reason Default"] = "aún sin puntos de talento, así que el predeterminado de la clase"

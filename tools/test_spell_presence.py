@@ -42,6 +42,111 @@ LibStub.libs["JustAC-MacroParser"] = {
 """
 
 
+def check_shift_macro_key():
+    """The key of a macro that shifts first and then casts, and the face a form press wears."""
+    lua, scanner = bars.scanner_runtime(MACRO_SETUP + """
+        BAR = { [3] = 111 }
+        BINDS = { ACTIONBUTTON3 = '3', ACTIONBUTTON5 = '5', ACTIONBUTTON6 = '6' }
+        MACRO[5], MACRO[6], MACRO[8] = {}, {}, {}
+        modded = false
+        shift = { [6] = "Alpha", [8] = "Beta" }   -- slot 8 has no key
+        LibStub.libs["JustAC-MacroParser"].ShiftsThenCasts = function(slot, formID, formName, index, id, name)
+            if formID == 444 and index == 1 and shift[slot] == name then return { mod = modded and modded[slot] or nil } end
+        end
+    """)
+    key = scanner.GetShiftMacroHotkey
+    assert key(111, 444, 1) == ("6", False), "the macro's key, not the spell's own button (3)"
+    lua.execute("modded = { [6] = 'any' }")
+    assert key(111, 444, 1) == ("+6", True), "and the modifier the press needs"
+    lua.execute("modded = false")
+    assert key(222, 444, 1) is None, "a macro button with no key"
+    assert key(111, 444, 2) is None and key(333, 444, 1) is None, "another form, another spell"
+    assert key(111, 444, None) is None, "the form is not known"
+    lua.execute("shift[5] = 'Alpha'")
+    assert key(111, 444, 1)[0] == "5", "two such macros: the lowest slot, every time"
+
+    lua.execute("""
+        now, listed, ready, form = 100, { form = true }, {}, 1
+        GetTime = function() return now end
+        local SQ = LibStub:NewLibrary("JustAC-SpellQueue")
+        SQ._lastCtx = { simcCtx = "st" }
+        LibStub.libs["JustAC-RotationImport"] = {
+            GetEntry = function(id) if id == 444 then return listed end end,
+            PressesAfterForm = function() return { 222, 111 } end,
+        }
+        starts = {}
+        LibStub.libs["JustAC-SpellDB"] = { StartsAutoAttack = function(id) return starts[id] == true end }
+        LibStub.libs["JustAC-FormCache"] = { GetFormIDBySpellID = function() return form end }
+        LibStub.libs["JustAC-BlizzardAPI"].IsSpellReady = function(id) return ready[id] ~= false end
+    """)
+    lua.execute((ROOT / "SpellQueueBars.lua").read_text(encoding="utf-8"))
+    face = lua.eval("""function(change) now = now + 1; load(change)()
+        local id, key = LibStub.libs["JustAC-SpellQueue"].GetShiftFace(444)
+        return tostring(id) .. " " .. tostring(key) end""")
+    assert face("") == "111 5", "the first ability of the form's list that is on such a key"
+    assert face("BINDS.ACTIONBUTTON8 = '8'; LibStub.libs['JustAC-ActionBarScanner'].ClearAllCaches()") == "222 8", \
+        "both are: the better one"
+    assert face("ready[222] = false") == "111 5", "on cooldown: the next"
+    # Attack before the shift: the key that ends in an ability starting auto attack, one needing no
+    # modifier first.
+    attack = lua.eval("""function(change) now = now + 1; load(change)()
+        local id, key = LibStub.libs["JustAC-SpellQueue"].GetShiftAttackKey(444)
+        return tostring(id) .. " " .. tostring(key) end""")
+    assert attack("") == "nil nil", "nothing there starts auto attack"
+    assert attack("starts = { [111] = true }") == "111 5", "the one that does"
+    assert attack("starts = { [111] = true, [222] = true }") == "222 8", "both: list order"
+    assert attack("modded = { [8] = 'any' }") == "111 5", "the better one needs a modifier: the plain key"
+    assert attack("starts = { [222] = true }") == "222 +8", "only that one: the modified key"
+    lua.execute("modded, starts = false, {}")
+    assert face("listed = { rank = 2 }") == "nil nil", "not a form the list keeps: its own face"
+    assert face("listed = { form = true }; form = nil") == "nil nil", "the form's number is unknown: its own face"
+    assert face("form = 1; LibStub.libs['JustAC-SpellQueue']._rotationIsCustom = true") == "nil nil", \
+        "a custom list shows what it names"
+    # A stance press standing in for a gap closer wears it, on a custom list too.
+    assert face("LibStub.libs['JustAC-SpellQueue']._closerShift = { form = 444, id = 222, key = 'F1' }") == "222 F1", \
+        "the closer and its key"
+    # A key the player set by hand beats the macro's: for what a click is about, then for the face.
+    lua.execute("""
+        ownKeys = {}
+        LibStub.libs["JustAC-ActionBarScanner"].GetOwnHotkey = function(id) return ownKeys[id] end
+    """)
+    assert face("ownKeys = { [222] = 'Q' }") == "222 Q", "the closer's own key"
+    assert face("ownKeys = { [444] = 'E' }") == "222 F1", "the stance's key is not what that icon is about"
+    assert face("LibStub.libs['JustAC-SpellQueue']._closerShift = { form = 445, id = 222, key = 'F1' }") == "nil nil", \
+        "another stance's"
+    assert face("LibStub.libs['JustAC-SpellQueue']._rotationIsCustom = false; ready = {}; ownKeys = { [444] = 'E', [222] = 'Q' }") == "222 E", \
+        "a listed form: the key set on that icon"
+    assert face("ownKeys = { [222] = 'Q' }") == "222 Q", "then the shown ability's"
+
+    # A form press that has landed keeps the queue until the game reports the new form.
+    lua.execute("""
+        formID, isForever = 0, true
+        GetShapeshiftFormID = function() return formID end
+        local B = LibStub.libs["JustAC-BlizzardAPI"]
+        B.IsForever = function() return isForever end
+        B.IsSecretValue = function() return false end
+        LibStub.libs["JustAC-FormCache"].GetFormIDBySpellID = function(id) if id == 5487 then return 1 end end
+        local SQ = LibStub.libs["JustAC-SpellQueue"]
+        function settling(at, pressed)
+            if pressed then now = at; SQ.NoteFormPress(pressed) end
+            return SQ._FormSettling(at)
+        end
+        SQ._NoteBuildForm()
+    """)
+    settling = lua.eval("settling")
+    assert settling(200, 5176) is False, "not a form press"
+    assert settling(300, 5487) is True and settling(300.2, None) is True, "landed, the form still the old one"
+    lua.execute("formID = 5")
+    assert settling(300.21, None) is False and settling(300.22, None) is False, "reported: build again"
+    lua.execute("LibStub.libs['JustAC-SpellQueue']._NoteBuildForm()")
+    assert settling(400, 5487) is True and settling(400.31, None) is False, "a form that never moves: briefly, no longer"
+    lua.execute("LibStub.libs['JustAC-SpellQueue']._NoteBuildForm(); formID = 0")
+    assert settling(500, 5487) is False, "already reported at the press: no hold"
+    lua.execute("isForever = false; LibStub.libs['JustAC-SpellQueue']._NoteBuildForm()")
+    assert settling(600, 5487) is False, "Retail is unchanged"
+    print("Shift macro key and face passed")
+
+
 def check_presence():
     lua, scanner = bars.scanner_runtime(MACRO_SETUP + """
         BAR = { [3] = 444, [14] = 333 }
@@ -524,6 +629,7 @@ def main():
     check_parser_any_form()
     check_missing_bar_stage()
     check_presence()
+    check_shift_macro_key()
     check_pickup()
     check_badge()
 

@@ -83,6 +83,100 @@ def main():
     assert read(branches, "Maul") == {"mod": "shift"}, "a branch keeps its own conditions"
     assert read(branches, "Rake") == {"nomod": True}, "and the next branch keeps its own"
 
+    # A shift macro: the form on the first press, the spell on the next. Bear Form is form 1. The
+    # answer is the modifier the key needs ("" for none), or None.
+    lua.execute("""for n, id in pairs({ wrath = 5176, swipe = 779, maul = 6807, shred = 5221, claw = 1082,
+        growl = 6795, bash = 5211 }) do names[n] = id; learned[id] = true end""")
+
+    def shifts(body, spell="Maul", now=0, form=("Bear Form", 1)):
+        parser.InvalidateMacroCache()
+        g.body, g.form = body, now
+        mods = parser.ShiftsThenCasts(5, 5487, form[0], form[1], 6807, spell)
+        g.form = 0
+        return None if mods is None else (mods.mod or "")
+
+    for body, expected, why in (
+        ("#showtooltip Maul\n/cast [nostance:1] Bear Form; Maul", "", "one line, two branches"),
+        ("/cast [noform:1] Bear Form\n/cast Maul", "", "two lines: in the form the first is skipped"),
+        ("/cast !Bear Form\n/cast Maul", "", "! does nothing in the form it names"),
+        ("/cast [stance:1] Maul; Bear Form", "", "the spell's branch first"),
+        ("/startattack\n/use 13\n/cast [nostance:1] Bear Form; Maul", "", "attack and trinket lines are passed over"),
+        ("/cast [mod:shift] Bear Form; [nostance:1] Bear Form; Maul", "", "a modifier branch is not a plain press"),
+        ("/cast [nostance:1] Bear Form;\n/cast Maul", "", "an empty branch casts nothing"),
+        ("/cast [nostance:1] Bear Form; [mod:ctrl] Maul; Swipe", "ctrl", "the modifier the macro names"),
+        ("/cast [help] Wrath; [nostance:1,harm] Bear Form; Maul", "", "pressed against an enemy"),
+        ("/cast Bear Form\n/cast Maul", None, "in the form the first line leaves it again"),
+        ("/cast Bear Form", None, "the spell is not there"),
+        ("/cast [stance:1] Maul", None, "nothing shifts"),
+        ("/cast Maul", None, "nor here"),
+        ("/cast [mod:shift] Bear Form; Maul", None, "the form needs a modifier and the spell none: not the same press"),
+        ("/cast [nostance:1] Bear Form; Swipe", None, "another spell follows"),
+        ("/cast [nostance:1] Bear Form; Swipe\n/cast Maul", None, "another spell is cast first"),
+        ("/cast [nostance:1] Wrath; Maul", None, "the first press casts something else"),
+        ("/castsequence Bear Form, Maul", None, "a sequence depends on past presses"),
+        ("/cancelform\n/cast [nostance:1] Bear Form; Maul", None, "leaves the form on every press"),
+        ("/cancelform [form:1]\n/cast [nostance:1] Bear Form; Maul", None, "leaves it in the form"),
+    ):
+        assert shifts(body) == expected, (why, body, shifts(body))
+    assert shifts("/cast [nostance:1] Bear Form; Maul", now=1) is None, "already in the form: nothing to shift into"
+
+    # The druid's own macros (Forever, 2026-12-02): one key shifts, then casts, and a modifier picks
+    # the other ability. Dire Bear Form is not learned yet, so its line does nothing.
+    m1 = ("#showtooltip\n/cancelform [noform:1]\n/use [noform:1]Dire Bear Form\n"
+          "/use [noform:1]Bear Form;[mod]Swipe;Maul")
+    assert shifts(m1) == "" and shifts(m1, "Swipe") == "any", "M1: the key for Maul, the modified key for Swipe"
+    assert shifts(m1, now=3) == "", "from Cat Form too"
+    assert shifts(m1, "Lacerate") is None, "not on that key"
+    cat = "#showtooltip\n/cancelform [noform:3]\n/use [noform:3]Cat Form;[mod][stealth]Shred;Claw"
+    assert shifts(cat, "Claw", form=("Cat Form", 3)) == "", "M4: out of stealth the plain key is Claw"
+    assert shifts(cat, "Shred", form=("Cat Form", 3)) == "any", "and Shred needs the modifier"
+    kick = ("/cancelform [noform:1]\n/use [noform:1]Dire Bear Form\n/use [noform:1]Bear Form;[mod]Bash;Feral Charge")
+    assert shifts(kick) is None, "the interrupt key is not an attack key"
+    pull = ("/cancelform [noharm][nomod,noform:1]\n/use [harm,nomod,noform:1]Dire Bear Form\n"
+            "/use [mod,harm]Faerie Fire;[mod,@mouseover,help,nodead][mod]Thorns;[harm,noform:1]Bear Form;[harm]Growl;"
+            "[@mouseover,help,nodead][]Mark of the Wild")
+    assert shifts(pull, "Growl") == "" and shifts(pull) is None, "Pull: shift, then Growl"
+    # A warrior's: a spell that takes no global cooldown does not end the press, so the stance key
+    # still reaches Charge. Only a confirmed zero counts, and a stance is never passed over.
+    lua.execute("""for n, id in pairs({ bloodrage = 2687, charge = 100, ["heroic strike"] = 78,
+        ["battle stance"] = 2457, ["defensive stance"] = 71 }) do names[n] = id; learned[id] = true end
+        gcds = { [2687] = 0, [78] = 0, [2457] = 0, [71] = 0, [779] = 1500 }
+        GetSpellBaseCooldown = function(id) return 60000, gcds[id] end
+        local stances = { [2457] = 1, [71] = 2 }
+        LibStub.libs["JustAC-FormCache"].GetFormIDBySpellID = function(id) return stances[id] end""")
+
+    def charges(body, now=2, exact=True):
+        parser.InvalidateMacroCache()
+        g.body, g.form = body, now
+        mods = parser.ShiftsThenCasts(5, 2457, "Battle Stance", 1, 100, "Charge", exact)
+        g.form = 0
+        return mods is not None
+
+    rage_first = "/startattack\n/use [form:2]Battle Stance\n/use [form:1]Bloodrage\n/use [form:1]Charge"
+    assert charges(rage_first), "Bloodrage and Charge go out on one press"
+    assert charges("/cast [nostance:1] Battle Stance; Charge"), "the common macro"
+    assert not charges("/cast Charge"), "a plain button never swaps"
+    assert not charges("/use [form:2]Battle Stance\n/use [form:1]Swipe\n/use [form:1]Charge"), \
+        "a spell on the global cooldown ends the press"
+    assert not charges("/use [form:2]Battle Stance\n/use [form:1]Defensive Stance\n/use [form:1]Charge"), \
+        "a stance on the way leaves the stance Charge needs"
+    lua.execute("gcds[2687] = nil")
+    assert not charges(rage_first), "its global cooldown unknown: not claimed"
+    lua.execute("gcds[2687] = 0")
+    fight = "/cast [combat,nostance:1] Battle Stance\n/cast Charge"
+    assert not charges(fight), "out of combat that line does nothing"
+    g.inCombat = True
+    assert charges(fight) and not charges("/cast [nocombat,nostance:1] Battle Stance; Charge"), "and in combat it does"
+    g.inCombat = False
+    assert charges("/cast [nocombat,nostance:1] Battle Stance; [nocombat] Charge; Intercept"), "the pull half of one key"
+    # A condition that is not read is taken as met, which is not good enough for an offer.
+    for guess in ("/cast [btn:2,nostance:1] Battle Stance; [btn:2] Charge; Heroic Strike",
+                  "/cast [group,nostance:1] Battle Stance; Charge",
+                  "/cast [nostance:1] Battle Stance; [@focus,harm] Charge"):
+        assert not charges(guess) and charges(guess, exact=False), guess
+    assert charges("/cast [@target,harm,nodead,nostance:1] Battle Stance; [harm] Charge"), "the target is the target"
+    g.body = ""
+
     # /castrandom and /userandom hold comma lists too.
     assert found("/castrandom Maul, X") and found("/userandom [nomod] X, Maul"), "random lists are read"
 

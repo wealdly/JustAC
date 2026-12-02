@@ -110,6 +110,7 @@ function DebugCommands.DurationProbe(addon, arg)
         return shown
     end
     local function boolTag(b, t, f)
+        if IsSecret(b) then return "|cffff6600SECRET|r" end
         if b == nil then return "|cff888888nil|r" end
         return b and ("|cff00ff00" .. t .. "|r") or ("|cffcccccc" .. f .. "|r")
     end
@@ -137,9 +138,24 @@ function DebugCommands.DurationProbe(addon, arg)
         return
     end
 
+    if BAPI and BAPI.IsSecretZeroReadable then
+        addon:Print("secret zero reads empty: " .. (BAPI.IsSecretZeroReadable() and "yes" or "|cffff6600NO|r")
+            .. "; health gate available: " .. tostring(BAPI.IsThresholdGateAvailable and BAPI.IsThresholdGateAvailable()))
+    end
     addon:Print("|cffffff00Cooldown (ignore-GCD duration object -> IsShown):|r")
     for _, id in ipairs(ids) do
-        local onCD = durActive(C_Spell.GetSpellCooldownDuration(id, true))
+        local durObj = C_Spell.GetSpellCooldownDuration(id, true)
+        local onCD = durActive(durObj)
+        -- What the addon itself decides from: the threshold gate, then the flags (12.1.7 closed
+        -- the widget's shown state).
+        local over
+        if durObj and BAPI and BAPI.IsDurationBelowSeconds then
+            over = BAPI.IsDurationBelowSeconds(durObj, 0.1)
+        end
+        local gate = over
+        if over ~= nil then gate = not over end
+        local used
+        if BAPI and BAPI.IsSpellOnCooldown then used = BAPI.IsSpellOnCooldown(id) end
         -- Cross-check the numeric API so you can see what is secret vs. what we read.
         local numStr = "no data"
         local ci = C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(id)
@@ -149,10 +165,13 @@ function DebugCommands.DurationProbe(addon, arg)
             if not IsSecret(act) and act ~= nil then
                 numStr = numStr .. " isActive=" .. tostring(act)
             end
+            local onGCD = ci.isOnGCD
+            numStr = numStr .. " isOnGCD=" .. (IsSecret(onGCD) and "SECRET" or tostring(onGCD))
         end
         local secrecy = C_Secrets and C_Secrets.GetSpellCooldownSecrecy
             and C_Secrets.GetSpellCooldownSecrecy(id)
-        addon:Print(string.format("  %-26s probe=%s  %s%s", nm(id),
+        addon:Print(string.format("  %-26s JustAC=%s gate=%s widget=%s  %s%s", nm(id),
+            boolTag(used, "ON-CD", "ready"), boolTag(gate, "ON-CD", "ready"),
             boolTag(onCD, "ON-CD", "ready"), numStr,
             secrecy ~= nil and ("  secrecy=" .. tostring(secrecy)) or ""))
     end
@@ -183,7 +202,7 @@ function DebugCommands.DurationProbe(addon, arg)
             end
         end
         addon:Print(string.format("  %s: %s  (scratch says %s)", label,
-            table.concat(parts, " "), tostring(scratchResult)))
+            table.concat(parts, " "), IsSecret(scratchResult) and "SECRET" or tostring(scratchResult)))
     end
     addon:Print("|cffffff00DurationObject method sweep (plain per 68887 docs - verify):|r")
     do
@@ -199,14 +218,20 @@ function DebugCommands.DurationProbe(addon, arg)
     end
     local anyAura = false
     for _, id in ipairs(ids) do
-        local aura = C_UnitAuras.GetPlayerAuraBySpellID(id)
-        local instId = aura and aura.auraInstanceID
+        local okAura, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+        local instId
+        if okAura and aura then instId = aura.auraInstanceID end
         if instId then
-            local durObj = C_UnitAuras.GetAuraDuration("player", instId)
-            local active = durActive(durObj)
-            addon:Print(string.format("  %-26s probe=%s", nm(id), boolTag(active, "ACTIVE", "expired")))
-            if not anyAura then -- method sweep on the first aura duration object only
-                methodSweep("aura " .. nm(id), durObj, active)
+            -- Denied to addons while auras are secret (it throws): report it, not an error.
+            local okDur, durObj = pcall(C_UnitAuras.GetAuraDuration, "player", instId)
+            if not okDur then
+                addon:Print(string.format("  %-26s |cffff6600duration denied|r", nm(id)))
+            else
+                local active = durActive(durObj)
+                addon:Print(string.format("  %-26s probe=%s", nm(id), boolTag(active, "ACTIVE", "expired")))
+                if not anyAura then -- method sweep on the first aura duration object only
+                    methodSweep("aura " .. nm(id), durObj, active)
+                end
             end
             anyAura = true
         end
@@ -214,7 +239,7 @@ function DebugCommands.DurationProbe(addon, arg)
     if not anyAura then
         addon:Print("  |cff888888(none of the probed spells are active self-buffs right now)|r")
     end
-    addon:Print("|cff888888Goal: in combat, numeric SECRET but probe still reads ON-CD/ready + ACTIVE.|r")
+    addon:Print("|cff888888Goal: in combat, JustAC matches your bars. gate nil = only the flags are left.|r")
 end
 
 --------------------------------------------------------------------------------
@@ -848,6 +873,13 @@ local function BuildValidateProbes()
         -- secret, which durcurve exercises. Disagreeing with the raw check above
         -- localises a break to our code rather than the client.
         return BAPI and BAPI.IsSecretZero and BAPI.IsSecretZero(0)
+    end)
+    add("tech.zeroGateSecret", function()
+        -- A known SECRET zero through the live path. BROKEN means every hidden value looks
+        -- non-zero; the addon then answers "unknown" instead of "below".
+        if not secretwrap then return "no secretwrap" end
+        if not (BAPI and BAPI.IsSecretZeroReadable) then return nil end
+        return BAPI.IsSecretZeroReadable() and "ok" or "BROKEN"
     end)
     add("tech.thresholdGate", function()
         return BAPI and BAPI.IsThresholdGateAvailable and BAPI.IsThresholdGateAvailable()

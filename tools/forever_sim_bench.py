@@ -324,6 +324,13 @@ CLASSES.update({
                            "talents": "01-50022332120132012551-055", "main_tree": 1, "form": "Bear",
                            "spec": ("feralTankDruid", {"options": {}}), "engagement": "melee",
                            "stat_weights": MELEE_WEIGHTS, "suffix": BEAR},
+            # Feral in caster form before Cat Form: the list shifts into Bear Form, which the
+            # caster spec cannot do, so a run here is its casting half only.
+            "feral_caster": {"sim_preset": "ui/balance_druid/apls/launch.apl.json",
+                             "talents": "05002-55000032021032212051-055", "main_tree": 1,
+                             "caveats": ["The simulator's caster druid cannot shift into Bear Form: this run casts "
+                                         "Moonfire and Wrath only, so it is no evidence for the list. The shift was "
+                                         "measured with a modified copy (forever-guides/druid-shaman.md, 2026-12-02)."]},
             # The simulator has no restoration spec: the tree's damage list runs on the balance
             # spec with the restoration build, against the balance preset.
             "restoration": {"sim_preset": "ui/balance_druid/apls/launch.apl.json",
@@ -1606,6 +1613,16 @@ class Converter:
             self.note(EXACT, "weapon stage: only before the target arrives (%g s) or while the shield %d holds"
                       % (g["n"], g["shield"]))
             return {"or": {"vals": [early, {"auraIsActive": {"auraId": {"spellId": g["shield"]}}}]}}
+        if t == "bench_lands":
+            # Draft research only: the press lands before the target dies (the simulator's own
+            # remaining fight time, an upper bound on what a runtime estimate could know).
+            self.note(EXACT, "lands before the target dies: more than %g s of the fight left" % g["n"])
+            return {"cmp": {"op": OPS[">"], "lhs": {"remainingTime": {}}, "rhs": {"const": {"val": "%gs" % g["n"]}}}}
+        if t == "bench_before":
+            # Draft research only: a landing check read from a kill-time estimate, precomputed as
+            # the fight time after which the estimate says the press would no longer land.
+            self.note(EXACT, "only in the first %g s of the fight (an estimated landing check)" % g["n"])
+            return {"cmp": {"op": OPS["<"], "lhs": {"currentTime": {}}, "rhs": {"const": {"val": "%gs" % g["n"]}}}}
         if t == "execute":
             if g["op"] == "<" and g["pct"] in (20, 25, 35):
                 self.note(EXACT, "target below %d%% health" % g["pct"])
@@ -2337,12 +2354,43 @@ def group_scenarios(level, top_level):
     return out
 
 
+def health_slope(creatures, level, depth=10):
+    """Least-squares slope of ln(health share) on level gap (0 to -depth) at this player level:
+    how fast the client's expected creature health falls per level below."""
+    pts = [(-g, math.log(creatures[level - g][0] / creatures[level][0]))
+           for g in range(0, depth + 1) if level - g in creatures]
+    if len(pts) < 3:
+        return None
+    mx = sum(x for x, _ in pts) / len(pts)
+    my = sum(y for _, y in pts) / len(pts)
+    return sum((x - mx) * (y - my) for x, y in pts) / sum((x - mx) ** 2 for x, _ in pts)
+
+
+# --kill-projection: a lower-level target's health set so its kill falls with the gap at the
+# projected slope (this factor times the client health slope at the player's level), instead of
+# the client health share itself. Even-level health is unchanged.
+PROJECTION = {"c": None}
+
+
+def projection_factor(creatures, level, gap):
+    """Health multiplier that turns the client health share at this gap into exp(c * k_health * gap)."""
+    if not PROJECTION["c"] or gap >= 0 or level + gap not in creatures:
+        return 1.0
+    slope = health_slope(creatures, level)
+    if slope is None:
+        return 1.0
+    share = creatures[level + gap][0] / creatures[level][0]
+    return math.exp(PROJECTION["c"] * slope * gap) / share
+
+
 def scenario_health(scenario, creatures, level):
     """A scenario target's health: its level's expected health, elite and scenario multiples."""
     health = creatures[scenario["target_level"]][0]
     if scenario["elite"]:
         health *= ASSUMPTIONS["elite_health_mult"]
-    return health * scenario.get("hp_mult", 1) * health_factor(scenario["target_level"] - level)
+    gap = scenario["target_level"] - level
+    return (health * scenario.get("hp_mult", 1) * health_factor(gap)
+            * projection_factor(creatures, level, gap))
 
 
 # The client's creature type of every bench target (CreatureType 7, Humanoid).
@@ -2897,6 +2945,9 @@ def main():
     ap.add_argument("--gaps", help="comma-separated level gaps (target level minus player level, e.g. --gaps=-3,-2,-1,0,1,2): "
                                    "replaces the usual target set with one regular target per gap")
     ap.add_argument("--health-scale", type=float, help="multiply every target's health by this factor")
+    ap.add_argument("--kill-projection", type=float,
+                    help="set a lower-level target's health so the kill falls with the gap at this factor times the "
+                         "client expected-health slope at the player's level (1.08 to 1.21 from recorded kills)")
     ap.add_argument("--calibrate", help="a JustAC SavedVariables file: scale target health so simulated kill times "
                                         "match the solo kills it recorded (the class, tree and gear here must be the "
                                         "ones that made those kills)")
@@ -3197,6 +3248,12 @@ def main():
     say("")
     if args.health_scale:
         HEALTH["scale"] = args.health_scale
+    if args.kill_projection:
+        PROJECTION["c"] = args.kill_projection
+        say("- Lower-level targets (PROJECTED): health set so the kill falls with the gap at %g times the client's "
+            "expected-health slope at the player's level (recorded solo kills, levels 4 to 19, fell at 1.08 to 1.21 "
+            "times it), not at the client health share." % args.kill_projection)
+        say("")
     if args.calibrate:
         kills = recorded_kills(args.calibrate)
         say("## Fight length calibration")

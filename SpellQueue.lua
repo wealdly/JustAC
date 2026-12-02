@@ -503,10 +503,16 @@ local function PassesRotationFilters(spellID, profile, sourceID)
     -- A role keeps a spell out of the automatic queue, "mixed" excepted. A utility-role
     -- interrupt that also deals damage may fill where holding it buys nothing
     -- (SpellQueue._InterruptFreeForDamage, Forever context stages).
+    -- So may a combat form the installed list itself shifts into for damage (Bear Form before
+    -- Cat Form is learned), whatever else the form is for.
     local reserved = false
     if role and role ~= "mixed" then
         reserved = not (role == "utility" and SpellQueue._InterruptFreeForDamage ~= nil
                         and SpellQueue._InterruptFreeForDamage(spellID))
+        if reserved and RotationImport and RotationImport.GetEntry then
+            local entry = RotationImport.GetEntry(spellID, "st")
+            if entry and entry.form == true then reserved = false end
+        end
     end
     local result = (BlizzardAPI.IsSpellAvailable(spellID)
             or (sourceID and sourceID ~= spellID and BlizzardAPI.IsSpellAvailable(sourceID)) or false)
@@ -1021,6 +1027,20 @@ local function IsConfirmedOutOfRange(spellID)
     return BlizzardAPI.AbilityInRange(spellID) == false
 end
 SpellQueue.IsConfirmedOutOfRange = IsConfirmedOutOfRange  -- shared with /jac why
+
+--- Is the enemy too far even for what the list casts before its form press (Moonfire before Bear
+--- Form)? A form has no range of its own, so with every cast out of range it led, worn as the melee
+--- attack behind it, on an enemy a step beyond casting range. True only when every such attack is
+--- confirmed out of range; a list that starts with its form never answers true.
+SpellQueue._formAttacks = {}
+function SpellQueue._FormTooFar(b)
+    if SpellQueue._rotationIsCustom or not (RotationImport and RotationImport.AttacksBeforeForm) then return false end
+    local ids = RotationImport.AttacksBeforeForm(b.simcCtx, SpellQueue._formAttacks)
+    for i = 1, #ids do
+        if not IsConfirmedOutOfRange(ids[i]) then return false end
+    end
+    return #ids > 0
+end
 
 local function IsLiveAttackableTarget()
     if not UnitExists("target") or not UnitCanAttack("player", "target") then return false end
@@ -2150,6 +2170,39 @@ function SpellQueue._KeepOneOpener(b, count)
     b.pullOpenerID = normalSpells[pullSlots[opener]]
 end
 
+-- Before the pull a ready attack is moved ahead of the list as the cue to engage. A melee attack
+-- still out of reach can only be pressed after the walk in, so it does not pass a long self-buff
+-- that is missing, pressable now and ranked above it by the list (Holy Strike before Seal of
+-- Righteousness): it goes back to its own list rank. Cues that start the fight from here, and a
+-- cue with no such buff to press, keep the front.
+SpellQueue._reachCues = {}   -- displayID -> list rank of each out-of-reach melee cue this build
+function SpellQueue._BuffBeforeReach(b, count)
+    local cues = SpellQueue._reachCues
+    if next(cues) == nil then return end
+    local buffRank
+    for i = 1, count do
+        local id = normalSpells[i]
+        local rec = not cues[id] and RotationImport and RotationImport.GetEntry
+            and RotationImport.GetEntry(id, b.simcCtx)
+        if rec and rec.gates and normalRank[i] >= 0 and (not buffRank or normalRank[i] < buffRank) then
+            for _, g in ipairs(rec.gates) do
+                if Upkeep.IsUpkeepGate(g) then
+                    buffRank = normalRank[i]
+                    break
+                end
+            end
+        end
+    end
+    if not buffRank then return end
+    for i = 1, count do
+        local listRank = cues[normalSpells[i]]
+        if listRank and listRank > buffRank then
+            normalRank[i] = listRank
+            SpellQueue._placedRank[normalSpells[i]] = listRank
+        end
+    end
+end
+
 -- A fight long or dangerous enough for a long cooldown or a slow payoff: a pack, a boss, an
 -- elite or a regular target three or more levels above. Long cooldowns are also the player's
 -- safety margin: one spent to shorten an ordinary kill is missing on the pull that needs it.
@@ -2531,6 +2584,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
     NoteManaStarved(rotationList)
     wipe(proccedSpells)
     wipe(normalSpells)
+    wipe(SpellQueue._reachCues)
     wipe(proccedRank)
     wipe(normalRank)
     holdPtsFresh = false   -- fresh class-resource read for this build's holds
@@ -2714,6 +2768,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         abilityRange = true
                     end
                     local outOfRange = abilityRange == false
+                        or (simcRec ~= nil and simcRec.form == true and SpellQueue._FormTooFar(b))
                     local nextSwing = BlizzardAPI.IsForever() and SpellDB.NEXT_SWING_SPELLS
                         and SpellDB.NEXT_SWING_SPELLS[displayID]
                     -- On a dying target a next-swing attack lands only with the swing; with that
@@ -2940,6 +2995,9 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                             if abilityRange ~= false and SpellDB.LandsAtTarget
                                and SpellDB.LandsAtTarget(displayID) then
                                 normalRank[normalCount] = -LEAD_BARRED_PENALTY - 2
+                            elseif abilityRange == false and not pullSpell
+                               and SpellQueue._IsMeleeReach and SpellQueue._IsMeleeReach(displayID) then
+                                SpellQueue._reachCues[displayID] = normalRank[normalCount] + LEAD_BARRED_PENALTY
                             end
                         end
                         if pullSpell then
@@ -3000,6 +3058,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
     end
 
     if pullCount > 1 then SpellQueue._KeepOneOpener(b, pullCount) end
+    SpellQueue._BuffBeforeReach(b, normalCount)
     normalCount, cooldownCount = SpellQueue._HoldForPriority(normalSpells, normalRank, normalCount,
         cooldownSpells, cooldownCount, sunkSet, unavailableTier)
     -- Protected priorities precede the comparable filler bucket; unavailable spells trail.
@@ -3841,11 +3900,14 @@ function SpellQueue._StageFinalize(b)
 end
 SpellQueue._preparationFamilies = {}   -- scratch for _StageFinalize, wiped per build
 
--- Attack's key: the first other queued ability whose own bound button starts melee
--- (/startattack in its macro), ready or not, so pressing it starts the swing and keeps the
--- player on the rotation's keys. Decided once per build from the finished queue.
+-- Attack's key, decided once per build from the finished queue, so the player stays on the
+-- rotation's keys. In order: the first other queued ability whose bound button starts melee
+-- (/startattack in its macro), ready or not; the first queued ability that starts auto attack by
+-- itself (SpellDB.StartsAutoAttack: Maul, Claw, Sinister Strike), a key needing no modifier first;
+-- and, before a form the queue asks for, the key that shifts into it and then casts such an
+-- ability (SpellQueue.GetShiftAttackKey).
 function SpellQueue._NoteAttackKeySpell()
-    SpellQueue._attackKeySpell = nil
+    SpellQueue._attackKeySpell, SpellQueue._attackKeyLabel = nil, nil
     if not (ActionBarScanner and ActionBarScanner.SpellPressStartsAttack and ActionBarScanner.GetSpellHotkey) then
         return
     end
@@ -3862,6 +3924,29 @@ function SpellQueue._NoteAttackKeySpell()
             return
         end
     end
+    if not (SpellDB and SpellDB.StartsAutoAttack) then return end
+    for i = 1, #lastSpellIDs do
+        local id = lastSpellIDs[i]
+        if id ~= AUTO_ATTACK_SPELL and id > 0 and SpellDB.StartsAutoAttack(id) then
+            local key = ActionBarScanner.GetSpellHotkey(id)
+            if key ~= "" then
+                SpellQueue._attackKeySpell = SpellQueue._attackKeySpell or id
+                local exact = ActionBarScanner.GetNormalizedHotkey and ActionBarScanner.GetNormalizedHotkey(key)
+                if not (exact and exact:find("-", 2, true)) then
+                    SpellQueue._attackKeySpell = id
+                    return
+                end
+            end
+        end
+    end
+    if SpellQueue._attackKeySpell or not SpellQueue.GetShiftAttackKey then return end
+    for i = 1, #lastSpellIDs do
+        local id, key = SpellQueue.GetShiftAttackKey(lastSpellIDs[i])
+        if id then
+            SpellQueue._attackKeySpell, SpellQueue._attackKeyLabel = id, key
+            return
+        end
+    end
 end
 
 --- The running toggle attack (wand, Auto Shot, Attack) that slot 1's wait stands for: "keep
@@ -3873,8 +3958,9 @@ function SpellQueue.GetWaitSpell()
 end
 
 --- The queued spell whose key Attack shows, or nil for Attack's own key.
+--- @return number|nil spellID, string|nil label the key when it is not the spell's own
 function SpellQueue.GetAttackKeySpell()
-    return SpellQueue._attackKeySpell
+    return SpellQueue._attackKeySpell, SpellQueue._attackKeyLabel
 end
 
 --- Stage D - rotation-source resolution: the cached positions-2+ list (user
@@ -4029,6 +4115,7 @@ function SpellQueue._StageGapCloser(b)
     -- custom-queue lookup relies on cachedAddon being resolved by this point.
     if not cachedAddon then cachedAddon = LibStub("AceAddon-3.0"):GetAddon("JustAssistedCombat", true) end
     if not cachedGapCloserEngine then cachedGapCloserEngine = LibStub("JustAC-GapCloserEngine", true) end
+    SpellQueue._closerShift = nil
     if b.spellCount >= b.maxIcons then return end
     if not (cachedGapCloserEngine and cachedGapCloserEngine.GetGapCloserSpell and cachedAddon) then return end
     local spellCount = b.spellCount
@@ -4049,7 +4136,7 @@ function SpellQueue._StageGapCloser(b)
 
     local injected = false
     if not pos1IsGapCloser then
-        local gcSpell, gcBase = cachedGapCloserEngine.GetGapCloserSpell(cachedAddon, addedSpellIDs)
+        local gcSpell, gcBase, shiftFor, shiftKey = cachedGapCloserEngine.GetGapCloserSpell(cachedAddon, addedSpellIDs)
         -- My List Leads: the slot still needs filling, but WHICH closer is the game's call
         -- when it has made one. Our engine takes the first ready entry in list order, and
         -- that put Shadowstep (a cooldown) over the Shadowstrike the game was picking from
@@ -4074,6 +4161,8 @@ function SpellQueue._StageGapCloser(b)
                 end
             end
             recommendedSpells[1] = gcSpell
+            -- A stance press whose key then casts the closer: shown as the closer (GetShiftFace).
+            if shiftFor then SpellQueue._closerShift = { form = gcSpell, id = shiftFor, key = shiftKey } end
             spellCount = spellCount + 1
             addedSpellIDs[gcSpell] = true
             addedSpellIDs[gcDisplay] = true
@@ -4290,6 +4379,10 @@ function SpellQueue.GetCurrentSpellQueue()
     -- All visibility conditions passed: queue should be shown.
     lastShouldShowQueue = true
     lastQueueUpdate = now
+    if SpellQueue._FormSettling then
+        if #lastSpellIDs > 0 and SpellQueue._FormSettling(now) then return lastSpellIDs end
+        SpellQueue._NoteBuildForm()
+    end
     if profile.debugMode then
         if spellQueueBuildCount == 0 then
             spellQueueResetTime = now
@@ -4334,6 +4427,14 @@ function SpellQueue.GetCurrentSpellQueue()
     b.addedSpellIDs, b.recommendedSpells = addedSpellIDs, recommendedSpells
     b.maxIcons, b.bypassProcs = maxIcons, bypassProcs
     b.spellCount = 0
+
+    -- The list follows the form the player is in now. Asked per build, not only on the shapeshift
+    -- event: that event fires several times per shift, the stance index can change before the form id
+    -- does, and the handler skips the later ones as no change. Level 11 druid capture, 2026-12-02: the
+    -- caster list stayed up through every fight in Bear Form with the form id reading Bear.
+    if RotationImport and RotationImport.OnFormChanged and RotationImport.OnFormChanged() then
+        SpellQueue.InvalidateRotationCache(true)
+    end
 
     -- Position 1: Blizzard's primary suggestion. A full blacklist entry hides it here too
     -- (which can stall Blizzard's dynamic recommendation); a 2+-only entry is exempt at

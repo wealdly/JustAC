@@ -290,6 +290,9 @@ def test_ready_by_gcd_end_holds():
         end }
         function BlizzardAPI.GetGCDReferenceSpell() return 61304 end
         function BlizzardAPI.IsDurationBelowSeconds(dur, seconds) return dur.left <= seconds end
+        function BlizzardAPI.CooldownEndsWithin(id, seconds)
+            return C_Spell.GetSpellCooldownDuration(id, true).left <= seconds
+        end
         local function DurationObjectActive(dur) return dur ~= nil end
         local function IsOffGCD() return false end
         local function IsSecretValue() return false end

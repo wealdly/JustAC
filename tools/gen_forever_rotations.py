@@ -51,6 +51,7 @@ TREES = {
     "druid": ("feral", {"balance": "presets/druid/balance/launch",
                         "feral": "presets/druid/feralcat/default",
                         "feral_bear": "presets/druid/feralbear/default",
+                        "feral_caster": "pin:druid_feral_caster",
                         "restoration": "pin:druid_restoration"}),
     "shaman": ("enhancement", {"elemental": "presets/shaman/elemental/forever",
                                "enhancement": "presets/shaman/enhancement/forever",
@@ -165,7 +166,12 @@ EXTRA = {
                 # Overpower > Rend.
                 dict(spell="whirlwind", trees=["fury"], at="before:execute", move=True),
                 dict(spell="bloodthirst", trees=["fury"], at="after:execute", move=True),
-                dict(spell="rend", trees=["fury"], at="after:overpower", move=True)],
+                dict(spell="rend", trees=["fury"], at="after:overpower", move=True),
+                # The source swaps to Battle Stance inside the Overpower window. Combat hides that
+                # window and an unconfirmed one does not hold an entry back, so with little rage the
+                # queue asked for Battle Stance and Berserker Stance in turn. Overpower stays listed
+                # for whoever is in Battle Stance; the swap is the player's.
+                dict(spell="battle_stance", trees=["fury"], drop=True)],
     # Serpent Sting opens: its DoT lands at once, and it is cast WITH Auto Shot, which is off the
     # GCD and follows it as the hunter's main damage; once running Auto Shot sinks with its timer.
     # Major cooldowns the sims leave out, held by the runtime for worthwhile fights (an elite, a
@@ -257,6 +263,11 @@ EXTRA = {
                    gates=[{"t": "power", "res": "rage", "op": "<", "n": 10},
                           {"t": "health", "op": ">", "pct": 50.0}]),
               dict(spell="swipe", trees=["feral_bear"], tiers=["cleave", "aoe"], at="front", move=True),
+              # Lacerate is the bear's filler, as the sim list's own last line has it: each press hits,
+              # adds a stack (five) and makes high threat (its tooltip). Reading the list's other two
+              # lines as "keep it up" lost that: one application every 15 s, behind Maul. 2026-12-02
+              # simulation at 25 to 60, elites included: druid-shaman.md, bear tank.
+              dict(spell="lacerate", trees=["feral_bear"], at="before:maul", move=True, gates=[]),
               # One target: Swipe fills until Lacerate (25) or Primal Bite (40) is learned (Icy Veins
               # feral leveling, 2026-11-15). It adds to the swing where Maul replaces it (2026-11-24
               # simulation: kills 1 to 7% faster at 16, 20 and 24, elites included).
@@ -427,7 +438,13 @@ REGATE = {
                 # Strike until Revenge (14) or Shield Slam (talent) arrives (forever-guides).
                 # Protection spends earlier: 30 rage killed regular targets 1 to 2% faster than
                 # the sim's 45 and cost nothing on long fights (2026-11-18 simulation).
-                "heroic_strike": dict(or_none_known=WARRIOR_SPENDERS, at={"protection": {"rage": 30}}),
+                # Arms looks for Spearing Strike instead of Slam: Slam arrives at 20 but is offered
+                # only with Improved Slam, so learning it left Heroic Strike waiting for 90 rage
+                # with nothing to spend on. Kills 6 to 13% faster at 20 to 23, -2 to +5% time at 24,
+                # no change at 28 and 34. Not Fury: up to 7% slower at 24 (2026-12-02 simulation).
+                "heroic_strike": dict(or_none_known=dict(WARRIOR_SPENDERS, arms=[
+                    "mortal_strike", "spearing_strike", "whirlwind", "bloodthirst"]),
+                    at={"protection": {"rage": 30}}),
                 "hamstring": dict(needs_known={"arms": WARRIOR_SPENDERS["arms"]})},
 }
 
@@ -552,6 +569,7 @@ def regate(cls, tree, entries, chains):
 #      the runtime may open with the spell without those stacks.
 #   8. A damage over time with no hit of its own and no condition on its own debuff (Bane of Doom,
 #      Devouring Plague) gets the keep-it-up condition, so the dying-target rules reach it too.
+#      Not one that stacks (Lacerate): a recast while it runs adds a stack.
 #   9. Against a pack a stacking debuff stops at one application per target (`once`): the runtime
 #      does not raise it to the full stack there, whatever the fight (FOREVER_DPS_PRINCIPLES).
 #  10. A player stack requirement on a buff whose stacks shorten the spell's cast time by a percent
@@ -560,7 +578,9 @@ def regate(cls, tree, entries, chains):
 #      in combat on Forever, but cast time does (GetSpellInfo, plain), and the game rule links
 #      the two. Another effect that makes the spell instant (Nature's Swiftness) meets it too:
 #      the stacks matter only because they make the cast instant, so an instant cast is the
-#      same press whatever made it so.
+#      same press whatever made it so. An entry may name a spell (`until_known`) whose absence
+#      also meets it: Enhancement Lightning Bolt before Earth Shock (4) has nothing else to cast,
+#      and no talent yet that could give the stacks.
 #  11. Every level has a press (early_level_fallback). The lists are closed, so a class spell a
 #      tree does not name is never offered. When the earliest spell a tree's single-target list
 #      names is learned after level 1 (Frost: Frostbolt at 4), the class's first damaging spell
@@ -685,9 +705,16 @@ def _channeled():
                      if int(r.get("Attributes_1") or 0) & gfd.CHANNEL_ATTR1)
 
 
+@functools.lru_cache(maxsize=None)
+def _stacking():
+    """Spell ids (string) whose aura stacks (SpellAuraOptions.CumulativeAura: Lacerate)."""
+    return {r["SpellID"] for r in cfa.rows("SpellAuraOptions") if int(r.get("CumulativeAura") or 0) > 1}
+
+
 def is_pure_dot(sid):
-    """All of the spell's damage comes over time on the target, and it is not a channel."""
-    return (applies_target_dot(sid) and str(sid) not in _channeled()
+    """All of the spell's damage comes over time on the target, it is not a channel, and a recast
+    adds nothing while it runs (a stacking one adds a stack)."""
+    return (applies_target_dot(sid) and str(sid) not in _channeled() and str(sid) not in _stacking()
             and not any(eff in DMG_EFFECTS for eff, *_ in effects_of(sid)))
 
 
@@ -834,8 +861,10 @@ def apply_core_gates(lists):
         if any(is_cast_only_gate(g) for g in e["gates"]):
             e["gates"] = [dict(g, castOnly=True) if is_cast_only_gate(g) else g for g in e["gates"]]
         # Rule 10: or the spell reads instant right now. Required like the stack it stands for.
-        e["gates"] = [{"t": "any", "g": [g, {"t": "cast", "id": e["id"], "op": "<=", "n": 0, "required": True}]}
-                      if instant_at_stacks(g) else g for g in e["gates"]]
+        instant = [{"t": "cast", "id": e["id"], "op": "<=", "n": 0, "required": True}]
+        if e.get("until_known"):
+            instant.append({"t": "known", "id": e["until_known"], "neg": True})
+        e["gates"] = [{"t": "any", "g": [g] + instant} if instant_at_stacks(g) else g for g in e["gates"]]
         if is_pure_dot(e["id"]) and not names_own_debuff(e["gates"], e["id"]):
             e["gates"] = list(e["gates"]) + [{"t": "debuff", "id": e["id"], "neg": True, "refresh": True}]
 
@@ -1484,7 +1513,7 @@ EARTH_SHOCK_LATE_SECONDS = 2
 @functools.lru_cache(maxsize=None)
 def _shapeshift_masks():
     """SpellShapeshift: spell id (string) -> the forms it can be cast in (bit form-1)."""
-    return {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) for r in cfa.rows("SpellShapeshift")}
+    return {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) & 0xffffffff for r in cfa.rows("SpellShapeshift")}
 
 
 def form_only(sid, form):
@@ -1587,7 +1616,7 @@ def generalize_entries(cls, tree, entries, chains):
         for context, order in orders.items():
             for name in order:
                 sid = rank1(chains[name])
-                gates = []
+                gates, until_known = [], None
                 if name in ("magma_totem", "searing_totem", "strength_of_earth_totem"):
                     gates = [{"t": "totem", "slot": 2 if name == "strength_of_earth_totem" else 1, "neg": True}]
                 elif name == "fire_nova":
@@ -1615,7 +1644,11 @@ def generalize_entries(cls, tree, entries, chains):
                     if tree == "enhancement" and context == "st":
                         gates = [{"t": "any", "g": [dict(IN_A_GROUP, neg=True)] + gates}]
                 elif name == "lightning_bolt" and tree == "enhancement":
+                    # Levels 1 to 3 have no shock, so the bolt is the only spell. Not longer: at 10
+                    # to 20 full-length bolts in melee made kills 28 to 50% longer, and at 4 to 9
+                    # shock and swings did as well (2026-12-02 simulation).
                     gates = [{"t": "stack", "id": 408505, "op": ">=", "n": 5, "required": True}]
+                    until_known = rank1(chains["earth_shock"])
                 elif name == "chain_lightning" and context == "st":
                     gates = [Conv({}).buff(rank1(chains["lightning_mastery"]), True)]
                 if tree == "elemental" and name in ("magma_totem", "fire_nova"):
@@ -1624,6 +1657,8 @@ def generalize_entries(cls, tree, entries, chains):
                          "tiers": ["st", "cleave"] if context == "st" else ["aoe"]}
                 if name == "fire_nova" or (name == "lightning_bolt" and tree == "enhancement"):
                     entry["w"] = True
+                if until_known:
+                    entry["until_known"] = until_known
                 out.append(entry)
         entries[:] = out
     if cls == "paladin":
@@ -1725,6 +1760,9 @@ DUMMY_AURA = 4
 SHAPESHIFT = 36
 TRAVEL_FORMS = {3, 4, 16, 27, 29}   # shapeshift form ids: Travel, Aquatic, Ghost Wolf, flight
 _effects = None
+
+
+HEAL, PERIODIC_HEAL = 10, 8   # SpellEffect Effect, EffectAura
 
 
 def effects_of(sid):
@@ -2226,7 +2264,10 @@ def main():
         abilities[cls] = sorted(pool)
         # Forms each class ability can be cast in (SpellShapeshift.ShapeshiftMask_0: bit form-1);
         # only abilities with a mask. In a form the mask leaves out, casting would leave the form.
-        for sid in pool:
+        # Heals too: the defensive queue puts those that leave the form behind what works in it.
+        heals = {rank1(chain) for chain in chains.values()
+                 if any(eff == HEAL or aura == PERIODIC_HEAL for i, _ in chain for eff, aura, *_ in effects_of(i))}
+        for sid in pool | heals:
             mask = shapeshift_masks.get(str(sid))
             if mask:
                 form_masks[sid] = mask
@@ -2290,7 +2331,8 @@ def main():
           for c, trees_out in sorted(left_out.items())],
         "}, {",
         "  -- Forms a class ability can be cast in (bit form-1, ShapeshiftMask): in a form it leaves",
-        "  -- out, an unlisted ability is not offered (casting it would leave the form).",
+        "  -- out, an unlisted ability is not offered (casting it would leave the form), and a heal",
+        "  -- comes after the defensives that work in the form.",
         *[f"  [{sid}] = {mask},  -- {names.get(str(sid), '?')}" for sid, mask in sorted(form_masks.items())],
         "})",
         "",

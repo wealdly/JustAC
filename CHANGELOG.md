@@ -3,6 +3,45 @@
 
 ## [Unreleased]
 
+## [6.10.0] - 2026-12-02
+
+### Retail
+
+- Compatible with Retail 12.1.7, with spell data refreshed for it.
+- Fixed repeated errors in combat on 12.1.7 that stopped the queue and the defensive icons from updating.
+
+### Display
+
+- The queue can dock to the target frame of most unit-frame addons, and it stays docked when you pick a new target instead of jumping back to where you last dragged it.
+
+### WoW Forever: forms, stances and macros
+
+- The queue follows your form as soon as you shift. Druids in Bear Form or Cat Form get that form's abilities whatever their talents, and the first slot no longer flashes another spell for a moment after a form or stance change.
+- Macros that shift first and then cast, such as `/cast [nostance:1] Bear Form; Maul`, are understood. When the queue wants that form or stance, it shows the ability and the macro's key, so you press the same key twice. Macros that pick a second ability with a modifier work too. Custom lists keep showing what they name.
+- Warriors: before a pull, the queue shows Charge from any stance if a macro on your bars switches stance and then charges, such as `/cast [nostance:1] Battle Stance; Charge`. It waits until the switch costs you no rage.
+- Attack shows a key whenever an ability that starts auto attack has one, such as Maul, Claw or Sinister Strike. Before, it needed a macro with `/startattack`.
+- Attack's picture follows your form: the bear's paw in Bear Form, the cat's claws in Cat Form.
+
+### WoW Forever: every class
+
+- The marker for spells you can cast while moving, such as Moonfire, and the On the Move ordering are on by default for every class, not only mages, hunters, priests and warlocks. If you set either option yourself, your choice stays. The marker shows on spells and ranged abilities, never on melee abilities.
+
+### WoW Forever: druid
+
+- Feral, levels 10 to 19: the queue opens with Wrath and Moonfire, shifts into Bear Form and carries on with the bear attacks, instead of keeping you in caster form until Cat Form. After a fight it goes back to the opener, unless an enemy is already on you, you still have 40 or more rage, or you are short of mana to shift back.
+- Bear, from level 25: Lacerate is the main press between Primal Bites, building to five applications, instead of showing only when it has run out. It deals more damage and holds enemies better. Maul only uses spare rage.
+- Bear in a group: when you are the tank, the queue keeps you in Bear Form between pulls.
+- Heals that work in your form, such as Frenzied Regeneration and healing potions, come before heals that would take you out of it.
+- Balance and Restoration druids are no longer reminded to use Prowl while in Bear Form.
+
+### WoW Forever: warrior, paladin and shaman
+
+- Fury warrior, from level 36: the queue no longer sends you back and forth between Berserker Stance and Battle Stance when you are low on rage. Overpower still shows while you are in Battle Stance.
+- Arms warrior, from level 20: learning Slam no longer takes Heroic Strike out of reach. It stays a regular press until you learn Spearing Strike or another main attack.
+- Warrior: if you have the rage for Battle Shout before a pull, it comes ahead of attacks that cannot reach the enemy yet.
+- Paladin, from level 6: the queue puts up Seal of Righteousness before you run in, instead of showing Holy Strike while the enemy is out of reach.
+- Enhancement shaman, levels 1 to 3: Lightning Bolt stays in the queue during the fight, instead of a wait after the first one.
+
 ## [6.9.0] - 2026-11-30
 
 ### WoW Forever: queue behavior

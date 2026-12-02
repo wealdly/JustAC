@@ -387,7 +387,7 @@ local function ForEachCommandLine(macroBody, callback)
                 end
             end
 
-            local result = callback(index, entries)
+            local result = callback(index, entries, isAttackLine, isList)
             if result ~= nil then return result end
         end
     end
@@ -704,6 +704,151 @@ function MacroParser.MacroHoldsSpell(slot, targetSpellID, targetSpellName)
     end
     parsedMacroCache[cacheKey] = false
     return false, nil
+end
+
+-- Simulating one press, against an enemy and out of stealth (a shift leaves it): the conditions
+-- EvaluateConditions leaves open that decide which branch such a press takes.
+local PRESS_UNMET = { stealth = true, help = true, noharm = true, dead = true, noexists = true }
+
+--- A spell that takes no global cooldown and is no form: the same press goes on to the next line
+--- (Bloodrage, then Charge). Only a confirmed answer counts.
+local function PressGoesOn(name)
+    local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
+    local id = info and info.spellID
+    if not id or not GetSpellBaseCooldown then return false end
+    if FormCache and FormCache.GetFormIDBySpellID and FormCache.GetFormIDBySpellID(id) then return false end
+    local ok, _, gcd = pcall(GetSpellBaseCooldown, id)
+    if not ok or (issecretvalue and issecretvalue(gcd)) then return false end
+    return gcd == 0
+end
+
+--- Does any of the clause's bracket groups hold for a press in form index `form` with the
+--- modifier `held` ("shift", "ctrl", "alt", "any" for one the macro does not name, false for none)?
+local function PressMeets(groups, spec, form, held)
+    if not groups or #groups == 0 then return true end
+    for i = 1, #groups do
+        local open = true
+        for condition in string_gmatch(groups[i], "[^,]+") do
+            local word = GetLowercase(condition:match("^%s*(.-)%s*$"))
+            if PRESS_UNMET[word] or word == (UnitAffectingCombat("player") and "nocombat" or "combat") then
+                open = false
+                break
+            end
+        end
+        if open then
+            local met, mods = EvaluateConditions(groups[i], spec, form)
+            if met and mods.nomod and held then met = false end
+            if met and mods.mod
+               and not (held and (mods.mod == "any" or mods.mod:find(held, 1, true))) then met = false end
+            if met then return true end
+        end
+    end
+    return false
+end
+
+--- What one press casts in that form, with that modifier: the clause text of the first line that
+--- casts anything, or nil (nothing, or a list command, which depends on past presses). Passed
+--- over: /startattack, item slots (/use 13), and a name that is neither `wanted` nor a spell the
+--- character knows (Dire Bear Form before 40, a potion), and another spell that takes no global
+--- cooldown (PressGoesOn). `inForm`: the names of the form the press
+--- is made in; a "!" cast of it does nothing.
+local function PressCasts(body, form, held, wanted, inForm)
+    local spec = SafeGetSpecialization()
+    local result = ForEachCommandLine(body, function(_, entries, isAttackLine, isList)
+        if isAttackLine then return nil end
+        for _, clause in ipairs(entries) do
+            if PressMeets(clause.conditionGroups, spec, form, held) then
+                if isList then return false end
+                local part = clause.spellPart
+                if not part or part == "" or string_match(part, "^%d+$") then return nil end
+                local name = part:gsub("^!", "")
+                if inForm and name ~= part and DoesSpellMatch(part, inForm) then return nil end
+                if not DoesSpellMatch(part, wanted) and not (inForm and DoesSpellMatch(part, inForm))
+                   and (IsIdentifierKnown(name) ~= true or PressGoesOn(name)) then return nil end
+                return part   -- the line's first clause that applies is the one it casts
+            end
+        end
+        return nil
+    end)
+    return result or nil
+end
+
+--- Does the press leave its form (/cancelform, under its own conditions)?
+local function PressCancelsForm(body, form, held)
+    for line in string_gmatch(body, "[^\r\n]+") do
+        local conditions = string_match(GetLowercase(line), "^%s*/cancelform%s*(.*)$")
+        if conditions then
+            local _, groups = StripBracketConditions(conditions .. " x")
+            if PressMeets(groups, SafeGetSpecialization(), form, held) then return true end
+        end
+    end
+    return false
+end
+
+-- No modifier first: the plain key wins when the macro answers to both.
+local PRESS_MODIFIERS = { false, "any", "shift", "ctrl", "alt" }
+
+-- Conditions a simulated press settles. Any other (a group, a mouse button, another unit) is read as
+-- met, which is a guess.
+local PRESS_READ = { form = true, noform = true, stance = true, nostance = true, mod = true, nomod = true,
+    modifier = true, nomodifier = true, known = true, noknown = true, equipped = true, noequipped = true,
+    worn = true, noworn = true, combat = true, nocombat = true, harm = true, noharm = true, help = true,
+    nohelp = true, dead = true, nodead = true, exists = true, noexists = true, stealth = true, nostealth = true }
+
+local function PressFullyRead(body)
+    for group in string_gmatch(body, "%[([^%]]*)%]") do
+        for condition in string_gmatch(group, "[^,]+") do
+            local word = GetLowercase(condition:match("^%s*(.-)%s*$"))
+            if word ~= "" and word ~= "@target" and word ~= "target=target"
+               and not PRESS_READ[word:match("^([^:]*)")] then return false end
+        end
+    end
+    return true
+end
+
+--- Does this slot's macro shift first and cast the spell on the next press of the same key: the
+--- form spell in the current form, the spell itself in the form with index `formIndex`
+--- ("/use [noform:1]Bear Form;[mod]Swipe;Maul": the key for Maul, the key with a modifier for
+--- Swipe)? Every same-named candidate must agree, since the slot's exact body is not always known.
+--- @param exact boolean|nil also refuse a macro with a condition that is not read (PressFullyRead)
+--- @return table|nil modifiers the press needs ({} for none), or nil when it does not
+function MacroParser.ShiftsThenCasts(slot, formSpellID, formName, formIndex, spellID, spellName, exact)
+    if not (slot and formSpellID and formName and formIndex and spellID and spellName) then return nil end
+    local currentForm = FormCache and FormCache.GetActiveForm() or 0
+    if currentForm == formIndex then return nil end
+    local cacheKey = slot .. "_" .. spellID .. "_shift_" .. currentForm .. "_" .. formIndex
+        .. (UnitAffectingCombat("player") and "_c" or "") .. (exact and "_x" or "")
+    local kept = parsedMacroCache[cacheKey]
+    if kept ~= nil then return kept or nil end
+    local actionText = SafeGetActionText(slot)
+    if not actionText or actionText == "" then return nil end
+    local candidates = MacroCandidates(slot, actionText)
+    local formSpells = GetSpellAndOverride(formSpellID, formName)
+    local spells = GetSpellAndOverride(spellID, spellName)
+    local verdict = false
+    for m = 1, #candidates > 0 and #PRESS_MODIFIERS or 0 do
+        local held, agreed = PRESS_MODIFIERS[m], true
+        for i = 1, #candidates do
+            local body = candidates[i].body
+            if exact and not PressFullyRead(body) then
+                agreed = false
+                break
+            end
+            local now = PressCasts(body, currentForm, held, formSpells)
+            local after = now and PressCasts(body, formIndex, held, spells, formSpells)
+            if not (after and DoesSpellMatch(now, formSpells) and DoesSpellMatch(after, spells))
+               or PressCancelsForm(body, formIndex, held) then
+                agreed = false
+                break
+            end
+        end
+        if agreed then
+            verdict = { mod = held or nil }
+            break
+        end
+    end
+    parsedMacroCache[cacheKey] = verdict
+    return verdict or nil
 end
 
 -- Does the body hold a /startattack line (any conditions)? Pressing it can start melee.

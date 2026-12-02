@@ -172,6 +172,7 @@ SpellDB.RegisterHealingItems({
     168099,  -- Deepcoral Pod
     144262,  -- Fungal Lifestalk
     124661,  -- Gladiator's Healing Potion
+    238662,  -- Healing Potion
     144276,  -- Sack of Healing Spores
     -- ── exp -3 ──
     13446,  -- Major Healing Potion

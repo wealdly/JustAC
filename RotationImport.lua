@@ -84,6 +84,7 @@ local directDamageEstimates = {}
 local leftOut = {}        -- "WARRIOR_F" -> tree -> { [rank-1 id] = true } the list drops
 local formMasks = {}      -- rank-1 id -> forms it can be cast in (bit form-1, ShapeshiftMask)
 local BEAR_FORMS = { [5] = true, [8] = true }   -- Bear, Dire Bear (GetShapeshiftFormID)
+local CAT_FORM = 1
 
 function RotationImport.RegisterForever(classes, chains, abilities, damageCooldowns, damageEstimates, left, masks)
     if type(classes) ~= "table" then return end
@@ -183,6 +184,57 @@ local function InBearForm()
     return GetShapeshiftFormID and BEAR_FORMS[GetShapeshiftFormID() or 0] or false
 end
 
+--- Is mana confirmed short of the caster-form list's hard cast (its last entry, Wrath) and the shift
+--- into its form together? Unknown answers false. The form's cost unreadable: the cast alone.
+local function CannotOpenAndShiftBack(trees)
+    local list = type(trees.feral_caster) == "table" and trees.feral_caster.st
+    local SpellQueue = LibStub("JustAC-SpellQueue", true)
+    if not list or not (SpellQueue and SpellQueue._AffordableWithin and SpellQueue._ContinuousCost) then return false end
+    local form
+    for i = 1, #list do
+        if list[i].form then form = list[i].id end
+    end
+    local cast = RotationImport.HighestKnownRank(list[#list].id)
+    if not (form and cast) then return false end
+    local _, castCost = SpellQueue._ContinuousCost(cast)
+    local enough = SpellQueue._AffordableWithin(form, 0, castCost or 0)
+    if enough == nil then enough = SpellQueue._AffordableWithin(cast, 0, 0) end
+    return enough == false
+end
+
+--- Leaving Bear Form throws its rage away. From this much (percent, the same as points) the next
+--- kill is faster on it than with the opener: druid-shaman.md, Feral in caster form. Unknown: false.
+local RAGE, BANKED_RAGE = 1, 40
+local function HasBankedRage()
+    local BAPI = LibStub("JustAC-BlizzardAPI", true)
+    return BAPI ~= nil and BAPI.IsUnitPowerBelow ~= nil
+        and BAPI.IsUnitPowerBelow("player", BANKED_RAGE, RAGE) == false
+end
+
+--- Is it time for the bear list: in Bear Form, except between fights on the list that opens in
+--- caster form: the next pull starts with its Wrath, and casting that leaves the form by itself.
+--- An enemy already confirmed in melee reach needs no opener from range, and one whose mana does
+--- not cover the shift back strands the player in caster form: in both the bear list stays, as it
+--- does on rage banked from the last kill, and for the tank of a group, who holds the form.
+local function BearListFits(trees, opens)
+    if not InBearForm() then return false end
+    if not opens or not UnitAffectingCombat or UnitAffectingCombat("player") then return true end
+    if HasBankedRage() or CannotOpenAndShiftBack(trees) then return true end
+    local SpellDB = cachedSpellDB or LibStub("JustAC-SpellDB", true)
+    if SpellDB and SpellDB.HasStrongTankSignal and SpellDB.HasStrongTankSignal() then return true end
+    return UnitCanAttack ~= nil and UnitCanAttack("player", "target") == true
+        and SpellDB ~= nil and SpellDB.IsTargetWithin ~= nil and SpellDB.IsTargetWithin(5) == true
+end
+
+--- The list the form the player is in calls for, whatever the tree: the bear list in Bear Form, the
+--- cat list in Cat Form. A caster list there offered spells that leave the form. nil in any other form.
+local function FormList(trees, opens)
+    if not trees.feral_bear then return nil end
+    if BearListFits(trees, opens) then return "feral_bear" end
+    if trees.feral and GetShapeshiftFormID and GetShapeshiftFormID() == CAT_FORM then return "feral" end
+    return nil
+end
+
 --- Does the player's gear allow this tree's own attacks (generated FOREVER_TREE_GEAR: Shield
 --- Slam's shield)? false only on a confirmed miss; an unreadable item or no data allows.
 local gearRuledOut   -- { spec = specKey, [tree] = true }: trees the worn gear rules out; nil = not read
@@ -223,22 +275,50 @@ local function FormLearned(tree)
     return not ok or known ~= false
 end
 
+-- [specKey] = true when the list picked before any form is asked for is Feral's caster-form one.
+local opensInCasterForm = {}
+local beforeForm = {}   -- [specKey] = the list picked before the form had its say (FormList)
+
+-- Lists that are part of the Feral tree, not trees of their own: the bear list (in Bear Form) and
+-- the caster-form list that shifts into it, followed until Cat Form is learned.
+local FERAL_PARTS = { feral_bear = true, feral_caster = true }
+
+--- The talent tree a followed list belongs to ("feral_bear" -> "feral"); any other key unchanged.
+function RotationImport.ParentTree(key)
+    if FERAL_PARTS[key] then return "feral" end
+    return key
+end
+
+--- Does Feral run on its caster-form list now: Cat Form confirmed unlearned, and the form that
+--- list shifts into confirmed learned? Anything unknown answers false.
+local function OnFeralCasterList(trees)
+    local list = type(trees.feral_caster) == "table" and trees.feral_caster.st
+    if not list or not IsPlayerSpell or FormLearned(trees.feral) then return false end
+    for i = 1, #list do
+        if list[i].form == true then
+            local ok, known = pcall(IsPlayerSpell, list[i].id)
+            return ok and known == true
+        end
+    end
+    return false
+end
+
 --- Can the automatic pick follow this tree now: its gear is worn and its form is learned, or the
---- player is in Bear Form and the tree has a bear list (which needs no Cat Form)?
+--- tree is Feral with a list that needs no Cat Form (in Bear Form, or able to shift into it)?
 local function Playable(trees, specKey, key)
     if not GearAllows(specKey, key) then return false, "gear" end
-    if key == "feral" and trees.feral_bear and InBearForm() then return true end
+    if key == "feral" and trees.feral_bear and (InBearForm() or OnFeralCasterList(trees)) then return true end
     if not FormLearned(trees[key]) then return false, "form" end
     return true
 end
 
 --- With the class default unplayable too (a druid under 10: no points, and the Feral default
---- needs Cat Form), the first playable tree by name; a form's own sub-list (feral_bear) is not
---- a tree of its own. nil when none can be played.
+--- needs Cat Form), the first playable tree by name; Feral's own sub-lists are not trees of
+--- their own. nil when none can be played.
 local function FirstPlayable(trees, specKey)
     local keys = {}
     for key, list in pairs(trees) do
-        if type(list) == "table" and key ~= "feral_bear" then keys[#keys + 1] = key end
+        if type(list) == "table" and not FERAL_PARTS[key] then keys[#keys + 1] = key end
     end
     table.sort(keys)
     for _, key in ipairs(keys) do
@@ -276,8 +356,9 @@ end
 --- class default. Early points in a shield tree while fighting with a two-hander stay on a
 --- damage list; a shield puts the same character on the shield list.
 --- Every tree's list is a damage list in that talent style (tools/gen_forever_rotations.py).
---- @return the tree's key; why ("chosen", "points", "gear" or "default"); and, for "gear",
---- the tree with the most points that the worn gear rules out.
+--- @return the tree's key; why ("chosen", "points", "gear" or "default"); for "gear", the tree
+--- with the most points that the worn gear rules out; whether it opens in caster form; and the key
+--- picked before the player's form had its say.
 local function PickTree(trees, specKey, automatic, displays, spent)
     local best, bestSpent = nil, 0
     local most, mostSpent = nil, 0
@@ -314,17 +395,19 @@ local function PickTree(trees, specKey, automatic, displays, spent)
     end
     local ruledOut
     if reason == "gear" or reason == "form" then ruledOut = most or trees.default end
-    -- In Bear Form the bear list is the only one castable, whatever the tree: a caster list there
-    -- offered spells that leave the form.
-    if trees.feral_bear and InBearForm() then best = "feral_bear" end
-    return best, reason, ruledOut
+    -- Feral before Cat Form (10 to 19): the cat list has nothing castable, so its caster-form list
+    -- opens and shifts into Bear Form.
+    if best == "feral" and OnFeralCasterList(trees) then best = "feral_caster" end
+    local opens = best == "feral_caster"
+    return FormList(trees, opens) or best, reason, ruledOut, opens, best
 end
 
 --- THE rotation reader: the registered table for specKey, installing the Forever tree first.
 local function Rot(specKey)
     local trees = specKey and foreverTrees[specKey]
     if trees and not installed[specKey] then
-        local key = PickTree(trees, specKey)
+        local key, _, _, opens, before = PickTree(trees, specKey)
+        opensInCasterForm[specKey], beforeForm[specKey] = opens, before
         rotations[specKey] = type(trees[key]) == "table" and trees[key] or nil
         installed[specKey] = key or "none"   -- truthy: no re-pick per read until invalidated
     end
@@ -366,6 +449,14 @@ function RotationImport.GetForeverTree()
     return specKey and installed[specKey] or nil
 end
 
+--- The tree the character is built for, whatever form they are in (a Balance druid in Cat Form
+--- follows the cat list and is still Balance), or nil.
+function RotationImport.GetTalentTree()
+    local specKey = CurrentSpecKey()
+    Rot(specKey)
+    return specKey and beforeForm[specKey] or nil
+end
+
 --- Everything the Play Style section shows, or nil off Forever:
 ---   choices    the trees a player may choose, in the game's own order with the game's own
 ---              names: { {key=, name=}, ... }
@@ -374,8 +465,9 @@ end
 ---   automatic  the name of the tree automatic would follow now
 ---   following  the name of the tree followed now; reason why ("chosen", "points", "gear",
 ---              "default"); ruledOut the name of the tree the gear ruled out, for "gear";
----              bearForm true when it is the Feral tree's Bear Form list
---- The bear list is the Feral tree in Bear Form: one choice, one name.
+---              bearForm true when it is the Feral tree's Bear Form list, catForm true when
+---              another tree follows the cat list for being in Cat Form
+--- The bear and caster-form lists are the Feral tree: one choice, one name.
 function RotationImport.PlayStyleChoices()
     local specKey = CurrentSpecKey()
     local trees = specKey and foreverTrees[specKey]
@@ -392,13 +484,14 @@ function RotationImport.PlayStyleChoices()
     end
     local function nameOf(key)
         if not key then return nil end
-        return names[key] or names[(key:gsub("_bear$", ""))]
+        return names[key] or names[RotationImport.ParentTree(key)]
     end
-    local automatic = PickTree(trees, specKey, true, displays, spent)
-    local following, reason, ruledOut = PickTree(trees, specKey, false, displays, spent)
+    local _, _, _, _, automatic = PickTree(trees, specKey, true, displays, spent)
+    local following, reason, ruledOut, _, before = PickTree(trees, specKey, false, displays, spent)
     return { choices = choices, specKey = specKey, chosen = ChosenTree(trees, specKey),
              automatic = nameOf(automatic), following = nameOf(following), reason = reason,
-             ruledOut = nameOf(ruledOut), bearForm = following == "feral_bear" }
+             ruledOut = nameOf(ruledOut), bearForm = following == "feral_bear",
+             catForm = following == "feral" and before ~= "feral" }
 end
 
 --- The game's name for the tree followed now ("Arms"), or nil off Forever. Kept until the
@@ -426,16 +519,17 @@ function RotationImport.OnGearChanged()
     return true
 end
 
---- A shapeshift happened. Only the bear list depends on form, and PickTree installs it in
---- Bear Form whatever the tree, so entering or leaving Bear Form re-picks from any installed
---- tree. @return true when the installed list changed.
+--- Does the installed list still fit the form? Only druid lists depend on form (FormList; for a list
+--- that opens in caster form, the bear list also on being in a fight: BearListFits), and PickTree
+--- applies it whatever the tree, so a change re-picks from any installed tree. Cheap when nothing changed: asked on the
+--- shapeshift event and on every queue build. @return true when the installed list changed.
 function RotationImport.OnFormChanged()
     local specKey = CurrentSpecKey()
     local trees = specKey and foreverTrees[specKey]
     if not (trees and trees.feral_bear) then return false end
     local key = installed[specKey]
     if not key then return false end   -- nothing installed yet: the next read picks with the form
-    if (key == "feral_bear") == InBearForm() then return false end
+    if key == (FormList(trees, opensInCasterForm[specKey]) or beforeForm[specKey]) then return false end
     RotationImport.InvalidateLookup()
     return true
 end
@@ -743,7 +837,8 @@ local function BuildLookup(specKey)
             for i = 1, #list do
                 local e = list[i]
                 if e and e.id and not m[e.id] then
-                    local rec = { rank = i, gates = e.gates, delegated = e.delegated, w = e.w, tank = e.tank }
+                    local rec = { rank = i, gates = e.gates, delegated = e.delegated, w = e.w, tank = e.tank,
+                                  form = e.form }
                     m[e.id] = rec
                     local b = baseID(e.id)
                     if b ~= e.id and not m[b] then m[b] = rec end
@@ -931,6 +1026,50 @@ local function CastableInForm(base)
     local ok, form = pcall(GetShapeshiftFormID)
     if not ok or type(form) ~= "number" or form < 1 or form > 31 then return true end
     return bit.band(mask, 2 ^ (form - 1)) ~= 0
+end
+
+--- Would casting spellID leave the form the player is in? Unknown: false.
+function RotationImport.LeavesForm(spellID)
+    return spellID ~= nil and not CastableInForm(RotationImport.RankBase(spellID))
+end
+
+--- The abilities the player plays after the form press `formSpellID` on the followed list, best
+--- first: those that need a form at all, at their highest known rank. Feral's caster-form list
+--- shifts into the bear list. nil when the list keeps no such form.
+function RotationImport.PressesAfterForm(formSpellID, context)
+    local entry = RotationImport.GetEntry(formSpellID, context)
+    if not (entry and entry.form == true) then return nil end
+    local specKey = CurrentSpecKey()
+    local trees = foreverTrees[specKey]
+    local tree = trees and trees[installed[specKey] == "feral_caster" and "feral_bear" or installed[specKey]]
+    local list = type(tree) == "table" and (tree[context or "st"] or tree.st)
+    if not list then return nil end
+    local out, form = {}, RotationImport.RankBase(formSpellID)
+    for i = 1, #list do
+        local e = list[i]
+        if e.id ~= form and not e.form and formMasks[e.id] and not RotationImport.IsBarredByKnown(e) then
+            local id = RotationImport.HighestKnownRank(e.id)
+            if id then out[#out + 1] = id end
+        end
+    end
+    return out
+end
+
+--- Attacks the followed list casts before its form press (Moonfire before Bear Form), at their
+--- highest known rank, into `out`. Empty for a list with no form press or that starts with it.
+function RotationImport.AttacksBeforeForm(context, out)
+    wipe(out)
+    local specKey = CurrentSpecKey()
+    local tree = specKey and Rot(specKey)
+    local list = type(tree) == "table" and (tree[context or "st"] or tree.st)
+    if not list then return out end
+    for i = 1, #list do
+        if list[i].form then return out end
+        local id = RotationImport.HighestKnownRank(list[i].id)
+        if id then out[#out + 1] = id end
+    end
+    wipe(out)
+    return out
 end
 
 function RotationImport.IsLeftOut(spellID, context)

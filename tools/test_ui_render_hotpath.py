@@ -52,6 +52,32 @@ C_Item = {
 """
 
 
+def test_attack_icon() -> None:
+    """Attack's picture follows the form, and the weapon outside one."""
+    source = (ROOT / "BlizzardAPI" / "SpellQuery.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+    start = source.index("local FORM_ATTACK_ICON")
+    end = source.index("\nfunction BlizzardAPI.ClearSpellCache", start)
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        BlizzardAPI = {}
+        function GetShapeshiftFormID() return form end
+        C_Spell = { GetSpellTexture = function(id) assert(id == 6603); return weapon end }
+    """ + source[start:end] + """
+        weapon = 1
+        assert(BlizzardAPI.GetAttackIcon() == 1, "no form: the game's own picture")
+        weapon = 2
+        assert(BlizzardAPI.GetAttackIcon() == 2, "a weapon swap shows at once")
+        form = 5
+        assert(BlizzardAPI.GetAttackIcon() == 132143, "Bear Form: the bear's paw")
+        form = 1
+        assert(BlizzardAPI.GetAttackIcon() == 132116, "Cat Form: the cat's claws")
+        form = 31
+        assert(BlizzardAPI.GetAttackIcon() == 2, "a form with no attack of its own")
+        C_Spell.GetSpellTexture = nil
+        assert(BlizzardAPI.GetAttackIcon() == nil, "unreadable: the caller keeps the cached picture")
+    """)
+
+
 def extract_show_defensive_icon(source: str) -> str:
     start = source.index("function UIRenderer.ShowDefensiveIcon(")
     end = source.index("\n-- keepSlot:", start)
@@ -105,12 +131,15 @@ def test_attack_hotkey() -> None:
     lua.execute("""
         keys = {[6603]="A", [78]="2", [772]="3"}
         ActionBarScanner = { GetSpellHotkey=function(id) return keys[id] or "" end }
-        SpellQueue = { GetAttackKeySpell=function() return carrier end }
+        SpellQueue = { GetAttackKeySpell=function() return carrier, label end }
     """ + source[start:end] + "\nTestAttackHotkey = AttackHotkey")
     lua.execute("""
         assert(TestAttackHotkey() == "A", "no carrier: Attack's own key")
         carrier = 772
         assert(TestAttackHotkey() == "3", "the queue's chosen carrier supplies the key")
+        label = "1"
+        assert(TestAttackHotkey() == "1", "a shift macro's key is not the spell's own")
+        label = nil
         keys[772] = nil
         assert(TestAttackHotkey() == "A", "a carrier that lost its key falls back")
         SpellQueue = nil
@@ -161,6 +190,7 @@ def test_hold_never_duplicates() -> None:
 
 
 def main() -> None:
+    test_attack_icon()
     test_range_hotkey()
     test_hold_never_duplicates()
     test_aura_clock_diagnostics()

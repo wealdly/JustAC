@@ -229,8 +229,8 @@ def main():
         assert(Reachable({spellID=123,reach="pbaoe",radius=8}) == nil, "unprovable AoE remains unknown")
     """)
     gap = (ROOT / "GapCloserEngine.lua").read_text(encoding="utf-8")
-    start_gap = gap.index("local function TryGapCloserCandidate(")
-    end_gap = gap.index("\nend", start_gap) + len("\nend")
+    start_gap = gap.index("local RAGE = 1")
+    end_gap = gap.index("\nend", gap.index("local function TryGapCloserCandidate(")) + len("\nend")
     lua.execute(gap[start_gap:end_gap] + "\nTryGap=TryGapCloserCandidate")
     lua.execute("""
         BlizzardAPI.ResolveSpellID=function() return 11299 end
@@ -248,6 +248,63 @@ def main():
         assert(TryGap(2098) == 11299, "short of its cost only: still offered")
         BlizzardAPI.IsSpellUsable=function() return nil, nil end
         assert(TryGap(2098) == 11299, "no answer: still offered")
+        -- Refused in this stance, and the player's bound macro swaps and then casts it: the stance
+        -- press is offered, shown as the closer. Anything short of confirmed: no offer.
+        local kept = { LibStub=LibStub, GetTime=GetTime, UnitAffectingCombat=UnitAffectingCombat,
+            UnitPowerType=UnitPowerType, SpellQueue=SpellQueue, UnitLevel=UnitLevel,
+            IsForever=BlizzardAPI.IsForever, IsUnitPowerBelow=BlizzardAPI.IsUnitPowerBelow }
+        local clock, fighting, power, cost, rageBelow, macro, stance, asked = 100, false, 1, nil, true, true, 2, 0
+        GetTime=function() clock = clock + 1; return clock end
+        UnitAffectingCombat=function() return fighting end
+        UnitPowerType=function() return power end
+        SpellQueue={ _ContinuousCost=function() return cost end }
+        local forever, level, hidden = true, 20, nil
+        SpellQueue.IsSpellBlacklisted=function(id) return id == hidden end
+        BlizzardAPI.IsForever=function() return forever end
+        BlizzardAPI.IsUnitPowerBelow=function(unit, pct, kind)
+            assert(unit == "player" and pct == (level >= 14 and 11 or 1) and kind == 1, "the rage a swap keeps")
+            return rageBelow end
+        UnitLevel=function() return level end
+        BlizzardAPI.GetNumShapeshiftForms=function() return 2 end
+        BlizzardAPI.GetShapeshiftFormInfo=function(i) return 1, i == stance, true, i == 1 and 2457 or 71 end
+        local libs = { ["JustAC-FormCache"]={ GetActiveForm=function() return stance end },
+            ["JustAC-ActionBarScanner"]={ GetShiftMacroHotkey=function(id, form, index, exact)
+                asked = asked + 1
+                assert(id == 11299 and index ~= stance, "asked for the closer, never for the stance we are in")
+                assert(exact == true, "only a macro whose every condition is read")
+                if macro and form == 2457 and index == 1 then return "F1", false end
+            end } }
+        LibStub=setmetatable({}, { __call=function(_, name, silent) return libs[name] or kept.LibStub(name, silent) end })
+        BlizzardAPI.IsSpellUsable=function() return false, false end
+        local function offer(added)
+            local press, base, closer, key = TryGap(2098, added)
+            return tostring(press) .. " " .. tostring(base) .. " " .. tostring(closer) .. " " .. tostring(key)
+        end
+        local OFFER, NONE = "2457 2098 11299 F1", "nil nil nil nil"
+        assert(offer() == OFFER, offer())
+        assert(offer({ [2457]=true }) == NONE, "the stance is already in the queue")
+        macro=false; assert(offer() == NONE, "no bound macro reaches it: nothing changes"); macro=true
+        level=13; assert(offer() == OFFER, "below 14 a swap keeps none: asked for an empty bar"); level=20
+        hidden=2457; assert(offer() == NONE, "the player hid that stance")
+        hidden=11299; assert(offer() == NONE, "or the closer"); hidden=nil
+        fighting=true; assert(offer() == NONE, "before combat only"); fighting=false
+        rageBelow=false; assert(offer() == NONE, "the swap would lose rage")
+        rageBelow=nil; assert(offer() == NONE, "rage unknown"); rageBelow=true
+        cost=1; assert(offer() == NONE, "a closer that costs power"); cost=nil
+        power=0; assert(offer() == NONE, "no rage bar: a druid's form is not a stance swap"); power=1
+        spellRange=nil; assert(offer() == NONE, "range unknown"); spellRange=true
+        forever=false; assert(offer() == NONE, "Retail is unchanged"); forever=true
+        clock, asked = 500, 0
+        GetTime=function() return clock end
+        offer(); local walked = asked; offer()
+        assert(walked > 0 and asked == walked, "the bars are not walked again every build")
+        stance=1; macro=false; assert(offer() == NONE and asked > walked, "another stance: asked again")
+        BlizzardAPI.IsSpellUsable=function() return true, false end
+        assert(offer() == "11299 2098 nil nil", "castable now: the closer itself")
+        LibStub, GetTime, UnitAffectingCombat, UnitPowerType, SpellQueue =
+            kept.LibStub, kept.GetTime, kept.UnitAffectingCombat, kept.UnitPowerType, kept.SpellQueue
+        UnitLevel = kept.UnitLevel
+        BlizzardAPI.IsForever, BlizzardAPI.IsUnitPowerBelow = kept.IsForever, kept.IsUnitPowerBelow
         BlizzardAPI.IsSpellUsable=usableBefore
         LibStub("JustAC-ActionBarScanner").GetDirectSlotForSpell=function() return 1 end
         C_ActionBar.IsActionInRange=function() return true end

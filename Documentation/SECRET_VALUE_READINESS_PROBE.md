@@ -4,6 +4,22 @@
 **Underpins:** the SimC gate layer (cooldown / buff-window / dot conditions) that
 refines Blizzard's Assisted Combat fixed queue.
 
+> **Closed on Retail 12.1.7 (build 71240, 2026-12-02).** `Cooldown:IsShown()` came back a secret
+> boolean after `SetCooldownFromDurationObject`, and the branch on it threw in `IsSpellOnCooldown`.
+> The generated API docs did not change; only play showed it. `DurationObjectActive` now treats a
+> secret shown state as no answer and asks `IsDurationBelowSeconds(durObj, 0.1)`
+> ([threshold gates](SECRET_VALUE_THRESHOLD_GATES.md)); `IsSpellOnCooldown` then falls back to the
+> `isActive` and `isOnGCD` flags. Where the widget still answers plainly it is used as before.
+> Measured in combat on 71240 (`/jac inspect durprobe`, druid, 10:48): the widget secret for all six
+> spells, `isActive` plain (true for Thrash and Lunar Beam, false for the rest), so the last step
+> works. Measured again at 10:50 with the gate printed: Thrash `isActive=true`, `isOnGCD=nil`, gate
+> "ready". At 10:57 the gate agreed with the flags for all six spells (Thrash and Lunar Beam on
+> cooldown), and a known secret zero read empty, so the gate works on 12.1.7. The one disagreement is
+> unexplained; the last 0.1 s of Thrash's cooldown, which the gate counts as over, would do it.
+> `IsSpellOnCooldown` asks the flags first on Retail, the gate under a running GCD (not captured
+> yet), then the player's own cast plus base cooldown. `IsSecretZeroReadable()` guards the gate.
+> `GetAuraDuration` is denied in combat (it throws), as documented since 12.1.0.
+
 > This technique relies on engine behaviour that is almost certainly *not* an
 > intended public contract. Assume Blizzard may close it in any patch. This doc
 > exists so a future maintainer can recognise the closure, prove it with one

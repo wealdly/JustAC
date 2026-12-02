@@ -178,6 +178,7 @@ read_globals = {
   "UnitClassification",
   "UnitCreatureType",
   "UnitExists",
+  "RegisterUnitWatch", "UnitWatchRegistered",
   "UnitGUID",
   "UnitGetIncomingHeals",
   "UnitGetTotalAbsorbs",

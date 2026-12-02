@@ -33,7 +33,7 @@ def main():
         B.GetCachedSpellInfo = function() return {} end
         local DB = LibStub:NewLibrary("JustAC-SpellDB")
         DB.IsMoveCastableNow = function(id) return castable[id] end
-        DB.IsRangedOrHealerSpec = function() return rangedSpec end
+        DB.MoveCuesByDefault = function() return rangedSpec end
         function IsPlayerMoving() return moving end
         function Build(now, spells, fields)
             local b = { inCombat = true, now = now, profile = {}, contextOrder = "simc",
@@ -106,6 +106,47 @@ def main():
     lua.execute("moving = secret")
     build(50)
     assert build(51) == base, "an unreadable movement read counts as standing"
+    # The default itself, from the real SpellDB.lua: every class on Forever, ranged and healers on Retail.
+    db = (ROOT / "SpellDB.lua").read_text(encoding="utf-8")
+    at = db.index("local RANGED_DPS_SPECS = {")
+    end = db.index("\nend\n", db.index("function SpellDB.MoveCuesByDefault()")) + len("\nend\n")
+    lua.execute("""
+        SpellDB = { IsForever = function() return forever end }
+        C_SpecializationInfo = { GetSpecialization = function() return index end,
+            GetSpecializationInfo = function(i) return specs[i][1], nil, nil, nil, specs[i][2] end }
+        specs = { { 62, "DAMAGER" }, { 71, "DAMAGER" }, { 105, "HEALER" } }
+    """ + db[at:end])
+    for forever, index, expected in ((False, 1, True), (False, 2, False), (False, 3, True), (True, 2, True)):
+        g.forever, g.index = forever, index
+        assert g.SpellDB.MoveCuesByDefault() is expected, (forever, index)
+
+    # The marker: on Forever ranged abilities and spells carry it, on Retail every castable ability.
+    ui = (ROOT / "UI" / "UIRenderer.lua").read_text(encoding="utf-8")
+    at = ui.index("local function IsMoveCastableNow(")
+    forever_queue = (ROOT / "SpellQueueForever.lua").read_text(encoding="utf-8")
+    reach = forever_queue.index("function SpellQueue._IsMeleeReach(")
+    lua.execute("""
+        SpellDB.IsMoveCastableNow = function(id) return id ~= 133 end
+        local ranges = { [8921] = 30, [5176] = 30, [133] = 35, [1752] = 5, [78] = 5, [1449] = 0, [14260] = 0 }
+        SpellQueue = {}
+        SpellDB.IsCloseSpell = function(id) return id == 1449 end
+        BlizzardAPI = { IsSecretValue = function() return false end,
+            GetCachedSpellInfo = function(id) return { maxRange = ranges[id] } end }
+    """ + forever_queue[reach:forever_queue.index("\nend\n", reach) + 5]
+        + ui[at:ui.index("\nend\n", at) + 5] + "\nmarked = IsMoveCastableNow")
+    g.forever = True
+    assert [g.marked(i) for i in (8921, 133, 1752, 14260, 1449)] == [True, False, False, False, True], \
+        "Forever: Moonfire and Arcane Explosion, not Sinister Strike or Raptor Strike (range 0 live)"
+    g.forever = False
+    assert [g.marked(i) for i in (8921, 133, 1752, 14260, 1449)] == [True, False, True, True, True], "Retail: unchanged"
+
+    data = (ROOT / "Data" / "Forever" / "Defaults.lua").read_text(encoding="utf-8")
+    close = data[data.index("local CLOSE_SPELLS = {"):]
+    close = close[:close.index("}")]
+    assert all(f"[{i}] =" in close for i in (1449, 122, 120, 26573)), "Arcane Explosion, Frost Nova, Cone of Cold, Consecration"
+    assert not any(f"[{i}] =" in close for i in (2973, 17364, 1680, 6343, 6673, 2457, 78)), \
+        "Raptor Strike, Stormstrike, Whirlwind, Thunder Clap, Battle Shout, a stance, Heroic Strike"
+
     print("On the Move: instants lead while moving, debounced; custom lists included; the game's pick and exact order keep their place")
     return 0
 

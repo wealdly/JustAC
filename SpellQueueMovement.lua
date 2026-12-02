@@ -54,12 +54,12 @@ function SpellQueue._OnTheMove(now)
     return onTheMove
 end
 
---- The player's choice, or the per-spec default when never set (ranged and healers on, melee
---- off), the same default as the move-cast marker.
+--- The player's choice, or the same default as the move-cast marker when never set
+--- (SpellDB.MoveCuesByDefault).
 function SpellQueue.OnTheMoveEnabled(profile)
     local setting = profile and profile.promoteOnTheMove
     if setting ~= nil then return setting end
-    return SpellDB ~= nil and SpellDB.IsRangedOrHealerSpec ~= nil and SpellDB.IsRangedOrHealerSpec() == true
+    return SpellDB ~= nil and SpellDB.MoveCuesByDefault ~= nil and SpellDB.MoveCuesByDefault() == true
 end
 
 local promoted, others = {}, {}

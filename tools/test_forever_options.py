@@ -34,7 +34,7 @@ def check_preparation_layout():
         libs["JustAC-PrecombatEngine"]={
             ClearCache=function() clears=clears+1 end,
         }
-        libs["JustAC-RotationImport"]={GetForeverTree=function() return tree end}
+        libs["JustAC-RotationImport"]={GetTalentTree=function() return tree end}
         SpellDB=libs["JustAC-SpellDB"]
         addon={db={profile={
             defensives={enabled=true},
@@ -116,7 +116,7 @@ def check_preparation_layout():
         # Druid: Prowl is Feral only. Retail keys on spec index 2; WoW Forever keys on the
         # installed talent tree (cat or bear), whatever spec index the client reports.
         g.playerClass = "DRUID"
-        cases = ([(1, "feral", True), (None, "feral", True), (1, "feral_bear", True),
+        cases = ([(1, "feral", True), (None, "feral", True), (1, "feral_caster", False),
                   (2, "balance", False), (1, None, False)] if forever else
                  [(2, None, True), (1, "feral", False), (3, None, False)])
         for spec, tree, shown in cases:

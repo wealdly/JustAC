@@ -97,6 +97,17 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
         addon:Print("  Source: Blizzard rotation (no Custom Queue for this spec)")
     end
 
+    -- The learned kill-time estimate for the current target (display only: no rule reads it).
+    -- The landing odds are for a press needing its cast time plus 0.5 s of flight.
+    local KillTime = LibStub("JustAC-KillTime", true)
+    if KillTime and KillTime.Describe then
+        local cast = BlizzardAPI.GetCastSeconds and BlizzardAPI.GetCastSeconds(spellID)
+        local land = 0.5
+        if type(cast) == "number" and cast > 0 then land = cast + 0.5 end
+        local text = KillTime.Describe(land)
+        note("kill time (estimate, display only): " .. (text or "unknown for this target"))
+    end
+
     -- 1. Availability + variant resolution (full drop when unknown) - the SAME
     -- resolution the queue's list normalization uses, so verdicts can't drift.
     local effectiveID, source = spellID, nil

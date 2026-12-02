@@ -1,0 +1,43 @@
+--- a/sim/druid/tank/tank.go
++++ b/sim/druid/tank/tank.go
+@@ -28,7 +28,7 @@
+ 	selfBuffs := druid.SelfBuffs{}
+ 
+ 	bear := &FeralTankDruid{
+-		Druid:   druid.New(character, druid.Bear, selfBuffs, options.TalentsString),
++		Druid:   druid.New(character, druid.Humanoid, selfBuffs, options.TalentsString),
+ 		Options: tankOptions.Options,
+ 	}
+ 
+@@ -69,14 +69,12 @@
+ 
+ func (bear *FeralTankDruid) Initialize() {
+ 	bear.Druid.Initialize()
++	bear.RegisterBalanceSpells()
+ 	bear.RegisterFeralTankSpells()
+ }
+ 
+ func (bear *FeralTankDruid) Reset(sim *core.Simulation) {
+ 	bear.Druid.Reset(sim)
+ 	bear.Druid.CancelShapeshift(sim)
+-	if bear.BearFormAura != nil { // learned at 10
+-		bear.BearFormAura.Activate(sim)
+-	}
+ 	bear.Druid.PseudoStats.Stunned = false
+ }
+--- a/sim/core/pull_model_local.go
++++ b/sim/core/pull_model_local.go
+@@ -81,6 +81,13 @@
+ 	if owner := spell.Unit; owner.Type == PlayerUnit && owner.DistanceFromTarget > MaxMeleeAttackDistance {
+ 		arrive += time.Duration(owner.DistanceFromTarget / PullApproachYardsPerSecond * float64(time.Second))
+ 	}
++	if owner := spell.Unit; owner.Type == PlayerUnit && owner.DistanceFromTarget > MaxMeleeAttackDistance {
++		StartDelayedAction(sim, DelayedActionOptions{DoAt: arrive, OnAction: func(sim *Simulation) {
++			owner.DistanceFromTarget = MaxMeleeAttackDistance
++			owner.AutoAttacks.CancelAutoSwing(sim)
++			owner.AutoAttacks.EnableAutoSwing(sim)
++		}})
++	}
+ 	for _, enemy := range enc.TargetUnits {
+ 		enemy := enemy
+ 		StartDelayedAction(sim, DelayedActionOptions{

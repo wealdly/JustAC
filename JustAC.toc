@@ -1,8 +1,8 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## Title: JustAC
 ## Notes: Displays a queue of assisted highlight abilities with hotkeys
 ## Author: wealdly
-## Version: 6.9.0
+## Version: 6.10.0
 ## License: GPL-3.0-or-later
 ## IconTexture: Interface/Icons/Ability_DualWield
 ## SavedVariables: JustACDB JustACGlobal
@@ -62,6 +62,7 @@ Data\Forever\Rotations.lua
 Data\CCBreakers.lua
 Data\Forever\Defaults.lua
 Data\Forever\Consumables.lua
+Data\Forever\KillTime.lua
 BlizzardAPI.lua
 BlizzardAPI\CooldownTracking.lua
 BlizzardAPI\SecretValues.lua
@@ -75,6 +76,7 @@ MacroParser.lua
 ActionBarScanner.lua
 RedundancyFilter.lua
 DotTracker.lua
+KillTime.lua
 MaintenanceTracker.lua
 CdmAdvisor.lua
 AuraClock.lua

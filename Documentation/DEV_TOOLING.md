@@ -142,6 +142,7 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    python tools\gen_forever_rotations.py
    python tools\gen_forever_defaults.py
    python tools\gen_forever_consumables.py
+   python tools\gen_forever_killtime.py
    ```
    Review generator headers for required inputs. Run `gen_cc_breakers.py` only
    with both complete client snapshots. The updater's default generator sweep
@@ -284,6 +285,7 @@ that spine:
 | `gen_forever_defaults.py` | Forever CSVs, curated ability names and the generated `Forever/Rotations.lua` (run it after the rotations); `SpellItemEnchantment` and `SpellAuraOptions` proc flags for the weapon procs (`WEAPON_PROCS`: damage a melee hit sets off, credited to the weapon by the damage measurement) | `Forever/Defaults.lua` |
 | `gen_forever_rotations.py` | Forever CSVs, vendored priorities and local pins | `Forever/Rotations.lua` |
 | `gen_forever_consumables.py` | Forever item/spell CSVs | `Forever/Consumables.lua` |
+| `gen_forever_killtime.py` | Forever `ExpectedStat` (creature health by level) | `Forever/KillTime.lua` (kill-time slope per player level, for the display-only kill-time estimate) |
 | `gen_aura_durations.py` | `SpellDuration` | *(retained, not shipped - durations are secret in combat)* |
 | `gen_archetypes.sh` | `SpellTargetRestrictions`, `SpellEffect` (role heuristics) | `SpellArchetypes.lua` |
 | `gen_simc_rotations.py` | SimC APL text + `Data/` token bridge (not a straight DB2 read) | `SimcRotations.lua` |

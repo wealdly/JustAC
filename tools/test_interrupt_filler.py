@@ -101,6 +101,18 @@ def main():
 
     check("", f"Free({EARTH_SHOCK}) and Filter({EARTH_SHOCK})", "quiet open-world normal target")
     check("", f"Filter({FLAME_SHOCK})", "an ordinary damage spell is unaffected")
+    # A tank-role form is reserved unless the installed list itself shifts into it for damage.
+    lua.execute("""
+        local role = SpellDB.GetForeverAbilityRole
+        SpellDB.GetForeverAbilityRole = function(id) if id == 5487 then return "tank" end return role(id) end
+        listed = {}
+        RotationImport = RotationImport or {}
+        RotationImport.GetEntry = function(id) return listed[id] end
+    """)
+    check("listed = {}", "not Filter(5487)", "Bear Form on no list: reserved")
+    check("listed = {[5487]={rank=2}}", "not Filter(5487)", "listed, but not as the form the list keeps: reserved")
+    check("listed = {[5487]={rank=2,form=true}}", "Filter(5487)", "the list shifts into it: offered")
+    lua.execute("listed = {}")
     for setup, why in (
         ("inInstance = true", "inside an instance"),
         ("inInstance = secret", "instance state unreadable"),

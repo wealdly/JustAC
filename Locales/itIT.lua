@@ -43,7 +43,7 @@ L["Modifier Emphasis desc"] = "Mentre tieni premuto Maiusc, Ctrl o Alt, i tasti 
 L["Casting Feedback"] = "Feedback di lancio"
 L["Casting Feedback desc"] = "Mentre lanci o incanali un incantesimo, le altre icone della coda diventano grigie. L'incantesimo in lancio resta a colori pieni con un bordo bianco e si riempie durante la canalizzazione."
 L["Mark Move-Castable Spells"] = "Segna gli incantesimi lanciabili in movimento"
-L["Mark Move-Castable Spells desc"] = "Mostra un contrassegno sulle abilità in coda che puoi lanciare in movimento: le istantanee, più quelle con tempo di lancio nel momento in cui un proc le rende istantanee. Una scelta rapida quando devi riposizionarti. Attivo di default per le specializzazioni a distanza e di cura, disattivo per la mischia."
+L["Mark Move-Castable Spells desc"] = "Mostra un contrassegno sulle abilità in coda che puoi lanciare in movimento: le istantanee, più quelle con tempo di lancio nel momento in cui un proc le rende istantanee. Una scelta rapida quando devi riposizionarti. Attivo di default per le specializzazioni a distanza e di cura, disattivo per la mischia. Su WoW Forever le abilità in mischia non sono contrassegnate e l'opzione è attiva di default per tutte le classi."
 L["On the Move"] = "In movimento"
 L["On the Move desc"] = "Mentre ti muovi in combattimento, gli attacchi lanciabili in movimento passano davanti agli incantesimi che richiedono di stare fermi."
 L["Show Usability Tint"] = "Colora le icone non utilizzabili"
@@ -196,7 +196,7 @@ L["Top to Bottom, Sidebar Right"] = "Dall'alto verso il basso, barra laterale a 
 
 -- Target frame anchor
 L["Target Frame Anchor"] = "Aggancio al riquadro del bersaglio"
-L["Target Frame Anchor desc"] = "Aggancia la coda al riquadro del bersaglio predefinito invece che a una posizione fissa sullo schermo"
+L["Target Frame Anchor desc"] = "Aggancia la coda al riquadro del bersaglio invece che a una posizione fissa sullo schermo"
 L["Attach Screen"] = "Schermo"
 L["Target Frame Replaced"] = "Riquadro del bersaglio standard non rilevato (sostituito da un altro addon)"
 L["Top"] = "Sopra"
@@ -691,6 +691,7 @@ L["WoW Forever desc"] = "Quale albero di talenti segue la coda, e il Gestore dei
 L["WoW Forever intro"] = "Quale albero di talenti segue la coda, e il Gestore dei Recuperi che permette a JustAC di leggere i buff della tua rotazione in combattimento.\n\nLe altre impostazioni di WoW Forever stanno accanto a ciò che modificano: «Avvisi di minaccia» in Generale > Disturbo, i promemoria di recupero e di pergamene in Difensive > Preparazione."
 L["Play Style Following"] = "In uso: %s, %s."
 L["Play Style Bear Form"] = "%s in forma d'orso"
+L["Play Style Cat Form"] = "%s in forma felina"
 L["Play Style Reason Chosen"] = "la tua scelta"
 L["Play Style Reason Points"] = "il maggior numero di punti talento"
 L["Play Style Reason Default"] = "ancora nessun punto talento, quindi il predefinito della classe"

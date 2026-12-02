@@ -138,13 +138,14 @@ local function LookupHotkey(id, isItem, itemCastSpellID)
     return ActionBarScanner.GetSpellHotkey and ActionBarScanner.GetSpellHotkey(id) or ""
 end
 
---- Attack's key: the queued ability the queue chose to carry it (its button starts melee with
---- /startattack), so the player stays on the rotation's own keys. Otherwise Attack's own key.
+--- Attack's key: the ability the queue chose to carry it (it starts melee, by itself or through
+--- its macro), so the player stays on the rotation's own keys. Otherwise Attack's own key.
 local AUTO_ATTACK_SPELL = 6603
 local function AttackHotkey()
-    local carrier = SpellQueue and SpellQueue.GetAttackKeySpell and SpellQueue.GetAttackKeySpell()
+    local carrier, label
+    if SpellQueue and SpellQueue.GetAttackKeySpell then carrier, label = SpellQueue.GetAttackKeySpell() end
     if carrier then
-        local key = LookupHotkey(carrier)
+        local key = label or LookupHotkey(carrier)
         if key ~= "" then return key end
     end
     return LookupHotkey(AUTO_ATTACK_SPELL)
@@ -1385,18 +1386,22 @@ local function IsOffGCDSpell(spellID)
     return BlizzardAPI and BlizzardAPI.IsOffGCDSpell and BlizzardAPI.IsOffGCDSpell(spellID) or false
 end
 
---- True if the spell can be cast while moving right now (shared rule: SpellDB).
+--- Does the move-cast marker show: can the spell be cast while moving right now (shared rule:
+--- SpellDB)? On WoW Forever only ranged abilities and spells carry it, never a melee ability. It
+--- tells a caster which ones work on the run and which ones a hit cannot push back.
 local function IsMoveCastableNow(spellID, spellInfo)
-    return SpellDB ~= nil and SpellDB.IsMoveCastableNow(spellID, spellInfo) == true
+    if not SpellDB or SpellDB.IsMoveCastableNow(spellID, spellInfo) ~= true then return false end
+    if not SpellDB.IsForever() or not SpellQueue._IsMeleeReach(spellID) then return true end
+    return SpellDB.IsCloseSpell(spellID)
 end
 
---- Move-cast marker setting: the explicit profile toggle, or the per-spec auto default
---- (ranged DPS / healers on, melee off) when the player has never set it. Shared so the
+--- Move-cast marker setting: the explicit profile toggle, or the auto default
+--- (SpellDB.MoveCuesByDefault) when the player has never set it. Shared so the
 --- defensive path resolves the default identically to the queue's ctx builder.
 local function MoveCastDotEnabled(profile)
     local v = profile and profile.showMoveCastDot
     if v ~= nil then return v end
-    return (SpellDB and SpellDB.IsRangedOrHealerSpec and SpellDB.IsRangedOrHealerSpec()) or false
+    return (SpellDB and SpellDB.MoveCuesByDefault and SpellDB.MoveCuesByDefault()) or false
 end
 
 -- Cue-dot colours. FULLY SATURATED on purpose: this is a small solid disc drawn over arbitrary
@@ -1593,8 +1598,8 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     -- may be live for this reason alone (entry will be nil then).
     -- Offered only when there is something to PRESS: with no counter ready the slot falls back
     -- to upkeep rather than spending itself telling the player they are stuck.
-    -- Nothing here is secret - C_LossOfControl reads plain in combat - so unlike the aura path
-    -- there is no identity gate, no estimate and no unknown state.
+    -- The crowd control's type is documented secret since 12.1.7 (MechanicsFromLoC): unreadable
+    -- means no escape is offered.
     local ccSpellID, ccDurObj
     local ccMacro
     if profile and profile.showCCBreak and MT then
@@ -2840,9 +2845,30 @@ local function RenderQueueIcon(icon, i, ctx)
 
         local iconTexture = icon.iconTexture
 
+        -- A form press whose key shifts first and then casts wears that ability's picture and key
+        -- (SpellQueue.GetShiftFace). A slot held past the queue's change keeps the face it had: the
+        -- shift has just landed and the list that named the form is gone.
+        local faceID, faceHotkey
+        if not isItemEntry and not waitFor then
+            if spellIDs[i] == spellID then
+                if SpellQueue.GetShiftFace then faceID, faceHotkey = SpellQueue.GetShiftFace(spellID) end
+            elseif not spellChanged then
+                faceID, faceHotkey = icon.shiftFaceID, icon.shiftFaceHotkey
+            end
+        end
+        local faceChanged = icon.shiftFaceID ~= faceID or icon.shiftFaceHotkey ~= faceHotkey
+        icon.shiftFaceID, icon.shiftFaceHotkey = faceID, faceHotkey
+
+        -- Attack's picture changes with the form and the weapon while the spell stays the same.
+        local attackIcon = spellID == AUTO_ATTACK_SPELL and BlizzardAPI.GetAttackIcon
+            and BlizzardAPI.GetAttackIcon() or nil
+        local attackIconChanged = icon.attackIcon ~= attackIcon
+        icon.attackIcon = attackIcon
+
         -- Fixes missing artwork on first assignment or after UI reload.
-        if spellChanged or not iconTexture:GetTexture() then
-            iconTexture:SetTexture(spellInfo.iconID)
+        if spellChanged or faceChanged or attackIconChanged or not iconTexture:GetTexture() then
+            local faceInfo = faceID and GetCachedSpellInfo(faceID)
+            iconTexture:SetTexture(faceInfo and faceInfo.iconID or attackIcon or spellInfo.iconID)
         end
 
         if not iconTexture:IsShown() then
@@ -2981,7 +3007,9 @@ local function RenderQueueIcon(icon, i, ctx)
         if spellID == AUTO_ATTACK_SPELL then
             -- Follows the queue behind it, so it is re-read every pass (cached lookups).
             hotkey = ctx.lookupHotkeys and AttackHotkey() or ""
-        elseif ctx.refreshHotkeys or spellChanged or not hotkey or hotkey == "" then
+        elseif faceHotkey then
+            hotkey = ctx.lookupHotkeys and faceHotkey or ""
+        elseif ctx.refreshHotkeys or spellChanged or faceChanged or not hotkey or hotkey == "" then
             if isItemEntry then
                 hotkey = LookupHotkey(itemID, true, icon.itemCastSpellID)
             else
@@ -3048,7 +3076,7 @@ local function RenderQueueIcon(icon, i, ctx)
         --   off-GCD   - starts no global cooldown, so you can fire it and move straight on.
         --               Static per spell, but still re-checked because a pooled icon changes
         --               which spell it shows.
-        -- ctx.showMoveCastDot folds in the per-spec auto default.
+        -- ctx.showMoveCastDot folds in the automatic default.
         local markable = not isItemEntry and not icon.isWaitingSpell
         ApplyCueDot(icon,
             markable and ctx.showMoveCastDot and IsMoveCastableNow(spellID, spellInfo),
@@ -3426,8 +3454,8 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
             textOverlays and textOverlays.hotkey and textOverlays.hotkey.color)
     end
 
-    -- Move-cast dot visibility: explicit profile toggle, or the per-spec auto
-    -- default (ranged DPS / healers on, melee off) when the player hasn't set it.
+    -- Move-cast dot visibility: explicit profile toggle, or the automatic
+    -- default (SpellDB.MoveCuesByDefault) when the player hasn't set it.
     local showMoveCastDot = MoveCastDotEnabled(profile)
 
     if shouldShowFrame then

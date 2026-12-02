@@ -648,6 +648,14 @@ function SpellDB.IsChanneled(spellID)
     return channeledSpells ~= nil and StaticLookup(channeledSpells, spellID) == true
 end
 
+-- WoW Forever: spells with no range of their own (Arcane Explosion, Consecration). The client
+-- reports a melee attack's range as 0 too, so range alone cannot tell the two apart.
+local closeSpells
+function SpellDB.RegisterCloseSpells(t) closeSpells = t end
+function SpellDB.IsCloseSpell(spellID)
+    return closeSpells ~= nil and StaticLookup(closeSpells, spellID) == true
+end
+
 do
     -- Move-cast marker classification. A spell is castable while moving when it is
     -- INSTANT right now: base instants always, hardcasts only while a proc has made
@@ -1869,11 +1877,9 @@ local RANGED_DPS_SPECS = {
     [262] = true,                             -- Shaman: Elemental
     [265] = true, [266] = true, [267] = true, -- Warlock: Affliction, Demonology, Destruction
     [1467] = true, [1473] = true,             -- Evoker: Devastation, Augmentation
-    -- WoW Forever's one spec per class (ChrSpecialization 1482-1491): the ranged classes.
-    [1482] = true, [1485] = true, [1487] = true, [1490] = true,  -- Mage, Hunter, Priest, Warlock
 }
 local rangedSpecCacheIdx, rangedSpecCacheVal
---- True if the current spec is a ranged DPS or a healer (move-cast dot auto-on).
+--- True if the current spec is a ranged DPS or a healer (Retail).
 --- Cached by spec index; recomputed only when the player changes spec.
 function SpellDB.IsRangedOrHealerSpec()
     local spec = C_SpecializationInfo.GetSpecialization and C_SpecializationInfo.GetSpecialization()
@@ -1884,6 +1890,12 @@ function SpellDB.IsRangedOrHealerSpec()
         rangedSpecCacheVal = (role == "HEALER") or (RANGED_DPS_SPECS[specID] == true)
     end
     return rangedSpecCacheVal
+end
+
+--- Are the move-cast dot and On the Move on when the player never chose? On WoW Forever for every
+--- class: one spec holds a class's casters and its melee. Elsewhere for ranged specs and healers.
+function SpellDB.MoveCuesByDefault()
+    return SpellDB.IsForever() or SpellDB.IsRangedOrHealerSpec()
 end
 
 --- Resolve defaults from a table that supports both spec-level and class-level keys.
@@ -3032,6 +3044,13 @@ SpellDB.HASTE_BUFFS = {
 -- progress until the swing lands. Every rank, filled on WoW Forever (Data/ForeverDefaults);
 -- empty on retail, which has none.
 SpellDB.NEXT_SWING_SPELLS = {}
+
+--- Does using this ability start auto attack by itself (the client's own flag)? Every rank,
+--- filled on WoW Forever (tools/gen_forever_defaults.py); false on retail.
+SpellDB.STARTS_AUTO_ATTACK = {}
+function SpellDB.StartsAutoAttack(spellID)
+    return spellID ~= nil and SpellDB.StaticLookup(SpellDB.STARTS_AUTO_ATTACK, spellID) == true
+end
 
 -- DoTs whose cast also hits hard up front (a quarter or more of the total: Moonfire, Flame
 -- Shock, Rake, Immolate). The hit still lands on a target about to die, so the dying-target

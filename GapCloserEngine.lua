@@ -65,6 +65,47 @@ local GAP_CLOSER_NEAR_FALLBACK_YARDS = 15
 -- Internal helpers
 --------------------------------------------------------------------------------
 
+--- The stance press that reaches a closer the game refuses in this stance, when the player's own
+--- bound macro makes it: "/cast [nostance:1] Battle Stance; Charge" swaps on the first press and
+--- charges on the next. Forever warriors, before combat only (Charge needs that). Everything is
+--- confirmed or there is no offer: the enemy is in the closer's range, the swap loses no rage, the
+--- closer costs none, and a bound key's macro does both presses and nothing the reader has to guess
+--- at. Without such a macro nothing changes: the queue never asks for a stance swap to close a gap.
+local RAGE = 1
+local RAGE_KEPT, RAGE_KEPT_LEVEL = 10, 14   -- a swap keeps this much, from this level (none before)
+local SHIFT_REACH_SECONDS = 0.25   -- walks the bars; macros, bindings and stances move slower
+local shiftReach = {}              -- [closer] = { at, stance index it was read in, form, key }
+local function StanceMacroReach(resolvedID)
+    if not (BlizzardAPI.IsForever and BlizzardAPI.IsForever()) or UnitAffectingCombat("player") then return nil end
+    if UnitPowerType("player") ~= RAGE or BlizzardAPI.AbilityInRange(resolvedID) ~= true then return nil end
+    local kept = (UnitLevel("player") or 0) >= RAGE_KEPT_LEVEL and RAGE_KEPT or 0
+    if BlizzardAPI.IsUnitPowerBelow("player", kept + 1, RAGE) ~= true then return nil end
+    if not (SpellQueue and SpellQueue._ContinuousCost) or SpellQueue._ContinuousCost(resolvedID) then return nil end
+    local FormCache = LibStub("JustAC-FormCache", true)
+    local Scanner = LibStub("JustAC-ActionBarScanner", true)
+    if not (FormCache and Scanner and Scanner.GetShiftMacroHotkey) then return nil end
+    local now, current = GetTime(), FormCache.GetActiveForm()
+    local reach = shiftReach[resolvedID]
+    if not reach then
+        reach = {}
+        shiftReach[resolvedID] = reach
+    elseif reach.stance == current and now - reach.at < SHIFT_REACH_SECONDS then
+        return reach.form, reach.key
+    end
+    reach.at, reach.stance, reach.form, reach.key = now, current, nil, nil
+    for i = 1, BlizzardAPI.GetNumShapeshiftForms() or 0 do
+        local _, _, _, formSpellID = BlizzardAPI.GetShapeshiftFormInfo(i)
+        if i ~= current and formSpellID then
+            local key = Scanner.GetShiftMacroHotkey(resolvedID, formSpellID, i, true)
+            if key then
+                reach.form, reach.key = formSpellID, key
+                break
+            end
+        end
+    end
+    return reach.form, reach.key
+end
+
 --- Evaluate a single gap-closer candidate: resolve → dedup → known → not passive →
 --- not blacklisted → ready → in range.  Returns resolvedID, baseID on success,
 --- or nil if the spell doesn't pass all gates.
@@ -75,6 +116,8 @@ local GAP_CLOSER_NEAR_FALLBACK_YARDS = 15
 --- avoid suggesting spells that are on CD.
 --- @param spellID      number       Base spell ID from the gap-closer list
 --- @param addedSpellIDs table|nil   Set of already-queued spell IDs to skip
+--- @return number|nil press, number|nil baseID, number|nil shiftFor, string|nil shiftKey
+---   shiftFor: the press is the stance that the key `shiftKey` takes before it casts this closer
 local function TryGapCloserCandidate(spellID, addedSpellIDs)
     if not spellID or spellID <= 0 then return nil end
     local resolvedID = BlizzardAPI.ResolveSpellID(spellID)
@@ -115,7 +158,13 @@ local function TryGapCloserCandidate(spellID, addedSpellIDs)
     -- a confirmed "no" rejects; an unreadable answer, or a cost short now, keeps the closer.
     if BlizzardAPI.IsSpellUsable then
         local usable, notEnough = BlizzardAPI.IsSpellUsable(resolvedID, true)
-        if usable == false and not notEnough then return nil end
+        if usable == false and not notEnough then
+            local form, key = StanceMacroReach(resolvedID)
+            if not form or (addedSpellIDs and addedSpellIDs[form]) then return nil end
+            -- The player hid that stance: no press of it either.
+            if SpellQueue.IsSpellBlacklisted and SpellQueue.IsSpellBlacklisted(form) then return nil end
+            return form, spellID, resolvedID, key
+        end
     end
 
     -- Range check: reject only if the ability is confirmed OUT of reach (e.g. target beyond
@@ -218,7 +267,8 @@ end
 --- No castability/usability check: fail-closed rejects valid spells in combat
 --- (secret values), fail-open adds nothing for a curated list.
 --- Returns: resolvedID, baseID  (resolvedID is the talent-overridden form;
----   baseID is the original list entry, e.g. Roll vs Chi Torpedo).
+---   baseID is the original list entry, e.g. Roll vs Chi Torpedo). For a closer behind a stance
+---   macro: the stance press, baseID, the closer, and the macro's key (StanceMacroReach).
 --- @param addon table              The JustAC addon object
 --- @param addedSpellIDs table|nil  Set of already-queued spell IDs to skip (prevent duplicates)
 function GapCloserEngine.GetGapCloserSpell(addon, addedSpellIDs)
@@ -307,8 +357,8 @@ function GapCloserEngine.GetGapCloserSpell(addon, addedSpellIDs)
             local isStealth = SpellDB.GAP_CLOSER_REQUIRES_STEALTH
                 and (SpellDB.GAP_CLOSER_REQUIRES_STEALTH[spellID] or SpellDB.GAP_CLOSER_REQUIRES_STEALTH[resolvedID])
             if not isStealth then
-                local resolved, base = TryGapCloserCandidate(spellID, addedSpellIDs)
-                if resolved then return resolved, base end
+                local resolved, base, shiftFor, shiftKey = TryGapCloserCandidate(spellID, addedSpellIDs)
+                if resolved then return resolved, base, shiftFor, shiftKey end
             end
         end
     end

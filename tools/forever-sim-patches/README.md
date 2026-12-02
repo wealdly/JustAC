@@ -20,6 +20,11 @@ the simulator presses what the generated list names, flags damage far from the c
 any action pressed over and over for no damage (an aura check that never matches what the simulator
 applies).
 
+`druid-shift.patch` is separate: apply it after `local.patch`, in a throwaway copy only. It makes the
+tank druid start in caster form with Wrath and Moonfire, and puts a ranged puller in melee when the
+target arrives, so a list can cast first and shift into Bear Form. It breaks the ordinary
+`feral_bear` runs, which start in the form. Used for the Feral caster-form list (2026-12-02).
+
 ## What it changes
 
 | Change | Why | Status |

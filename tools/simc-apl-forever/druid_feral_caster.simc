@@ -1,0 +1,11 @@
+# JustAC hand pin, WoW Forever: the Feral druid in caster form from Bear Form (10) until Cat Form
+# (20). The sim list source models neither form change at these levels. Order: Wrath before the
+# pull (the queue's own opener rule puts a hard cast first there), Moonfire, then Bear Form while
+# the enemy runs in; the bear list (feral_bear) takes over in the form. Wrath is also the filler
+# when the mana for the form is missing. Source: Mobalytics' levelling guide (read 2026-11-22) and
+# the 2026-12-02 simulation in Documentation/forever-guides/druid-shaman.md.
+# Supported conditions: target.health.pct<N, [!]dot.X.ticking, active_enemies>=N.
+
+actions=moonfire,if=!dot.moonfire.ticking
+actions+=/bear_form
+actions+=/wrath

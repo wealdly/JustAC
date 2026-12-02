@@ -14,7 +14,7 @@ from wow_stubs import LuaRuntime
 SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "RotationImport.lua"
 
 PRELUDE = r"""
-local libs = {}
+libs = {}
 LibStub = setmetatable({ NewLibrary = function(_, name) libs[name] = libs[name] or {}; return libs[name] end },
     { __call = function(_, name) return libs[name] end })
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
@@ -313,6 +313,177 @@ def main():
     RI.InvalidateLookup()
     check(RI.GetForeverTree() == "feral", "Cat Form learned: the class default again")
     lua.execute("known[768] = nil")
+    # Between Bear Form (10) and Cat Form (20) Feral has a caster-form list of its own: it opens and
+    # shifts into Bear Form, where the bear list takes over.
+    lua.execute("""
+        LibStub("JustAC-RotationImport").RegisterForever({ DRUID_C = {
+            default = "feral",
+            balance = { st = { {id=8921,gates={}}, {id=5176,gates={}} } },
+            feral = { st = { {id=768,gates={{t="buff",id=768,neg=true}},form=true}, {id=1082,gates={}} } },
+            feral_bear = { st = { {id=6807,gates={}} } },
+            feral_caster = { st = { {id=8921,gates={}}, {id=5487,gates={},form=true}, {id=5176,gates={}} } },
+        } }, {}, {}, {})
+    """)
+    g.specKey = "DRUID_C"
+    g.groups = lua.eval("{ {groupID=1, displayName='Balance'}, {groupID=3, displayName='Feral Combat'} }")
+
+    def follows(setup, tree, label):
+        lua.execute("known[768], known[5487] = nil, nil; " + setup)
+        RI.InvalidateLookup()
+        check(RI.GetForeverTree() == tree, (label, RI.GetForeverTree()))
+
+    g.spent = lua.eval("{[3]=2}")
+    follows("", "balance", "Bear Form not learned: the caster trees, never a list that cannot shift")
+    follows("known[5487] = true", "feral_caster", "Feral points at 11: open in caster form, then shift")
+    s = RI.PlayStyleChoices()
+    check(s.following == "Feral Combat" and s.reason == "points" and not s.bearForm and len(list(s.choices.values())) == 2,
+          ("one Feral choice, one name", s.following, s.reason))
+    check(RI.GetEntry(5487, "st").form is True and RI.GetEntry(5176, "st").form is None, "the entry says which press is the form")
+    g.form, g.fighting = 5, True
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "shifted: the bear list")
+    # Still in Bear Form after the kill: the next pull opens with Wrath, which leaves the form.
+    g.fighting = False
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "between fights in Bear Form: the opener")
+    check(RI.OnFormChanged() is False, "settled between fights: no re-pick every build")
+    lua.execute("""
+        hostile, within = true, true
+        function UnitCanAttack() return hostile end
+        LibStub("JustAC-SpellDB").IsTargetWithin = function(yards) assert(yards == 5); return within end
+    """)
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "an enemy in melee reach: stay a bear")
+    check(RI.OnFormChanged() is False, "settled beside it")
+    g.within = None
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "reach unknown: the opener")
+    g.within, g.hostile = True, False
+    check(RI.OnFormChanged() is False, "a friendly target in reach is no reason to stay")
+    g.within, g.hostile = False, True
+    check(RI.OnFormChanged() is False, "an enemy out of reach: the opener")
+    # Mana for Wrath but not for the shift back would strand the player in caster form. The real
+    # affordability helpers, with mana in points of 300.
+    sq = (Path(__file__).resolve().parent.parent / "SpellQueue.lua").read_text(encoding="utf-8")
+    lua.execute("""
+        libs["JustAC-SpellQueue"] = {}
+        local SpellQueue = libs["JustAC-SpellQueue"]
+        costs, mana = { [5176] = 30, [5487] = 120 }, 300
+        known[5176] = true
+        C_Spell = { GetSpellPowerCost = function(id) return costs[id] and { { type = 0, cost = costs[id] } } or {} end }
+        function UnitPowerMax() return 300 end
+        local DISCRETE_POWER
+        local BlizzardAPI = { IsSecretValue = function() return false end,
+            IsUnitPowerBelow = function(_, pct, power)
+                assert(power == 0, "mana, whatever the form's own power")
+                if mana == nil then return nil end
+                return 100 * mana / 300 < pct
+            end }
+    """ + sq[sq.index("SpellQueue._continuousCost = {}"):sq.index("-- displayID -> rank of each resource wait this build")])
+    check(RI.OnFormChanged() is False, "plenty of mana: the opener")
+    g.mana = 120
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "Wrath alone is affordable, the shift back is not: stay a bear")
+    check(RI.OnFormChanged() is False, "settled while mana is short")
+    g.mana = 150
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "enough for both: the opener")
+    g.mana = None
+    check(RI.OnFormChanged() is False, "mana unreadable: the opener")
+    lua.execute("costs[5487] = nil; libs['JustAC-SpellQueue']._continuousCost = {}; mana = 20")
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "the form's cost unreadable: the cast alone decides")
+    g.mana = 30
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "and it is affordable again")
+    lua.execute("libs['JustAC-SpellQueue'] = nil")
+    # Rage left from the last kill is lost by leaving the form; it drains, so the opener comes back.
+    lua.execute("""
+        rage = 40
+        libs["JustAC-BlizzardAPI"].IsUnitPowerBelow = function(unit, pct, power)
+            assert(unit == "player" and power == 1)
+            if rage == nil then return nil end
+            return rage < pct
+        end
+    """)
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "40 rage banked: stay a bear")
+    check(RI.OnFormChanged() is False, "settled on the rage")
+    g.rage = 39
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "drained below it: the opener")
+    g.rage = None
+    check(RI.OnFormChanged() is False, "rage unreadable: the opener")
+    lua.execute("libs['JustAC-BlizzardAPI'].IsUnitPowerBelow = nil")
+    lua.execute("LibStub('JustAC-SpellDB').HasStrongTankSignal = function() return tanking end; tanking = true")
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "the group's tank stays a bear between pulls")
+    g.tanking = False
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "not tanking: the opener")
+    lua.execute("known[8921] = true")
+    before = list(RI.AttacksBeforeForm("st", lua.table()).values())
+    check(before == [8921], ("cast before the form: Moonfire, not the Wrath behind it", before))
+    g.fighting = True
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "attacked in Bear Form: the bear list")
+    check(RI.OnFormChanged() is False, "settled in the fight")
+    check(len(RI.AttacksBeforeForm("st", lua.table())) == 0, "the bear list has no form press")
+    g.form = 0
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_caster", "back in caster form: open again")
+    check(RI.OnFormChanged() is False, "no re-pick while the form holds")
+    # The shapeshift event can come before the form id changes: asked again later, it catches up.
+    g.form = 0
+    check(RI.OnFormChanged() is False, "the event, with the form id still the old one")
+    g.form = 5
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "the next queue build sees Bear Form")
+    g.form = 0
+    RI.InvalidateLookup()
+    follows("known[5487] = true; known[768] = true", "feral", "Cat Form learned: the cat list")
+    g.spent = lua.eval("{[1]=2}")
+    follows("known[5487] = true", "balance", "Balance points keep the Balance list")
+    # Cat Form takes the cat list whatever the tree, as Bear Form takes the bear list, and leaving it
+    # returns to the tree's own.
+    follows("known[5487] = true; known[768] = true", "balance", "Balance in caster form")
+    check(RI.OnFormChanged() is False, "settled in caster form")
+    g.form = 1
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral", "Balance in Cat Form: the cat list")
+    check(RI.GetTalentTree() == "balance", "and the character is still Balance")
+    s = RI.PlayStyleChoices()
+    check(s.following == "Feral Combat" and s.catForm is True and s.bearForm is False and s.automatic == "Balance",
+          ("the panel: the cat list for the form, automatic is the build's own tree", s.following, s.catForm, s.automatic))
+    check(RI.OnFormChanged() is False, "settled as a cat")
+    g.form = 5
+    g.fighting = True
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "cat to bear")
+    g.form = 1
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral", "and back to cat")
+    g.form = 3
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "balance", "Travel Form: the tree's own list")
+    check(RI.OnFormChanged() is False, "settled in Travel Form")
+    check(RI.PlayStyleChoices().catForm is False and RI.GetTalentTree() == "balance", "no form to name")
+    g.form, g.fighting = 0, False
+    g.spent = lua.eval("{}")
+    follows("known[5487] = true", "feral_caster", "no points at 10: the class default, in the part that can be played")
+    g.profile = lua.eval("{playStyle={DRUID_C='feral'}}")
+    follows("known[5487] = true", "feral_caster", "a chosen Feral follows it too")
+    follows("", "feral", "a chosen Feral without either form is the player's: kept")
+    g.profile = lua.eval("{}")
+    # What follows the shift: the bear list's form abilities, highest known rank first in list order.
+    lua.execute("""
+        bit = bit or { band = function(a, b) return math.floor(a) & math.floor(b) end }
+        LibStub("JustAC-RotationImport").RegisterForever({ DRUID_S = {
+            default = "feral",
+            feral = { st = { {id=768,gates={},form=true}, {id=1082,gates={}} } },
+            feral_bear = { st = { {id=5229,gates={}}, {id=770,gates={}}, {id=779,gates={{t="known",id=407995,neg=true}}}, {id=6807,gates={}} },
+                           aoe = { {id=779,gates={}}, {id=6807,gates={}} } },
+            feral_caster = { st = { {id=8921,gates={}}, {id=5487,gates={},form=true}, {id=5176,gates={}} } },
+        } }, {}, {}, {}, {}, {}, { [8921]=1073741824, [5229]=144, [779]=144, [6807]=144, [1082]=1 })
+    """)
+    g.specKey = "DRUID_S"
+
+    def after(setup, spell, context="st"):
+        lua.execute("known = setmetatable({[5487]=true}, nil); " + setup)
+        RI.InvalidateLookup()
+        presses = RI.PressesAfterForm(spell, context)
+        return None if presses is None else list(presses.values())
+
+    check(after("known[6807]=true; known[770]=true", 5487) == [6807], "Maul; Faerie Fire needs no form")
+    check(after("known[6807]=true; known[779]=true; known[5229]=true", 5487) == [5229, 779, 6807], "the bear list's order")
+    check(after("known[6807]=true; known[779]=true", 5487, "aoe") == [779, 6807], "the context's own list")
+    check(after("known[6807]=true", 5176) is None and after("known[6807]=true", 8921) is None, "only a form press has any")
+    check(after("known[768]=true; known[1082]=true", 768) == [1082], "Cat Form: its own list's cat attacks")
+    g.specKey = "DRUID_C"
+    check(RI.ParentTree("feral_caster") == "feral" and RI.ParentTree("feral_bear") == "feral"
+          and RI.ParentTree("balance") == "balance" and RI.ParentTree(None) is None, "parts name their talent tree")
+    lua.execute("known[768], known[5487] = nil, nil")
     # Form masks: in a form a spell's mask leaves out, an unlisted spell is left out (Moonfire in
     # Bear Form leaves the form); listed spells, other forms and caster form are untouched.
     lua.execute("""

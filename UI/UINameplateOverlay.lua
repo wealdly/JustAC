@@ -1424,8 +1424,8 @@ function UINameplateOverlay.Render(addon, spellIDs)
     ctx.showUsabilityTint   = showUsabilityTint
     ctx.showCastingHighlight = showCastingHighlight
     ctx.showOffGcdDot       = profile.showOffGcdDot
-    -- Via the shared resolver, not a local copy: the move-cast default is PER-SPEC
-    -- (ranged/healers on, melee off) and duplicating that rule here would let the two
+    -- Via the shared resolver, not a local copy: the move-cast default is automatic
+    -- (SpellDB.MoveCuesByDefault) and duplicating that rule here would let the two
     -- surfaces disagree about the same setting.
     ctx.showMoveCastDot     = UIRenderer.MoveCastDotEnabled and UIRenderer.MoveCastDotEnabled(profile)
     ctx.isChanneling        = isChanneling

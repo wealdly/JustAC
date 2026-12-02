@@ -1401,12 +1401,10 @@ local LOC_TYPE_MECHANICS = {
 }
 
 --- Mechanics for one loss-of-control entry, or nil.
---- IMPORTANT: locType is NOT flagged NeverSecret in LossOfControlData (only priority,
---- displayType and auraInstanceID are), so it CAN be a secret value - the restricted PvP
---- context is the likely case. Indexing a table with a secret key throws, so guard it: a
---- secret locType yields nil (no break shown) rather than breaking combat. The player's own
---- CC via the non-ByUnit GetActiveLossOfControlData reads plain in normal play, so this only
---- fails safe in the edge case, never in the common one.
+--- IMPORTANT: since Retail 12.1.7 and WoW Forever launch, the API docs flag the player's own data
+--- SecretWhenLossOfControlRestricted: "always" secret outside spectating. locType has no
+--- NeverSecret of its own, so expect it secret. Indexing a table with a secret key throws, so
+--- guard it: a secret locType yields nil (no break shown).
 local function MechanicsFromLoC(data)
     local lt = data and data.locType
     if IsSecret(lt) or type(lt) ~= "string" then return nil end

@@ -26,7 +26,7 @@ A World of Warcraft addon that shows what to press next, with your keybinds, so 
 - **Damage over time** steps back while it ticks and returns as it runs out.
 - **Burst-Ready Cue:** your major cooldown glows orange and moves up when a burst window is called for, not just when it is off cooldown. You can edit which cooldowns get it on the DPS Queue tab, under Burst.
 - **Gap-Closers:** melee get an azure movement cue when the target is out of reach.
-- **On the Move:** while you keep moving, attacks you can cast on the move go ahead of spells that need you to stand still. On by default for ranged and healers.
+- **On the Move:** while you keep moving, attacks you can cast on the move go ahead of spells that need you to stand still. On by default for ranged and healers, and for every class on WoW Forever.
 - **Mana Conservation:** against a single enemy, a free attack can lead ahead of a mana-costing one when your mana is running low. Off by default on Retail, Solo Only on WoW Forever.
 - **Prioritize Your Own Targets** (off by default): on an enemy that is not fighting you, long cooldowns and burst wait for one you get credit for. Openers are never held.
 - A suggested spell that is on none of your action bars dims and reads "drag": drag its icon onto a bar to place it (out of combat, panel unlocked), or Alt+Right-click to stop the reminder.

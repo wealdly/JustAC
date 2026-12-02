@@ -1069,13 +1069,13 @@ function PrecombatEngine.ShouldEmphasizePreparation(spellID)
 end
 
 --- The entry's spec gate. WoW Forever has one spec per class, so Feral there is the
---- installed talent tree (RotationImport picks it from points spent), not spec index 2.
+--- character's talent tree (RotationImport picks it from points spent), not spec index 2, and not
+--- the list followed for being in Cat or Bear Form.
 local function StealthSpecMatches(entry)
     if not entry.spec then return true end
     if SpellDB and SpellDB.IsForever and SpellDB.IsForever() then
         local RI = LibStub("JustAC-RotationImport", true)
-        local tree = RI and RI.GetForeverTree and RI.GetForeverTree()
-        return tree == entry.tree or tree == (entry.tree and entry.tree .. "_bear")
+        return (RI and RI.GetTalentTree and RI.GetTalentTree()) == entry.tree
     end
     return C_SpecializationInfo.GetSpecialization() == entry.spec
 end

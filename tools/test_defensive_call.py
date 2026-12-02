@@ -170,6 +170,29 @@ def queue_tests(lua, check):
     lua.execute("profile.defensives.maxIcons = 4")
 
 
+def form_tests(lua, check):
+    """In a form, a heal that works in it comes before one that would leave it."""
+    lua.execute(STUBS)
+    lua.execute("""
+        bit = bit or { band = function(a, b) return math.floor(a / b) % 2 * b end }   -- b is one bit
+        BlizzardAPI.PeekBaseCooldownSeconds = function(id) return id == 22842 and 180 or 0 end
+        profile.defensives.classSpells.DRUID_F = { defensiveSpells = { 22812, 774, 5185, 99, 22842 }, groupHelpSpells = {} }
+        profile.defensives.maxIcons = 5
+        band, healthPct = 3, 70
+        function GetShapeshiftFormID() return form end
+    """)
+    check("22812*,774*,99*,22842*,5185~", "no form: the health order")
+    lua.execute("form = 5")
+    check("22812*,22842*,774*,99*,5185~", "Bear Form: Frenzied Regeneration before the heals that leave it")
+    lua.execute("now = now + 5; band, healthPct = 1, 15")
+    check("22812*,22842*,774*,5185*,99*", "badly hurt: then the other heals, not behind Demoralizing Roar")
+    lua.execute("now = now + 5; profile.defensives.spellSettings = { [22842] = { waitBelow = 10 } }")
+    check("22812*,774*,5185*,99*,22842~", "it waits by your setting: the heals lead")
+    lua.execute("now = now + 5; profile.defensives.spellSettings = {}; form = nil")
+    lua.execute("function GetShapeshiftFormID() error('denied') end")
+    check("22812*,774*,5185*,99*,22842*", "form unreadable: the health order")
+
+
 ATTACKER_PRELUDE = """
     secret = {}
     function IsSecretValue(v) return rawequal(v, secret) end
@@ -329,6 +352,11 @@ def main():
                 "data: Demoralizing Shout weakens the enemy")
     check_value(3, lua.eval(f"SpellDB.GetDefenseTier({STONEFORM})"), "data: Stoneform is untiered")
     queue_tests(lua, check)
+    druid = load(True)
+    setup(druid, "DRUID")
+    warrior, lua = lua, druid
+    form_tests(lua, check)
+    lua = warrior
     attacker_tests(check_value)
     probe_tests(check_value)
     # The engine's capture helpers, on the real build.

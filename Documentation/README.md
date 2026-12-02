@@ -63,6 +63,7 @@ local only (listed in [.gitignore](../.gitignore)), so a fresh clone does not ha
 | [PRIORITY_AUDIT_2026-07-19.md](PRIORITY_AUDIT_2026-07-19.md) | Single-pass audit with unverified findings; leads only, not current task guidance |
 | [HEAL_MODE_PLAN.md](HEAL_MODE_PLAN.md) | Design proposal, not proof that listed features are absent or implemented |
 | [KILL_TIME_ESTIMATE_PLAN.md](KILL_TIME_ESTIMATE_PLAN.md) | Design proposal (2026-11-26): graded expected kill time and one damage-over-time payback rule; not implemented |
+| [INSIGNIFICANT_TARGET_PLAN.md](INSIGNIFICANT_TARGET_PLAN.md) | Design proposal (2026-12-01): no setup presses on a mob that dies in a quarter of an even kill; needs the kill-time estimate; not implemented |
 | [SAFE_LEAD_PLAN.md](SAFE_LEAD_PLAN.md) | Ordering rationale; verify actual queue behavior in code |
 | [ASSISTED_COMBAT_DATA_PLAN.md](ASSISTED_COMBAT_DATA_PLAN.md) | Data-audit history; read tools for current output and flags |
 

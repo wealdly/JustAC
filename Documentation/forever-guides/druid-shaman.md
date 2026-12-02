@@ -194,14 +194,49 @@ Dash, Cower. Shifting out of form clears Polymorph and movement impairment.
 - **Levels 10 to 19 (2026-11-22).** Mobalytics leveling (yumytv, https://mobalytics.gg/wow-forever/classes/druid-leveling-guide,
   Nov 14, read 2026-11-22): Feral points from 10 (Ferocity, Furor, Feral Swiftness); play as a caster
   (Wrath from range, Moonfire, Wrath, finish in melee) or as a bear (Wrath and Moonfire from range,
-  Bear Form, Enrage, Maul against one or two, Swipe against three or more). The queue follows the
-  Balance list in caster form until Cat Form is learned and the bear list in Bear Form. Simulation
+  Bear Form, Enrage, Maul against one or two, Swipe against three or more). Until 2026-12-02 the
+  queue followed the Balance list in caster form until Cat Form was learned, and the bear list only
+  once the player had shifted; since then see the next entry. Simulation
   of the Balance list at 11 to 19: within 1 to 3% of the simulator's preset with the same casts;
   the Restoration list was 1 to 4% faster on regular targets but 30 to 70% slower on elites.
   Under 10 (no points) the queue follows Balance too. Bear Maul spends at its cost until Lacerate
   (25) or Primal Bite (40) is learned, then banks 25 rage as the simulator's list does: before
-  them it is the bear's only single-target spender (the warrior Heroic Strike rule; the simulator
-  cannot model bear attacks below 25, so this rests on that precedent and the learn levels).
+  them it is the bear's only single-target spender (the warrior Heroic Strike rule; when this was
+  written the simulator could not model bear attacks below 25, so it rests on that precedent).
+- **Feral in caster form, 10 to 19 (2026-12-02).** Once Bear Form is known and until Cat Form is,
+  Feral has its own caster-form list (`feral_caster`, a hand pin): Wrath before the pull, Moonfire,
+  Bear Form while the enemy runs in, Wrath only when the mana for the form is missing. The bear list
+  takes over in the form, unchanged. It applies to Feral points, to no points (Feral is the class
+  default) and to a chosen Feral; Balance and Restoration points keep their lists. Bear Form counts
+  as a tank ability and stays out of the damage queue except where the followed list itself shifts
+  into it.
+  Simulation (client 1.60.1, Feral build, bear gear, `average`, 3 batches of 400, targets 4 below to
+  2 above, levels 10, 11, 12, 14, 16, 18, 19; a modified simulator, `tools/forever-sim-patches/druid-shift.patch`):
+  kills 16 to 54% faster than the Balance list, 12 to 50% less time counting drinking, less damage
+  taken in every case; elites at 11, 14 and 18 32 to 49% faster. Shifting at once beat waiting for
+  the enemy to arrive (a second Wrath) by 2 to 13 points of kill time, and a rule against shifting on
+  a low target changed nothing. With Balance talents and caster gear the same play is slower on some
+  targets at 14 and 18, which is why Balance keeps its list. Not checked in game.
+  A form press whose key is a macro that shifts first and then casts wears that ability's icon and
+  key (`SpellQueue.GetShiftFace`); the queue entry stays the form, so cost and readiness are its own.
+  Player reports the same day: out of combat in Bear Form this list is followed again (the Wrath
+  leaves the form; the capture reads Wrath usable there) unless an enemy is confirmed in melee
+  reach or mana is short of Wrath plus the shift back, where the bear list stays; and the form press waits while what the
+  list casts before it is confirmed out of range. Staying in Bear Form between pulls costs no mana
+  and simulated faster at 11 once drinking is counted (about 20 s a kill against 27 s); the player
+  asked for the opener, which kills faster.
+  Banked rage changes that: leaving the form costs no global cooldown but all the rage. Simulated
+  (levels 10, 12, 14, 16, 18, 19, targets 4 below to 2 above, 3 batches of 400, clock from the first
+  cast or hit, the player's run to the enemy not counted), staying a bear on 40 rage killed faster
+  than the opener in all 24 cases, before drinking; on 20 the opener still won some at 10. It takes
+  mostly 10 to 30% more damage. So from 40 rage the bear list stays between fights (player approved).
+- **Faerie Fire early in the bear list, 18 until Lacerate: not added (2026-12-02).** The simulator
+  always removes the top rank's 505 armor; rank 1 (18) removes 175 and rank 2 (30) 285. With the
+  real amounts, after the Wrath and Moonfire opener, it kills 4 to 8% faster at 18 to 24 on targets
+  from two below to two above, 2 to 5% on targets four below, and 5 to 6% on elites. Counting the
+  drinking for its mana it is even to 4% slower. It only clears the margin if the spell is free in
+  Bear Form, as the deep dive above says and the client's cost data does not: read its tooltip in
+  form at 18 before deciding.
 
 **Gaps**: no tested Berserk sequencing; Ferocious Bite energy-dump threshold unspecified in
 Forever; Rip/Rake durations under Forever talents not stated; no source handles Shifting Power
@@ -270,6 +305,24 @@ Feral Charge. Leave form only to heal; Nature's Grasp/Roots to escape.
 Frenzied Regeneration rage cost/conversion not stated; Maul vs Primal Bite rage priority at
 endgame untested.
 
+- **Tank and threat (2026-12-02, player asked for the warrior's care).** The shared parts already
+  cover the bear: Growl and Challenging Roar are the Threat button's taunts, Demoralizing Roar its
+  boost, and Bear Form is a tank signal. Two gaps closed. A grouped tank (`HasStrongTankSignal`)
+  keeps the bear list between pulls at 10 to 19. Lacerate is the filler ahead of Maul: the sim list
+  builds five stacks and then casts it as its last line, but the conversion had kept "only when
+  missing", behind Maul. Its threat is in its tooltip, not in the client data, so the warrior's
+  `tank=` lift does not apply, and it needs none: it is also the most damage.
+  Simulation (client 1.60.1, `average` gear, regular targets even and 3 below plus an elite, 3 batches of
+  300), Lacerate whenever rage allows against no Lacerate at all: kills 8 to 34% faster and 16 to
+  111% more threat at 25, 36, 40, 50, 60 and on a level 30 elite; at 30 on regular targets with
+  Primal Bite even to 7% slower, because it took Primal Bite's rage (the queue holds rage for a
+  higher spender about to be ready, which the simulator list does not). The old list's one cast per
+  15 s lies between; the simulator refused that condition, so the gain over it is smaller than these
+  figures and not measured. Against the bench's own conversion, which recast it more often than the
+  queue did, elites at 30, 40, 50 and 60: 3 to 13% more damage, 6 to 25% more threat. The threat
+  multiplier (3.33) is Season of Discovery's. Not checked in game.
+  Faerie Fire on cooldown is not added: its threat amount is 0 in the client data, so the simulator's
+  gain rests on a guessed number.
 - **Default queue (2026-11-20):** Enrage leads the bear list as Bloodrage leads the warrior lists: only at low rage and above half health, because it lowers armor while it runs. Kills are 16% faster at 25, 9% at 40 and 6% at 60, 4 to 5% on elites. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300, not checked in game).
 
 ---
@@ -373,6 +426,7 @@ Shock, which the lists use, costs more mana, and its slow is for kiting.
 - Searing follows Magma as a learned/affordable fallback. This does not predict encounter
   length or reserve mana for a future fight. Long mana-limited encounters can call for
   fewer casts than the general priority; no hidden fight-length budget is invented.
+- **Default queue (2026-12-02):** Enhancement casts Lightning Bolt in combat until Earth Shock is learned (4). Before, levels 1 to 3 were told to wait after the opening bolt, because the Maelstrom Weapon condition cannot be confirmed absent in combat. Simulation of 2026-12-02: kills 17 to 21% faster with a good weapon (slower once drinking is counted: 14.4 against 11.0 s at level 2), 54% faster bare-handed (24% with drinking). It stops at Earth Shock: shock and swings do as well at 4 to 9, and full-length bolts in melee make kills 28 to 50% longer at 10 to 20. Not checked in game.
 - The default Enhancement shield remains Lightning Shield. Elemental prefers Water Shield
   if learned, without replacing an active alternative or changing player overrides.
 - The five-stack combat requirement needs affirmative evidence, including when a proc

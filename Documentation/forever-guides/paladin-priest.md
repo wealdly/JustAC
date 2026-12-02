@@ -46,6 +46,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Neither build uses Seal of Fury for damage.
 - Leveling (Icy Veins leveling guide, updated 2026-11-15, read 2026-11-24 in a browser): keep a seal up (Righteousness or Command by weapon speed), Judgement and Holy Strike on cooldown, Consecration only with plenty of mana and not when the target dies within its 8 seconds, Exorcism on Undead and Demons, Hammer of Wrath from 44; save mana by not refreshing a seal early and skipping presses an auto attack would make unneeded.
 - JustAC (2026-11-24): the list order stays. Simulated at 10 to 30, Holy Strike right after Judgement was even to 1.8% slower, Seal of Command first even to 2.2% slower at 30, and a Seal of the Crusader opener 14 to 30% slower. Consecration, as area damage over time with no hit of its own, now waits on a non-boss last enemy that is nearly dead (the line a new damage over time spell already waits on): about 15 to 20% less mana per fight at 20 to 40 for kills 2 to 3% longer. The simulator scores kill time only, not the drinking that mana saves.
+- JustAC (2026-12-02): before combat, Holy Strike out of reach no longer comes ahead of a missing seal; the seal goes up on the way in. General rule for any long self buff ranked above a melee attack that is out of reach. Not checked in game.
 
 **Sources**
 

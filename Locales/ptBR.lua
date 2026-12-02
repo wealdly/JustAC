@@ -43,7 +43,7 @@ L["Modifier Emphasis desc"] = "Enquanto você segura Shift, Ctrl ou Alt, os atal
 L["Casting Feedback"] = "Feedback de conjuração"
 L["Casting Feedback desc"] = "Enquanto você conjura ou canaliza um feitiço, os outros ícones da fila ficam cinza. O feitiço sendo conjurado permanece em cores normais com borda branca e se preenche durante a canalização."
 L["Mark Move-Castable Spells"] = "Marcar magias conjuráveis em movimento"
-L["Mark Move-Castable Spells desc"] = "Mostra um marcador nas habilidades da fila que você pode conjurar em movimento: as instantâneas, mais as de conjuração no momento em que um proc as torna instantâneas. Uma escolha rápida quando você precisa se reposicionar. Ativado por padrão em especializações à distância e de cura, desativado no corpo a corpo."
+L["Mark Move-Castable Spells desc"] = "Mostra um marcador nas habilidades da fila que você pode conjurar em movimento: as instantâneas, mais as de conjuração no momento em que um proc as torna instantâneas. Uma escolha rápida quando você precisa se reposicionar. Ativado por padrão em especializações à distância e de cura, desativado no corpo a corpo. No WoW Forever, as habilidades corpo a corpo não são marcadas; ativado por padrão para todas as classes."
 L["On the Move"] = "Em movimento"
 L["On the Move desc"] = "Enquanto você se move em combate, ataques que podem ser usados em movimento passam à frente das magias que exigem ficar parado."
 L["Show Usability Tint"] = "Colorir ícones indisponíveis"
@@ -196,7 +196,7 @@ L["Top to Bottom, Sidebar Right"] = "De cima para baixo, barra lateral à direit
 
 -- Target frame anchor
 L["Target Frame Anchor"] = "Ancoragem ao quadro de alvo"
-L["Target Frame Anchor desc"] = "Ancorar a fila no quadro de alvo padrão em vez de uma posição fixa na tela"
+L["Target Frame Anchor desc"] = "Ancorar a fila no quadro de alvo em vez de uma posição fixa na tela"
 L["Attach Screen"] = "Tela"
 L["Target Frame Replaced"] = "Quadro de alvo padrão não detectado (substituído por outro addon)"
 L["Top"] = "Cima"
@@ -691,6 +691,7 @@ L["WoW Forever desc"] = "Qual árvore de talentos a fila segue, e o Gerenciador 
 L["WoW Forever intro"] = "Qual árvore de talentos a fila segue, e o Gerenciador de recarga que permite ao JustAC ler os bônus da sua rotação em combate.\n\nOutras configurações do WoW Forever ficam junto do que elas alteram: 'Alertas de ameaça' em Geral > Disrupção, lembretes de recuperação e de pergaminhos em Defensivos > Preparação."
 L["Play Style Following"] = "Em uso: %s, %s."
 L["Play Style Bear Form"] = "%s na Forma de Urso"
+L["Play Style Cat Form"] = "%s na Forma de Felino"
 L["Play Style Reason Chosen"] = "sua escolha"
 L["Play Style Reason Points"] = "a maior parte dos pontos de talento"
 L["Play Style Reason Default"] = "ainda sem pontos de talento, então o padrão da classe"

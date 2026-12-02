@@ -230,6 +230,13 @@ local function TogglePanelLock(profile)
 end
 UIFrameFactory.TogglePanelLock = TogglePanelLock   -- shared with the minimap button
 
+-- What a click on an offensive icon is about: a stance press standing in for a gap closer is shown
+-- as that closer, so hiding it or setting its key means the closer.
+local function ClickedSpell(spellID)
+    local SQ = LibStub("JustAC-SpellQueue", true)
+    return SQ and SQ.GetClickedSpell and SQ.GetClickedSpell(spellID) or spellID
+end
+
 -- Shared hotkey tooltip body for icon OnEnter handlers (queue, defensive, interrupt).
 -- Respects tooltipMode; shows spell/item tooltip plus hotkey and right-click hints.
 -- showBlacklistHint adds the queue-only Shift+Right-click line.
@@ -283,8 +290,10 @@ local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
             hotkey = ActionBarScanner and ActionBarScanner.GetItemHotkey and ActionBarScanner.GetItemHotkey(icon.itemID, icon.itemCastSpellID) or ""
             isOverride = addon:GetHotkeyOverride(-icon.itemID) ~= nil
         else
-            hotkey = ActionBarScanner and ActionBarScanner.GetSpellHotkey and ActionBarScanner.GetSpellHotkey(icon.spellID) or ""
-            isOverride = addon:GetHotkeyOverride(icon.spellID) ~= nil
+            local clicked = ClickedSpell(icon.spellID)
+            hotkey = icon.shiftFaceHotkey
+                or ActionBarScanner and ActionBarScanner.GetSpellHotkey and ActionBarScanner.GetSpellHotkey(clicked) or ""
+            isOverride = addon:GetHotkeyOverride(clicked) ~= nil
         end
 
         if hotkey and hotkey ~= "" then
@@ -1949,9 +1958,9 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
                 elseif IsShiftKeyDown() then
                     -- Blacklist: hides the spell from every position (incl. position 1).
                     -- Reordering the fixed queue (positions 2+) is done in the options tab.
-                    addon:ToggleSpellBlacklist(self.spellID)
+                    addon:ToggleSpellBlacklist(ClickedSpell(self.spellID))
                 else
-                    addon:OpenHotkeyOverrideDialog(self.spellID)
+                    addon:OpenHotkeyOverrideDialog(ClickedSpell(self.spellID))
                 end
             else
                 if IsShiftKeyDown() then

@@ -615,7 +615,35 @@ def test_primary_pet_recovery():
         lua.globals().SpellQueue._StageFinalize(lua.table_from({
             "spellCount": len(queue), "recommendedSpells": lua.table_from(queue), "blacklist": lua.table(),
         }))
-        assert lua.eval("SpellQueue.GetAttackKeySpell()") == expected, (why, lua.eval("SpellQueue.GetAttackKeySpell()"))
+        assert lua.eval("(SpellQueue.GetAttackKeySpell())") == expected, (why, lua.eval("SpellQueue._attackKeySpell"))
+    # Then a queued ability that starts auto attack by itself (the client's flag), a key needing no
+    # modifier first; then the key that shifts into a listed form and casts one.
+    for setup, queue, expected, why in (
+        ("starts[779]=true; starts[6807]=true", [6603, 779, 6807], (779, None), "the first one with a key"),
+        ("starts[779]=true; starts[6807]=true; exact['+1']='MOD-1'", [6603, 779, 6807], (6807, None), "a plain key before a modified one"),
+        ("starts[779]=true; exact['+1']='MOD-1'", [6603, 779], (779, None), "the modified key when it is the only one"),
+        ("starts[6807]=true; startsAttack[585]=true", [6603, 6807, 585], (585, None), "a /startattack macro still comes first"),
+        ("", [6603, 779, 6807], (None, None), "neither starts auto attack"),
+        ("shiftKey={6807,'1'}", [5176, 6603, 5487], (6807, "1"), "before the shift: the key that shifts and then attacks"),
+        ("shiftKey={6807,'1'}; starts[779]=true", [779, 6603, 5487], (779, None), "a queued attack comes first"),
+        ("shiftKey={6807,'1'}", [5176, 5487], (None, None), "no Attack queued, no carrier"),
+    ):
+        lua.execute("""sunkSet, startsAttack, starts, exact, shiftKey = {}, {}, {}, {}, nil
+            keys = {[585]='5', [779]='+1', [6807]='1', [5176]='2'}
+            SpellDB = SpellDB or {}
+            SpellDB.StartsAutoAttack = function(id) return starts[id] == true end
+            SpellQueue.GetShiftAttackKey = function(id)
+                if id == 5487 and shiftKey then return shiftKey[1], shiftKey[2] end
+            end
+            ActionBarScanner = { SpellPressStartsAttack = function(id) return startsAttack[id] == true end,
+                GetSpellHotkey = function(id) return keys[id] or '' end,
+                GetNormalizedHotkey = function(label) return exact[label] end }
+            """ + setup)
+        lua.globals().SpellQueue._StageFinalize(lua.table_from({
+            "spellCount": len(queue), "recommendedSpells": lua.table_from(queue), "blacklist": lua.table(),
+        }))
+        actual = lua.eval("SpellQueue._attackKeySpell"), lua.eval("SpellQueue._attackKeyLabel")
+        assert actual == expected, (why, actual)
 
 
 def test_pet_rez_and_wait():

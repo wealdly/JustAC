@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: TargetFrameAnchor - Anchor main frame to the target frame: Blizzard's TargetFrame,
--- or a supported unit-frame addon's replacement when that addon has taken it over.
-local TFA = LibStub:NewLibrary("JustAC-TargetFrameAnchor", 2)
+-- or a unit-frame addon's target frame when that addon has taken it over.
+local TFA = LibStub:NewLibrary("JustAC-TargetFrameAnchor", 3)
 if not TFA then return end
 
 -- Hot path cache
@@ -10,6 +10,8 @@ local GetScreenWidth = GetScreenWidth
 local GetScreenHeight = GetScreenHeight
 local InCombatLockdown = InCombatLockdown
 local UnitExists = UnitExists
+local UnitWatchRegistered = UnitWatchRegistered
+local EnumerateFrames = EnumerateFrames
 local issecretvalue = issecretvalue
 local math_max = math.max
 
@@ -133,37 +135,76 @@ function TFA.IsStandardTargetFrame(addon)
     return true
 end
 
+-- The replacement in use: nil = not looked for, false = none found.
+local replacementFrame = nil
+
 function TFA.InvalidateCache()
     standardTargetFrameStatus = nil
+    replacementFrame = nil
 end
 
 -------------------------------------------------------------------------------
 -- Replacement target frames
 -------------------------------------------------------------------------------
 
--- Unit-frame addons that hide Blizzard's TargetFrame and draw their own, by the global name
--- of their target frame. Checked only when the standard frame is not active, in this order.
-local REPLACEMENT_TARGET_FRAMES = {
-    "SUFUnittarget",   -- Shadowed Unit Frames (modules/units.lua: "SUFUnit" .. unit)
-}
-
-local function UsableFrame(frame)
-    if type(frame) ~= "table" or type(frame.GetPoint) ~= "function" then return false end
-    if type(frame.IsForbidden) == "function" and frame:IsForbidden() then return false end
-    -- Positioned: a frame with no anchor has no place on screen to dock to.
-    return frame:GetPoint() ~= nil
+--- A unit-frame addon's target frame, whatever it is called: a placed button for the unit "target"
+--- on the game's unit watch, the stock way to show a frame only while its unit exists. An addon
+--- that switches its target frame off takes it off the watch.
+local function IsWatchedTargetFrame(frame)
+    if frame == TargetFrame or frame:IsForbidden() or not UnitWatchRegistered(frame) then return false end
+    if not frame:IsObjectType("Button") then return false end
+    local unit = frame:GetAttribute("unit")
+    if issecretvalue and issecretvalue(unit) then return false end
+    return unit == "target" and frame:GetPoint() ~= nil
 end
 
---- The frame to dock to: Blizzard's TargetFrame while it is the active one, else the first
---- supported replacement that exists and is positioned. Second return: true for Blizzard's.
---- Looked up per call, not cached: a replacement addon builds its frames at its own load.
-function TFA.GetAnchorFrame(addon)
-    if TFA.IsStandardTargetFrame(addon) then return TargetFrame, true end
-    for _, name in ipairs(REPLACEMENT_TARGET_FRAMES) do
-        local frame = _G[name]
-        if UsableFrame(frame) then return frame, false end
+--- Walks every frame, so the answer is kept, a miss included, until the found frame stops
+--- qualifying, a new frame goes on the unit watch, or the next loading screen.
+local function FindReplacement()
+    if not (EnumerateFrames and UnitWatchRegistered) then return nil end
+    if replacementFrame and not IsWatchedTargetFrame(replacementFrame) then replacementFrame = nil end
+    if replacementFrame == nil then
+        replacementFrame = false
+        local frame = EnumerateFrames()
+        while frame do
+            if IsWatchedTargetFrame(frame) then
+                replacementFrame = frame
+                break
+            end
+            frame = EnumerateFrames(frame)
+        end
     end
-    return nil, false
+    return replacementFrame or nil
+end
+
+if hooksecurefunc and RegisterUnitWatch then
+    hooksecurefunc("RegisterUnitWatch", function()
+        if replacementFrame == false then replacementFrame = nil end
+    end)
+end
+
+--- Blizzard's TargetFrame kept from showing by another addon that left its events intact: parked
+--- under a hidden parent (shown but not visible), or hidden outright while a target is up. Hidden
+--- with NO target is just the frame idle between targets.
+local function IsKeptHidden(frame)
+    if frame:IsShown() then return not frame:IsVisible() end
+    -- UnitExists can be secret in instanced contexts (secrecy is per-context, not
+    -- per-combat, and a raw compare on a secret throws). Unreadable means we can't
+    -- prove a target is up, and keeping the dock is the established behavior.
+    local exists = UnitExists("target")
+    return not (issecretvalue and issecretvalue(exists)) and exists == true
+end
+
+--- The frame to dock to: Blizzard's TargetFrame while it is in use, else a unit-frame addon's.
+--- Second return: true for Blizzard's. Third: true when that one is kept hidden and nothing
+--- replaces it, so there is nothing to dock to for now.
+function TFA.GetAnchorFrame(addon)
+    local standard = TFA.IsStandardTargetFrame(addon)
+    if standard and not IsKeptHidden(TargetFrame) then return TargetFrame, true, false end
+    local replacement = FindReplacement()
+    if replacement then return replacement, false, false end
+    if standard then return TargetFrame, true, true end
+    return nil, false, false
 end
 
 -------------------------------------------------------------------------------
@@ -232,32 +273,12 @@ local function ApplyTargetFrameAnchor(addon)
         return
     end
 
-    -- The genuine Blizzard TargetFrame, or a supported addon's replacement for it
-    local frame, isStandard = TFA.GetAnchorFrame(addon)
-    if not frame then
-        RestoreSavedPosition(addon, profile)
-        return
-    end
-
-    -- The whitelist is static per session; visibility is not. An addon can leave the
-    -- standard TargetFrame intact (events and all) yet keep it from ever showing -
-    -- parked under a hidden parent (shown-but-not-visible) or hidden outright while a
-    -- target is up. Docking then pins the queue to an invisible frame's position, so
-    -- decline the dock for this pass. Hidden with NO target is just the stock frame
-    -- idle between targets - keep the dock so the queue doesn't jump around.
-    -- Deliberately per-pass, never latched: the option stays on, and this runs again
-    -- on every target change / combat exit / layout pass, so the queue re-docks the
-    -- moment the frame is visible again (e.g. the hiding addon is toggled off).
-    -- A replacement follows the same rule: its own unit watch hides it with no target.
-    local hiddenExternally = frame:IsShown() and not frame:IsVisible()
-    if not hiddenExternally and not frame:IsShown() then
-        -- UnitExists can be secret in instanced contexts (secrecy is per-context, not
-        -- per-combat, and a raw compare on a secret throws). Unreadable means we can't
-        -- prove a target is up, and keeping the dock is the established behavior.
-        local exists = UnitExists("target")
-        hiddenExternally = not (issecretvalue and issecretvalue(exists)) and exists == true
-    end
-    if hiddenExternally then
+    -- Decided per pass, never latched: this runs again on every target change, combat exit and
+    -- layout pass, so the queue docks again the moment a frame is usable. A replacement's own
+    -- visibility is not asked: the unit watch shows it a frame AFTER the target change that runs
+    -- this pass, so "a target is up and the frame is hidden" is true at every new target.
+    local frame, isStandard, hidden = TFA.GetAnchorFrame(addon)
+    if not frame or hidden then
         RestoreSavedPosition(addon, profile)
         return
     end
@@ -266,7 +287,7 @@ local function ApplyTargetFrameAnchor(addon)
     -- TOP anchor conflicts when buffs are above the target frame; BOTTOM conflicts when below.
     -- Blizzard's frame only: a replacement places its auras by its own settings, so the side
     -- the player picks is taken as chosen around them.
-    local buffsOnTop = TargetFrame.buffsOnTop
+    local buffsOnTop = isStandard and TargetFrame.buffsOnTop
     if isStandard and ((buffsOnTop == true and anchor == "TOP") or (buffsOnTop == false and anchor == "BOTTOM")) then
         RestoreSavedPosition(addon, profile)
         return

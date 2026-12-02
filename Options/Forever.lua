@@ -46,6 +46,7 @@ local function Following()
     if not (s and s.following) then return "" end
     local name = s.following
     if s.bearForm then name = Format("Play Style Bear Form", name) end
+    if s.catForm then name = Format("Play Style Cat Form", name) end
     local reason
     if s.reason == "gear" and s.ruledOut then
         reason = Format("Play Style Reason Gear", s.ruledOut)

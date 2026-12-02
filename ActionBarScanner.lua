@@ -901,19 +901,22 @@ local function FormatHotkeyWithModifiers(baseKey, macroModifiers)
     end
 end
 
+--- The key the player set for this spell by hand, or nil.
+function ActionBarScanner.GetOwnHotkey(spellID)
+    local addon = GetCachedAddon()
+    local override = addon and addon.GetHotkeyOverride and addon:GetHotkeyOverride(spellID)
+    if override and override ~= "" then return override end
+    return nil
+end
+
 function ActionBarScanner.GetSpellHotkey(spellID)
     if not spellID or spellID == 0 then
         return ""
     end
 
     -- User override takes priority
-    local addon = GetCachedAddon()
-    if addon and addon.GetHotkeyOverride then
-        local override = addon:GetHotkeyOverride(spellID)
-        if override and override ~= "" then
-            return override
-        end
-    end
+    local override = ActionBarScanner.GetOwnHotkey(spellID)
+    if override then return override end
 
     -- FAST PATH: Valid cache hit - return immediately
     -- Skip fast path for empty results so dynamic transforms (Templar Strike → Slash)
@@ -1100,6 +1103,27 @@ function ActionBarScanner.GetSpellPresence(spellID)
     end
     spellPresenceCache[spellID] = { kind = kind, label = label, slot = where }
     return kind, label, where
+end
+
+--- The label of a key whose macro shifts into the form now and casts the spell on the next
+--- press ("/cast [nostance:1] Bear Form; Maul"), or nil. Lowest slot first, so the answer is
+--- stable; the macro answers themselves are kept by MacroParser.
+--- @param exact boolean|nil only macros whose every condition is read (MacroParser.ShiftsThenCasts)
+--- @return string|nil label, boolean|nil needsModifier
+function ActionBarScanner.GetShiftMacroHotkey(spellID, formSpellID, formIndex, exact)
+    if not (spellID and formSpellID and formIndex and MacroParser and MacroParser.ShiftsThenCasts) then return nil end
+    local info, formInfo = C_Spell.GetSpellInfo(spellID), C_Spell.GetSpellInfo(formSpellID)
+    if not (info and info.name and formInfo and formInfo.name) then return nil end
+    local best, bestKey, bestMods
+    for slot in pairs(GetCachedSlotMapping()) do
+        if (not best or slot < best) and HasAction(slot) and BlizzardAPI.GetActionInfo(slot) == "macro" then
+            local mods = MacroParser.ShiftsThenCasts(slot, formSpellID, formInfo.name, formIndex, spellID, info.name, exact)
+            local key = mods and GetOptimizedKeybind(slot)
+            if key and key ~= "" then best, bestKey, bestMods = slot, key, mods end
+        end
+    end
+    if not best then return nil end
+    return Label(bestKey, bestMods, FormatHotkeyWithModifiers(AbbreviateKeybind(bestKey), bestMods)), bestMods.mod ~= nil
 end
 
 -- Item hotkey lookup: override → direct bar scan → cast-spell fallback.

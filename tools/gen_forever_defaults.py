@@ -223,6 +223,7 @@ HEALS = {"victory_rush", "lay_on_hands", "flash_of_light", "holy_light", "desper
          "prayer_of_healing", "chain_heal", "tranquility", "healing_stream_totem"}
 CHANNEL_ATTR1 = 0x4 | 0x40   # SPELL_ATTR1_IS_CHANNELLED / IS_SELF_CHANNELLED
 NEXT_SWING_ATTR0 = 0x4       # SPELL_ATTR0_ON_NEXT_SWING (Heroic Strike, Cleave, Raptor Strike, Maul)
+STARTS_ATTACK_ATTR1 = 0x200  # SPELL_ATTR1: initiates combat, enables auto attack (Maul, Claw, Sinister Strike)
 # A DoT: APPLY_AURA (6) of PERIODIC_DAMAGE (3) on the enemy target (6), or of PERIODIC_LEECH
 # (53): damage that also heals the caster (Devouring Plague, Siphon Life). A channeled leech
 # (Drain Life) is a cast in progress, not a maintained DoT.
@@ -659,6 +660,20 @@ def main():
         lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
 
+    # Spells with no range of their own (Arcane Explosion, Frost Nova, Consecration), rank 1: the
+    # move-cast marker shows on them and not on melee attacks, whose range the client also reports
+    # as 0. A spell is what a silence stops (SpellCategories.PreventionType bit 1) and is not
+    # physical: the data flags Battle Shout and Thunder Clap as silenced too.
+    silenced = {r["SpellID"] for r in cfa.rows("SpellCategories")
+                if r.get("DifficultyID", "0") == "0" and int(r.get("PreventionType") or 0) & 1}
+    lines.append("local CLOSE_SPELLS = {")
+    for sid in sorted({int(ch[0][0]) for cls in CLASSES for ch in res.by_class[cls][0].values()} - channeled):
+        m = misc.get(str(sid)) or {}
+        reach = float(rng.get(m.get("RangeIndex", ""), {}).get("RangeMax_0") or 0)
+        if str(sid) in silenced and reach == 0 and int(m.get("SchoolMask") or 0) not in (0, 1):
+            lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
+    lines.append("}")
+
     # Pure buffs on the player's pet (Bestial Wrath): every effect applies an aura to the pet and
     # triggers nothing. The long-cooldown hold treats them like the player's own (SpellQueue
     # HoldAutomaticBurst), since the game's self-buff read answers only for the player.
@@ -734,6 +749,13 @@ def main():
     dot_ids &= class_ids
     shares = {sid: upfront_share(sid) for sid in dot_ids}
     dot_ids = {sid for sid in dot_ids if shares[sid] < NUKE_SHARE}
+    # One that stacks (Lacerate) is worth pressing again while it runs, so it is observed like
+    # Sunder Armor and never sunk for ticking.
+    stacks = {r["SpellID"]: int(r["CumulativeAura"]) for r in cfa.rows("SpellAuraOptions")
+              if int(r.get("CumulativeAura") or 0) > 1}
+    stacking_dots = {sid for sid in dot_ids if str(sid) in stacks}
+    dot_ids -= stacking_dots
+    observed_ids |= stacking_dots
     # Frontal: every class DoT whose hit is FRONTAL_SHARE or more - the nukes included, since a
     # list may still carry a refresh condition on one, and its hit lands on a dying target.
     lines.append("local FRONTAL_DOTS = {")
@@ -927,6 +949,14 @@ def main():
             if m and int(m.get("Attributes_0") or 0) & NEXT_SWING_ATTR0:
                 lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')} ({cls})")
     lines.append("}")
+    # Abilities that start auto attack when used, every rank: Attack borrows the key of one.
+    lines.append("local STARTS_ATTACK = {")
+    for cls in CLASSES:
+        for sid in sorted(res.by_class[cls][1]):
+            m = misc.get(str(sid))
+            if m and int(m.get("Attributes_1") or 0) & STARTS_ATTACK_ATTR1:
+                lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')} ({cls})")
+    lines.append("}")
 
     lines.append("local TARGET_AURAS = {")
     for sid in sorted(observed_ids):
@@ -969,11 +999,6 @@ def main():
     # is recast as it runs out, its cast time early. A stacking one (SpellAuraOptions
     # CumulativeAura above 1: Fire Vulnerability, Lacerate) loses every stack if it drops, so
     # it is recast a global cooldown earlier still. Tracked target auras, every rank.
-    stacks = {}
-    for r in cfa.rows("SpellAuraOptions"):
-        n = int(r.get("CumulativeAura") or 0)
-        if n > 1:
-            stacks[r["SpellID"]] = n
     lines.append("local STACKING_AURAS = {")
     for sid in sorted(s for s in (dot_ids | observed_ids) if str(s) in stacks):
         lines.append(f"    [{sid}] = {stacks[str(sid)]},  -- {names.get(str(sid), '?')}")
@@ -1121,6 +1146,7 @@ def main():
         "if SpellDB.RegisterDefenseTiers then SpellDB.RegisterDefenseTiers(TIERS) end",
         "SpellDB.RegisterCategories(CATEGORIES)",
         "SpellDB.RegisterChanneledSpells(CHANNELED)",
+        "if SpellDB.RegisterCloseSpells then SpellDB.RegisterCloseSpells(CLOSE_SPELLS) end",
         "-- Replaces retail's DoT list: its ids and durations are retail's.",
         "SpellDB.RegisterTargetDots(DOTS)",
         "SpellDB.RegisterTargetAuras(TARGET_AURAS)",
@@ -1131,6 +1157,7 @@ def main():
         "if SpellDB.RegisterSlowingAttacks then SpellDB.RegisterSlowingAttacks(SLOWING_ATTACKS) end",
         "for id, share in pairs(FRONTAL_DOTS) do SpellDB.FRONTAL_DOTS[id] = share end",
         "for id in pairs(NEXT_SWING) do SpellDB.NEXT_SWING_SPELLS[id] = true end",
+        "for id in pairs(STARTS_ATTACK) do SpellDB.STARTS_AUTO_ATTACK[id] = true end",
         "",
     ])
     if "--print" in sys.argv:
