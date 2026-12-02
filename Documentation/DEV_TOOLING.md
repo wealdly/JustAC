@@ -144,8 +144,8 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    python tools\gen_forever_consumables.py
    python tools\gen_forever_killtime.py
    ```
-   Review generator headers for required inputs. Run `gen_cc_breakers.py` only
-   with both complete client snapshots. The updater's default generator sweep
+   Review generator headers for required inputs. Run `gen_cc_breakers.py`
+   and `gen_form_breaks.py` only with both complete client snapshots. The updater's default generator sweep
    is not a client-specific refresh.
 6. Rotation freshness is separate: refresh Retail pins with
    `tools\update_simc_apl.py`; review Forever vendored inputs and local pins via
@@ -282,6 +282,7 @@ that spine:
 | `gen_spell_transforms.py` | Override-action-bar spell effects (332/333) | `SpellTransforms.lua` (transformed buttons and their bases) |
 | `gen_assisted_combat_order.py` | `AssistedCombat`, `AssistedCombatStep`, `AssistedCombatRule` | `AssistedCombatOrder.lua` (last/unconditional step rank) |
 | `gen_cc_breakers.py` | Mechanic-immunity spell effects plus item-use links, both clients | `CCBreakers.lua` |
+| `gen_form_breaks.py` | `SpellShapeshift`, `SpellShapeshiftForm`, `SpellMisc` attributes, both clients | `FormBreaks.lua` (helpful spells whose cast cancels a combat form) |
 | `gen_forever_defaults.py` | Forever CSVs, curated ability names and the generated `Forever/Rotations.lua` (run it after the rotations); `SpellItemEnchantment` and `SpellAuraOptions` proc flags for the weapon procs (`WEAPON_PROCS`: damage a melee hit sets off, credited to the weapon by the damage measurement) | `Forever/Defaults.lua` |
 | `gen_forever_rotations.py` | Forever CSVs, vendored priorities and local pins | `Forever/Rotations.lua` |
 | `gen_forever_consumables.py` | Forever item/spell CSVs | `Forever/Consumables.lua` |

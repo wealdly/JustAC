@@ -462,6 +462,12 @@ def test_topoff_threshold_and_protected_aura_paths():
     lua.execute("visible = true")
     check(seq(lua.globals().Offer(False, 90)) == [1459],
           "a visible member's plain absent aura did not offer the group buff")
+    target = lua.eval("LibStub('JustAC-PrecombatEngine').GetBuffTarget")
+    check(target(1459) == "party1", "the group buff is offered for the member without it")
+    lua.execute("auraByID[1459] = nil")
+    check(seq(lua.globals().Offer(False, 90)) == [1459] and target(1459) == "player",
+          "the player's own missing buff comes first")
+    lua.execute("auraByID[1459] = { duration = 3600, expirationTime = now + 1200 }")
 
     # Unreadable aura enumeration cannot be mistaken for an absent pre-combat buff.
     lua.execute("""

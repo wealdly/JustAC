@@ -270,6 +270,11 @@ local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
         GameTooltip:SetSpellByID(icon.spellID)
     end
 
+    if icon.breaksForm then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("|cffffd100Casting this takes you out of your form|r")
+    end
+
     -- Maintenance slot: name the BUFF this cast keeps up. The swipe and stack count describe
     -- the aura, not the cast, so without this the tooltip contradicts the icon - most starkly
     -- on Blood, where the button is a damage ability and the slot is about Bone Shield.
@@ -896,6 +901,17 @@ local function CreateBaseIcon(parent, size, isClickable, isFirstIcon)
 
     cueDot:Hide()
     button.cueDot = cueDot
+
+    -- FORM WARNING: the game's caution triangle in the cue dot's corner, instead of the dot, on a
+    -- defensive whose cast would cancel the player's form (UIRenderer.ShowDefensiveIcon). A shape
+    -- of its own, not a third dot colour: it reads without learning a colour.
+    local warnSize = math_max(12, math_floor(size * 0.42))
+    local formWarning = hotkeyFrame:CreateTexture(nil, "OVERLAY", nil, 4)
+    formWarning:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
+    formWarning:SetSize(warnSize, warnSize)
+    formWarning:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 1, 1)
+    formWarning:Hide()
+    button.formWarning = formWarning
 
     -- State tracking fields
     button.spellID = nil

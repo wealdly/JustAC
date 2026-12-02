@@ -62,6 +62,7 @@ The slot before the damage queue, for anything that stops what the enemy is doin
   - **Tank Mitigation Buff** (Retail): your mitigation buff (Ignore Pain, Shield of the Righteous, Ironfur, Demon Spikes, Bone Shield) with its time left and a warning before it drops. Keep Blizzard's Cooldown Manager on with its Tracked Bars visible in Edit Mode for exact timing. Brewmaster is not covered yet.
   - **Crowd Control Escape** (experimental, opt-in): while you are stunned, rooted or feared, the button that breaks it, if you have one ready.
   - **Pet Heal Reminder** (Hunters and Warlocks): your pet heal when your pet is badly hurt, in combat too.
+- A caution triangle marks a defensive or heal that would take you out of your form, such as Regrowth in Bear Form.
 
 ### Healers
 

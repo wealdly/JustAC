@@ -898,6 +898,27 @@ def test_ooc_item_click_stack():
             assert(frames.JustACClickLayer1.attributes.macrotext=="/use 0 4\n/use 17",
                 "the stone goes on the hand that is missing one")
             LibStub("JustAC-PrecombatEngine").WeaponEnchantSlot=nil
+
+            -- Buffs, the top-off heal and items name the player; pet presses and the rest do not.
+            local function unitOf(spellID,buff)
+                icon.isItem,icon.itemID,icon.spellID,icon.isPrecombatBuff=false,nil,spellID,buff
+                O.OverlayClickLayers(addon)
+                local a=frames.JustACClickLayer1.attributes
+                assert(a.type1=="spell" and a.spell==spellID)
+                return a.unit
+            end
+            assert(frames.JustACClickLayer1.attributes.unit=="player","an item")
+            LibStub("JustAC-SpellDB").MAINTAINED_BUFF_MEMBERS={[1126]=true}
+            LibStub("JustAC-PrecombatEngine").offeredTopoffHeal=774
+            LibStub("JustAC-PrecombatEngine").GetBuffTarget=function() return member or "player" end
+            assert(unitOf(1126,true)=="player","a maintained buff")
+            member="party2"
+            Click(nil,"none")   -- the press re-arms: the offer moved on to another member
+            assert(frames.JustACClickLayer1.attributes.unit=="party2","a buff a party member is missing")
+            member=nil
+            assert(unitOf(6991,true)==nil,"Feed Pet, on a layer that just held a buff")
+            assert(unitOf(774,true)=="player","the top-off heal")
+            assert(unitOf(774,nil)==nil,"a defensive suggestion keeps the game's targeting")
             combat=true;Fire("BAG_UPDATE_DELAYED");O.Refresh()
             assert(#timers==0,"bag events must not schedule combat overlay work")
             combat=false;Fire("PLAYER_REGEN_ENABLED");RunTimers()

@@ -88,6 +88,7 @@ end
 -- cached (it's retried on the next OOC pass). Charge-based spells report 0 base
 -- CD; fall back to their per-charge recharge time. Shared by the engines.
 local baseCdSecondsCache = {}
+local lastBaseCdSeconds = {}   -- values dropped by a talent change, until they can be read again
 function BlizzardAPI.GetBaseCooldownSeconds(spellID)
     if not spellID or spellID <= 0 then return 0 end
     local cached = baseCdSecondsCache[spellID]
@@ -113,7 +114,7 @@ end
 --- pull) answers from static client data instead of 0, so a long cooldown is still held.
 function BlizzardAPI.PeekBaseCooldownSeconds(spellID)
     if not spellID then return 0 end
-    return baseCdSecondsCache[spellID] or StaticBaseSeconds(spellID)
+    return baseCdSecondsCache[spellID] or lastBaseCdSeconds[spellID] or StaticBaseSeconds(spellID)
 end
 
 --- Pre-cache base cooldowns for every spell in the Blizzard rotation list.
@@ -1818,7 +1819,8 @@ function BlizzardAPI.GetBuffWindowSnapshot(ids)
 end
 
 -- Talents change base cooldowns: the cache is dropped and refills at the next out-of-combat
--- pre-cache. Talents, a level and a form change the sheet the damage baseline priced.
+-- pre-cache. Until then the last value stands, or a long cooldown is not held for the next fight
+-- (client data has no base cooldown for Forever's own spells). Talents, a level and a form change the sheet the damage baseline priced.
 do
     local f = CreateFrame("Frame")
     f:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
@@ -1843,6 +1845,7 @@ do
                 lastForm = nil   -- unreadable: counts as a change
             end
         elseif event ~= "PLAYER_LEVEL_UP" then
+            for id, seconds in pairs(baseCdSecondsCache) do lastBaseCdSeconds[id] = seconds end
             wipe(baseCdSecondsCache)
         end
         BlizzardAPI.InvalidateDamageBaseline()

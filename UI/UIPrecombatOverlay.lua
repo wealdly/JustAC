@@ -182,6 +182,20 @@ local function EnsurePool()
     return true
 end
 
+--- Who a click on this pre-combat offer is for, or a friendly target would get it: the player for
+--- an item (food, flask, scroll), the top-off heal and a maintained buff, unless the buff is
+--- offered for a party member. nil keeps the game's own targeting (Feed Pet, Revive Pet).
+local function ClickUnit(icon)
+    if not icon.isPrecombatBuff then return nil end
+    if icon.isItem then return "player" end
+    local PE = LibStub("JustAC-PrecombatEngine", true)
+    if not PE then return nil end
+    if PE.offeredTopoffHeal and PE.offeredTopoffHeal == icon.spellID then return "player" end
+    local SDB = LibStub("JustAC-SpellDB", true)
+    local members = SDB and SDB.MAINTAINED_BUFF_MEMBERS
+    return members and members[icon.spellID] and PE.GetBuffTarget(icon.spellID) or nil
+end
+
 -- Bind the secure action for `icon` onto `layer` (out of combat only) using the item/spell
 --- attributes by spell ID or an unlocked bag slot. The action type is bound to "type1" so only left-click
 -- resolves a secure action (a left-click-only macro turned out not to activate reliably);
@@ -199,6 +213,7 @@ ArmLayer = function(layer, icon, busy)
     layer.isWeaponEnchant = nil  -- pooled: clear before the branches below re-decide
     layer.armedSlot = nil
     layer.busy = busy or false
+    layer:SetAttribute("unit", ClickUnit(icon))
     local itemUnavailable = false
     if icon.isItem then layer.armedBagRevision = bagRevision else layer.armedBagRevision = nil end
     local SDB = LibStub("JustAC-SpellDB", true)

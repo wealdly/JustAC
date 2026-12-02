@@ -115,8 +115,13 @@ function UnitCanAttack() return hostile end
 function UnitIsDeadOrGhost() return targetDead end
 function NoteManaStarved() end
 function ClaimSpellID(id, added) added[id] = true; return id end
-function PassesRotationFilters(id) return not filtered[RotationImport.RankBase(id)] end
-function PassesSpellFilters(id) return not filtered[RotationImport.RankBase(id)] end
+-- Damage racials are on every list; a character knows its own race's alone (`racial`), or none.
+RACIALS = {[20554]=true, [20572]=true, [1259799]=true, [1259812]=true, [1259813]=true,
+    [1259817]=true, [1259821]=true, [1259823]=true}
+function PassesSpellFilters(id)
+    return not filtered[RotationImport.RankBase(id)] and (not RACIALS[id] or id == racial)
+end
+PassesRotationFilters = PassesSpellFilters
 function IsSpenderSpell(id) return specKey == "ROGUE_F" end
 function IsConfirmedOutOfRange(id) return BlizzardAPI.AbilityInRange(id) == false end
 function SimcBuffWindowActive() return false end
@@ -570,7 +575,7 @@ def check_trash_burst_wait():
             end
             b.inCombat=true;b.ctxEnemies=1;b.leadMode='mylist'
             entries={{id=403}}
-            pool={403,1259799}
+            racial=1259799;pool={403,1259799}
             cooldown[403]=true
         """ + setup)
         queue = lua.globals().Build()
@@ -813,7 +818,7 @@ def check_spellbook_proc_pipeline():
         function UnitClassification() return classification end
         BlizzardAPI.IsTargetBoss=function() return false end
         BlizzardAPI.PeekBaseCooldownSeconds=function(id) return 180 end
-        pool={403,1259799};entries={{id=403},{id=1259799}}
+        racial=1259799;pool={403,1259799};entries={{id=403},{id=1259799}}
         ActionBarScanner={
             GetSpellbookProccedSpells=function() return {1259799} end,
             GetSpellHotkey=function() return '1' end,
@@ -2021,6 +2026,44 @@ def main():
     print(f"Forever openers and prerequisites: {len(cases)} cases, spend transition and 5 early-proc checks passed")
 
 
+def check_damage_racials():
+    """Elune's Light on a druid's lists: held on an ordinary enemy, first on an elite, and in a
+    melee tree only within a step of reach."""
+    lua = create_runtime(real_gates=True)
+    lua.execute("""
+        RotationImport.HighestKnownRank = function(id) return id end
+        SpellDB.IsPureSelfAura = function(id) return id == 1259799 end
+        SpellDB.IsTargetWithin = function(y) if dist then return dist <= y end end
+        BlizzardAPI.PeekBaseCooldownSeconds = function(id) return id == 1259799 and 180 or 0 end
+        BlizzardAPI.IsTargetBoss = function() return false end
+        BlizzardAPI.GetTargetLevelDelta = function() return 0 end
+        BlizzardAPI.IsUnitPowerBelow = function() return false end
+        BlizzardAPI.IsUnitHealthBelow = function() return false end
+        function UnitClassification() return class end
+        function Order(tree, where, kind, yards)
+            Reset(); specKey, racial, class, dist = 'DRUID_F', where, kind, yards
+            entries = classes.DRUID_F[tree].st
+            pool = {}
+            for i, e in ipairs(entries) do pool[i] = e.id end
+            for _, id in ipairs({8921, 5176, 2912, 5570, 779, 6807, 407995, 1328617}) do ranges[id] = true end
+            b.inCombat, b.ctxEnemies, b.maxIcons, b.now = true, 1, 8, 100
+            local queue = Build()
+            for i, id in ipairs(queue) do if id == 1259799 then return sunkSet[id] and "held" or i end end
+            return "absent"
+        end
+    """)
+    order = lua.globals().Order
+    for tree, racial, kind, yards, want in (
+        ("feral_bear", 1259799, "normal", 3, "held"), ("feral_bear", 1259799, "elite", 3, 1),
+        ("feral_bear", 1259799, "elite", 25, "held"), ("feral_bear", 1259799, "elite", None, 1),
+        ("balance", 1259799, "normal", 25, "held"), ("balance", 1259799, "elite", 25, 1),
+        ("balance", None, "elite", 25, "absent"),
+    ):
+        got = order(tree, racial, kind, yards)
+        assert got == want, (tree, racial, kind, yards, got, want)
+    print("Damage racials: held on ordinary enemies, first on elites, melee trees in reach passed")
+
+
 def check_feral_caster_opener():
     """Feral before Cat Form, the shipped list: Wrath before the pull, then Moonfire, then Bear
     Form; Wrath again when the mana for the form is missing."""
@@ -2059,6 +2102,7 @@ def check_feral_caster_opener():
 
 
 if __name__ == "__main__":
+    check_damage_racials()
     check_feral_caster_opener()
     check_target_setup_openers()
     check_positioning_openers()

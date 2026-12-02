@@ -44,6 +44,9 @@ RotationImport.RegisterForever({
     default = "feral",
     balance = {  -- presets/druid/balance/launch
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=29166,gates={{t="any",g={{t="power",res="mana",op="<=",n=500},{t="starved"}}}},w=true},  -- Innervate
         {id=5570,gates={{t="debuff",id=5570,neg=true,refresh=true}}},  -- Insect Swarm
         {id=8921,gates={{t="debuff",id=8921,neg=true,refresh=true}}},  -- Moonfire
@@ -51,6 +54,9 @@ RotationImport.RegisterForever({
         {id=5176,gates={}},  -- Wrath
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=29166,gates={{t="any",g={{t="power",res="mana",op="<=",n=500},{t="starved"}}}},w=true},  -- Innervate
         {id=5570,gates={{t="debuff",id=5570,neg=true,refresh=true}}},  -- Insect Swarm
         {id=8921,gates={{t="debuff",id=8921,neg=true,refresh=true}}},  -- Moonfire
@@ -58,6 +64,9 @@ RotationImport.RegisterForever({
         {id=5176,gates={}},  -- Wrath
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=29166,gates={{t="any",g={{t="power",res="mana",op="<=",n=500},{t="starved"}}}},w=true},  -- Innervate
         {id=5570,gates={{t="debuff",id=5570,neg=true,refresh=true}}},  -- Insect Swarm
         {id=8921,gates={{t="debuff",id=8921,neg=true,refresh=true}}},  -- Moonfire
@@ -69,6 +78,9 @@ RotationImport.RegisterForever({
     feral = {  -- presets/druid/feralcat/default
       st = {
         {id=768,gates={{t="buff",id=768,neg=true}},form=true},  -- Cat Form
+        {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=1322605,gates={{t="power",res="energy",op="<",n=50,required=true}},w=true},  -- Shifting Power
         {id=6785,gates={{t="buff",id=5215}}},  -- Ravage
         {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
@@ -81,6 +93,9 @@ RotationImport.RegisterForever({
     },
     feral_bear = {  -- presets/druid/feralbear/default
       st = {
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=5229,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Enrage
         {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
         {id=407995,gates={}},  -- Primal Bite
@@ -89,6 +104,9 @@ RotationImport.RegisterForever({
         {id=6807,gates={{t="any",g={{t="power",res="rage",op=">=",n=25},{t="all",g={{t="known",id=1328617,neg=true},{t="known",id=407995,neg=true}}}}}},w=true},  -- Maul
       },
       aoe = {
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=5229,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Enrage
         {id=779,gates={{t="targets",op=">=",n=2}}},  -- Swipe
         {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
@@ -101,11 +119,17 @@ RotationImport.RegisterForever({
       st = {
         {id=8921,gates={{t="dot",id=8921}}},  -- Moonfire
         {id=5487,gates={},form=true},  -- Bear Form
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=5176,gates={}},  -- Wrath
       },
     },
     restoration = {  -- pin:druid_restoration
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=8921,gates={{t="dot",id=8921}}},  -- Moonfire
         {id=5570,gates={{t="dot",id=5570}}},  -- Insect Swarm
         {id=5176,gates={}},  -- Wrath
@@ -116,6 +140,9 @@ RotationImport.RegisterForever({
     default = "beast_mastery",
     beast_mastery = {  -- presets/hunter/dps/bm
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=19574,gates={}},  -- Bestial Wrath
@@ -128,6 +155,9 @@ RotationImport.RegisterForever({
         {id=1495,gates={}},  -- Mongoose Bite
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=19574,gates={}},  -- Bestial Wrath
@@ -141,6 +171,9 @@ RotationImport.RegisterForever({
         {id=1495,gates={}},  -- Mongoose Bite
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=19574,gates={}},  -- Bestial Wrath
@@ -157,6 +190,9 @@ RotationImport.RegisterForever({
     },
     marksmanship = {  -- presets/hunter/dps/mm
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="cd",id=19434,neg=true},{t="cd",id=2643,neg=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
@@ -169,6 +205,9 @@ RotationImport.RegisterForever({
         {id=1495,gates={}},  -- Mongoose Bite
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="cd",id=19434,neg=true},{t="cd",id=2643,neg=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
@@ -182,6 +221,9 @@ RotationImport.RegisterForever({
         {id=1495,gates={}},  -- Mongoose Bite
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true},{t="cd",id=19434,neg=true},{t="cd",id=2643,neg=true},{t="power",res="mana",op=">=",n=30,ispct=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
@@ -198,6 +240,9 @@ RotationImport.RegisterForever({
     },
     survival = {  -- presets/hunter/dps/sv_melee
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=3045,gates={}},  -- Rapid Fire
@@ -213,6 +258,9 @@ RotationImport.RegisterForever({
         {id=3044,gates={}},  -- Arcane Shot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=3045,gates={}},  -- Rapid Fire
@@ -228,6 +276,9 @@ RotationImport.RegisterForever({
         {id=3044,gates={}},  -- Arcane Shot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1978,gates={{t="debuff",id=1978,neg=true,refresh=true}}},  -- Serpent Sting
         {id=75,gates={}},  -- Auto Shot
         {id=3045,gates={}},  -- Rapid Fire
@@ -249,6 +300,10 @@ RotationImport.RegisterForever({
     default = "frost",
     arcane = {  -- presets/mage/dps/arcane
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=12042,gates={}},  -- Arcane Power
         {id=11366,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="all",g={{t="stack",id=400625,op="=",n=3},{t="cd",id=2136}}}}},  -- Pyroblast
         {id=2136,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="stack",id=400625,op="!=",n=3}}},  -- Fire Blast
@@ -263,6 +318,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=12042,gates={}},  -- Arcane Power
         {id=11366,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="all",g={{t="stack",id=400625,op="=",n=3},{t="cd",id=2136}}}}},  -- Pyroblast
         {id=2136,gates={{t="all",g={{t="known",id=400624},{t="targets",op="<",n=3}}},{t="stack",id=400625,op="!=",n=3}}},  -- Fire Blast
@@ -277,6 +336,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=12042,gates={}},  -- Arcane Power
         {id=2120,gates={}},  -- Flamestrike
         {id=1449,gates={{t="near",n=10}},w=true},  -- Arcane Explosion
@@ -293,6 +356,10 @@ RotationImport.RegisterForever({
     },
     fire = {  -- presets/mage/dps/fire
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=11129,gates={}},  -- Combustion
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}}},w=true},  -- Evocation
         {id=400574,gates={{t="known",id=400574},{t="targets",op="<",n=3},{t="all",g={{t="known",id=400624},{t="stack",id=400625,op="=",n=3}}},{t="buff",id=400573,dur=18,neg=true}},delegated=true},  -- Arcane Blast
@@ -303,6 +370,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=11129,gates={}},  -- Combustion
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}}},w=true},  -- Evocation
         {id=400574,gates={{t="known",id=400574},{t="targets",op="<",n=3},{t="all",g={{t="known",id=400624},{t="stack",id=400625,op="=",n=3}}},{t="buff",id=400573,dur=18,neg=true}},delegated=true},  -- Arcane Blast
@@ -313,6 +384,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=11129,gates={}},  -- Combustion
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}}},w=true},  -- Evocation
         {id=2120,gates={}},  -- Flamestrike
@@ -328,6 +403,10 @@ RotationImport.RegisterForever({
     },
     frost = {  -- presets/mage/dps/frost
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=20,ispct=true},{t="starved"}}}},w=true},  -- Evocation
         {id=120,gates={{t="buff",id=400669,dur=15},{t="stack",id=12579,op=">=",n=3,tgt=true},{t="near",n=10}},delegated=true,w=true},  -- Cone of Cold
         {id=1312002,gates={{t="buff",id=400669,dur=15}},delegated=true},  -- Ice Lance
@@ -339,6 +418,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=120,gates={{t="stack",id=12579,op=">=",n=5,tgt=true},{t="targets",op=">=",n=2},{t="near",n=10}},w=true},  -- Cone of Cold
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=20,ispct=true},{t="starved"}}}},w=true},  -- Evocation
         {id=1312002,gates={{t="buff",id=400669,dur=15}},delegated=true},  -- Ice Lance
@@ -350,6 +433,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259817,gates={}},  -- Eureka!
         {id=120,gates={{t="stack",id=12579,op=">=",n=5,tgt=true},{t="targets",op=">=",n=2},{t="near",n=10}},w=true},  -- Cone of Cold
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=20,ispct=true},{t="starved"}}}},w=true},  -- Evocation
         {id=10,gates={{t="targets",op=">=",n=4}}},  -- Blizzard
@@ -368,6 +455,9 @@ RotationImport.RegisterForever({
     holy = {  -- pin:paladin_holy
       st = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=679,gates={}},  -- Holy Strike
         {id=879,gates={}},  -- Exorcism
@@ -375,6 +465,9 @@ RotationImport.RegisterForever({
       },
       aoe = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=679,gates={}},  -- Holy Strike
         {id=879,gates={}},  -- Exorcism
@@ -385,6 +478,9 @@ RotationImport.RegisterForever({
     protection = {  -- presets/paladin/protection/p5
       st = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20925,gates={}},  -- Holy Shield
         {id=20271,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
@@ -396,6 +492,9 @@ RotationImport.RegisterForever({
     retribution = {  -- presets/paladin/retribution/default
       st = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=879,gates={}},  -- Exorcism
@@ -405,6 +504,9 @@ RotationImport.RegisterForever({
       },
       cleave = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=879,gates={}},  -- Exorcism
@@ -414,6 +516,9 @@ RotationImport.RegisterForever({
       },
       aoe = {
         {id=20154,gates={{t="buff",id=20154,dur=30,neg=true},{t="buff",id=20164,dur=30,neg=true},{t="buff",id=20165,dur=30,neg=true},{t="buff",id=20166,dur=30,neg=true},{t="buff",id=20375,dur=30,neg=true},{t="buff",id=21082,dur=30,neg=true},{t="buff",id=1311649,dur=30,neg=true}}},  -- Seal of Righteousness
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
         {id=24275,gates={{t="any",g={{t="known",id=1311701,neg=true},{t="known",id=1311649,neg=true}}},{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=879,gates={}},  -- Exorcism
@@ -428,6 +533,10 @@ RotationImport.RegisterForever({
     default = "shadow",
     discipline = {  -- presets/priest/dps/smite
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259823,gates={}},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
         {id=8092,gates={}},  -- Mind Blast
@@ -437,6 +546,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259823,gates={}},  -- Eureka!
         {id=15237,gates={{t="near",n=10}},w=true},  -- Holy Nova
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
@@ -449,6 +562,10 @@ RotationImport.RegisterForever({
     },
     holy = {  -- presets/priest/dps/smite
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259823,gates={}},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
         {id=8092,gates={}},  -- Mind Blast
@@ -458,6 +575,10 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=1259823,gates={}},  -- Eureka!
         {id=15237,gates={{t="near",n=10}},w=true},  -- Holy Nova
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
@@ -470,6 +591,9 @@ RotationImport.RegisterForever({
     },
     shadow = {  -- presets/priest/dps/shadow
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259823,gates={{t="debuff",id=589}},delegated=true},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
@@ -481,6 +605,9 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=15237,gates={{t="near",n=10}},w=true},  -- Holy Nova
         {id=1259823,gates={{t="debuff",id=589}},delegated=true},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
@@ -499,6 +626,10 @@ RotationImport.RegisterForever({
     assassination = {  -- presets/rogue/dps/forever_mutilate
       st = {
         {id=5171,gates={{t="buff",id=5171,dur=6,neg=true},{t="resource",res="combo_points",op=">=",n=1}}},  -- Slice and Dice
+        {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259812,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=8676,gates={{t="stealth"}}},  -- Ambush
         {id=703,gates={{t="stealth"},{t="debuff",id=703,neg=true,refresh=true}}},  -- Garrote
         {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
@@ -515,6 +646,10 @@ RotationImport.RegisterForever({
     combat = {  -- presets/rogue/dps/combat_sinister_strike
       st = {
         {id=5171,gates={{t="resource",res="combo_points",op=">=",n=1},{t="buff",id=5171,dur=6,neg=true}}},  -- Slice and Dice
+        {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259812,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=8676,gates={{t="stealth"}}},  -- Ambush
         {id=703,gates={{t="stealth"},{t="debuff",id=703,neg=true,refresh=true}}},  -- Garrote
         {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
@@ -530,6 +665,10 @@ RotationImport.RegisterForever({
     subtlety = {  -- presets/rogue/dps/forever_hemorrhage
       st = {
         {id=5171,gates={{t="buff",id=5171,dur=6,neg=true},{t="resource",res="combo_points",op=">=",n=1}}},  -- Slice and Dice
+        {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259812,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
         {id=14251,gates={}},  -- Riposte
         {id=14183,gates={{t="resource",res="combo_points",op="<",n=4}}},  -- Premeditation
@@ -552,6 +691,9 @@ RotationImport.RegisterForever({
     default = "enhancement",
     elemental = {  -- presets/shaman/elemental/forever
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true}}},  -- Flame Shock
         {id=16166,gates={}},  -- Lightning Mastery
@@ -559,6 +701,9 @@ RotationImport.RegisterForever({
         {id=403,gates={}},  -- Lightning Bolt
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
         {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true}}},  -- Flame Shock
         {id=16166,gates={}},  -- Lightning Mastery
@@ -566,6 +711,9 @@ RotationImport.RegisterForever({
         {id=403,gates={}},  -- Lightning Bolt
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=8190,gates={{t="totem",slot=1,neg=true},{t="targets",op=">=",n=3}}},  -- Magma Totem
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
         {id=16166,gates={}},  -- Lightning Mastery
@@ -577,6 +725,9 @@ RotationImport.RegisterForever({
     },
     enhancement = {  -- presets/shaman/enhancement/forever
       st = {
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=8075,gates={{t="totem",slot=2,neg=true}}},  -- Strength of Earth Totem
         {id=8190,gates={{t="totem",slot=1,neg=true}}},  -- Magma Totem
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
@@ -588,6 +739,9 @@ RotationImport.RegisterForever({
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
       cleave = {
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=8075,gates={{t="totem",slot=2,neg=true}}},  -- Strength of Earth Totem
         {id=8190,gates={{t="totem",slot=1,neg=true}}},  -- Magma Totem
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
@@ -599,6 +753,9 @@ RotationImport.RegisterForever({
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
       aoe = {
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=8075,gates={{t="totem",slot=2,neg=true}}},  -- Strength of Earth Totem
         {id=8190,gates={{t="totem",slot=1,neg=true}}},  -- Magma Totem
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
@@ -612,15 +769,24 @@ RotationImport.RegisterForever({
     },
     restoration = {  -- pin:shaman_restoration
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=8050,gates={{t="dot",id=8050}}},  -- Flame Shock
         {id=403,gates={}},  -- Lightning Bolt
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=421,gates={}},  -- Chain Lightning
         {id=8050,gates={{t="dot",id=8050}}},  -- Flame Shock
         {id=403,gates={}},  -- Lightning Bolt
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=408341,gates={}},  -- Fire Nova
         {id=421,gates={}},  -- Chain Lightning
         {id=8050,gates={{t="dot",id=8050}}},  -- Flame Shock
@@ -632,6 +798,8 @@ RotationImport.RegisterForever({
     default = "affliction",
     affliction = {  -- presets/warlock/dps/affliction
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}},delegated=true},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -647,6 +815,8 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}},delegated=true},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -662,6 +832,8 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}},delegated=true},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -680,6 +852,8 @@ RotationImport.RegisterForever({
     },
     demonology = {  -- presets/warlock/dps/demonic_pact
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
@@ -693,6 +867,8 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
@@ -706,6 +882,8 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -723,6 +901,9 @@ RotationImport.RegisterForever({
     },
     destruction = {  -- presets/warlock/dps/destruction_conflag
       st = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
@@ -738,6 +919,9 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
@@ -753,6 +937,9 @@ RotationImport.RegisterForever({
         {id=5019,gates={}},  -- Shoot
       },
       aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=1949,gates={{t="targets",op=">=",n=3},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Hellfire
@@ -776,10 +963,14 @@ RotationImport.RegisterForever({
     arms = {  -- presets/warrior/dps/arms
       st = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259813,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=402927,gates={}},  -- Victory Rush
         {id=6343,gates={{t="any",g={{t="near",n=5,neg=true},{t="flee"}}},{t="near",n=8}},w=true},  -- Thunder Clap
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}}},  -- Sunder Armor
-        {id=1719,gates={{t="execute",op="<",pct=20}}},  -- Recklessness
+        {id=1719,gates={{t="execute",op="<",pct=20},{t="near",n=10}},w=true},  -- Recklessness
         {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true},{t="any",g={{t="known",id=12292},{t="known",id=7384},{t="known",id=1310222}}},{t="known",id=1719}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=12294,gates={}},  -- Mortal Strike
@@ -789,15 +980,19 @@ RotationImport.RegisterForever({
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
         {id=78,gates={{t="targets",op="=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=90},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1310222,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=10},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
       },
       cleave = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259813,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=402927,gates={}},  -- Victory Rush
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}}},  -- Sunder Armor
-        {id=1719,gates={{t="execute",op="<",pct=20}}},  -- Recklessness
-        {id=12292,gates={}},  -- Sweeping Strikes
+        {id=1719,gates={{t="execute",op="<",pct=20},{t="near",n=10}},w=true},  -- Recklessness
+        {id=12292,gates={{t="near",n=10}},w=true},  -- Sweeping Strikes
         {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true},{t="any",g={{t="known",id=12292},{t="known",id=7384},{t="known",id=1310222}}},{t="known",id=1719}},form=true},  -- Battle Stance
         {id=7384,gates={}},  -- Overpower
         {id=12294,gates={}},  -- Mortal Strike
@@ -807,16 +1002,20 @@ RotationImport.RegisterForever({
         {id=1310222,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="power",res="rage",op=">=",n=20}}},  -- Spearing Strike
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=80},{t="execute",op="<",pct=20}}}}},  -- Cleave
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=10},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
       },
       aoe = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259813,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=6343,gates={{t="near",n=8}},w=true},  -- Thunder Clap
         {id=402927,gates={}},  -- Victory Rush
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true,once=true}}},  -- Sunder Armor
-        {id=1719,gates={{t="execute",op="<",pct=20}}},  -- Recklessness
-        {id=12292,gates={}},  -- Sweeping Strikes
+        {id=1719,gates={{t="execute",op="<",pct=20},{t="near",n=10}},w=true},  -- Recklessness
+        {id=12292,gates={{t="near",n=10}},w=true},  -- Sweeping Strikes
         {id=2457,gates={{t="execute",op="<",pct=20},{t="power",res="rage",op="<=",n=25},{t="cd",id=1719,neg=true},{t="buff",id=1719,dur=15,neg=true},{t="any",g={{t="known",id=12292},{t="known",id=7384},{t="known",id=1310222}}},{t="known",id=1719}},form=true},  -- Battle Stance
         {id=2458,gates={{t="targets",op=">=",n=3},{t="power",res="rage",op=">=",n=25},{t="buff",id=2458,neg=true},{t="cd",id=1680},{t="any",g={{t="known",id=1719},{t="known",id=1680}}}},form=true},  -- Berserker Stance
         {id=1680,gates={{t="targets",op=">=",n=3},{t="near",n=8}},w=true},  -- Whirlwind
@@ -827,36 +1026,40 @@ RotationImport.RegisterForever({
         {id=1310222,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="power",res="rage",op=">=",n=20}}},  -- Spearing Strike
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=80},{t="execute",op="<",pct=20}}}}},  -- Cleave
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=10},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=10},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
       },
     },
     fury = {  -- presets/warrior/dps/dps_reck
       st = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=402927,gates={}},  -- Victory Rush
         {id=6343,gates={{t="any",g={{t="near",n=5,neg=true},{t="flee"}}},{t="near",n=8}},w=true},  -- Thunder Clap
-        {id=12328,gates={}},  -- Death Wish
-        {id=20572,gates={}},  -- Blood Fury
-        {id=1259813,gates={{t="known",id=1259813}}},  -- Eureka!
+        {id=12328,gates={{t="near",n=10}},w=true},  -- Death Wish
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259813,gates={{t="known",id=1259813},{t="near",n=10}},w=true},  -- Eureka!
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
         {id=7384,gates={}},  -- Overpower
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
         {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}},tank=11},  -- Sunder Armor
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}},tank=13},  -- Sunder Armor
         {id=78,gates={{t="targets",op="<=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=50},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1240193,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=90},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
       },
       cleave = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=402927,gates={}},  -- Victory Rush
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true},{t="debuff",id=11198,neg=true}}},  -- Sunder Armor
-        {id=12328,gates={}},  -- Death Wish
-        {id=20572,gates={}},  -- Blood Fury
-        {id=1259813,gates={{t="known",id=1259813}}},  -- Eureka!
+        {id=12328,gates={{t="near",n=10}},w=true},  -- Death Wish
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259813,gates={{t="known",id=1259813},{t="near",n=10}},w=true},  -- Eureka!
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
@@ -864,57 +1067,71 @@ RotationImport.RegisterForever({
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
         {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=40},{t="execute",op="<",pct=20}}}}},  -- Cleave
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=90},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
       },
       aoe = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=6343,gates={{t="near",n=8}},w=true},  -- Thunder Clap
         {id=402927,gates={}},  -- Victory Rush
         {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true,once=true},{t="debuff",id=11198,neg=true}}},  -- Sunder Armor
-        {id=12328,gates={}},  -- Death Wish
-        {id=20572,gates={}},  -- Blood Fury
-        {id=1259813,gates={{t="known",id=1259813}}},  -- Eureka!
+        {id=12328,gates={{t="near",n=10}},w=true},  -- Death Wish
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259813,gates={{t="known",id=1259813},{t="near",n=10}},w=true},  -- Eureka!
         {id=1680,gates={{t="near",n=8}},w=true},  -- Whirlwind
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=23881,gates={}},  -- Bloodthirst
         {id=7384,gates={}},  -- Overpower
         {id=2458,gates={{t="buff",id=1282733,dur=5,neg=true},{t="buff",id=2458,neg=true},{t="known",id=1680}},form=true},  -- Berserker Stance
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=40},{t="execute",op="<",pct=20}}}}},  -- Cleave
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=90},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
       },
     },
     protection = {  -- presets/warrior/protection/protection
       st = {
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259813,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=6343,gates={{t="any",g={{t="near",n=5,neg=true},{t="flee"}}},{t="near",n=8}},w=true},  -- Thunder Clap
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=90},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
         {id=2565,gates={{t="buff",id=2565,dur=7,neg=true},{t="near",n=5}}},  -- Shield Block
         {id=23922,gates={}},  -- Shield Slam
         {id=6572,gates={}},  -- Revenge
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=8},  -- Sunder Armor
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=12},  -- Sunder Armor
         {id=78,gates={{t="any",g={{t="power",res="rage",op=">=",n=30},{t="all",g={{t="known",id=6572,neg=true},{t="known",id=23922,neg=true}}}}}},w=true},  -- Heroic Strike
       },
       cleave = {
         {id=2565,gates={{t="buff",id=2565,dur=7,neg=true}}},  -- Shield Block
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259813,gates={{t="near",n=10}},w=true},  -- Eureka!
+        {id=1329555,gates={{t="power",res="rage",op="<",n=90},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
         {id=23922,gates={}},  -- Shield Slam
         {id=6572,gates={}},  -- Revenge
         {id=6343,gates={{t="near",n=8}},w=true},  -- Thunder Clap
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
-        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=8},  -- Sunder Armor
+        {id=7386,gates={{t="stack",id=7386,op="<",n=1,tgt=true}},tank=12},  -- Sunder Armor
         {id=78,gates={{t="any",g={{t="power",res="rage",op=">=",n=30},{t="all",g={{t="known",id=6572,neg=true},{t="known",id=23922,neg=true}}}}}},w=true},  -- Heroic Strike
       },
       aoe = {
         {id=2565,gates={{t="buff",id=2565,dur=7,neg=true}}},  -- Shield Block
         {id=6673,gates={{t="buff",id=6673,dur=180,neg=true}}},  -- Battle Shout
+        {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259813,gates={{t="near",n=10}},w=true},  -- Eureka!
         {id=6343,gates={{t="targets",op=">=",n=3},{t="near",n=8}},w=true},  -- Thunder Clap
-        {id=1329555,gates={}},  -- Reckless Swings
+        {id=1329555,gates={{t="power",res="rage",op="<",n=90},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
         {id=2687,gates={{t="power",res="rage",op="<",n=90},{t="health",op=">",pct=50}},w=true},  -- Bloodrage
         {id=23922,gates={}},  -- Shield Slam
         {id=6572,gates={}},  -- Revenge

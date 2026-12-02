@@ -1090,6 +1090,10 @@ local function ClearIconState(icon)
         icon.cueDot:Hide()
         icon._cueDotKey = nil   -- force a repaint when this pooled icon is reused
     end
+    if icon.breaksForm then
+        icon.breaksForm = nil
+        icon.formWarning:Hide()
+    end
     if UIAnimations then UIAnimations.StopAllGlows(icon) end
     icon.hotkeyText:SetText("")
     icon.hotkeyText:SetAlpha(1)
@@ -2149,6 +2153,13 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
     --              when the fight is making you run, so it belongs here as much as on the queue.
     -- Re-evaluated every render because proc state is live, unlike the static off-GCD data.
     local markable = not isItem and not waiting and not isPrecombatEntry
+    -- A cast that would cancel the player's form shows the caution triangle there instead.
+    local breaksForm = markable and SpellDB and SpellDB.BreaksForm(id) or nil
+    if breaksForm ~= defensiveIcon.breaksForm then
+        defensiveIcon.breaksForm = breaksForm
+        defensiveIcon.formWarning:SetShown(breaksForm == true)
+    end
+    markable = markable and not breaksForm
     ApplyCueDot(defensiveIcon,
         markable and MoveCastDotEnabled(profile) and IsMoveCastableNow(id, defSpellInfo),
         markable and profile and profile.showOffGcdDot and IsOffGCDSpell(id))

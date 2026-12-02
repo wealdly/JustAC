@@ -219,6 +219,9 @@ def main():
     check(r.GetThreatRole(355) is None, "retail: no Forever threat data")
     check(sdb.GainsOverTime(2687) is True and sdb.GainsOverTime(5229) is True,
           "Forever: Bloodrage and Enrage keep paying rage after the cast")
+    check(sdb.GetSelfAuraSeconds(1259799) == 15 and sdb.GetSelfAuraSeconds(20554) == 15,
+          "Forever: damage racials have their time left to show")
+    check(sdb.GainsOverTime(1329555) is True, "Forever: Reckless Swings pays rage by the hits that follow")
     check(sdb.GainsOverTime(100) is False and sdb.GainsOverTime(18499) is False,
           "Forever: Charge pays at once; Berserker Rage is no gain over time")
     check(r.GainsOverTime(2687) is False, "retail: no Forever gain-over-time data")

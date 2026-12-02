@@ -3,6 +3,27 @@
 
 ## [Unreleased]
 
+## [6.11.0] - 2026-12-02
+
+### WoW Forever: damage queue
+
+- Damage racials (Berserking, Blood Fury, Elune's Light, Eureka!) are in every class's list, for hard fights: elites, bosses, packs and much higher-level enemies. Melee builds wait until the enemy is close. Before, only Fury warriors, Shadow priests and warlocks had any.
+- Warriors: Recklessness, Death Wish and Sweeping Strikes wait until the enemy is close, so you do not take extra damage or spend the rage with nothing to hit.
+- Warriors: Reckless Swings, which costs health, shows only above half health, when you need rage and the enemy is close. It also waits when the last enemy is nearly dead. Before, it could come first at very low health.
+- Long cooldowns such as Death Wish keep waiting for hard fights right after you spend a talent point. Before, they could come first on the next ordinary enemy.
+
+### Defensives
+
+- A caution triangle marks defensives and heals that would take you out of your form, such as Regrowth in Bear Form, or Flash Heal in Shadowform on WoW Forever. It shows in the icon's lower-left corner on the main bar and the nameplate, and the tooltip says so too.
+
+### Before combat
+
+- Clicking a buff, heal or item in the pre-combat reminders uses it on you, even with a friendly player targeted. When you have the buff and a party member does not, the click goes to them, then to the next one who needs it.
+
+### Macros
+
+- Macros that use `/stopmacro`, or that check for a spell you have not learned yet, such as `[known:Dire Bear Form]`, are read correctly. Before, the queue could show a key that did nothing, or miss the one that worked.
+
 ## [6.10.0] - 2026-12-02
 
 ### Retail

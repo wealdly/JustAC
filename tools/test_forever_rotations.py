@@ -222,7 +222,7 @@ assert hellfire_lines and all(
 hunter = data[data.index('["HUNTER_F"] = {'):data.index('["MAGE_F"] = {')]
 for tree in ("beast_mastery", "marksmanship", "survival"):
     block = hunter[hunter.index(tree + " = {"):]
-    ids = [int(i) for i in re.findall(r"\{id=(\d+),", block)[:2]]
+    ids = [i for i in map(int, re.findall(r"\{id=(\d+),", block)) if i not in cfa.racial_ids("offensive")][:2]
     assert ids == [1978, 75], (tree, ids)
 # Backstab precedes Sinister Strike when usable, but follows each tree's main builder.
 rogue = data[data.index('["ROGUE_F"] = {'):data.index('["SHAMAN_F"] = {')]
@@ -257,7 +257,9 @@ damage = runtime.globals().pushbackDamage
 assert damage[8042] == 6 and damage[8056] == 6 and damage[2136] == 8
 assert damage[120] is None and damage[8050] is None and damage[8921] is None, \
     "Ten-second cooldowns and DoTs are not pushback fillers"
-ids_of = lambda entries: [entry["id"] for entry in entries.values()]
+# A list's order without the damage racials (core rule 13), which a character mostly lacks.
+_RACIALS = set(cfa.racial_ids("offensive"))
+ids_of = lambda entries: [entry["id"] for entry in entries.values() if entry["id"] not in _RACIALS]
 
 
 def gate_list(entry):
@@ -321,8 +323,8 @@ assert 2565 in prot, "Shield Block (rage and Revenge from its blocks) is in Prot
 assert ids_of(classes.PALADIN_F.protection.st)[1] == 20925, "Holy Shield (mana and damage from its blocks) leads after the seal"
 prot_entries = list(classes.WARRIOR_F.protection.st.values())
 sunder = next(e for e in prot_entries if e.id == 7386)
-assert sunder.tank and sunder.tank < prot.index(7386) + 1, "a strong tank signal lifts Sunder Armor ahead of the filler"
-assert prot[sunder.tank - 1] == 772, "Protection's filler is Rend"
+assert sunder.tank and sunder.tank < prot_entries.index(sunder) + 1, "a strong tank signal lifts Sunder Armor ahead of the filler"
+assert prot_entries[sunder.tank - 1].id == 772, "Protection's filler is Rend"
 assert all(e.tank is None for e in prot_entries if e.id != 7386), "only threat entries carry tank="
 assert 7386 in prot, "Protection keeps Sunder Armor on a single target"
 prot_sunder = entry_of(classes.WARRIOR_F.protection.st, 7386)
@@ -601,6 +603,47 @@ assert resto.index(8050) < resto.index(403), "Flame Shock before Lightning Bolt"
 enrage = entry_of(classes.DRUID_F.feral_bear.st, 5229)
 assert enrage["w"] and {"t": "health", "op": ">", "pct": 50} in [dict(g) for g in gate_list(enrage)], "Enrage is gated on health"
 assert any(g["t"] == "power" and g["res"] == "rage" and g["op"] == "<" for g in gate_list(enrage)), "Enrage only at low rage"
+# Presses with a price: a health cost needs half health, and a press that pays only through melee
+# hits needs the target within reach plus a step. Enrage and Bloodrage keep their rage: no distance.
+def _gates_in(tree, context, sid):
+    e = entry_of(tree[context], sid)
+    return e["w"], [dict(g) for g in gate_list(e)]
+for _tree, _rage in ((classes.WARRIOR_F.arms, 10), (classes.WARRIOR_F.fury, 90), (classes.WARRIOR_F.protection, 90)):
+    for _context in ("st", "cleave", "aoe"):
+        _w, _g = _gates_in(_tree, _context, 1329555)
+        assert _w and len(_g) == 3 and {"t": "health", "op": ">", "pct": 50} in _g and {"t": "near", "n": 10} in _g             and {"t": "power", "res": "rage", "op": "<", "n": _rage} in _g, ("Reckless Swings", _context, _g)
+        assert not any(g["t"] == "near" for g in _gates_in(_tree, _context, 2687)[1]), "Bloodrage at any distance"
+for _tree, _contexts, _sid in ((classes.WARRIOR_F.arms, ("st", "cleave", "aoe"), 1719),
+                               (classes.WARRIOR_F.fury, ("st", "cleave", "aoe"), 12328),
+                               (classes.WARRIOR_F.arms, ("cleave", "aoe"), 12292)):
+    for _context in _contexts:
+        _w, _g = _gates_in(_tree, _context, _sid)
+        assert _w and {"t": "near", "n": 10} in _g, (_sid, _context, _g)
+assert not any(g["t"] == "near" for g in gate_list(enrage)), "Enrage at any distance: the rage is kept"
+# Every list has the class's damage racials, within reach of the enemy in a tree that fights in melee.
+_MELEE = {"ROGUE_F": None, "WARRIOR_F": None, "PALADIN_F": None, "DRUID_F": ("feral", "feral_bear"),
+          "SHAMAN_F": ("enhancement",)}
+for _cls, _trees in classes.items():
+    _racials = cfa.class_racial_ids("offensive", _cls[:-2].lower())
+    assert {20554, 20572, 1259799} <= set(_racials) and len(_racials) <= 4, (_cls, _racials)
+    for _tree, _lists in _trees.items():
+        if _tree == "default":
+            continue
+        _close = _cls in _MELEE and (_MELEE[_cls] is None or _tree in _MELEE[_cls])
+        for _context, _list in _lists.items():
+            for _sid in _racials:
+                _e = entry_of(_list, _sid)
+                assert _e is not None, (_cls, _tree, _context, _sid)
+                _near = any(g["t"] == "near" and g["n"] == 10 for g in gate_list(_e))
+                assert _near == _close, (_cls, _tree, _context, _sid, _near)
+                # Berserking breaks stealth, the others do not: it waits for the stealth opener.
+                _waits = any(g["t"] == "stealth" and g["neg"] for g in gate_list(_e))
+                assert _waits == (_sid == 20554 and (_cls == "ROGUE_F" or (_cls, _tree) == ("DRUID_F", "feral"))), (
+                    _cls, _tree, _context, _sid, _waits)
+# The runtime reads a druid list up to its form press (FormLearned, AttacksBeforeForm): with a racial
+# ahead of Cat Form a level 14 Feral druid was given the cat list (2026-12-02 capture).
+assert classes.DRUID_F.feral.st[1].id == 768 and classes.DRUID_F.feral.st[1].form, "Cat Form leads the cat list"
+assert [e.id for e in classes.DRUID_F.feral_caster.st.values()][:2] == [8921, 5487], "Moonfire, then Bear Form"
 # Marksmanship: Sniper Shot leads Aimed Shot only while Rapid Killing's next-shot buff is up.
 _mm = classes.HUNTER_F.marksmanship.st
 assert ids_of(_mm).index(1310687) < ids_of(_mm).index(19434), "Sniper Shot ahead of Aimed Shot"

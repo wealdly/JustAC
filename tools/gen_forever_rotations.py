@@ -336,10 +336,11 @@ EXTRA = {
 # gates hold": when they fail it trails the queue instead of waiting as a sunk "soon").
 #   starved: its sim mana line widens to "or the rotation cannot be paid for" (read per build) -
 #            a fixed mana line misses a low-level caster whose filler costs a fifth of the bar.
-#   health:  only with health above this percent - it costs health (Life Tap, Bloodrage) or
-#            burns the caster too (Hellfire).
+#   health:  only with health above this percent - it burns the caster too (Hellfire). Core rule
+#            12 derives it for a spell that costs health (Life Tap, Bloodrage).
 #   near:    only when close enough for point-blank damage the data cannot show (Hellfire
-#            burns from a self aura; core rule 5 derives the rest).
+#            burns from a self aura; core rule 5 derives the rest), or for a press that pays only
+#            through melee hits (CONTACT_YARDS).
 #   execute: only while the target is below this percent (Shadowburn spends a soul shard;
 #            the Forever guides keep it for a dying target, which refunds the shard).
 #   or_known: ...or whenever this talent is known: with Shadow and Flame the launch
@@ -379,9 +380,15 @@ ENERGY_FLOOR = {"t": "power", "res": "energy", "op": ">="}
 HEATING_UP_BRANCH = {"t": "all", "has": {"t": "known", "id": 400624}}
 IN_A_GROUP = {"t": "group"}
 CONDITIONS_ONLY = {"trees", "at", "was", "drop", "add"}   # REGATE options that add no safety gate
+# A self buff has no range, so with every attack out of reach it led: Recklessness at 25 yards runs
+# its damage-taken penalty with nothing to hit. 10 yards is melee reach plus a step, and the
+# distance every class can settle both ways on Forever. Not Enrage or Bloodrage: their rage is
+# kept, so the walk in is the best time for them (guides use both before the pull). Not Magma
+# Totem: held back, Searing Totem would take the same fire slot and keep it out on arrival.
+CONTACT_YARDS = 10
 REGATE = {
     "warlock": {"immolate": dict(drop_cast=True, trees=["affliction"]),
-                "life_tap": dict(starved=True, health=50),
+                "life_tap": dict(starved=True),
                 "hellfire": dict(health=50, near=10),
                 "shadowburn": dict(execute=20, or_known=426316)},
     # The Arcane sim's whole single-target branch asks for the Heating Up talent (400624).
@@ -433,7 +440,15 @@ REGATE = {
     # Slam keeps the sim's cast-time condition (only once Improved Slam shortens the cast):
     # dropping it, as the launch guide plays, cost 3% at 30 and 10% at 40 once Mortal Strike
     # arrives, for 3% at 20 (2026-11-20 simulation).
-    "warrior": {"bloodrage": dict(health=50),
+    "warrior": {# Reckless Swings turns the next melee hits into rage: for a warrior short of it, by
+                # each list's own Bloodrage line.
+                "reckless_swings": dict(near=CONTACT_YARDS, add={
+                    "arms": [{"t": "power", "res": "rage", "op": "<", "n": 10}],
+                    "fury": [{"t": "power", "res": "rage", "op": "<", "n": 90}],
+                    "protection": [{"t": "power", "res": "rage", "op": "<", "n": 90}]}),
+                "recklessness": dict(near=CONTACT_YARDS),
+                "death_wish": dict(near=CONTACT_YARDS),
+                "sweeping_strikes": dict(near=CONTACT_YARDS),
                 # Each talent style names its own main spenders: Protection levels on Heroic
                 # Strike until Revenge (14) or Shield Slam (talent) arrives (forever-guides).
                 # Protection spends earlier: 30 rage killed regular targets 1 to 2% faster than
@@ -586,12 +601,24 @@ def regate(cls, tree, entries, chains):
 #      names is learned after level 1 (Frost: Frostbolt at 4), the class's first damaging spell
 #      (Fireball) joins right after the tree's filler until that filler is learned. Without it a
 #      level 1 to 3 mage was offered nothing but Attack (2026-11-29).
+#  12. A spell that costs health (Bloodrage, Life Tap, Reckless Swings) is offered only above
+#      HEALTH_COST_FLOOR percent health.
+#  13. Every list has the class's damage racials (damage_racials): off the global cooldown, so
+#      ahead of the attacks, behind the buffs the list keeps up and the press into its form (Cat
+#      Form, Bear Form: the runtime reads those lists up to that press). The runtime holds any self buff
+#      on a cooldown of two minutes or more for a hard fight, which is all of them. One the source
+#      already places keeps its place and conditions (warlocks wait for their DoTs). A tree that
+#      fights in melee presses them within CONTACT_YARDS. Where the list opens from stealth, one
+#      that would break it (Berserking) waits for the opener. Elune's Light on the bear list: elites
+#      die 2% faster at 25, 40 and 60 (2026-12-02 simulation).
 # ---------------------------------------------------------------------------------------------
 FINISHER_MIN_POINTS = 4
 NOMINAL_POWER_MAX = 100
 NEAR_CAP_POWER = 90
 MELEE_RANGE_MAX = 5           # yards: SpellRange maximum of a melee attack
 COMBO_POINTS_POWER = 4        # SpellPower.PowerType on Forever
+HEALTH_POWER = -2             # SpellPower.PowerType of a health cost
+HEALTH_COST_FLOOR = 50.0
 POOLED_POWERS = {"1", "3"}    # SpellPower.PowerType: rage, energy
 SCHOOL_ABSORB_AURA = 69
 WAND_FALLBACK = {5019}        # Shoot (wand)
@@ -610,6 +637,11 @@ TANK_TREES = {cls: set(trees) for cls, trees in gfd.TANK_TREES.items()}
 def _combo_point_spenders():
     return frozenset(r["SpellID"] for r in cfa.rows("SpellPower")
                      if r["PowerType"] == str(COMBO_POINTS_POWER) and int(r["ManaCost"] or 0) > 0)
+
+
+@functools.lru_cache(maxsize=None)
+def _health_spenders():
+    return frozenset(r["SpellID"] for r in cfa.rows("SpellPower") if r["PowerType"] == str(HEALTH_POWER))
 
 
 @functools.lru_cache(maxsize=None)
@@ -784,6 +816,38 @@ def trainer_levels(chains):
     return levels
 
 
+PROWL = 5215
+ALLOWED_WHILE_STEALTHED = 0x20   # SpellMisc Attributes_1
+
+
+@functools.lru_cache(maxsize=None)
+def stealth_safe():
+    """Spells whose cast keeps stealth."""
+    return frozenset(int(r["SpellID"]) for r in cfa.rows("SpellMisc")
+                     if int(r.get("Attributes_1") or 0) & ALLOWED_WHILE_STEALTHED)
+
+
+def damage_racials(cls, entries):
+    """Rule 13."""
+    from_stealth = any(g.get("t") == "stealth" or (g.get("t") == "buff" and g.get("id") == PROWL)
+                       for e in entries for g in e["gates"])
+    melee = cls not in RANGED_TREES and any(is_melee(e["id"]) for e in entries)
+    near = {"t": "near", "n": CONTACT_YARDS}
+    at = sum(1 for e in entries if keeps_own_buff(e))   # sorted: those lead
+    for i, e in enumerate(entries):
+        if keeps_combat_form(e["id"]) and (i == 0 or not e["gates"]):   # not a conditional stance swap
+            at = max(at, i + 1)
+    racials = cfa.class_racial_ids("offensive", cls)
+    for sid in reversed([r for r in racials if not any(e["id"] == r for e in entries)]):
+        entries.insert(at, {"id": sid, "delegated": False, "tiers": [t for t, _ in TIERS], "gates": []})
+    if melee:
+        for e in entries:
+            if e["id"] in racials:
+                e["gates"], e["w"] = list(e["gates"]) + [near], True
+                if from_stealth and e["id"] not in stealth_safe():
+                    e["gates"].append({"t": "stealth", "neg": True})
+
+
 def early_level_fallback(cls, entries, chains):
     """Rule 11: the entry to add so the tree has a press before its filler is learned, or None."""
     levels = trainer_levels(chains)
@@ -848,13 +912,16 @@ def instant_at_stacks(g):
 
 
 def apply_core_gates(lists):
-    """Rules 5 to 8 and 10. They run after tier_lists, which tells a general fallback (no gates)
+    """Rules 5 to 8, 10 and 12. They run after tier_lists, which tells a general fallback (no gates)
     from a special branch, so a derived gate never changes which entry a tier keeps."""
     for e in {id(e): e for lines in lists.values() for e in lines}.values():
         radius = point_blank_radius(e["id"])
         near = radius and {"t": "near", "n": int(radius)}
         if near and near not in e["gates"]:
             e["gates"], e["w"] = list(e["gates"]) + [near], True
+        if str(e["id"]) in _health_spenders():
+            e["gates"] = list(e["gates"]) + [{"t": "health", "op": ">", "pct": HEALTH_COST_FLOOR}]
+            e["w"] = True
         execute = {"t": "execute", "op": "<", "pct": EXECUTE_PCT}
         if str(e["id"]) in _execute_only() and execute not in e["gates"]:
             e["gates"] = list(e["gates"]) + [execute]
@@ -2227,6 +2294,7 @@ def main():
             apply_core_rules(cls, tree, entries)
             early_level_fallback(cls, entries, chains)
             entries.sort(key=lambda e: 0 if keeps_own_buff(e) else 1)   # stable: sim order otherwise
+            damage_racials(cls, entries)
             lists = tier_lists(entries)
             apply_core_gates(lists)
             one_stack_on_packs(lists)

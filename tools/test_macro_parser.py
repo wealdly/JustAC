@@ -37,6 +37,8 @@ function IsStealthed() return stealthed end
 function IsPlayerSpell(id) return learned[id] == true end
 function IsSpellKnown(id) return false end
 body = ""
+-- The client settles [known:] itself: here, only the passive talent "mastery" has no spell to look up.
+function SecureCmdOptionParse(text) if text == "[known:mastery] 1" then return "1" end end
 function GetActionText() return "M" end
 function GetActionInfo() return "macro", 1, "" end
 function GetMacroInfo(i) if i == 1 then return "M", 0, body end end
@@ -136,6 +138,36 @@ def main():
             "/use [mod,harm]Faerie Fire;[mod,@mouseover,help,nodead][mod]Thorns;[harm,noform:1]Bear Form;[harm]Growl;"
             "[@mouseover,help,nodead][]Mark of the Wild")
     assert shifts(pull, "Growl") == "" and shifts(pull) is None, "Pull: shift, then Growl"
+    # The same druid at level 13 (2026-12-02): key 2 was shown for Bear Form and did nothing, its
+    # /stopmacro ends the press until Primal Bite is learned; key 1 shifts and went unrecognized,
+    # since the unlearned Dire Bear Form has no name to look up and its [known] read as met.
+    lua.execute("""names.enrage = 5229; learned[5229] = true
+        names["primal bite"], names.lacerate = nil, nil
+        GetSpellBaseCooldown = function(id) return 60000, id == 5229 and 0 or 1500 end""")
+    m1 = ("#showtooltip [mod]Swipe;Maul\n/startattack [harm,nodead]\n/use [form:1]Enrage\n/cancelform [noform:1]\n"
+          "/use [noform:1,known:Dire Bear Form]Dire Bear Form;[noform:1]Bear Form;[mod]Swipe;Maul")
+    m2 = ("#showtooltip [mod]Lacerate;Primal Bite\n/stopmacro [nomod,noknown:Primal Bite][mod,noknown:Lacerate]\n"
+          "/cancelform [noform:1]\n"
+          "/use [noform:1,known:Dire Bear Form]Dire Bear Form;[noform:1]Bear Form;[mod]Lacerate;Primal Bite")
+    assert shifts(m1) == "" and shifts(m1, "Enrage") == "" and shifts(m1, "Swipe") == "any", "key 1 shifts, then attacks"
+    assert found(m1, "Bear Form") and not found(m2, "Bear Form"), "only key 1 reaches Bear Form"
+    assert shifts(m2, "Primal Bite") is None, "key 2 is stopped"
+    lua.execute('names["primal bite"] = 407995; learned[407995] = true')
+    assert found(m2, "Bear Form") and shifts(m2, "Primal Bite") == "", "until Primal Bite is learned"
+    assert shifts(m2, "Lacerate") is None, "with the modifier it still stops"
+
+    # /stopmacro: what is below it only counts for a press it lets through.
+    for body, expected, why in (
+        ("/stopmacro\n/cast X", None, "always"),
+        ("/cast X\n/stopmacro\n/cast Maul", {}, "below the spell"),
+        ("/stopmacro [mod]\n/cast X", {}, "the plain press goes on"),
+        ("/stopmacro [nomod]\n/cast [mod:shift] X", {"mod": "shift"}, "the modified press goes on"),
+        ("/stopmacro [mod:shift]\n/cast [mod:shift] X", None, "that press stops"),
+        ("/stopmacro [channeling]\n/cast X", {}, "what happens in the fight does not take the key away"),
+        ("/stopmacro [combat]\n/cast X", {}, "nor does combat"),
+        ("/stopmacro [form:2]\n/cast X", {}, "another form"),
+    ):
+        assert read(body) == expected, (why, body, read(body))
     # A warrior's: a spell that takes no global cooldown does not end the press, so the stance key
     # still reaches Charge. Only a confirmed zero counts, and a stance is never passed over.
     lua.execute("""for n, id in pairs({ bloodrage = 2687, charge = 100, ["heroic strike"] = 78,
@@ -217,10 +249,15 @@ def main():
         ("noknown:other/rend", False, "and noknown fails when any entry does"),
         ("known:other", False, "not learned"),
         ("noknown:other", True, "not learned, so noknown holds"),
-        ("known:no such spell", True, "an unresolved name proves nothing"),
+        ("known:no such spell", False, "an unresolved name is the client's to answer"),
         ("noknown:no such spell", True, "either way"),
+        ("known:mastery", True, "a passive talent it knows"),
+        ("noknown:mastery", False, "either way"),
     ):
         assert found(f"/cast [{condition}] X") is expected, (condition, why)
+    lua.execute("ask = SecureCmdOptionParse; SecureCmdOptionParse = function() error('denied') end")
+    assert found("/cast [known:no such spell] X") and found("/cast [noknown:no such spell] X"), "no answer proves nothing"
+    lua.execute("SecureCmdOptionParse = ask")
     lua.execute("learned, ranks = {}, {[772] = 6546}")
     assert found("/cast [known:772] X"), "a higher rank learned counts for rank 1"
     lua.execute("ranks = {}; learned = {[12286] = true}")

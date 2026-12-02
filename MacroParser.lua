@@ -110,7 +110,17 @@ local function IsIdentifierKnown(identifier)
     return IsSpellLearned(spellInfo.spellID)
 end
 
--- A "/" list holds when any entry does. true / false, nil when it cannot be settled.
+-- The client's own answer to one condition: true / false, nil when it cannot be asked.
+local function AskClient(condition)
+    if not SecureCmdOptionParse then return nil end
+    local ok, result = pcall(SecureCmdOptionParse, "[" .. condition .. "] 1")
+    if not ok or (issecretvalue and issecretvalue(result)) then return nil end
+    return result ~= nil
+end
+
+-- A "/" list holds when any entry does. true / false, nil when it cannot be settled. A name that
+-- does not resolve is the client's to answer: an unlearned spell has none (Dire Bear Form before
+-- 40), and neither may a passive talent the character has.
 local function IsKnownListMet(list)
     local unknown = false
     for identifier in string_gmatch(list, "[^/]+") do
@@ -118,7 +128,7 @@ local function IsKnownListMet(list)
         if known == true then return true end
         if known == nil then unknown = true end
     end
-    if unknown then return nil end
+    if unknown then return AskClient("known:" .. list) end
     return false
 end
 
@@ -306,7 +316,8 @@ end
 -- a command (/say /cast X) is not one. Every command splits into semicolon-separated branches
 -- with their own [condition] brackets. /castsequence, /castrandom and /userandom then hold a
 -- comma-separated list in each branch, after any reset= clause.
--- A non-nil callback return stops the walk and is returned.
+-- A non-nil callback return stops the walk and is returned. onStop, when given, gets the condition
+-- groups of each /stopmacro line, and the walk ends with nil when it returns true.
 local CLAUSE_COMMANDS = { ["/cast"] = true, ["/use"] = true }
 local LIST_COMMANDS = { ["/castsequence"] = true, ["/castrandom"] = true, ["/userandom"] = true }
 -- The client's own names for these commands, read from its SLASH_<FAMILY><n> strings: the
@@ -324,6 +335,8 @@ AddClientAliases(CLAUSE_COMMANDS, "USE")
 AddClientAliases(LIST_COMMANDS, "CASTSEQUENCE")
 AddClientAliases(LIST_COMMANDS, "CASTRANDOM")
 AddClientAliases(LIST_COMMANDS, "USERANDOM")
+local STOP_COMMANDS = { ["/stopmacro"] = true }
+AddClientAliases(STOP_COMMANDS, "STOPMACRO")
 
 -- "/startattack [conditions]" starts the Attack spell (6603) under those conditions, so it
 -- reads as a cast of Attack, by its localized name.
@@ -344,11 +357,16 @@ local function StartAttackCommand(lowerLine)
     return conds .. " " .. name
 end
 
-local function ForEachCommandLine(macroBody, callback)
+local function ForEachCommandLine(macroBody, callback, onStop)
     local commandIndex = 0
 
     for line in string_gmatch(macroBody, "[^\r\n]+") do
         local lowerLine = GetLowercase(line)
+        if onStop and STOP_COMMANDS[string_match(lowerLine, "^%s*(/[^%s%[]+)")] then
+            local groups = {}
+            for group in string_gmatch(lowerLine, "%[([^%]]*)%]") do table_insert(groups, group) end
+            if onStop(groups) then return nil end
+        end
         local slashCommand, arguments = string_match(lowerLine, "^%s*(/%S+)%s+(.+)$")
         local isList = LIST_COMMANDS[slashCommand] == true
         local command
@@ -615,6 +633,64 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm, any
     return allConditionsMet, modifiers, formMatched, requiresModifier
 end
 
+-- Simulating one press, against an enemy and out of stealth (a shift leaves it): the conditions
+-- EvaluateConditions leaves open that decide which branch such a press takes.
+local PRESS_UNMET = { stealth = true, help = true, noharm = true, dead = true, noexists = true }
+
+--- Does any of the clause's bracket groups hold for a press in form index `form` with the
+--- modifier `held` ("shift", "ctrl", "alt", "any" for one the macro does not name, false for none)?
+local function PressMeets(groups, spec, form, held)
+    if not groups or #groups == 0 then return true end
+    for i = 1, #groups do
+        local open = true
+        for condition in string_gmatch(groups[i], "[^,]+") do
+            local word = GetLowercase(condition:match("^%s*(.-)%s*$"))
+            if PRESS_UNMET[word] or word == (UnitAffectingCombat("player") and "nocombat" or "combat") then
+                open = false
+                break
+            end
+        end
+        if open then
+            local met, mods = EvaluateConditions(groups[i], spec, form)
+            if met and mods.nomod and held then met = false end
+            if met and mods.mod
+               and not (held and (mods.mod == "any" or mods.mod:find(held, 1, true))) then met = false end
+            if met then return true end
+        end
+    end
+    return false
+end
+
+-- What decides a macro whatever happens in the fight, and what a simulated press settles on top.
+-- Any other condition (a group, a mouse button, another unit) is read as met, which is a guess.
+local KEY_READ = { form = true, noform = true, stance = true, nostance = true, mod = true, nomod = true,
+    modifier = true, nomodifier = true, known = true, noknown = true, equipped = true, noequipped = true,
+    worn = true, noworn = true, spec = true, nospec = true }
+local PRESS_READ = { combat = true, nocombat = true, harm = true, noharm = true, help = true,
+    nohelp = true, dead = true, nodead = true, exists = true, noexists = true, stealth = true, nostealth = true }
+for word in pairs(KEY_READ) do PRESS_READ[word] = true end
+local FORM_WORDS = { form = true, noform = true, stance = true, nostance = true }
+
+local function GroupRead(group, read, except)
+    for condition in string_gmatch(group, "[^,]+") do
+        local word = GetLowercase(condition:match("^%s*(.-)%s*$"))
+        local name = word:match("^([^:]*)")
+        if word ~= "" and word ~= "@target" and word ~= "target=target"
+           and (not read[name] or (except and except[name])) then return false end
+    end
+    return true
+end
+
+--- Does a /stopmacro with these condition groups end such a press? Only a group whose every
+--- condition is read counts: a guess must not take a key away ([channeling]).
+local function PressStops(groups, spec, form, held, read, except)
+    if #groups == 0 then return true end
+    for i = 1, #groups do
+        if GroupRead(groups[i], read, except) and PressMeets({ groups[i] }, spec, form, held) then return true end
+    end
+    return false
+end
+
 --- @param anyForm boolean|nil true reads form and stance conditions as met (see EvaluateConditions)
 function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellName, anyForm)
     if not macroBody or not targetSpellID or not targetSpellName or targetSpellName == "" then 
@@ -628,6 +704,13 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
     local debugMode = GetDebugMode()
 
     local bestMatch = nil
+    local stops = {}   -- the condition groups of each /stopmacro above the line being read
+    local function stopped(held)
+        for i = 1, #stops do
+            if PressStops(stops[i], currentSpec, currentForm, held, KEY_READ, anyForm and FORM_WORDS) then return true end
+        end
+        return false
+    end
 
     ForEachCommandLine(macroBody, function(_, entries)
         for _, clause in ipairs(entries) do
@@ -645,7 +728,7 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                 end
 
                 local modifiers = {}
-                local conditionsMet = true
+                local conditionsMet
                 local requiresModifier = false
 
                 if conditionGroups and #conditionGroups > 0 then
@@ -654,6 +737,7 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                     conditionsMet = false
                     for _, conditionString in ipairs(conditionGroups) do
                         local groupMet, groupMods, _, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
+                        groupMet = groupMet and not stopped(groupReq and groupMods.mod)
                         if groupMet and (not conditionsMet or not groupReq) then
                             conditionsMet = true
                             modifiers = groupMods
@@ -661,6 +745,8 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                         end
                         if groupMet and not groupReq then break end
                     end
+                else
+                    conditionsMet = not stopped(false)
                 end
 
                 if conditionsMet then
@@ -671,6 +757,9 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                 end
             end
         end
+    end, function(groups)
+        table_insert(stops, groups)
+        return #groups == 0
     end)
 
     if bestMatch then
@@ -706,10 +795,6 @@ function MacroParser.MacroHoldsSpell(slot, targetSpellID, targetSpellName)
     return false, nil
 end
 
--- Simulating one press, against an enemy and out of stealth (a shift leaves it): the conditions
--- EvaluateConditions leaves open that decide which branch such a press takes.
-local PRESS_UNMET = { stealth = true, help = true, noharm = true, dead = true, noexists = true }
-
 --- A spell that takes no global cooldown and is no form: the same press goes on to the next line
 --- (Bloodrage, then Charge). Only a confirmed answer counts.
 local function PressGoesOn(name)
@@ -722,32 +807,8 @@ local function PressGoesOn(name)
     return gcd == 0
 end
 
---- Does any of the clause's bracket groups hold for a press in form index `form` with the
---- modifier `held` ("shift", "ctrl", "alt", "any" for one the macro does not name, false for none)?
-local function PressMeets(groups, spec, form, held)
-    if not groups or #groups == 0 then return true end
-    for i = 1, #groups do
-        local open = true
-        for condition in string_gmatch(groups[i], "[^,]+") do
-            local word = GetLowercase(condition:match("^%s*(.-)%s*$"))
-            if PRESS_UNMET[word] or word == (UnitAffectingCombat("player") and "nocombat" or "combat") then
-                open = false
-                break
-            end
-        end
-        if open then
-            local met, mods = EvaluateConditions(groups[i], spec, form)
-            if met and mods.nomod and held then met = false end
-            if met and mods.mod
-               and not (held and (mods.mod == "any" or mods.mod:find(held, 1, true))) then met = false end
-            if met then return true end
-        end
-    end
-    return false
-end
-
 --- What one press casts in that form, with that modifier: the clause text of the first line that
---- casts anything, or nil (nothing, or a list command, which depends on past presses). Passed
+--- casts anything, or nil (nothing, a /stopmacro first, or a list command, which depends on past presses). Passed
 --- over: /startattack, item slots (/use 13), and a name that is neither `wanted` nor a spell the
 --- character knows (Dire Bear Form before 40, a potion), and another spell that takes no global
 --- cooldown (PressGoesOn). `inForm`: the names of the form the press
@@ -769,7 +830,7 @@ local function PressCasts(body, form, held, wanted, inForm)
             end
         end
         return nil
-    end)
+    end, function(groups) return PressStops(groups, spec, form, held, PRESS_READ) end)
     return result or nil
 end
 
@@ -788,20 +849,10 @@ end
 -- No modifier first: the plain key wins when the macro answers to both.
 local PRESS_MODIFIERS = { false, "any", "shift", "ctrl", "alt" }
 
--- Conditions a simulated press settles. Any other (a group, a mouse button, another unit) is read as
--- met, which is a guess.
-local PRESS_READ = { form = true, noform = true, stance = true, nostance = true, mod = true, nomod = true,
-    modifier = true, nomodifier = true, known = true, noknown = true, equipped = true, noequipped = true,
-    worn = true, noworn = true, combat = true, nocombat = true, harm = true, noharm = true, help = true,
-    nohelp = true, dead = true, nodead = true, exists = true, noexists = true, stealth = true, nostealth = true }
-
+--- Is every condition in the macro one a simulated press settles?
 local function PressFullyRead(body)
     for group in string_gmatch(body, "%[([^%]]*)%]") do
-        for condition in string_gmatch(group, "[^,]+") do
-            local word = GetLowercase(condition:match("^%s*(.-)%s*$"))
-            if word ~= "" and word ~= "@target" and word ~= "target=target"
-               and not PRESS_READ[word:match("^([^:]*)")] then return false end
-        end
+        if not GroupRead(group, PRESS_READ) then return false end
     end
     return true
 end

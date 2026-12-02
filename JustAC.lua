@@ -1725,6 +1725,10 @@ function JustAC:OnSpellsChanged()
         SpellSearch.InvalidateSpellbookCache()
     end
     self:InvalidateCaches({spells = true, macros = true, hotkeys = true})
+    -- A spell learned just now: its base cooldown, before the next fight makes it unreadable.
+    if BlizzardAPI and BlizzardAPI.PreCacheRotationCooldowns and not InCombatLockdown() then
+        BlizzardAPI.PreCacheRotationCooldowns()
+    end
     self:RefreshInterruptSpells()
     self:ForceUpdateAll()
 end

@@ -285,6 +285,22 @@ local function StaticLookup(t, spellID)
 end
 SpellDB.StaticLookup = StaticLookup   -- shared with RedundancyFilter's own tables
 
+local formBreaks = {}   -- Data/FormBreaks.lua: spellID -> combat forms its cast cancels (bit form-1)
+function SpellDB.RegisterFormBreaks(t) formBreaks = t end
+
+--- Would casting spellID now cancel the combat form the player is in (Regrowth in Bear Form)?
+--- false for a spell the form refuses, a travel form, an unknown form, and a proc: those that
+--- matter (Predatory Swiftness) make the spell castable in every form. Looked up by the live
+--- override alone: Heart of the Wild is a different spell in each form.
+function SpellDB.BreaksForm(spellID)
+    local api = LibStub("JustAC-BlizzardAPI", true)
+    local mask = api and formBreaks[api.GetDisplaySpellID(spellID)]
+    if not mask or not GetShapeshiftFormID then return false end
+    local ok, form = pcall(GetShapeshiftFormID)
+    if not ok or IsSecret(form) or type(form) ~= "number" or form < 1 or form > 31 then return false end
+    return bit.band(mask, 2 ^ (form - 1)) ~= 0 and not api.IsSpellProcced(spellID)
+end
+
 function SpellDB.GetForeverRearRequirement(spellID)
     if not SpellDB.IsForever() then return nil end
     return StaticLookup(FOREVER_REAR_ATTACKS, spellID)
@@ -375,8 +391,8 @@ function SpellDB.GetSelfAuraSeconds(spellID)
     return seconds
 end
 
---- Does casting this keep paying the caster a resource after the cast (a periodic energize on
---- yourself: Bloodrage's rage over ten seconds)? Forever data, every rank; empty on retail.
+--- Does casting this keep paying the caster a resource after the cast: over time (Bloodrage's rage
+--- over ten seconds) or by the hits that follow (Reckless Swings)? Forever data, every rank; empty on retail.
 function SpellDB.GainsOverTime(spellID)
     return SpellDB.FOREVER_GAINS_OVER_TIME ~= nil
         and StaticLookup(SpellDB.FOREVER_GAINS_OVER_TIME, spellID) == true

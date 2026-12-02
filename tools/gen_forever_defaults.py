@@ -678,7 +678,8 @@ def main():
     # triggers nothing. The long-cooldown hold treats them like the player's own (SpellQueue
     # HoldAutomaticBurst), since the game's self-buff read answers only for the player.
     pet_auras = set()
-    class_ids = set().union(*(res.by_class[cls][1] for cls in CLASSES))
+    # The damage racials too: every list has them (gen_forever_rotations core rule 13).
+    class_ids = set().union(cfa.racial_ids("offensive"), *(res.by_class[cls][1] for cls in CLASSES))
     effects = {}   # every SpellEffect row by spell id (string), shared by the passes below
     for r in cfa.rows("SpellEffect"):
         effects.setdefault(r["SpellID"], []).append(r)
@@ -910,6 +911,11 @@ def main():
                     and e.get("ImplicitTarget_0") == CASTER_TARGET):
                 return True
             trig = e.get("EffectTriggerSpell") or "0"
+            # Paid by the hits that follow the cast (Reckless Swings: rage on each melee hit).
+            if (e["Effect"] == APPLY_AURA_EFFECT and e["EffectAura"] == PROC_TRIGGER_AURA
+                    and e.get("ImplicitTarget_0") == CASTER_TARGET
+                    and any(t["Effect"] == ENERGIZE_EFFECT for t in effects.get(trig, []))):
+                return True
             if depth < 1 and e["Effect"] == TRIGGER_SPELL_EFFECT and trig != "0" and gains_over_time(trig, depth + 1):
                 return True
         return False

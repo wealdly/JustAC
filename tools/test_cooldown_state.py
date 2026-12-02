@@ -233,7 +233,9 @@ def main():
     baseline_after("PLAYER_LEVEL_UP", "a level drops the baseline", False)
     check(B.PeekBaseCooldownSeconds(400) == 30, "a level keeps the base cooldown cache")
     baseline_after("PLAYER_TALENT_UPDATE", "talents drop the baseline", False)
+    check(B.PeekBaseCooldownSeconds(400) == 30, "until it is read again the last value stands")
     check(B.GetBaseCooldownSeconds(400) == 45, "talents drop the base cooldown cache")
+    check(B.PeekBaseCooldownSeconds(400) == 45, "and the new value replaces it")
 
     for why in bad:
         print("  FAIL", why)

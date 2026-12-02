@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LIVE = {"retail": ROOT / "Documentation" / "wow_spell_csv",
         "forever": ROOT / "Documentation" / "wow_spell_csv_forever"}
 FOREVER_GENS = ["gen_forever_rotations.py", "gen_forever_defaults.py", "gen_forever_consumables.py",
-                "gen_cc_breakers.py"]
+                "gen_cc_breakers.py", "gen_form_breaks.py"]
 NOT_SHIPPED = {"gen_aura_durations.py"}
 
 

@@ -56,6 +56,15 @@ def racials():
     return {k: sorted(v) for k, v in out.items()}
 
 
+def class_racial_ids(role, cls):
+    """This role's racials that a character of the class can have: one id each (Eureka! has one
+    per class). Which race has which is the game's business at runtime."""
+    bit = CLASS_MASK[cls]
+    open_to = {int(r["Spell"]) for r in rows("SkillLineAbility") if r["Spell"].isdigit()
+               and (int(r["ClassMask"] or 0) in (0, -1) or int(r["ClassMask"]) & bit)}
+    return [sid for sid in racial_ids(role) if sid in open_to]
+
+
 def racial_ids(role):
     """Every id of the racials RACIAL_ROLES gives this role; exits on a slug the data lacks."""
     known = racials()

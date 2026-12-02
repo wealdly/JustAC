@@ -685,7 +685,8 @@ local function UnitHasHelpfulAura(unit, auraIDs)
     return found
 end
 
--- True when a PARTY member who could actually receive the buff right now is missing it.
+-- The first PARTY member (unit token) who could receive the buff right now and is missing it,
+-- or nil.
 -- Party only (party1-4): raid scale would be up to 39 unit scans per refresh and would
 -- cue constantly for people out of range or freshly resurrected, so raids are skipped
 -- outright. Dead / disconnected / out-of-range members are excluded so every cue is one
@@ -695,7 +696,7 @@ local function PartyMemberMissingBuff(castID, auraIDs)
     -- An unknown group context means we can't establish there's a party to check, so
     -- offer nothing.
     if not (BlizzardAPI and BlizzardAPI.GetGroupContext and BlizzardAPI.GetGroupContext() == "party") then
-        return false
+        return nil
     end
     for i = 1, 4 do
         local unit = "party" .. i
@@ -728,11 +729,19 @@ local function PartyMemberMissingBuff(castID, auraIDs)
             if isPlayer == true and canAssist == true
                and connected == true and dead == false and inRange == true
                and not UnitHasHelpfulAura(unit, auraIDs) then
-                return true
+                return unit
             end
         end
     end
-    return false
+    return nil
+end
+
+-- [offered spell] = the party member it is offered for; absent = the player. A click goes there:
+-- Forever's Mark of the Wild, Arcane Intellect and Fortitude reach one person, so each click
+-- moves the offer on to the next member without it.
+local buffTargets = {}
+function PrecombatEngine.GetBuffTarget(spellID)
+    return buffTargets[spellID] or "player"
 end
 
 -- Applied-latch for class-buff and imbue SPELL casts - the spell twin of
@@ -1133,6 +1142,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- Cleared on RECOMPUTE only: an early return from the cache above must keep the value that
     -- produced that cache, or the cue would blink off for the rest of the cache window.
     PrecombatEngine.offeredTopoffHeal = nil
+    wipe(buffTargets)
     -- Restock first: until the bags hold food and drink, conjuring leads the list. The set
     -- lets the bar place these ahead of everything else it shows.
     PrecombatEngine.AddRecoveryConjures(out, settings)
@@ -1272,17 +1282,21 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
                 local offered = refresh ~= nil
                 if offered then out[#out + 1] = refresh end
                 -- Group buff the player already has, but a party member is missing it
-                -- (joined late, released, or was out of range when it went out). One
-                -- re-cast covers everyone, so offer it even though the player's own
-                -- copy is nowhere near lapsing.
+                -- (joined late, released, or was out of range when it went out), so offer
+                -- it for that member (GetBuffTarget) even though the player's own copy is
+                -- nowhere near lapsing. A group-wide buff covers everyone at once.
                 -- latchedActive also blocks the party recast: the cast that just landed
                 -- covered the party too, and THEIR auras lag the same server beat.
                 -- Allies are checked against the whole family, as the player is above: one
                 -- carrying the sibling member (the single-target rank beside the group
                 -- version) is buffed.
-                if not offered and not grp.preparation and grp.raidWide and not latchedActive
-                   and PartyMemberMissingBuff(active, grp.auraIDs or grp.group) then
-                    out[#out + 1] = KnownClassBuff(active)
+                if not offered and not grp.preparation and grp.raidWide and not latchedActive then
+                    local member = PartyMemberMissingBuff(active, grp.auraIDs or grp.group)
+                    local recast = member and KnownClassBuff(active)
+                    if recast then
+                        out[#out + 1] = recast
+                        buffTargets[recast] = member
+                    end
                 end
             elseif groupKnown then
                 -- Missing entirely (lapsed/cancelled): defer to the assisted rotation's

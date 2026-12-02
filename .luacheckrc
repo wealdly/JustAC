@@ -86,6 +86,7 @@ read_globals = {
   "GetActionCooldown",
   "GetActionInfo",
   "GetActionText",
+  "SecureCmdOptionParse",
   "GetBindingKey",
   "GetBonusBarOffset",
   "GetBuildInfo",

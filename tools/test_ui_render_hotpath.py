@@ -19,7 +19,7 @@ COOLDOWN_UPDATE_INTERVAL = 5
 isInCombat = false
 function GetTime() return 100 end
 function MoveCastDotEnabled() return false end
-function ApplyCueDot() end
+function ApplyCueDot(_, move) dotMove = move end
 function UpdateButtonCooldowns() end
 function ShowHotkeys() return false end
 function SetIconHotkey() end
@@ -29,6 +29,8 @@ function ApplyDefensiveGlow() end
 function SetDefensiveIconVisible() end
 function UpdateVisual(icon) calls.visual = calls.visual + 1 end
 function MarkDirty() calls.dirty = calls.dirty + 1 end
+breaks = {}
+SpellDB = { BreaksForm = function(id) return breaks[id] == true end }
 BlizzardAPI = {
     GetCachedSpellInfo = function(id)
         calls.spellInfo = calls.spellInfo + 1
@@ -241,6 +243,25 @@ def main() -> None:
         assert(calls.visual == 6 and calls.proc == 6,
             "item refresh skipped live visual state")
         assert(calls.dirty == 0, "metadata resolution unexpectedly failed")
+
+        -- The form warning replaces the cue dot, follows the live form, and skips a waiting entry.
+        MoveCastDotEnabled = function() return true end
+        IsMoveCastableNow = function() return true end
+        local warned = { shown = false }
+        function warned:SetShown(v) self.shown = v end
+        spellIcon.formWarning = warned
+        local function show(waiting) UIRenderer.ShowDefensiveIcon(addon, 102, false, spellIcon, false, nil, waiting, false) end
+        show(false)
+        assert(dotMove and not warned.shown, "no form lost: the dot")
+        breaks[102] = true
+        show(false)
+        assert(warned.shown and spellIcon.breaksForm and not dotMove, "the triangle instead of the dot")
+        show(true)
+        assert(not warned.shown and not spellIcon.breaksForm, "waiting: neither")
+        show(false)
+        breaks[102] = nil
+        show(false)
+        assert(not warned.shown and dotMove, "left the form: the dot again")
     """)
     print("Defensive overlay refresh: static spell/item metadata is reused; live visual checks continue")
 
