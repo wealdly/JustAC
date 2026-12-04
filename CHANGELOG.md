@@ -3,6 +3,12 @@
 
 ## [Unreleased]
 
+## [6.11.1] - 2026-12-03
+
+### Display
+
+- The drag handle appears when you hover any part of the panel: an icon, a gap, or the defensive, interrupt and Threat icons. Before, you had to find the handle itself.
+
 ## [6.11.0] - 2026-12-02
 
 ### WoW Forever: damage queue

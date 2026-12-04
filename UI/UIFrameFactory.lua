@@ -219,6 +219,28 @@ local function IsPanelLocked(profile)
     return (profile.panelInteraction or "unlocked") ~= "unlocked"
 end
 
+--- The drag handle shows while the mouse is on any part of its panel and fades when it leaves.
+--- A locked panel's handle is hidden and stays that way.
+local function RevealTab(tab)
+    if not tab or not tab:IsShown() then return end
+    if tab.fadeOut and tab.fadeOut:IsPlaying() then tab.fadeOut:Stop() end
+    tab:SetAlpha(1)
+end
+
+local function ReleaseTab(tab)
+    -- Already invisible: the fade starts from opaque, so playing it would flash the handle.
+    if not (tab and tab.fadeOut) or tab.isDragging or tab:GetAlpha() == 0 then return end
+    if tab.panel:IsMouseOver() or tab:IsMouseOver() then return end
+    tab.fadeOut:Play()
+end
+
+--- Hidden or locked under the mouse, the panel sends no leave it can act on: without this the
+--- handle was still showing when the panel came back.
+local function ResetTab(tab)
+    tab.fadeOut:Stop()
+    tab:SetAlpha(0)
+end
+
 local function TogglePanelLock(profile)
     local mode = profile.panelInteraction or "unlocked"
     if mode == "unlocked" then
@@ -1051,11 +1073,13 @@ local function CreateSingleDefensiveButton(addon, profile, index, actualIconSize
 
     -- Tooltip handling
     button:SetScript("OnEnter", function(self)
+        RevealTab(addon.defensiveGrabTab or addon.grabTab)
         ShowIconHotkeyTooltip(addon, self)
     end)
 
     button:SetScript("OnLeave", function()
         GameTooltip:Hide()
+        ReleaseTab(addon.defensiveGrabTab or addon.grabTab)
     end)
 
     UIFrameFactory.EnableSpellPickup(button, addon)
@@ -1129,13 +1153,8 @@ local function CreateDetachedDefensiveFrame(addon)
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
 
-    frame:SetScript("OnLeave", function()
-        if addon.defensiveGrabTab and addon.defensiveGrabTab.fadeOut
-            and not addon.defensiveGrabTab:IsMouseOver()
-            and not addon.defensiveGrabTab.isDragging then
-            addon.defensiveGrabTab.fadeOut:Play()
-        end
-    end)
+    frame:SetScript("OnEnter", function() RevealTab(addon.defensiveGrabTab) end)
+    frame:SetScript("OnLeave", function() ReleaseTab(addon.defensiveGrabTab) end)
 
     frame:SetScript("OnMouseDown", function(_, mouseButton)
         if mouseButton == "RightButton" then
@@ -1172,6 +1191,7 @@ local function BuildGrabTab(addon, opts)
     local frame = opts.frame
     local tab = CreateFrame("Button", nil, frame, "BackdropTemplate")
     if not tab then return nil end
+    tab.panel = frame
 
     if opts.isVertical then
         tab:SetSize(20, GRAB_TAB_LENGTH)
@@ -1253,10 +1273,7 @@ local function BuildGrabTab(addon, opts)
             addon:UpdateTargetFrameAnchor()
         end
 
-        -- Fade out if mouse isn't over frame/tab
-        if not frame:IsMouseOver() and not self:IsMouseOver() and self.fadeOut then
-            self.fadeOut:Play()
-        end
+        ReleaseTab(self)
     end)
 
     tab:SetScript("OnClick", function(_, mouseButton)
@@ -1272,8 +1289,7 @@ local function BuildGrabTab(addon, opts)
     end)
 
     tab:SetScript("OnEnter", function(self)
-        if self.fadeOut and self.fadeOut:IsPlaying() then self.fadeOut:Stop() end
-        self:SetAlpha(1)
+        RevealTab(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("JustAssistedCombat")
         opts.addTooltipLines()
@@ -1282,16 +1298,15 @@ local function BuildGrabTab(addon, opts)
 
     tab:SetScript("OnLeave", function(self)
         GameTooltip:Hide()
-        -- Hide grab tab if mouse leaves and isn't over the owning frame or being dragged
-        if not frame:IsMouseOver() and not self.isDragging and self.fadeOut then
-            self.fadeOut:Play()
-        end
+        ReleaseTab(self)
     end)
 
     -- Fade animations. Stay shown (alpha=0) so the frame keeps receiving mouse events.
     AddFadeAnims(tab, 0.15, nil, function()
         tab:SetAlpha(0)
     end)
+
+    tab:SetScript("OnHide", ResetTab)
 
     -- Start invisible but shown so mouse detection works immediately
     tab:SetAlpha(0)
@@ -1647,15 +1662,8 @@ function UIFrameFactory.CreateMainFrame(addon)
     addon.mainFrame:SetMovable(true)   -- Required: grab tab delegates StartMoving() to mainFrame
     addon.mainFrame:SetClampedToScreen(true)
     
-    addon.mainFrame:SetScript("OnEnter", function()
-        -- intentionally empty: grab tab only appears on direct hover
-    end)
-    
-    addon.mainFrame:SetScript("OnLeave", function()
-        if addon.grabTab and addon.grabTab.fadeOut and not addon.grabTab:IsMouseOver() and not addon.grabTab.isDragging then
-            addon.grabTab.fadeOut:Play()
-        end
-    end)
+    addon.mainFrame:SetScript("OnEnter", function() RevealTab(addon.grabTab) end)
+    addon.mainFrame:SetScript("OnLeave", function() ReleaseTab(addon.grabTab) end)
     
     -- Right-click on main frame (empty areas) for options
     -- Use OnMouseDown because the frame lacks RegisterForClicks support
@@ -1763,11 +1771,13 @@ end
 -- Tooltip on hover, right-click for a hotkey override: the same on every standalone button.
 local function WireStandaloneButton(addon, button)
     button:SetScript("OnEnter", function(self)
+        RevealTab(addon.grabTab)
         if not self.spellID then return end
         ShowIconHotkeyTooltip(addon, self)
     end)
     button:SetScript("OnLeave", function()
         GameTooltip:Hide()
+        ReleaseTab(addon.grabTab)
     end)
     UIFrameFactory.EnableSpellPickup(button, addon)
     button:RegisterForClicks("RightButtonUp")
@@ -1989,6 +1999,7 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
     end)
 
     button:SetScript("OnEnter", function(self)
+        RevealTab(addon.grabTab)
         if self.spellID then
             ShowIconHotkeyTooltip(addon, self, true)
         end
@@ -1996,9 +2007,7 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
 
     button:SetScript("OnLeave", function(self)
         GameTooltip:Hide()
-        if addon.grabTab and addon.grabTab.fadeOut and not addon.mainFrame:IsMouseOver() and not addon.grabTab:IsMouseOver() and not addon.grabTab.isDragging then
-            addon.grabTab.fadeOut:Play()
-        end
+        ReleaseTab(addon.grabTab)
     end)
 
     UIFrameFactory.EnableSpellPickup(button, addon)
