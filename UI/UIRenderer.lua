@@ -361,7 +361,7 @@ end
 --- and never on a pre-combat buff icon, whose centre already says "click".
 --- A spell on no bar reads "drag" over the centre of the icon, in the same font, size,
 --- colour and lower case as the "wait" tag (the icon's own centerText, which shows only on a
---- wait entry and so never at the same time), over the same shade as the "click" tag
+--- wait entry and so never at the same time), over the same shade as a pre-combat "wait"
 --- (UIFrameFactory.CreateTagShade). One word, like the others, so it never reaches the hotkey
 --- or the count in the corners. One the player chose to stop being reminded about ("ignored")
 --- shows nothing, like a spell on an unbound button.

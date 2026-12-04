@@ -663,9 +663,10 @@ function UIFrameFactory.StyleCenterTag(fontString, iconSize)
     fontString:SetWidth(iconSize)
 end
 
---- The shade a "click" or "drag" tag stands on: the icon dimmed under the word, so the word
---- is what the eye lands on, as it does on the dark wait icon. A texture of `parent` over
---- the icon `anchor`, hidden until its tag shows.
+--- The shade a "drag" tag, or a pre-combat icon's "wait", stands on (never "click": that one is
+--- ready to press). The icon is dimmed under the word, so the word is what the eye lands on, as
+--- it does on the dark wait icon. A texture of `parent` over the icon `anchor`, hidden until its
+--- tag shows.
 --- Geometry is the cooldown swipe's, for the same reason: a square overlay the full size of
 --- the button shows its corners outside the rounded icon and darkens the border art, so it is
 --- inset by the border's width and drawn UNDER the border frame, which then covers its edge.

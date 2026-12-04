@@ -809,6 +809,15 @@ def test_ooc_item_click_stack():
             local S=LibStub("JustAC-SpellDB")
             S.GetPrecombatBuffCategory=function(id) if id==900 then return "weaponEnchant" end end
             LibStub:NewLibrary("JustAC-PrecombatEngine").IsBusyApplying=function() return busy end
+            local factory=LibStub("JustAC-UIFrameFactory",true) or LibStub:NewLibrary("JustAC-UIFrameFactory")
+            factory.CreateTagShade=function()
+                return {SetShown=function(self,on) self.shown=on end,Show=function(self) self.shown=true end,Hide=function(self) self.shown=false end}
+            end
+            factory.AnchorTagShade=function() end
+            function Shaded()
+                local shade=frames.JustACClickLayer1.tagShade
+                return shade~=nil and shade.shown
+            end
             icon=CreateFrame("Button");icon.isItem=true;icon.itemID=117;icon.isPrecombatBuff=true
             addon={defensiveIcons={icon},GetProfile=function() return {} end}
             -- Same bag/slot routing as the native secure item action. An ID-only action
@@ -843,16 +852,17 @@ def test_ooc_item_click_stack():
             Click(true,true);Click(false,true)
             assert(#used==2 and used[2][2]==3 and used[2][3]==117)
             assert(frames.JustACClickLayer1.clickHint.text=="click", "armed: the hint asks for the click")
+            assert(not Shaded(),"a reminder ready to click is not darkened")
             bagSlots[0][3].isLocked=true
             Click(false,false)
             assert(#used==2 and frames.JustACClickLayer1.disarmed)
-            assert(frames.JustACClickLayer1.clickHint.text=="wait")
+            assert(frames.JustACClickLayer1.clickHint.text=="wait" and Shaded(),"wait is darkened")
             reads=slotReads
             for i=1,20 do O.Refresh() end
             assert(slotReads==reads,"locked stacks must not cause per-frame bag rescans")
             bagSlots[0][3].isLocked=false
             Fire("ITEM_LOCK_CHANGED");RunTimers()
-            assert(not frames.JustACClickLayer1.disarmed)
+            assert(not frames.JustACClickLayer1.disarmed and not Shaded(),"ready again: the shade goes")
             Click(false,false)
             assert(#used==3)
             busy=true;Click(false,false);assert(#used==3)

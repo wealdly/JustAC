@@ -339,7 +339,7 @@ def check_badge():
         "the wait tag is styled by it"
     overlay = (ROOT / "UI" / "UIPrecombatOverlay.lua").read_text(encoding="utf-8")
     assert "Factory.StyleCenterTag(layer.clickHint, icon.cachedIconSize)" in overlay, "and so is the click hint"
-    assert "Factory.AnchorTagShade(layer.tagShade, icon)" in overlay, "the click shade takes the same geometry"
+    assert "Factory.AnchorTagShade(layer.tagShade, icon)" in overlay, "the wait shade takes the same geometry"
     assert 'layer.clickHint:SetPoint("CENTER", icon, "CENTER", 0.5, -0.5)' in overlay, "and the click tag the wait tag's spot"
     assert 'centerText:SetPoint("CENTER", button, "CENTER", 0.5, -0.5)' in factory
     lua = LuaRuntime(unpack_returned_tuples=True)

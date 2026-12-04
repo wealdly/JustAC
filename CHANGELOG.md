@@ -3,6 +3,12 @@
 
 ## [Unreleased]
 
+## [6.11.2] - 2026-12-04
+
+### Before combat
+
+- Pre-combat buff reminders you can click no longer look greyed out. They darken only while they read "wait".
+
 ## [6.11.1] - 2026-12-03
 
 ### Display

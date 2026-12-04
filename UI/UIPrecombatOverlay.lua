@@ -169,7 +169,7 @@ local function EnsurePool()
         -- Centered "click" tag, shown only over inserted pre-combat buff icons (which
         -- only exist OOC anyway). FontStrings don't intercept mouse, so clicks still land.
         -- Styled when it is shown (ArmLayer), to the icon it sits over: the same centre tag
-        -- as the queue's "wait" and "drag", on the same shade as "drag".
+        -- as the queue's "wait" and "drag". Shaded only while it reads "wait" (ArmLayer).
         local hint = b:CreateFontString(nil, "OVERLAY")
         hint:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
         hint:SetPoint("CENTER")
@@ -297,15 +297,17 @@ ArmLayer = function(layer, icon, busy)
             layer.clickHint:ClearAllPoints()
             layer.clickHint:SetPoint("CENTER", icon, "CENTER", 0.5, -0.5)   -- as the wait tag sits
             layer.clickHint:Show()
-            -- The shade under the word, over the icon like the word itself. The layer's own
-            -- texture, so the [combat] hide driver removes it with the layer.
-            if not layer.tagShade and Factory and Factory.CreateTagShade then
+            -- Only "wait" is shaded: a click does nothing yet. A "click" offer is ready, and
+            -- these icons show "click" the whole time out of combat, so a shade there made
+            -- every reminder look unavailable. The layer's own texture, so the [combat] hide
+            -- driver removes it with the layer.
+            if layer.disarmed and not layer.tagShade and Factory and Factory.CreateTagShade then
                 layer.tagShade = Factory.CreateTagShade(layer, icon)
             end
             if layer.tagShade then
                 -- Re-anchored on every arm: a pooled layer may now cover a different icon.
                 Factory.AnchorTagShade(layer.tagShade, icon)
-                layer.tagShade:Show()
+                layer.tagShade:SetShown(layer.disarmed and true or false)
             end
         else
             layer.clickHint:Hide()
