@@ -102,7 +102,7 @@ local function MakeOrderingToggle(addon, field, name, desc, order)
         name = name,
         desc = desc,
         order = order,
-        width = "normal",
+        width = "double",
         get = function()
             local profile = addon:GetProfile()
             return not profile or profile[field] ~= false
@@ -441,7 +441,7 @@ function CustomQueue.CreateTabArgs(addon)
                         name = L["Merge New Spells"],
                         desc = L["Merge New Spells desc"],
                         order = 12.1,
-                        width = "normal",
+                        width = "double",
                         hidden = function()
                             local cq, specKey = SpellDB.GetCustomList(addon:GetProfile())
                             if not cq or not cq.enabled or not cq.baseline then return true end

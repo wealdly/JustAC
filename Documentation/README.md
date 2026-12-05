@@ -21,6 +21,7 @@ module versions, constants, exports and cache invalidation live in code.
 | Forever list sources, generator, damage-only queue and gates (sections 5 to 7 are current; the rest is the 2026-10-07 design) | [FOREVER_ENGINE_DESIGN.md](FOREVER_ENGINE_DESIGN.md#5-data) |
 | Forever priority lists, interrupt and soothe tables | [DEV_TOOLING.md](DEV_TOOLING.md#changing-a-forever-priority-list) |
 | Forever rotation guides (launch summaries per tree) | [forever-guides/README.md](forever-guides/README.md) |
+| Every settings control: where it sits, what it saves, defaults per client (generated: `python tools/gen_options_map.py`) | [OPTIONS_MAP.md](OPTIONS_MAP.md) |
 | Lua patterns, modules, options and compile limits | [STYLE_GUIDE_JUSTAC.md](STYLE_GUIDE_JUSTAC.md#module-system-libstub); read only the needed section |
 | Secrecy and combat signals | Use the relevant topic below; [12.0 signal notes](12.0_COMPATIBILITY.md#combat-safe-signal-reference) are historical and must be reverified |
 | Aura call denial and engine-driven display | [AURA_CONTAINER_12.1.md](AURA_CONTAINER_12.1.md) |

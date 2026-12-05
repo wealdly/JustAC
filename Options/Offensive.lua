@@ -27,7 +27,7 @@ end
 
 -- Offensive queue CONTENT (what abilities the rotation surfaces). Cross-surface (affects the
 -- standard queue and the nameplate overlay alike), so it lives with the other offensive
--- content tools here rather than a per-surface display panel. Moved out of the General tab.
+-- content tools here rather than a per-surface display panel.
 -- Rendered as an inline group at the TOP of the Offensive "General" sub-tab, above the
 -- custom-priority (Custom Queue) controls it now shares that tab with.
 local function queueContentGroup(addon)
@@ -174,6 +174,11 @@ function Offensive.CreateTabArgs(addon)
         -- Fallback if the Custom Queue module is unavailable: still surface the toggles.
         generalTab = { type = "group", name = L["General"], order = 1,
                        args = { queueContentGroup = queueContentGroup(addon) } }
+    end
+    -- WoW Forever: Play Style first, above the list it picks (hidden on Retail).
+    local Forever = LibStub("JustAC-OptionsForever", true)
+    if Forever and Forever.CreatePlayStyleGroup then
+        generalTab.args.playStyleGroup = Forever.CreatePlayStyleGroup(addon, 0.5)
     end
 
     local tab = {

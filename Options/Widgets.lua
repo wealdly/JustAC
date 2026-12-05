@@ -226,7 +226,7 @@ end
 function W.resetButton(order, desc, func)
     return
         { type = "header", name = "", order = order },
-        { type = "execute", name = L["Reset to Defaults"], desc = desc, order = order + 1, width = "normal",
+        { type = "execute", name = L["Reset to Defaults"], desc = desc, order = order + 1, width = "double",
           confirm = true, func = func }
 end
 

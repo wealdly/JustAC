@@ -2,7 +2,7 @@
 ## Title: JustAC
 ## Notes: Displays a queue of assisted highlight abilities with hotkeys
 ## Author: wealdly
-## Version: 6.12.0
+## Version: 6.13.0
 ## License: GPL-3.0-or-later
 ## IconTexture: Interface/Icons/Ability_DualWield
 ## SavedVariables: JustACDB JustACGlobal
@@ -128,6 +128,7 @@ Options\Overlay.lua
 Options\Display.lua
 Options\Abilities.lua
 Options\Defensives.lua
+Options\Disruption.lua
 Options\GapClosers.lua
 Options\Labels.lua
 Options\Profiles.lua

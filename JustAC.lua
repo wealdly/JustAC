@@ -82,7 +82,7 @@ local defaults = {
         inputPreference = "auto",       -- Keybind input: "auto", "keyboard", "gamepad"
         debugMode = false,
         isManualMode = false,
-        tooltipMode = "always",       -- "never", "outOfCombat", or "always"
+        tooltipMode = "outOfCombat",  -- "never", "outOfCombat", or "always"; mid-fight a hover tooltip covers the play
         glowMode = "all",                 -- Shared highlight mode: "all", "primaryOnly", "procOnly", "none".
                                           -- Per-surface glow keys default "shared" = follow this one.
         showFlash = true,                 -- Flash icon on matching key press
@@ -461,11 +461,12 @@ local function MigrateLegacySettings(profile)
     end
     profile.showHealthBar = nil
     profile.showPetHealthBar = nil
-    -- Migrate legacy tooltip settings → tooltipMode (one-time). "Still at default"
-    -- heuristic: tooltipMode has a profile default, so it never reads nil - only act
-    -- when it is untouched and an explicit legacy opt-out was saved. (Values equal to
-    -- the old defaults never persisted, so showTooltips==false is the only signal.)
-    if profile.tooltipMode == "always" and profile.showTooltips == false then
+    -- Migrate legacy tooltip settings → tooltipMode (one-time). showTooltips is cleared just
+    -- below on every load, so finding it means this profile predates tooltipMode and its
+    -- tooltipMode is only the default (AceDB copies defaults into the profile, so neither a
+    -- read nor rawget can tell). (Values equal to the old defaults never persisted, so
+    -- showTooltips==false is the only signal.)
+    if profile.showTooltips == false then
         profile.tooltipMode = "never"
     end
     -- Nil legacy keys so they don't persist in saved data after migration

@@ -611,7 +611,7 @@ local function HeldByUserHold(spellID, displayID, ready)
 end
 
 -- Any dial at all on this spell? The imported SimC resource/power gates yield
--- to an explicit dial - the narrow override the Hold Until tooltip promises.
+-- to an explicit dial - the narrow override Hold Until provides.
 local function HasUserHold(spellID, displayID)
     return (maxChargeGated[spellID] or maxChargeGated[displayID]
         or holdPoints[spellID] or holdPoints[displayID]

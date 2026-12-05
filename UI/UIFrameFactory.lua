@@ -356,7 +356,7 @@ end
 -- Respects tooltipMode; shows the spell/item tooltip plus its key and the menu hint.
 local function ShowIconHotkeyTooltip(addon, icon)
     local profile = addon:GetProfile()
-    local tooltipMode = profile and profile.tooltipMode or "always"
+    local tooltipMode = profile and profile.tooltipMode or "outOfCombat"
 
     local inCombat = UnitAffectingCombat("player")
     local showTooltip = tooltipMode == "always" or (tooltipMode == "outOfCombat" and not inCombat)
@@ -370,9 +370,18 @@ local function ShowIconHotkeyTooltip(addon, icon)
         GameTooltip:SetSpellByID(icon.spellID)
     end
 
+    -- The notes below are one block under the game's tooltip: one gap above it, none between.
+    local spaced = false
+    local function Note(text, r, g, b)
+        if not spaced then
+            GameTooltip:AddLine(" ")
+            spaced = true
+        end
+        GameTooltip:AddLine(text, r, g, b)
+    end
+
     if icon.breaksForm then
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("|cffffd100Casting this takes you out of your form|r")
+        Note("|cffffd100Casting this takes you out of your form|r")
     end
 
     -- Maintenance slot: name the BUFF this cast keeps up. The swipe and stack count describe
@@ -383,8 +392,7 @@ local function ShowIconHotkeyTooltip(addon, icon)
     if icon.maintenanceAuraID then
         local auraName = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(icon.maintenanceAuraID)
         if auraName then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cff8cc7ffMaintains: " .. auraName .. "|r")
+            Note("|cff8cc7ffMaintains: " .. auraName .. "|r")
         end
     end
 
@@ -402,18 +410,15 @@ local function ShowIconHotkeyTooltip(addon, icon)
         end
 
         if hotkey and hotkey ~= "" then
-            GameTooltip:AddLine(" ")
             if isOverride then
-                GameTooltip:AddLine("|cffadd8e6Hotkey: " .. hotkey .. " (custom)|r")
+                Note("|cffadd8e6Hotkey: " .. hotkey .. " (custom)|r")
             else
-                GameTooltip:AddLine("|cff00ff00Hotkey: " .. hotkey .. "|r")
+                Note("|cff00ff00Hotkey: " .. hotkey .. "|r")
             end
         elseif icon.spellPresence == "otherForm" then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cffaaaaaaOn a key in another stance or form (shown top left)|r")
+            Note("|cffaaaaaaOn a key in another stance or form (shown top left)|r")
         elseif icon.spellPresence == "absent" or icon.spellPresence == "ignored" then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cffff6666Not on your action bars|r")
+            Note("|cffff6666Not on your action bars|r")
             if inCombat then
                 GameTooltip:AddLine("|cffaaaaaaLeave combat to drag it onto an action bar|r")
             elseif IsPanelLocked(profile) then
@@ -421,22 +426,17 @@ local function ShowIconHotkeyTooltip(addon, icon)
             else
                 GameTooltip:AddLine("|cff66ff66Drag this icon to an action bar to place it|r")
             end
+        elseif icon.spellPresence == "unbound" then
+            -- On a bar after all: say so, or it reads as "not on my bars" with no drag offered.
+            Note("|cffff6666On an action bar, but no key reaches it|r")
         else
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cffff6666No hotkey found|r")
-            -- On a bar after all: say where, or it reads as "not on my bars" with no drag offered.
-            if icon.spellPresence == "unbound" and icon.spellPresenceSlot then
-                -- The slot number only: bar pages are not numbered the way the game names bars.
-                GameTooltip:AddLine(string.format(
-                    "|cffaaaaaaOn an action bar (slot %d), but no key reaches it right now|r",
-                    icon.spellPresenceSlot))
-            end
+            Note("|cffff6666No hotkey found|r")
         end
 
         -- The menu is off while the panel is locked or in combat, so its hint is too. It joins
         -- the key lines above: one block for how to use the icon.
         if not inCombat and not IsPanelLocked(profile) then
-            GameTooltip:AddLine(L["Menu Tip"], 0.4, 1, 0.4)
+            Note(L["Menu Tip"], 0.4, 1, 0.4)
         end
     end
 
@@ -1731,6 +1731,16 @@ function UIFrameFactory.CreateMainFrame(addon)
     end)
 end
 
+--- The length the Main Queue frame adds past its icons for the drag handle, always at the
+--- right end (horizontal) or the bottom (vertical). Vertical: icon spacing plus the handle.
+--- Horizontal: one more pixel, since the icon border overflows the button by 1px and the
+--- visible gap should still equal the icon spacing.
+function UIFrameFactory.HandleReserve(profile)
+    local orientation = profile.queueOrientation or "LEFT"
+    local isVertical = (orientation == "UP" or orientation == "DOWN")
+    return (profile.iconSpacing or 1) + GRAB_TAB_LENGTH + (isVertical and 0 or 1)
+end
+
 function UIFrameFactory.CreateGrabTab(addon)
     local profile = addon:GetProfile()
     local orientation = profile and profile.queueOrientation or "LEFT"
@@ -2112,15 +2122,7 @@ function UIFrameFactory.UpdateFrameSize(addon)
     -- the last icon and the grab tab to equal `newIconSpacing`.
     --
     -- Compute grabTabSpacing so that (grabTabSpacing - GRAB_TAB_LENGTH - visualOverflow) == newIconSpacing
-    local visualOverflow = 1 -- visual overflow of icon borders
-    local grabTabSpacing
-    if isVertical then
-        -- For vertical queues: spacing down/up should equal icon spacing + grab tab length
-        grabTabSpacing = newIconSpacing + GRAB_TAB_LENGTH
-    else
-        -- For horizontal queues: account for 1px icon border overflow
-        grabTabSpacing = newIconSpacing + GRAB_TAB_LENGTH + visualOverflow
-    end
+    local grabTabSpacing = UIFrameFactory.HandleReserve(profile)
 
     -- Expand main frame to include grab tab area + consistent spacing
     if isVertical then

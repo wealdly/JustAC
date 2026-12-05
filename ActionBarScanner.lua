@@ -1043,8 +1043,7 @@ end
 ---   "unbound"    it is on a bar (any page), on a button with no key
 ---   "absent"     it is on no bar at all
 --- Kept until the hotkey caches are wiped (bars, bindings, macros or forms changed).
---- For "unbound" the third value is the action slot that holds it, so the icon's tooltip can
---- say where: "not on my bars" and "on a button with no key" look the same otherwise.
+--- For "unbound" the third value is the action slot that holds it.
 --- @return string kind, string|nil label, number|nil slot
 function ActionBarScanner.GetSpellPresence(spellID)
     if not spellID or spellID == 0 then return "key", nil end

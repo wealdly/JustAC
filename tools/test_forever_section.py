@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-"""The WoW Forever options section, outside the game: shown only on Forever, and its Play Style
-rows read and write what RotationImport reports, including which tree is followed and why.
+"""The WoW Forever option boxes and the pages they mount on, outside the game: Play Style at the top
+of DPS Queue > General (Forever only), the Cooldown Manager boxes on General on both clients with
+Track Your Rotation's Buffs beside them on Forever, and the Disruption tab with the Threat Button.
 
 Run: python tools/test_forever_section.py
 """
@@ -17,67 +18,78 @@ CDM_BOX = ("cooldownManagerEnable", "hideCdmHeader", "hideCdmAll", "hideCdmEssen
 HIDDEN_BOX = ("cdmHiddenDesc", "cdmHiddenStatus", "cdmHiddenTrack", "cdmHiddenUndo", "cdmHiddenMode")
 
 
+def rows_of(args):
+    """Keys of an args table, in panel order."""
+    return [k for k, _ in sorted(args.items(), key=lambda kv: kv[1].order)]
+
+
 def rows(group):
     """Child keys of a group, in panel order."""
-    return [k for k, _ in sorted(group.args.items(), key=lambda kv: kv[1].order)]
+    return rows_of(group.args)
 
 
-def check_cdm_mounts(lua, forever_tab):
-    """One builder, two mount points: the WoW Forever tab on Forever, General on Retail."""
+def check_cdm_mounts(lua):
+    """One page for both clients: General's Blizzard UI section."""
     g = lua.globals()
     build_general = lua.eval("function() return libs['JustAC-OptionsGeneral'].CreateTabArgs(addon) end")
 
-    # Forever: Play Style, Cooldown Manager, Track Your Rotation's Buffs, Track Every Hidden Buff.
-    a = forever_tab.args
-    assert rows(forever_tab) == ["info", "playStyleGroup", "cdmGroup", "cdmTrackGroup", "cdmHiddenGroup"], \
-        rows(forever_tab)
-    assert a.info.name == "WoW Forever intro", "the intro no longer repeats the sidebar tooltip"
-    for key in ("cdmGroup", "cdmHiddenGroup"):
+    # Forever: header, Cooldown Manager, Track Your Rotation's Buffs, (highlight, hidden there),
+    # Track Every Hidden Buff, reset.
+    a = build_general().args
+    assert rows_of(a)[:6] == ["version", "versionGap", "queueOffNote", "info", "infoGap", "showMinimap"], rows_of(a)
+    assert (a.blizzardUIHeader.order < a.cdmGroup.order < a.cdmTrackGroup.order
+            < a.disableBlizzardHighlight.order < a.cdmHiddenGroup.order < a.resetHeader.order)
+    assert a.blizzardUIHeader.hidden is None, "Forever: the header has the boxes under it"
+    for key in ("cdmGroup", "cdmHiddenGroup", "cdmTrackGroup"):
         assert a[key].type == "group" and a[key].inline is True, key + " is a real box"
     assert a.cdmGroup.name == "Cooldown Manager" and a.cdmHiddenGroup.name == "CDM Track Hidden"
     assert rows(a.cdmGroup) == list(CDM_BOX), rows(a.cdmGroup)
     assert rows(a.cdmHiddenGroup) == list(HIDDEN_BOX), rows(a.cdmHiddenGroup)
     assert a.cdmGroup.args.cooldownManagerEnable.desc == "Enable Cooldown Manager Forever desc"
-    general = build_general()
-    for key in ("cdmGroup", "cdmHiddenGroup") + CDM_BOX + HIDDEN_BOX:
-        assert general.args[key] is None, "Forever: %s is not on General" % key
-    assert general.args.blizzardUIHeader.hidden is True, "Forever: empty Blizzard UI header hidden"
+    assert a.cdmTrackGroup.hidden() is False, "Forever: buff tracking shown"
+    for key in ("interruptMode", "threatCues", "inputPreference", "gamepadIconStyle", "interruptHeader"):
+        assert a[key] is None, "moved off General: " + key
 
-    # Retail: the highlight, then the same two boxes, on General.
+    # Retail: the same boxes, the highlight between them, no buff tracking.
     g.forever = False
-    general = build_general()
+    b = build_general().args
     g.forever = True
-    b = general.args
-    assert b.blizzardUIHeader.hidden is False, "Retail: Blizzard UI header shown"
-    assert (b.blizzardUIHeader.order < b.disableBlizzardHighlight.order < b.cdmGroup.order
-            < b.cdmHiddenGroup.order < b.resetHeader.order), "Retail: header, highlight, two boxes, reset"
-    for key in ("cdmGroup", "cdmHiddenGroup"):
-        assert b[key].type == "group" and b[key].inline is True, key + " is a real box"
-    assert b.cdmGroup.name == "Cooldown Manager" and b.cdmHiddenGroup.name == "CDM Track Hidden"
+    assert (b.blizzardUIHeader.order < b.cdmGroup.order < b.disableBlizzardHighlight.order
+            < b.cdmHiddenGroup.order < b.resetHeader.order), "Retail: header, Cooldown Manager box, highlight, hidden-buff box, reset"
+    assert b.cdmTrackGroup is None, "Retail: no buff tracking box"
     assert rows(b.cdmGroup) == list(CDM_BOX) and rows(b.cdmHiddenGroup) == list(HIDDEN_BOX)
     assert b.cdmGroup.args.cooldownManagerEnable.desc == "Enable Cooldown Manager desc", "Retail tooltip unchanged"
     assert b.cdmHiddenTitle is None, "the gold text line became the box title"
     # Saved settings stay where they were: the hide toggles still write the profile root.
     b.cdmGroup.args.hideCdmUtility.set(None, True)
     assert lua.eval("addon.db.profile.hideCdmUtility") is True
+    # The General reset is the minimap button only: it no longer touches Disruption settings.
+    lua.execute("addon.db.profile.interruptMode = 'ccPrefer'; addon.db.profile.minimap = {hide = true}")
+    b.resetDefaults.func()
+    assert lua.eval("addon.db.profile.interruptMode") == "ccPrefer", "General reset leaves Disruption alone"
+    assert lua.eval("addon.db.profile.minimap.hide") is False
+    lua.execute("addon.db.profile.interruptMode = nil")
 
 
 def check_threat_button(lua):
-    """The Threat Button sits on General > Disruption after Interrupt Sound, Forever only,
-    greys with the Main Queue, keeps its saved path and is reset by General, not Defensives."""
+    """The Threat Button leads the Disruption tab, Forever only, greys with the Main Queue,
+    keeps its saved path and is reset by Disruption, not Defensives."""
     g = lua.globals()
-    build_general = lua.eval("function() return libs['JustAC-OptionsGeneral'].CreateTabArgs(addon) end")
-    a = build_general().args
+    build = lua.eval("function() return libs['JustAC-OptionsDisruption'].CreateTabArgs(addon) end")
+    tab = build()
+    a = tab.args
+    assert tab.name == "Disruption" and tab.order < 5.5, "a tab before Overrides"
     threat = a.threatCues
-    assert threat is not None and threat.type == "toggle", "Forever: Threat Button on General"
+    assert threat is not None and threat.type == "toggle", "Forever: Threat Button on Disruption"
     assert threat.name == "Threat Cues" and threat.desc == "Threat Cues desc"
     assert threat.hidden is False, "Forever: shown"
-    assert (a.interruptHeader.order < a.interruptAlertSound.order < threat.order
-            < a.showSootheCue.order < a.showImportantCastCue.order < a.inputHeader.order), \
-        "Disruption: after Interrupt Sound, before Show Soothe Cue and the dangerous-cast warning"
+    assert (a.info.order < threat.order < a.interruptMode.order < a.includeFears.order
+            < a.interruptAlertSound.order < a.showSootheCue.order < a.showImportantCastCue.order
+            < a.resetHeader.order), "Threat Button and Interrupt Reminder first, then the interrupt's fine tuning"
     assert threat.width == a.interruptAlertSound.width, "same row width as its Disruption peers"
-    assert a.disruptionInfo.name == "Disruption Forever desc", "Forever: the description names the Threat Button"
-    assert a.info.name == "General Tab Forever desc", "Forever intro: the start-here text that names Play Style"
+    assert a.info.name == "Disruption Forever desc", "Forever: the description names the Threat Button"
+    general = lua.eval("libs['JustAC-OptionsGeneral'].CreateTabArgs(addon)").args
+    assert general.info.name == "General Tab Forever desc\n", "Forever intro: the start-here text that names Play Style"
     # Greys exactly when the dangerous-cast warning does: both draw on the Main Queue only.
     for mode, off in (("queue", False), ("both", False), ("overlay", True), ("disabled", True)):
         lua.execute("addon.db.profile.displayMode = '%s'" % mode)
@@ -90,19 +102,21 @@ def check_threat_button(lua):
     assert lua.eval("addon.db.profile.defensives.threatCues") is False and lua.eval("frameSized") == 1
     # Every tab reset comes from W.resetButton, which asks before it wipes the tab.
     assert a.resetDefaults.confirm is True, "Reset to Defaults asks first"
-    # The General reset turns it back on (it left the Defensive Queue reset).
+    lua.execute("addon.db.profile.interruptMode = 'ccPrefer'")
     a.resetDefaults.func()
-    assert lua.eval("addon.db.profile.defensives.threatCues") is True, "General reset covers the Threat Button"
+    assert lua.eval("addon.db.profile.defensives.threatCues") is True, "Disruption reset covers the Threat Button"
+    assert lua.eval("addon.db.profile.interruptMode") == "kickPrefer", "and the interrupt reminder"
     defensives = (ROOT / "Options" / "Defensives.lua").read_text(encoding="utf-8")
     assert "threatCues" not in defensives, "not on the Defensive Queue tab or in its reset"
 
     # Retail: hidden, plain description.
     g.forever = False
-    b = build_general().args
+    b = build().args
+    general = lua.eval("libs['JustAC-OptionsGeneral'].CreateTabArgs(addon)").args
     g.forever = True
     assert b.threatCues.hidden is True, "Retail: hidden"
-    assert b.disruptionInfo.name == "Disruption desc", "Retail: description unchanged"
-    assert b.info.name == "General Tab desc", "Retail intro: the start-here text"
+    assert b.info.name == "Disruption desc", "Retail: description unchanged"
+    assert general.info.name == "General Tab desc\n", "Retail intro: the start-here text"
     lua.execute("updated, frameSized = 0, 0")  # the reset refreshed the queue; later counts start clean
 
 
@@ -184,22 +198,27 @@ def main():
         addon = {db = {profile = {defensives = {}}}, ForceUpdateAll = function() updated = updated + 1 end,
             UpdateFrameSize = function() frameSized = frameSized + 1 end}
     """)
-    # General.lua loads before Forever.lua (JustAC.toc), as here: it owns the Cooldown Manager boxes.
-    for name in ("Widgets.lua", "General.lua", "Forever.lua"):
+    # JustAC.toc order: General.lua before Forever.lua, which General resolves when it builds.
+    for name in ("Widgets.lua", "General.lua", "Forever.lua", "Disruption.lua"):
         lua.execute((ROOT / "Options" / name).read_text(encoding="utf-8"))
-    tab = lua.eval("libs['JustAC-OptionsForever'].CreateTabArgs(addon)")
     g = lua.globals()
-    check_cdm_mounts(lua, tab)
+    check_cdm_mounts(lua)
     check_threat_button(lua)
     check_queue_off_note(lua)
 
-    assert tab.hidden() is False, "shown on Forever"
+    # Play Style: a box Offensive mounts at the top of DPS Queue > General, hidden off Forever.
+    box = lua.eval("libs['JustAC-OptionsForever'].CreatePlayStyleGroup(addon, 0.5)")
+    assert box.order == 0.5 and box.inline is True and box.name == "Play Style"
+    assert box.hidden() is False, "shown on Forever"
     g.forever = False
-    assert tab.hidden() is True, "hidden on Retail"
+    assert box.hidden() is True, "hidden on Retail"
     g.forever = True
+    offensive = (ROOT / "Options" / "Offensive.lua").read_text(encoding="utf-8")
+    assert "generalTab.args.playStyleGroup = Forever.CreatePlayStyleGroup(addon, 0.5)" in offensive, \
+        "mounted above the list it picks"
 
-    rows = tab.args.playStyleGroup.args
-    style, following = rows.playStyle, rows.following
+    play = box.args
+    style, following = play.playStyle, play.following
     # Off Forever data (nil): nothing to show, nothing written.
     assert following.name() == "" and style.get() == "auto"
     style.set(None, "fury")
@@ -224,14 +243,12 @@ def main():
         lua.execute("status.reason, status.ruledOut, status.bearForm = '%s', %s, %s" % (reason, ruled_out, bear))
         assert following.name() == want, (reason, following.name())
 
-    cdm = tab.args.cdmTrackGroup.args
-    assert cdm.cdmTrackAdd and cdm.cdmTrackRemove and cdm.cdmTrackStatus, "aura tracking lives here now"
-    general = (ROOT / "Options" / "General.lua").read_text(encoding="utf-8")
-    offensive = (ROOT / "Options" / "Offensive.lua").read_text(encoding="utf-8")
-    assert "cdmTrackAdd" not in general and "playStyle" not in offensive, "and nowhere else"
-    print("forever section: shown on Forever only, Play Style reads and writes, following and why, aura tracking moved, "
-          "Cooldown Manager boxes on WoW Forever (Forever) and General (Retail), "
-          "Threat Button on General > Disruption (Forever), queue-off note on General")
+    core = (ROOT / "Options" / "Core.lua").read_text(encoding="utf-8")
+    assert "args.forever" not in core and "args.disruption = Disruption.CreateTabArgs(addon)" in core, \
+        "no WoW Forever tab; a Disruption tab"
+    print("forever boxes: Play Style on DPS Queue (Forever only) reads and writes, following and why; "
+          "Cooldown Manager on General on both clients with buff tracking on Forever; "
+          "Threat Button on the Disruption tab (Forever); queue-off note on General")
 
 
 if __name__ == "__main__":

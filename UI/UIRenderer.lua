@@ -3284,7 +3284,7 @@ function UIRenderer.ApplyInteractionMode(addon, profile)
     local mode = profile.panelInteraction or "unlocked"
     local inCombat = isInCombat or InCombatLockdown()
     local editing = EditingPanel()
-    local tooltipMode = profile.tooltipMode or "always"
+    local tooltipMode = profile.tooltipMode or "outOfCombat"
     local level
     if editing or (mode == "unlocked" and not inCombat) then
         level = "full"

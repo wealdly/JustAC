@@ -1,14 +1,13 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Options/Forever - the WoW Forever tab: Play Style and the Cooldown Manager (the switch
--- and hides, Track Your Rotation's Buffs, Track Every Hidden Buff). The Cooldown Manager and
--- Track Every Hidden Buff boxes come from General.CreateCdmBoxes, which mounts them on General
--- on Retail instead.
--- Other Forever-only settings sit with what they change on the other tabs: the Threat
--- Button on General > Disruption (it draws in that slot), recovery and scrolls on Defensive
--- Queue > Preparation. Retail-only settings are hidden on Forever (Options/Core.lua
--- FOREVER_UNUSED and the ClientOnly rows).
-local Forever = LibStub:NewLibrary("JustAC-OptionsForever", 1)
+-- JustAC: Options/Forever - the WoW Forever-only option boxes, each mounted with what it
+-- changes (there is no WoW Forever tab): Play Style at the top of DPS Queue > General, above the
+-- list it picks (Options/Offensive.lua), and Track Your Rotation's Buffs beside the Cooldown
+-- Manager on General (Options/General.lua). Other Forever-only settings sit the same way: the
+-- Threat Button on Disruption, recovery and scrolls on Defensive Queue > Preparation.
+-- Retail-only settings are hidden on Forever (Options/Core.lua FOREVER_UNUSED and the
+-- ClientOnly rows).
+local Forever = LibStub:NewLibrary("JustAC-OptionsForever", 2)
 if not Forever then return end
 
 local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
@@ -77,128 +76,114 @@ local function CdmTrackStatus()
     return table.concat(lines, "\n")
 end
 
-function Forever.CreateTabArgs(addon)
-    local tab = {
-        type = "group",
-        name = L["WoW Forever"],
-        desc = L["WoW Forever desc"],
-        order = 1.5,
+--- Play Style: which talent tree's priority the DPS Queue follows. Hidden off Forever.
+function Forever.CreatePlayStyleGroup(addon, order)
+    return {
+        type = "group", inline = true, order = order,
         hidden = NotForever,
+        name = L["Play Style"],
         args = {
-            info = {
-                type = "description", order = 1, fontSize = "medium",
-                name = L["WoW Forever intro"],
+            -- Which talent tree's priority to follow. Automatic reads talent points and
+            -- worn gear (RotationImport.PickTree); this is for what those cannot show.
+            -- Stored per class key, so one profile serves several characters.
+            playStyle = {
+                type = "select",
+                name = L["Play Style"], desc = L["Play Style desc"],
+                order = 1, width = "normal",
+                values = function()
+                    local s = playStyles()
+                    local values = { auto = L["Play Style Automatic Plain"] }
+                    for _, c in ipairs(s and s.choices or {}) do values[c.key] = c.name end
+                    if s and s.automatic then values.auto = Format("Play Style Automatic", s.automatic) end
+                    return values
+                end,
+                sorting = function()
+                    local s = playStyles()
+                    local keys = { "auto" }
+                    for _, c in ipairs(s and s.choices or {}) do keys[#keys + 1] = c.key end
+                    return keys
+                end,
+                get = function()
+                    local s = playStyles()
+                    return s and s.chosen or "auto"
+                end,
+                set = function(_, val)
+                    local s = playStyles()
+                    if not (s and s.specKey) then return end
+                    local profile = addon.db.profile
+                    profile.playStyle = profile.playStyle or {}
+                    if val == "auto" then
+                        profile.playStyle[s.specKey] = nil
+                    else
+                        profile.playStyle[s.specKey] = val
+                    end
+                    -- The same refresh a talent change gets: another list, other costs and cues.
+                    local SQ = LibStub("JustAC-SpellQueue", true)
+                    if SQ and SQ.OnSpellsChanged then SQ.OnSpellsChanged() end
+                    addon:ForceUpdateAll()
+                end,
+                disabled = function() return fullyDisabled(addon) end,
             },
-            playStyleGroup = {
-                type = "group", inline = true, order = 2,
-                name = L["Play Style"],
-                args = {
-                    -- Which talent tree's priority to follow. Automatic reads talent points and
-                    -- worn gear (RotationImport.PickTree); this is for what those cannot show.
-                    -- Stored per class key, so one profile serves several characters.
-                    playStyle = {
-                        type = "select",
-                        name = L["Play Style"], desc = L["Play Style desc"],
-                        order = 1, width = "normal",
-                        values = function()
-                            local s = playStyles()
-                            local values = { auto = L["Play Style Automatic Plain"] }
-                            for _, c in ipairs(s and s.choices or {}) do values[c.key] = c.name end
-                            if s and s.automatic then values.auto = Format("Play Style Automatic", s.automatic) end
-                            return values
-                        end,
-                        sorting = function()
-                            local s = playStyles()
-                            local order = { "auto" }
-                            for _, c in ipairs(s and s.choices or {}) do order[#order + 1] = c.key end
-                            return order
-                        end,
-                        get = function()
-                            local s = playStyles()
-                            return s and s.chosen or "auto"
-                        end,
-                        set = function(_, val)
-                            local s = playStyles()
-                            if not (s and s.specKey) then return end
-                            local profile = addon.db.profile
-                            profile.playStyle = profile.playStyle or {}
-                            if val == "auto" then
-                                profile.playStyle[s.specKey] = nil
-                            else
-                                profile.playStyle[s.specKey] = val
-                            end
-                            -- The same refresh a talent change gets: another list, other costs and cues.
-                            local SQ = LibStub("JustAC-SpellQueue", true)
-                            if SQ and SQ.OnSpellsChanged then SQ.OnSpellsChanged() end
-                            addon:ForceUpdateAll()
-                        end,
-                        disabled = function() return fullyDisabled(addon) end,
-                    },
-                    following = {
-                        type = "description", order = 2, fontSize = "medium",
-                        name = Following,
-                    },
-                },
-            },
-            -- Add the rotation's buffs and DoTs to the player's Cooldown Manager, as a guest in
-            -- their layout (CdmAdvisor has the rules). Raw entries: their callbacks close over
-            -- `addon`.
-            cdmTrackGroup = {
-                type = "group", inline = true, order = 4,
-                name = L["Track Rotation Auras"],
-                args = {
-                    cdmTrackDesc = {
-                        type = "description", order = 1, fontSize = "small",
-                        name = L["Track Rotation Auras desc"],
-                    },
-                    cdmTrackStatus = {
-                        type = "description", order = 2,
-                        name = CdmTrackStatus,
-                    },
-                    cdmTrackAdd = {
-                        type = "execute", order = 3, width = "normal",
-                        name = L["CDM track"],
-                        func = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            local n, why = CA.Add()
-                            if n > 0 then CA.OfferReload(L["CDM reload text"]:format(n))
-                            elseif why then addon:Print(why) end
-                            W.NotifyChange()
-                        end,
-                        disabled = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            if not CA then return true end
-                            local state, can = CA.Status()
-                            return (state ~= "ok" and state ~= "nolayout") or #can == 0
-                        end,
-                    },
-                    cdmTrackRemove = {
-                        type = "execute", order = 4, width = "normal",
-                        name = L["CDM remove"], desc = L["CDM remove desc"],
-                        func = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            local n, why = CA.RemoveAdded()
-                            if n > 0 then CA.OfferReload(L["CDM removed"]:format(n))
-                            elseif why then addon:Print(why) end
-                            W.NotifyChange()
-                        end,
-                        disabled = function()
-                            local CA = LibStub("JustAC-CdmAdvisor", true)
-                            if not CA then return true end
-                            local state, _, _, added = CA.Status()
-                            return state ~= "ok" or added == 0
-                        end,
-                    },
-                },
+            following = {
+                type = "description", order = 2, fontSize = "medium",
+                name = Following,
             },
         },
     }
-    -- Cooldown Manager box above the rotation tool, Track Every Hidden Buff after it. The
-    -- tab is hidden off Forever, where General mounts the same boxes.
-    local General = LibStub("JustAC-OptionsGeneral", true)
-    if General and General.CreateCdmBoxes then
-        tab.args.cdmGroup, tab.args.cdmHiddenGroup =
-            General.CreateCdmBoxes(addon, 3, 5, L["Enable Cooldown Manager Forever desc"])
-    end
-    return tab
+end
+
+--- Track Your Rotation's Buffs, mounted beside the Cooldown Manager box. Hidden off Forever.
+function Forever.CreateTrackGroup(addon, order)
+    -- Add the rotation's buffs and DoTs to the player's Cooldown Manager, as a guest in
+    -- their layout (CdmAdvisor has the rules). Raw entries: their callbacks close over
+    -- `addon`.
+    return {
+        type = "group", inline = true, order = order,
+        hidden = NotForever,
+        name = L["Track Rotation Auras"],
+        args = {
+            cdmTrackDesc = {
+                type = "description", order = 1, fontSize = "small",
+                name = L["Track Rotation Auras desc"],
+            },
+            cdmTrackStatus = {
+                type = "description", order = 2,
+                name = CdmTrackStatus,
+            },
+            cdmTrackAdd = {
+                type = "execute", order = 3, width = "normal",
+                name = L["CDM track"],
+                func = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    local n, why = CA.Add()
+                    if n > 0 then CA.OfferReload(L["CDM reload text"]:format(n))
+                    elseif why then addon:Print(why) end
+                    W.NotifyChange()
+                end,
+                disabled = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    if not CA then return true end
+                    local state, can = CA.Status()
+                    return (state ~= "ok" and state ~= "nolayout") or #can == 0
+                end,
+            },
+            cdmTrackRemove = {
+                type = "execute", order = 4, width = "normal",
+                name = L["CDM remove"], desc = L["CDM remove desc"],
+                func = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    local n, why = CA.RemoveAdded()
+                    if n > 0 then CA.OfferReload(L["CDM removed"]:format(n))
+                    elseif why then addon:Print(why) end
+                    W.NotifyChange()
+                end,
+                disabled = function()
+                    local CA = LibStub("JustAC-CdmAdvisor", true)
+                    if not CA then return true end
+                    local state, _, _, added = CA.Status()
+                    return state ~= "ok" or added == 0
+                end,
+            },
+        },
+    }
 end

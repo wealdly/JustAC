@@ -8,6 +8,8 @@ Loads the real UI/UIHealthBar.lua and UI/UINameplateOverlay.lua against stub fra
 - a pet bar with no pet behind it stays hidden through a defensive-count resize, hides for a
   pet unit that lingers while mounted, and returns without a pet event;
 - the overlay's bars come back when the defensive queue empties and refills to the same count;
+- one suggestion pads the overlay's defensive row with empty slots up to Max Icons, and the bars
+  keep the full row's width, as on the Main Queue;
 - reversed anchor with defensives off still moves the elite badge and raid marker;
 - the nameplate CVars the overlay forces are restored to the player's values after a reload.
 
@@ -28,7 +30,7 @@ wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 local FIELDS = { UnitFrame=true, HealthBarsContainer=true, AurasFrame=true,
     CrowdControlListFrame=true, LossOfControlFrame=true, BuffListFrame=true,
     ClassificationFrame=true, RaidTargetFrame=true, FlashFrame=true, NormalTexture=true,
-    Health=true }
+    Health=true, PlayerLevelDiffFrame=true }
 local Methods = {}
 local WidgetMT = {}
 function NewWidget(kind, parent)
@@ -56,6 +58,8 @@ function Methods:GetWidth() return 100 end
 function Methods:GetHeight() return 6 end
 function Methods:GetScale() return self._scale end
 function Methods:SetScale(s) self._scale = s end
+function Methods:SetSize(w, h) self._w, self._h = w, h end
+function Methods:SetAlpha(a) self._alpha = a end
 function Methods:GetEffectiveScale() return 1 end
 function Methods:ClearAllPoints() self._points = {} end
 function Methods:SetPoint(...) self._points[#self._points + 1] = { ... } end
@@ -308,6 +312,32 @@ def test_overlay_bars_return():
     print("Overlay: bars return when the defensive queue refills to the same count")
 
 
+def test_overlay_empty_slots():
+    lua = runtime()
+    lua.execute(OVERLAY_SETUP + """
+        local addon = NewAddon({ displayMode = "overlay", nameplateOverlay = { showDefensives = true,
+            showHealthBar = true, maxDefensiveIcons = 3, maxIcons = 3, expansion = "out" } }, {})
+        local before = #frames
+        O.Create(addon)
+        local bar = OverlayHealthBar(before)
+        local R = LibStub("JustAC-UIRenderer")
+        local kept = {}
+        R.HideDefensiveIcon = function(icon, keepSlot) kept[#kept + 1] = keepSlot and true or false end
+        O.RenderDefensives(addon, { { spellID = 1 }, { spellID = 2 }, { spellID = 3 } })
+        local full = bar._w
+        assert(full and full > 0, "a full row sizes the bar")
+        O.HideDefensiveIcons(addon)
+        kept = {}
+        O.RenderDefensives(addon, { { spellID = 1 } })
+        assert(bar:IsShown() and bar._w == full, "one suggestion keeps the full row's width: " .. tostring(bar._w))
+        assert(#kept == 2 and kept[1] and kept[2], "the two empty slots stay as placeholders")
+        kept = {}
+        O.RenderDefensives(addon, {})
+        assert(#kept == 3 and not kept[1] and not kept[2] and not kept[3], "nothing suggested: no placeholders")
+    """)
+    print("Overlay: empty defensive slots pad the row and the bars keep its width")
+
+
 def test_reversed_badge():
     lua = runtime()
     lua.execute(OVERLAY_SETUP + """
@@ -334,6 +364,67 @@ def test_reversed_badge():
         assert(#uf.AurasFrame.CrowdControlListFrame._points == 1, "default anchor displaces the CC list")
     """)
     print("Overlay: reversed anchor without defensives still clears the badge and raid marker")
+
+
+def test_level_badge():
+    """The level badge sits beside the health bar where a row of ours starts (right on WoW
+    Forever). On the plate carrying the queue it moves onto the name line at the bar's right
+    end, and teardown puts back each client's own XML anchors."""
+    for forever in (True, False):
+        lua = runtime()
+        lua.execute(OVERLAY_SETUP + """
+            local forever = %s
+            LibStub("JustAC-BlizzardAPI").IsForever = function() return forever end
+            local uf = nameplate.UnitFrame
+            local container = uf.HealthBarsContainer
+            uf.PlayerLevelDiffFrame = NewWidget("Frame", uf)
+            local badge = uf.PlayerLevelDiffFrame
+            local addon = NewAddon({ displayMode = "overlay", nameplateOverlay = { maxIcons = 3 } }, {})
+            O.Create(addon)
+            local p = badge._points
+            assert(#p == 1 and p[1][1] == "BOTTOMRIGHT" and p[1][2] == container and p[1][3] == "TOPRIGHT",
+                "the badge moves onto the name line at the bar's right end")
+            -- Blizzard reserves room beside the bar only for a LEFT or RIGHT relative point.
+            assert(p[1][3] ~= "LEFT" and p[1][3] ~= "RIGHT")
+            O.Destroy(addon)
+            p = badge._points
+            if forever then
+                local bar = container.healthBar
+                assert(#p == 2 and p[1][1] == "TOPLEFT" and p[1][2] == bar and p[1][3] == "TOPRIGHT"
+                    and p[1][4] == 5 and p[1][5] == 3, "Forever: restored right of the bar")
+                assert(p[2][1] == "BOTTOMLEFT" and p[2][3] == "BOTTOMRIGHT" and p[2][4] == 5 and p[2][5] == -2)
+            else
+                assert(#p == 1 and p[1][1] == "RIGHT" and p[1][2] == container and p[1][3] == "LEFT",
+                    "Retail: restored left of the bars")
+            end
+            -- Blizzard's UpdateControlAnchors: the CC lists sit 5px past the badge while it
+            -- shows, else past the container (not its healthBar, inset on the Classic style).
+            local cc = uf.AurasFrame.CrowdControlListFrame._points
+            assert(#cc == 1 and cc[1][2] == badge and cc[1][3] == "RIGHT" and cc[1][4] == 5,
+                "CC list restored beside the shown badge")
+            local marker = uf.RaidTargetFrame._points
+            assert(marker[1][1] == "RIGHT" and marker[1][2] == container and marker[1][3] == "LEFT",
+                "raid marker restored against the container")
+            badge:Hide()
+            O.Create(addon)
+            O.Destroy(addon)
+            cc = uf.AurasFrame.CrowdControlListFrame._points
+            assert(cc[1][2] == container and cc[1][3] == "RIGHT" and cc[1][4] == 5,
+                "CC list restored beside the container with no badge")
+            -- Nothing of ours on the right: Blizzard's CC lists hang off the badge, so moving
+            -- the badge must not carry them up with it.
+            badge:Show()
+            addon.db.profile.nameplateOverlay.reverseAnchor = true
+            addon.db.profile.nameplateOverlay.showDefensives = false
+            O.Create(addon)
+            cc = uf.AurasFrame.CrowdControlListFrame._points
+            assert(#cc == 1 and cc[1][2] == container and cc[1][3] == "RIGHT",
+                "unrecorded CC list stays beside the bar while the badge is moved")
+            O.Destroy(addon)
+            cc = uf.AurasFrame.CrowdControlListFrame._points
+            assert(cc[1][2] == badge, "and goes back beside the badge")
+        """ % ("true" if forever else "false"))
+    print("Overlay: the level badge moves onto the name line and is restored per client")
 
 
 def test_cvar_restore():
@@ -469,7 +560,9 @@ def main():
     test_secondary_segments()
     test_pet_bar()
     test_overlay_bars_return()
+    test_overlay_empty_slots()
     test_reversed_badge()
+    test_level_badge()
     test_cvar_restore()
     return 0
 

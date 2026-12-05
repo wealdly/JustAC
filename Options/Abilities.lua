@@ -899,7 +899,7 @@ function Abilities.UpdateAbilitiesOptions(addon)
         type = "execute",
         name = L["Select Spell..."],
         order = 2,
-        width = "normal",
+        width = "double",
         func = function()
             local LiveSearchPopup = LibStub("JustAC-LiveSearchPopup", true)
             if not LiveSearchPopup then return end

@@ -4,7 +4,8 @@
 # dropdowns whose answers differ only at the end get a double-width row; Who Leads stays
 # at the default width on purpose. Dock to Target Frame's free answer is the short "Off"
 # (its tooltip already says the queue is dragged), and no translation keeps the old
-# longer meaning. Whether a label still fits at that width is the in-game half.
+# longer meaning. Every half-width checkbox fits its label in every shipped language (an
+# estimate from in-game cut-offs; the exact pixel fit is still the in-game half).
 #
 # Reads each control's own fields from the real option files (direct children only, so
 # a nested table's width is never mistaken for the control's), and loads the locale
@@ -85,9 +86,58 @@ def check_attach_screen():
     print("attach screen: short English answer, no stale translations passed")
 
 
+# A half-width ("normal") checkbox cuts its label past about 20 Latin characters ("Show Advanced
+# Settings", 22, was cut in game; "Show Minimap Button", 19, fits). Hangul and CJK glyphs are
+# about twice as wide.
+NORMAL_LABEL_FIT = 20
+# A half-width button shows about 20 Latin characters before it cuts its label ("Remove What
+# JustAC Added" showed as "Remove What JustAC..." in game).
+NORMAL_BUTTON_FIT = 20
+
+
+def label_width(text):
+    return sum(2 if ord(ch) >= 0x1100 else 1 for ch in text)
+
+
+def check_checkbox_labels():
+    """Every half-width checkbox or button fits its label in every shipped language; a longer
+    one is double width. Walks the real option tree on both clients (tools/gen_options_map.py)
+    and measures each label's translations through its enUS text."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import gen_options_map as g
+    locales = {name: load_locale(name) for name in ("enUS",) + TRANSLATIONS}
+    keys_for = {}
+    for key, value in locales["enUS"].items():
+        keys_for.setdefault(value, []).append(key)
+    bad = set()
+    for forever in (False, True):
+        lua = g.load_tree(forever)
+        lua_type = lua.eval("type")
+
+        def walk(node, path):
+            if node.type == "group" and node.args is not None:
+                for k, v in node.args.items():
+                    if lua_type(v) == "table":
+                        walk(v, path + "." + str(k))
+                return
+            fit = {"toggle": NORMAL_LABEL_FIT, "execute": NORMAL_BUTTON_FIT}.get(node.type)
+            if fit is None or node.width not in (None, "normal"):
+                return
+            name = g.clean(g.resolve(lua, node, "name"))
+            texts = [name] + [locales[loc][k] or "" for k in keys_for.get(name, ()) for loc in locales]
+            widest = max(texts, key=label_width)
+            if label_width(widest) > fit:
+                bad.add("%s: %r" % (path.lstrip("."), widest))
+
+        walk(lua.globals().Tree, "")
+    assert not bad, "half-width checkboxes or buttons that cut their label:\n  " + "\n  ".join(sorted(bad))
+    print("checkbox and button labels: every half-width label fits in every language")
+
+
 def main():
     check_widths()
     check_attach_screen()
+    check_checkbox_labels()
     return 0
 
 

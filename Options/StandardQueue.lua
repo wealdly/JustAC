@@ -311,7 +311,7 @@ function StandardQueue.CreateTabArgs(addon)
                     -- tooltipMode once at load by MigrateLegacySettings.
                     tooltipMode = W.select(addon, "tooltipMode", {
                         name = L["Tooltips"], desc = L["Tooltips desc"],
-                        order = 22, width = "normal", default = "always",
+                        order = 22, width = "normal", default = "outOfCombat",
                         values = {
                             never       = L["Never"],
                             outOfCombat = L["Out of Combat Only"],
@@ -325,7 +325,7 @@ function StandardQueue.CreateTabArgs(addon)
                     -- load by MigrateLegacySettings.
                     panelInteraction = W.select(addon, "panelInteraction", {
                         name = L["Panel Interaction"], desc = L["Panel Interaction desc"],
-                        order = 23, width = "normal", default = "unlocked",
+                        order = 20.5, width = "normal", default = "unlocked",
                         values = {
                             unlocked     = L["Unlocked"],
                             locked       = L["Locked"],
@@ -350,7 +350,7 @@ function StandardQueue.CreateTabArgs(addon)
                             return string.format(L["Reset Bar Reminders"], count)
                         end,
                         desc = L["Reset Bar Reminders desc"],
-                        order = 24, width = "normal",
+                        order = 24, width = "double",
                         disabled = function()
                             local SQ = LibStub("JustAC-SpellQueue", true)
                             return not (SQ and SQ.CountMissingBarIgnored) or SQ.CountMissingBarIgnored(addon.db.profile) == 0
@@ -397,13 +397,13 @@ function StandardQueue.CreateTabArgs(addon)
                 args = {
                     showHealthBar = W.toggle(addon, "defensives.showHealthBar", {
                         name = L["Show Player Health Bar"], desc = L["Show Player Health Bar desc"],
-                        order = 11, width = "normal",
+                        order = 11, width = "double",
                         onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
                         disabled = defensiveDisabled,
                     }),
                     showPetHealthBar = W.toggle(addon, "defensives.showPetHealthBar", {
                         name = L["Show Pet Health Bar"], desc = L["Show Pet Health Bar desc"],
-                        order = 12, width = "normal",
+                        order = 12, width = "double",
                         onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
                         disabled = defensiveDisabled,
                         hidden = W.petClassHidden,
@@ -417,13 +417,13 @@ function StandardQueue.CreateTabArgs(addon)
                             end
                             return L["Show Target Health Bar desc"]
                         end,
-                        order = 13, width = "normal",
+                        order = 13, width = "double",
                         onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
                         disabled = targetBarDisabled,
                     }),
                     showPowerBar = W.toggle(addon, "defensives.showPowerBar", {
                         name = L["Show Resource Bar"], desc = L["Show Resource Bar desc"],
-                        order = 14, width = "normal", default = false,
+                        order = 14, width = "double", default = false,
                         onSet = function() addon:UpdateFrameSize(); addon:ForceUpdateAll() end,
                         disabled = defensiveDisabled,
                     }),
@@ -524,7 +524,7 @@ function StandardQueue.CreateTabArgs(addon)
                     resetDefensivePosition = {
                         type = "execute",
                         name = L["Reset Defensive Frame Position"],
-                        order = 23,
+                        order = 23, width = "double",
                         func = function()
                             local UIFrameFactory = LibStub("JustAC-UIFrameFactory", true)
                             if addon.defensiveFrame then

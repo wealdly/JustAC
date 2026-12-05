@@ -457,7 +457,7 @@ function Defensives.CreateTabArgs(addon)
                     showMaintenanceSlot = W.toggle(addon, "showMaintenanceSlot", {
                         name = L["Maintenance Slot"],
                         desc = L["Maintenance Slot desc"],
-                        order = 2, width = "normal", default = true,
+                        order = 2, width = "double", default = true,
                         -- Rebuild, not just refresh: the interrupt icon's cast-aura
                         -- clearance reserves this slot's row at CREATION time, so a
                         -- plain refresh left the aura overlapping (or floating a dead

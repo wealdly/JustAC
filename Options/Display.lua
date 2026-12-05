@@ -2,7 +2,8 @@
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Options/Display - the one tab for everything visual: the two surface
 -- panels (Standard Queue / Nameplate Overlay) plus the Shared Behavior panel that both
--- follow (glow policy, icon behavior toggles, ability markers, icon labels).
+-- follow (glow policy, icon behavior toggles, ability markers, icon labels and which keybind
+-- type the hotkey label names).
 local Display = LibStub:NewLibrary("JustAC-OptionsDisplay", 1)
 if not Display then return end
 
@@ -10,6 +11,13 @@ local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
 local W = LibStub("JustAC-OptionsWidgets")
 
 local fullyDisabled = W.fullyDisabled
+
+local function clearScannerCaches()
+    local ActionBarScanner = LibStub("JustAC-ActionBarScanner", true)
+    if ActionBarScanner and ActionBarScanner.ClearAllCaches then
+        ActionBarScanner.ClearAllCaches()
+    end
+end
 
 -- ── Shared panel: cross-surface display behavior + icon labels ───────────────
 local function BuildSharedPanel(addon)
@@ -38,15 +46,15 @@ local function BuildSharedPanel(addon)
             }),
             showFlash = W.toggle(addon, "showFlash", {
                 name = L["Show Key Press Flash"], desc = L["Show Key Press Flash desc"],
-                order = 12, width = "normal", default = true, disabled = fullyDisabled,
+                order = 12, width = "double", default = true, disabled = fullyDisabled,
             }),
             greyOutWhileCasting = W.toggle(addon, "greyOutWhileCasting", {
                 name = L["Casting Feedback"], desc = L["Casting Feedback desc"],
-                order = 13, width = "normal", default = true, disabled = fullyDisabled,
+                order = 13, width = "double", default = true, disabled = fullyDisabled,
             }),
             showUsabilityTint = W.toggle(addon, "showUsabilityTint", {
                 name = L["Show Usability Tint"], desc = L["Show Usability Tint desc"],
-                order = 15, width = "normal", default = true, disabled = fullyDisabled,
+                order = 15, width = "double", default = true, disabled = fullyDisabled,
             }),
             -- ABILITY MARKERS - shared: both cues render on the DPS and defensive queues.
             markMoveCastable = {
@@ -73,7 +81,31 @@ local function BuildSharedPanel(addon)
                 disabled = fullyDisabled,
             }),
             -- Icon Labels (shared show/scale/color/anchor + nameplate font scales)
-            -- injected below by Labels.AddLabelArgs at orders 30+.
+            -- injected below by Labels.AddLabelArgs at orders 30+. Which keybind the hotkey
+            -- label names (keyboard or gamepad, and the gamepad glyphs) leads that section.
+            inputPreference = W.select(addon, "inputPreference", {
+                name = L["Input Preference"], desc = L["Input Preference desc"],
+                order = 30.5, width = "normal", default = "auto",
+                values = { auto = L["Auto-Detect"], keyboard = L["Keyboard"], gamepad = L["Gamepad"] },
+                sorting = { "auto", "keyboard", "gamepad" },
+                onSet = function()
+                    clearScannerCaches()
+                    local UIRenderer = LibStub("JustAC-UIRenderer", true)
+                    if UIRenderer and UIRenderer.InvalidateHotkeyCache then
+                        UIRenderer.InvalidateHotkeyCache()
+                    end
+                end,
+                disabled = fullyDisabled,
+            }),
+            gamepadIconStyle = W.select(addon, "gamepadIconStyle", {
+                name = L["Gamepad Icon Style"], desc = L["Gamepad Icon Style desc"],
+                order = 30.6, width = "normal", default = "xbox",
+                values = { generic = L["Generic"], xbox = L["Xbox"], playstation = L["PlayStation"] },
+                onSet = function() clearScannerCaches() end,
+                -- Applies to both queue and overlay hotkeys; irrelevant on keyboard-only.
+                hidden = function() return addon.db.profile.inputPreference == "keyboard" end,
+                disabled = fullyDisabled,
+            }),
         },
     }
 
@@ -91,6 +123,11 @@ local function BuildSharedPanel(addon)
             p.showUsabilityTint    = D.showUsabilityTint
             p.showMoveCastDot      = nil  -- back to the automatic default
             p.showOffGcdDot        = D.showOffGcdDot
+            p.inputPreference      = "auto"
+            p.gamepadIconStyle     = "xbox"
+            clearScannerCaches()
+            local UIRenderer = LibStub("JustAC-UIRenderer", true)
+            if UIRenderer and UIRenderer.InvalidateHotkeyCache then UIRenderer.InvalidateHotkeyCache() end
             if Labels and Labels.ResetToDefaults then Labels.ResetToDefaults(addon) end
             addon:ForceUpdateAll()
             W.NotifyChange()

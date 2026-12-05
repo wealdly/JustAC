@@ -110,7 +110,7 @@ function Overlay.CreateTabArgs(addon)
                     }),
                     iconSize = W.range(addon, "nameplateOverlay.iconSize", {
                         name = L["Icon Size"], desc = L["Icon Size desc"],
-                        order = 13, width = "normal", min = 16, max = 48, step = 2, default = 32,
+                        order = 10.5, width = "normal", min = 16, max = 48, step = 2, default = 32,
                         onSet = function() rebuildNPO(addon); addon:ForceUpdateAll() end,
                         disabled = overlayDisabled,
                     }),
@@ -217,13 +217,13 @@ function Overlay.CreateTabArgs(addon)
                     }),
                     showHealthBar = W.toggle(addon, "nameplateOverlay.showHealthBar", {
                         name = L["Show Health Bars"], desc = L["Nameplate Show Health Bars desc"],
-                        order = 5, width = "normal",
+                        order = 2.2, width = "double",
                         onSet = function() rebuildNPO(addon); addon:ForceUpdateAll() end,
                         disabled = defDisabled,
                     }),
                     showPetHealthBar = W.toggle(addon, "nameplateOverlay.showPetHealthBar", {
                         name = L["Show Pet Health Bar"], desc = L["Show Pet Health Bar desc"],
-                        order = 6, width = "normal",
+                        order = 2.4, width = "double",
                         onSet = function() rebuildNPO(addon); addon:ForceUpdateAll() end,
                         -- Only built inside the health-bar cluster, so it needs that enabled.
                         disabled = function()
@@ -233,7 +233,7 @@ function Overlay.CreateTabArgs(addon)
                     }),
                     showPowerBar = W.toggle(addon, "nameplateOverlay.showPowerBar", {
                         name = L["Show Resource Bar"], desc = L["Nameplate Show Resource Bar desc"],
-                        order = 7, width = "normal", default = false,
+                        order = 7, width = "double", default = false,
                         onSet = function() rebuildNPO(addon); addon:ForceUpdateAll() end,
                         -- Anchors to the health bars, so it needs them enabled too.
                         disabled = function()

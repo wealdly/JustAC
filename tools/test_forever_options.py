@@ -192,7 +192,7 @@ addon = { db = { profile = {}, char = {} }, Print = function(_, text) message = 
 """)
     lua.execute((SRC.parent / "General.lua").read_text(encoding="utf-8"))
     # No SpellDB here, so this is Retail: the switch and hides sit in General's Cooldown
-    # Manager box (on Forever the same box mounts on the WoW Forever tab).
+    # Manager box (the same box on both clients).
     general = lua.eval(
         'LibStub("JustAC-OptionsGeneral").CreateTabArgs(addon).args'
     )
@@ -201,10 +201,10 @@ addon = { db = { profile = {}, char = {} }, Print = function(_, text) message = 
         bad_paths = ["General: the switch and hides moved into the Cooldown Manager box"]
     else:
         bad_paths = []
-    # The aura-tracking buttons live in the WoW Forever section (Options/Forever.lua).
+    # The aura-tracking buttons: a WoW Forever box General mounts beside it (Options/Forever.lua).
     lua.execute((SRC.parent / "Forever.lua").read_text(encoding="utf-8"))
     buttons = lua.eval(
-        'LibStub("JustAC-OptionsForever").CreateTabArgs(addon).args.cdmTrackGroup.args'
+        'LibStub("JustAC-OptionsForever").CreateTrackGroup(addon, 19.52).args'
     )
     cases = [
         ("ok", 1, 1, False, False),

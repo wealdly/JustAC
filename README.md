@@ -94,7 +94,7 @@ WoW Forever has no Assisted Combat, so JustAC builds the queue itself. The order
 
 What is different on WoW Forever:
 
-- **Play Style** (WoW Forever tab): which talent tree the queue follows. Automatic follows your talent points, skips a tree whose attacks need gear you are not wearing (Protection without a shield, for example), and druids follow their caster or bear priority by form. On Automatic you keep one list for the class; each tree you choose keeps its own, starting from a copy of your current one.
+- **Play Style** (top of DPS Queue > General): which talent tree the queue follows. Automatic follows your talent points, skips a tree whose attacks need gear you are not wearing (Protection without a shield, for example), and druids follow their caster or bear priority by form. On Automatic you keep one list for the class; each tree you choose keeps its own, starting from a copy of your current one.
 - **The built-in priority** plans your pull, saves long cooldowns for elites, bosses and packs, and picks between your wand and your spells by learning from the game's damage meter what each really deals. Your own list leads the queue when it is in use, but does none of that.
 - **Spell ranks:** the queue shows the rank on your bars, with its keybind.
 - **WAIT** leads when every ability is unavailable (with Order set to Adapt to the fight), with the waiting abilities behind it.
@@ -105,8 +105,8 @@ What is different on WoW Forever:
 - **Swing timers:** Heroic Strike, Cleave, Raptor Strike and Maul show a bar filling to the swing they wait for; Attack, Auto Shot and wands show their swing timer.
 - **Rear attacks** such as Backstab and Shred are left out while you are not in stealth and the enemy is targeting you or has not picked a target yet; they return once it turns to a tank or pet.
 - **Resource presses** such as Life Tap, Evocation and Innervate come forward when you cannot afford your spells.
-- **Threat Button** (WoW Forever, on by default, General, Disruption): in a group or with your pet out, a magenta button for a threat drop when you are about to pull aggro, or a taunt when you are tanking and losing it.
-- **Cooldown Manager** (WoW Forever tab): turn it on, then **Track Your Rotation's Buffs** adds the buffs and damage over time your rotation uses, which makes their timing exact. JustAC offers this once on its own, only for buffs it uses, and can keep the Cooldown Manager's panels hidden so nothing new appears on your screen.
+- **Threat Button** (WoW Forever, on by default, Disruption tab): in a group or with your pet out, a magenta button for a threat drop when you are about to pull aggro, or a taunt when you are tanking and losing it.
+- **Cooldown Manager** (General): turn it on, then **Track Your Rotation's Buffs** adds the buffs and damage over time your rotation uses, which makes their timing exact. JustAC offers this once on its own, only for buffs it uses, and can keep the Cooldown Manager's panels hidden so nothing new appears on your screen.
 - Settings that only apply to Retail are hidden.
 
 ## Glow colors
@@ -131,13 +131,15 @@ The game's own proc and Assisted Combat glows are unchanged. JustAC adds its own
 
 | Tab | What it holds |
 |---|---|
-| **General** | Disruption slot and input; on Retail also Blizzard UI integration (action-bar highlight, Cooldown Manager) |
-| **WoW Forever** | WoW Forever only: Play Style, the Cooldown Manager and its buff tracking |
-| **Display** | Main Queue, Nameplate Queue, and Shared Behavior (highlights, markers, icon labels) |
-| **DPS Queue** | Priority lists, ordering and queue content, plus Burst and Gap-Closers tabs |
+| **General** | Minimap button, Show Advanced Settings, and Blizzard UI integration: the Cooldown Manager (with buff tracking on WoW Forever) and, on Retail, the action-bar highlight |
+| **Display** | Main Queue, Nameplate Queue, and Shared Behavior (highlights, markers, icon labels, keyboard or gamepad keybinds) |
+| **DPS Queue** | Play Style (WoW Forever), priority lists, ordering and queue content, plus Burst and Gap-Closers tabs |
 | **Defensive Queue** | Defensive lists, Help Your Group, the Sustain slot, and Preparation |
+| **Disruption** | The Disruption slot: interrupts, crowd control, enrage cleanses, the dangerous-cast warning and, on WoW Forever, the Threat Button |
 | **Overrides** | Everything set on one spell or item, and Situational Sets |
 | **Profiles** | Profiles, with automatic switching per spec on Retail |
+
+Each page shows the essentials. Tick **Show Advanced Settings** on General to see every setting, including fine tuning (Shared Behavior and Burst appear only then). It is saved for your whole account, and settings you changed keep working either way.
 
 Translated into German, French, Italian, Russian, Spanish (Spain and Mexico), Portuguese (Brazil), Korean, and Simplified and Traditional Chinese.
 

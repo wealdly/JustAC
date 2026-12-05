@@ -493,17 +493,45 @@ local function AuraListScaleForQueue(af, targetPx)
     return (targetPx / (BLIZZARD_AURA_HEIGHT * auraItemScale)) * AuraFrameScaleRatio(af)
 end
 
--- Blizzard's default CC anchor from Blizzard_NamePlates.xml:
---   <Anchor point="LEFT" relativeKey="$parent.$parent.HealthBarsContainer.healthBar" relativePoint="RIGHT" x="5"/>
+-- Blizzard's CC and loss-of-control anchors, from NamePlateUnitFrameMixin:UpdateControlAnchors
+-- (the same on both clients): 5px right of the level badge while it shows, else 5px right of
+-- HealthBarsContainer. The container, not its healthBar: on the Classic plate style the bar
+-- stops ~21px short of the container's right end. The extra room Blizzard adds is nonzero
+-- only for a badge anchored by a RIGHT relative point, which neither client's badge is.
 -- We hardcode the restore instead of saving/restoring dynamically, because
 -- GetNumPoints() / GetPoint() return secret values on restricted nameplate
 -- frames in combat (causes "Can't measure restricted regions" taint errors).
-local function RestoreBlizzardCCAnchor(frame, healthBar)
-    if not frame or not healthBar then return end
+local function RestoreBlizzardCCAnchor(frame, container, badge)
+    if not frame or not container then return end
     pcall(function()
         frame:ClearAllPoints()
-        frame:SetPoint("LEFT", healthBar, "RIGHT", 5, 0)
+        local shown = badge and badge:IsShown()
+        if not BlizzardAPI.IsSecretValue(shown) and shown == true then
+            frame:SetPoint("LEFT", badge, "RIGHT", 5, 0)
+        else
+            frame:SetPoint("LEFT", container, "RIGHT", 5, 0)
+        end
         frame:SetScale(1)
+    end)
+end
+
+-- The level badge's XML anchors, hardcoded for the same reason as the CC anchor above.
+-- WoW Forever (Camelot/Blizzard_NamePlateLevelFrame.xml): just right of the health bar.
+--   <Anchor point="TOPLEFT"    relativeKey="$parent.HealthBarsContainer.healthBar" relativePoint="TOPRIGHT"    x="5" y="3"/>
+--   <Anchor point="BOTTOMLEFT" relativeKey="$parent.HealthBarsContainer.healthBar" relativePoint="BOTTOMRIGHT" x="5" y="-2"/>
+-- Retail (Blizzard_NamePlateLevelFrame.xml): just left of the health bars.
+--   <Anchor point="RIGHT" relativeKey="$parent.HealthBarsContainer" relativePoint="LEFT"/>
+local function RestoreLevelBadge(badge, container)
+    if not badge or not container then return end
+    pcall(function()
+        badge:ClearAllPoints()
+        if BlizzardAPI.IsForever() then
+            local bar = container.healthBar or container
+            badge:SetPoint("TOPLEFT", bar, "TOPRIGHT", 5, 3)
+            badge:SetPoint("BOTTOMLEFT", bar, "BOTTOMRIGHT", 5, -2)
+        else
+            badge:SetPoint("RIGHT", container, "LEFT")
+        end
     end)
 end
 
@@ -642,12 +670,21 @@ end
 local function RestoreCCFrames()
     RestoreEnrageIndicator()  -- independent of savedCCAnchors; always attempt
     if not savedCCAnchors then return end
-    local healthBar = savedCCAnchors.healthBar
+    local container = savedCCAnchors.container
+    -- The badge first: the CC lists go back beside it while it shows.
+    if savedCCAnchors.levelBadge then
+        RestoreLevelBadge(savedCCAnchors.levelBadge, container)
+    end
+    local badge = savedCCAnchors.badge
     if savedCCAnchors.ccList then
-        RestoreBlizzardCCAnchor(savedCCAnchors.ccList, healthBar)
+        RestoreBlizzardCCAnchor(savedCCAnchors.ccList, container, badge)
     end
     if savedCCAnchors.locFrame then
-        RestoreBlizzardCCAnchor(savedCCAnchors.locFrame, healthBar)
+        RestoreBlizzardCCAnchor(savedCCAnchors.locFrame, container, badge)
+    end
+    if savedCCAnchors.ccHome then
+        RestoreBlizzardCCAnchor(savedCCAnchors.ccHome[1], container, badge)
+        RestoreBlizzardCCAnchor(savedCCAnchors.ccHome[2], container, badge)
     end
     -- Restore elite/boss classification icon: default is RIGHT of RaidTargetFrame at scale 1
     if savedCCAnchors.classificationFrame and savedCCAnchors.raidTargetFrame then
@@ -657,11 +694,13 @@ local function RestoreCCFrames()
             savedCCAnchors.classificationFrame:SetScale(1)
         end)
     end
-    -- Restore RaidTargetFrame: default is RIGHT of HealthBarsContainer.LEFT (center height)
-    if savedCCAnchors.raidTarget and savedCCAnchors.healthBar then
+    -- Restore RaidTargetFrame: RIGHT of HealthBarsContainer.LEFT at center height
+    -- (UpdateAnchors on both clients). The container, not its healthBar, which is inset
+    -- on the Classic plate style.
+    if savedCCAnchors.raidTarget and container then
         pcall(function()
             savedCCAnchors.raidTarget:ClearAllPoints()
-            savedCCAnchors.raidTarget:SetPoint("RIGHT", savedCCAnchors.healthBar, "LEFT", 0, 0)
+            savedCCAnchors.raidTarget:SetPoint("RIGHT", container, "LEFT", 0, 0)
         end)
     end
     savedCCAnchors = nil
@@ -792,7 +831,8 @@ local function DisplaceCCFrames(nameplate, anchor, expansion, showDefensives, ic
     -- partial failure can always unwind - recording on success left frames stranded
     -- when a later step failed.
     local npHealthBar = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    savedCCAnchors = { healthBar = npHealthBar, iconSize = iconSize or 32 }
+    savedCCAnchors = { container = uf.HealthBarsContainer,
+        badge = uf.PlayerLevelDiffFrame, iconSize = iconSize or 32 }
     -- Nothing of ours on the right (reversed anchor, defensives off): the CC lists stay
     -- where Blizzard put them, so they go unrecorded and PlaceCCListFrames skips them.
     if rightIcons then
@@ -828,6 +868,29 @@ local function DisplaceCCFrames(nameplate, anchor, expansion, showDefensives, ic
             raidTarget:ClearAllPoints()
             raidTarget:SetPoint("BOTTOM", npHealthBar, "TOP", 0, 2)
         end)
+    end
+
+    -- Displace the level badge - beside the health bar, where a row of ours starts (right
+    -- on WoW Forever, left on Retail). Fix: lift it onto the name line at the bar's right
+    -- end. Blizzard still fills it (number, difficulty colour, skull, target border); only
+    -- its place changes. Its new first anchor's relative point is neither LEFT nor RIGHT,
+    -- so Blizzard's next layout pass reserves no room beside the bar for it either.
+    local container = uf.HealthBarsContainer
+    if container and uf.PlayerLevelDiffFrame then
+        local badge = uf.PlayerLevelDiffFrame
+        savedCCAnchors.levelBadge = badge
+        pcall(function()
+            badge:ClearAllPoints()
+            badge:SetPoint("BOTTOMRIGHT", container, "TOPRIGHT", 0, 2)
+        end)
+        -- Blizzard anchors the CC lists to the badge while it shows. With nothing of ours on
+        -- the right they stay unrecorded and would ride up with it, so they get Blizzard's
+        -- no-badge spot beside the container; the restore puts them back beside the badge.
+        if not rightIcons then
+            savedCCAnchors.ccHome = { ccList, locFrame }
+            RestoreBlizzardCCAnchor(ccList, container)
+            RestoreBlizzardCCAnchor(locFrame, container)
+        end
     end
 
     PlaceCCListFrames(expansion)
@@ -1460,6 +1523,15 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
     local opacity       = npo.opacity or 1.0
     local iconSpacing   = npo.iconSpacing or ICON_SPACING
 
+    -- As on the Main Queue (UIRenderer.ShowDefensiveIcons): while anything is suggested,
+    -- the rest of the cluster shows as empty slots up to Max Icons, so the cluster and the
+    -- health bars beside it keep the width the player set instead of shrinking to the
+    -- filled count. With nothing suggested the slots hide entirely.
+    local hasReal = false
+    for i = 1, #defIcons do
+        local entry = defensiveQueue and defensiveQueue[i]
+        if entry and entry.spellID then hasReal = true; break end
+    end
     local visibleCount = 0
     for i, icon in ipairs(defIcons) do
         local entry = defensiveQueue and defensiveQueue[i]
@@ -1471,9 +1543,15 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
             icon:SetAlpha(opacity)
             visibleCount = visibleCount + 1
         else
-            UIRenderer.HideDefensiveIcon(icon)
+            UIRenderer.HideDefensiveIcon(icon, hasReal)
+            if hasReal then
+                if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end
+                icon:SetAlpha(opacity)
+            end
         end
     end
+    -- The bars span the whole padded cluster, not just the filled slots.
+    if hasReal then visibleCount = #defIcons end
 
     -- Maintenance slot rides with the defensive cluster, same as on the standard queue. Scale
     -- and opacity are stashed BEFORE the call, because the renderer applies overlayOpacity.

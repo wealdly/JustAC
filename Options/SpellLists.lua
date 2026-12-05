@@ -460,7 +460,7 @@ function SpellLists.AddButton(addon, key, order)
         name = L["Priority Add"],
         desc = L["Search spell desc"],
         order = order,
-        width = "normal",
+        width = "double",
         func = function()
             local LiveSearchPopup = LibStub("JustAC-LiveSearchPopup", true)
             if not LiveSearchPopup then return end
@@ -516,7 +516,7 @@ function SpellLists.Args(addon, key, order, args)
             if ok then confirmText = text end
         end
         args[key .. "Restore"] = {
-            type = "execute", name = r.name, desc = r.desc, order = order + 0.4, width = "normal",
+            type = "execute", name = r.name, desc = r.desc, order = order + 0.4, width = "double",
             hidden = hidden,
             disabled = r.disabled and function() return r.disabled(addon) end or nil,
             confirm = true, confirmText = confirmText,

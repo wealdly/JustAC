@@ -11,7 +11,7 @@ local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
 local General       = LibStub("JustAC-OptionsGeneral", true)
 local Display       = LibStub("JustAC-OptionsDisplay", true)
 local Offensive     = LibStub("JustAC-OptionsOffensive", true)
-local Forever       = LibStub("JustAC-OptionsForever", true)
+local Disruption    = LibStub("JustAC-OptionsDisruption", true)
 local Abilities     = LibStub("JustAC-OptionsAbilities", true)
 local Defensives    = LibStub("JustAC-OptionsDefensives", true)
 local Profiles      = LibStub("JustAC-OptionsProfiles", true)
@@ -129,6 +129,207 @@ function Options.AreDefensivesUnreachable(addon)
 end
 
 -------------------------------------------------------------------------------
+-- Basic and advanced settings. With Show Advanced Settings off (account-wide, off by
+-- default) only the controls named in BASIC show; every other control, a new one
+-- included, is advanced until it is listed here. Tiers only hide: nothing moves and no
+-- saved value changes. Headers, notes and Reset buttons follow the controls beside
+-- them, and a spell list's Header/Info/Add/Restore rows follow the list itself. The
+-- Abilities page (opened from an icon, rebuilt at runtime) and Profiles are untiered.
+-- Paths are option keys from the tab down, as in Documentation/OPTIONS_MAP.md.
+-------------------------------------------------------------------------------
+local BASIC = {}
+for _, path in ipairs({
+    "general.showMinimap", "general.showAdvanced",
+    "general.cdmGroup.cooldownManagerEnable", "general.cdmGroup.hideCdmAll",
+    "general.cdmTrackGroup.cdmTrackAdd", "general.cdmTrackGroup.cdmTrackRemove",
+    "disruption.threatCues", "disruption.interruptMode",
+    "display.main.layout.enableStandard", "display.main.layout.queueVisibility",
+    "display.main.layout.targetFrameAnchor", "display.main.layout.queueOrientation",
+    "display.main.layout.iconSize", "display.main.layout.panelInteraction",
+    "display.main.barsDisplay.showHealthBar", "display.main.barsDisplay.showPetHealthBar",
+    "display.main.barsDisplay.showTargetHealthBar",
+    "display.main.defensiveDisplay.enabled", "display.main.defensiveDisplay.displayMode",
+    "display.main.defensiveDisplay.resetDefensivePosition",
+    "display.nameplate.layout.enableOverlay", "display.nameplate.layout.queueVisibility",
+    "display.nameplate.layout.iconSize",
+    "display.nameplate.defensiveDisplay.showDefensives", "display.nameplate.defensiveDisplay.defensiveDisplayMode",
+    "display.nameplate.defensiveDisplay.showHealthBar", "display.nameplate.defensiveDisplay.showPetHealthBar",
+    "offensive.customQueue.playStyleGroup.playStyle",
+    "offensive.customQueue.spellListGroup.priorityList",
+    "offensive.customQueue.spellListGroup.mergeNewSpells",
+    "offensive.customQueue.queueContentGroup.efficiencyMode",
+    "offensive.gapClosers.enabled",
+    "defensives.general.spellListGroup.defensiveList",
+    "defensives.general.groupHelpGroup.groupHeals", "defensives.general.groupHelpGroup.managedAlert",
+    "defensives.general.sustainGroup.showMaintenanceSlot", "defensives.general.sustainGroup.showPetHealCue",
+    "defensives.precombat.pbEnabled", "defensives.precombat.recoveryGroup.topoffHeal",
+    "defensives.precombat.recoveryGroup.healthRecovery", "defensives.precombat.recoveryGroup.manaRecovery",
+    "defensives.precombat.readinessGroup.stealthReminder",
+}) do
+    BASIC[path] = true
+end
+
+local UNTIERED_TABS = { abilities = true, profiles = true }
+
+function Options.ShowingAdvanced(addon)
+    local g = addon and addon.db and addon.db.global
+    return g ~= nil and g.showAdvanced == true
+end
+
+-- Headers, notes and Reset buttons follow. A description is a control when it draws a
+-- widget, is a spell list (<key>List beside <key>Add, even before its widget registers)
+-- or is named in BASIC.
+local function IsFollower(key, node, path, args)
+    if node.type == "header" or key == "resetDefaults" then return true end
+    if node.type ~= "description" or node.dialogControl or BASIC[path] then return false end
+    local prefix = key:match("^(.+)List$")
+    return not (prefix and type(args[prefix .. "Add"]) == "table")
+end
+
+-- A spell list's own rows (SpellLists.Args: <key>Header/Info/Add/Restore beside
+-- <key>List) take the list's tier.
+local function ListOwner(key, args)
+    for _, part in ipairs({ "Header", "Info", "Add", "Restore" }) do
+        local prefix = key:match("^(.+)" .. part .. "$")
+        if prefix and type(args[prefix .. "List"]) == "table" then return prefix .. "List" end
+    end
+    return nil
+end
+
+local function SortedKeys(args)
+    local keys = {}
+    for k, v in pairs(args) do
+        if type(v) == "table" then keys[#keys + 1] = k end
+    end
+    table.sort(keys, function(a, b)
+        local oa, ob = args[a].order, args[b].order
+        oa = type(oa) == "number" and oa or 100
+        ob = type(ob) == "number" and ob or 100
+        if oa ~= ob then return oa < ob end
+        return tostring(a) < tostring(b)
+    end)
+    return keys
+end
+
+-- Weak set of the nodes HideUnlessAdvanced wrapped, for Options.IsAdvanced (the map).
+local advancedNodes = setmetatable({}, { __mode = "k" })
+
+function Options.IsAdvanced(node)
+    return advancedNodes[node] == true
+end
+
+local function HideUnlessAdvanced(addon, node)
+    advancedNodes[node] = true
+    local own = node.hidden
+    node.hidden = function(info, ...)
+        if not Options.ShowingAdvanced(addon) then return true end
+        if type(own) == "function" then return own(info, ...) end
+        return own
+    end
+end
+
+local function AllHidden(controls, info, ...)
+    for _, c in ipairs(controls) do
+        local h = c.hidden
+        if type(h) == "function" then h = h(info, ...) end
+        if not h then return false end
+    end
+    return true
+end
+
+-- A basic box or a plain note can still be left with nothing to show: the class, spec or
+-- client can hide every basic control it holds by the controls' own rules. With the
+-- switch off it then hides too, instead of showing an empty box or a stray line. A note
+-- with its own hidden rule already decides for itself.
+local function HideWhenEmpty(addon, node, controls)
+    if #controls == 0 then return end
+    local own = node.hidden
+    if node.type ~= "group" and own ~= nil then return end
+    node.hidden = function(info, ...)
+        if not Options.ShowingAdvanced(addon) and AllHidden(controls, info, ...) then return true end
+        if type(own) == "function" then return own(info, ...) end
+        return own
+    end
+end
+
+-- Marks every node under args basic or not and wraps the hidden of each that is not.
+-- Returns whether any control under args is basic, and those basic controls.
+local function Tier(addon, args, prefix)
+    local keys = SortedKeys(args)
+    local basic, owned = {}, {}
+    local anyBasic = false
+    local pageControls = {}
+    -- Controls and groups first: their tier is their own.
+    for _, k in ipairs(keys) do
+        local node = args[k]
+        if node.type == "group" then
+            basic[k], owned[k] = Tier(addon, node.args or {}, prefix .. k .. ".")
+        elseif not IsFollower(k, node, prefix .. k, args) and not ListOwner(k, args) then
+            basic[k] = BASIC[prefix .. k] == true
+            owned[k] = basic[k] and { node } or {}
+        end
+        if basic[k] then anyBasic = true end
+    end
+    -- List rows follow their list.
+    for _, k in ipairs(keys) do
+        local owner = ListOwner(k, args)
+        if owner then
+            basic[k] = basic[owner] == true
+            owned[k] = basic[k] and { args[k] } or {}
+        end
+    end
+    for _, k in ipairs(keys) do
+        for _, c in ipairs(owned[k] or {}) do pageControls[#pageControls + 1] = c end
+    end
+    -- Headers and notes follow their segment (header to header); a segment with no
+    -- controls, the Reset button and its header follow the whole page.
+    local i = 1
+    while i <= #keys do
+        local j, segmentBasic, hasControl = i, false, false
+        local segmentControls = {}
+        repeat
+            local k = keys[j]
+            if basic[k] ~= nil then
+                hasControl = true
+                if basic[k] then segmentBasic = true end
+                for _, c in ipairs(owned[k]) do segmentControls[#segmentControls + 1] = c end
+            end
+            j = j + 1
+        until j > #keys or args[keys[j]].type == "header"
+        if not hasControl then segmentBasic, segmentControls = anyBasic, pageControls end
+        for n = i, j - 1 do
+            local k = keys[n]
+            if basic[k] == nil then
+                if k == "resetDefaults" then
+                    basic[k] = anyBasic
+                else
+                    basic[k] = segmentBasic
+                    HideWhenEmpty(addon, args[k], segmentControls)
+                end
+            end
+        end
+        i = j
+    end
+    for _, k in ipairs(keys) do
+        local node = args[k]
+        if not basic[k] then
+            HideUnlessAdvanced(addon, node)
+        elseif node.type == "group" then
+            HideWhenEmpty(addon, node, owned[k])
+        end
+    end
+    return anyBasic, pageControls
+end
+
+function Options.ApplyTiers(addon, tabs)
+    for tab, node in pairs(tabs) do
+        if not UNTIERED_TABS[tab] and type(node) == "table" and node.args then
+            if not Tier(addon, node.args, tab .. ".") then HideUnlessAdvanced(addon, node) end
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Assemble all tabs into one AceConfig options table
 -------------------------------------------------------------------------------
 local function CreateOptionsTable(addon)
@@ -137,9 +338,6 @@ local function CreateOptionsTable(addon)
     -- Each sub-module contributes its tab via CreateTabArgs
     if General then
         args.general = General.CreateTabArgs(addon)
-    end
-    if Forever then
-        args.forever = Forever.CreateTabArgs(addon)   -- hidden off Forever
     end
     if Display then
         args.display = Display.CreateTabArgs(addon)
@@ -153,6 +351,10 @@ local function CreateOptionsTable(addon)
     if Defensives then
         args.defensives = Defensives.CreateTabArgs(addon)
     end
+    if Disruption then
+        args.disruption = Disruption.CreateTabArgs(addon)
+    end
+    Options.ApplyTiers(addon, args)
 
     -- Profiles placeholder (replaced with AceDBOptions in Initialize)
     args.profiles = {

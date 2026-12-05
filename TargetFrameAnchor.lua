@@ -296,20 +296,27 @@ local function ApplyTargetFrameAnchor(addon)
     local orientation = profile.queueOrientation or "LEFT"
     local isVertical  = (orientation == "UP" or orientation == "DOWN")
 
+    -- Center on the icons, not the frame: the frame runs past them by the drag handle's room
+    -- (right end, or bottom when vertical), and the handle shows only on hover. Shifting by half
+    -- that room lines the icons' middle up with the target frame's.
+    local UIFrameFactory = LibStub("JustAC-UIFrameFactory", true)
+    local half = (UIFrameFactory and UIFrameFactory.HandleReserve)
+        and UIFrameFactory.HandleReserve(profile) / 2 or 0
+
     addon.targetframe_anchored = true
     addon.mainFrame:ClearAllPoints()
     if anchor == "TOP" then
-        addon.mainFrame:SetPoint("BOTTOM", frame, "TOP", 0, 2)
+        addon.mainFrame:SetPoint("BOTTOM", frame, "TOP", isVertical and 0 or half, 2)
     elseif anchor == "BOTTOM" then
-        addon.mainFrame:SetPoint("TOP", frame, "BOTTOM", 0, -2)
+        addon.mainFrame:SetPoint("TOP", frame, "BOTTOM", isVertical and 0 or half, -2)
     elseif anchor == "LEFT" then
         local gap = 2
         if isVertical then gap = gap + GetVerticalSidebarOffset(profile, "LEFT") end
-        addon.mainFrame:SetPoint("RIGHT", frame, "LEFT", -gap, 0)
+        addon.mainFrame:SetPoint("RIGHT", frame, "LEFT", -gap, isVertical and -half or 0)
     elseif anchor == "RIGHT" then
         local gap = 2
         if isVertical then gap = gap + GetVerticalSidebarOffset(profile, "RIGHT") end
-        addon.mainFrame:SetPoint("LEFT", frame, "RIGHT", gap, 0)
+        addon.mainFrame:SetPoint("LEFT", frame, "RIGHT", gap, isVertical and -half or 0)
     end
 end
 

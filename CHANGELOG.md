@@ -3,6 +3,24 @@
 
 ## [Unreleased]
 
+## [6.13.0] - 2026-12-05
+
+### Panel and menus
+
+- **Advanced Settings.** Settings pages now show the essentials. Tick **Show Advanced Settings** on the General page to see every option. Nothing you set before changes.
+- **Reorganized tabs.** Each tab holds what it changes. Disruption (interrupts, enrage cleanses, the dangerous-cast warning and the Threat Button) has its own tab, and keybind labels moved to Display > Shared Behavior. On WoW Forever, Play Style is at the top of DPS Queue > General, and the Cooldown Manager and buff tracking are on General, as on Retail. Your settings are unchanged.
+- Setting explanations and tooltips are shorter and clearer, in every language.
+- The General page shows the installed version and a short start-here checklist.
+- Buttons and checkboxes no longer cut off their labels in any language.
+- Spell tooltips on the Main Queue now show out of combat only by default. Display > Main Queue > Tooltips (Advanced Settings) sets them back to Always.
+- Icon tooltips keep JustAC's notes (key, form, maintained buff, menu hint) in one block under the spell, and a spell on a bar with no key now says just that.
+
+### Display
+
+- Docked to the target frame, the Main Queue centers its icons on the frame instead of leaning to one side.
+- The Nameplate Queue's defensive row keeps its empty slots while anything is suggested, as the Main Queue does, so the health bars beside it keep their full width.
+- WoW Forever: the Nameplate Queue no longer covers the target's level. On the nameplate carrying the queue, the level moves up beside the name and goes back when the queue leaves. Crowd-control icons and the raid marker also go back to their exact game positions.
+
 ## [6.12.0] - 2026-12-04
 
 ### Panel and menus

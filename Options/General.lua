@@ -1,15 +1,14 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Options/General - Shared settings that apply to both display surfaces
-local General = LibStub:NewLibrary("JustAC-OptionsGeneral", 9)
+-- JustAC: Options/General - add-on setup (minimap button, Show Advanced Settings) and Blizzard UI
+-- integration (the Cooldown Manager, the on-bar highlight)
+local General = LibStub:NewLibrary("JustAC-OptionsGeneral", 10)
 if not General then return end
 
 local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
 local W = LibStub("JustAC-OptionsWidgets")
 
 local fullyDisabled = W.fullyDisabled
-
-local rebuildNPO = W.rebuildNPO
 
 --- Push the per-panel cosmetic hides to the tracker. Shared by all four toggles.
 local function ApplyCdmVisibility(a)
@@ -22,19 +21,35 @@ local function cdmOff()
     return not (GetCVarBool and GetCVarBool("cooldownViewerEnabled"))
 end
 
-local function clearScannerCaches()
-    local ActionBarScanner = LibStub("JustAC-ActionBarScanner", true)
-    if ActionBarScanner and ActionBarScanner.ClearAllCaches then
-        ActionBarScanner.ClearAllCaches()
-    end
-end
-
---- One client check, at build time: the Cooldown Manager boxes show here on Retail and on
---- the WoW Forever tab on Forever. That tab always builds its own copy but is hidden off
---- Forever, so only one copy is ever visible.
+--- One client check, at build time: the intro text and the Cooldown Manager switch's tooltip
+--- differ by client, and Track Your Rotation's Buffs is Forever only.
 local function IsForever()
     local SDB = LibStub("JustAC-SpellDB", true)
     return (SDB and SDB.IsForever and SDB.IsForever()) == true
+end
+
+--- The start-here text: its first line is the status, set apart by a blank line; each
+--- later line is a "Label: where" step whose label takes the gold of Blizzard's settings
+--- labels. A line without a colon (ASCII or full-width) stays plain.
+local INTRO_COLONS = { ":", "\239\188\154" } -- ASCII and full-width (U+FF1A)
+local function introText(text)
+    local out
+    for raw in tostring(text):gmatch("[^\n]+") do
+        local line = raw
+        if not out then
+            out = line .. "\n"
+        else
+            -- Earliest colon, matched as whole strings so a UTF-8 sequence is never split.
+            local cut
+            for _, colon in ipairs(INTRO_COLONS) do
+                local s, e = line:find(colon, 1, true)
+                if s and (not cut or s < cut) then cut = e end
+            end
+            if cut then line = "|cffffd100" .. line:sub(1, cut) .. "|r" .. line:sub(cut + 1) end
+            out = out .. "\n" .. line
+        end
+    end
+    return out or ""
 end
 
 --- Why no queue shows: one line per saved state that hides it, each naming the way back,
@@ -66,10 +81,8 @@ local function queueOffReasons(addon)
 end
 
 --- The Cooldown Manager box (switch, hide note, four hide toggles) and the Track Every
---- Hidden Buff box, as two inline groups. Mounted on General on Retail and on the WoW
---- Forever tab on Forever (Options/Forever.lua), so one builder serves both: every control keeps
---- its saved setting wherever it sits. enableDesc is the switch's tooltip, which differs by
---- client. RAW entries where not W.toggle: buildBase only injects `addon` into hidden/disabled
+--- Hidden Buff box, as two inline groups, mounted on General on both clients. enableDesc
+--- is the switch's tooltip, which differs by client. RAW entries where not W.toggle: buildBase only injects `addon` into hidden/disabled
 --- for widgets it builds. A raw table's callback receives AceConfig's `info`, so taking an
 --- `a` argument and indexing a.db throws mid-render - which breaks the whole panel's layout,
 --- scrollbar included. Close over `addon`, never index `info`.
@@ -136,22 +149,22 @@ function General.CreateCdmBoxes(addon, cdmOrder, hiddenOrder, enableDesc)
                 end,
             },
             hideCdmEssential = W.toggle(addon, "hideCdmEssential", {
-                name = L["Hide Essential"], order = 3, width = "normal", default = false,
+                name = L["Hide Essential"], order = 3, width = "double", default = false,
                 onSet = ApplyCdmVisibility,
                 hidden = cdmOff,
             }),
             hideCdmUtility = W.toggle(addon, "hideCdmUtility", {
-                name = L["Hide Utility"], order = 4, width = "normal", default = false,
+                name = L["Hide Utility"], order = 4, width = "double", default = false,
                 onSet = ApplyCdmVisibility,
                 hidden = cdmOff,
             }),
             hideCdmTrackedBuff = W.toggle(addon, "hideCdmTrackedBuff", {
-                name = L["Hide Tracked Buffs"], order = 5, width = "normal", default = false,
+                name = L["Hide Tracked Buffs"], order = 5, width = "double", default = false,
                 onSet = ApplyCdmVisibility,
                 hidden = cdmOff,
             }),
             hideCdmTrackedBar = W.toggle(addon, "hideCdmTrackedBar", {
-                name = L["Hide Tracked Bars"], order = 6, width = "normal", default = false,
+                name = L["Hide Tracked Bars"], order = 6, width = "double", default = false,
                 onSet = ApplyCdmVisibility,
                 hidden = cdmOff,
             }),
@@ -175,7 +188,7 @@ function General.CreateCdmBoxes(addon, cdmOrder, hiddenOrder, enableDesc)
                 end,
             },
             cdmHiddenTrack = {
-                type = "execute", order = 3, width = "normal",
+                type = "execute", order = 3, width = "double",
                 name = L["CDM track hidden"],
                 func = function()
                     local CA = LibStub("JustAC-CdmAdvisor", true)
@@ -222,14 +235,26 @@ function General.CreateCdmBoxes(addon, cdmOrder, hiddenOrder, enableDesc)
 end
 
 function General.CreateTabArgs(addon)
-    -- One flat panel: a start-here intro, then Disruption, input, and (Retail) Blizzard UI
-    -- integration.
+    -- One flat panel: a start-here intro, the minimap button and Show Advanced Settings, then
+    -- Blizzard UI integration (the Cooldown Manager on both clients).
     local forever = IsForever()
     local tab = {
         type = "group",
         name = L["General"],
         order = 1,
         args = {
+                    -- Installed version, read from the TOC so it never goes stale. Bug
+                    -- reports ask for it; Blizzard pages keep it small and grey.
+                    version = {
+                        type = "description",
+                        name = function()
+                            local ok, v = pcall(C_AddOns.GetAddOnMetadata, "JustAC", "Version")
+                            if not ok or type(v) ~= "string" or v == "" then return "" end
+                            return "|cff808080" .. L["Version %s"]:format(v) .. "|r"
+                        end,
+                        order = 0.1,
+                        fontSize = "small",
+                    },
                     -- Why no queue shows, above everything (Defensives Off Note pattern).
                     -- RAW entry: close over addon, never index info.
                     queueOffNote = {
@@ -243,14 +268,19 @@ function General.CreateTabArgs(addon)
                         fontSize = "medium",
                         hidden = function() return queueOffReasons(addon) == nil end,
                     },
+                    versionGap = { type = "description", name = " ", order = 0.2, fontSize = "small" },
                     info = {
                         type = "description",
                         -- Start here: what JustAC shows and where to place it. The Forever
-                        -- text also points at Play Style on the WoW Forever tab.
-                        name = forever and L["General Tab Forever desc"] or L["General Tab desc"],
+                        -- text also points at Play Style on the DPS Queue tab.
+                        name = introText(forever and L["General Tab Forever desc"] or L["General Tab desc"]),
                         order = 1,
                         fontSize = "medium",
                         -- Its "the queue is on" line would contradict the off-note above.
+                        hidden = function() return queueOffReasons(addon) ~= nil end,
+                    },
+                    infoGap = {
+                        type = "description", name = " ", order = 1.1, fontSize = "small",
                         hidden = function() return queueOffReasons(addon) ~= nil end,
                     },
                     -- The one setting that must stay reachable when everything else is
@@ -261,7 +291,7 @@ function General.CreateTabArgs(addon)
                         name = L["Show Minimap Button"],
                         desc = L["Show Minimap Button desc"],
                         order = 1.5,
-                        width = "normal",
+                        width = "double",
                         get = function()
                             local m = addon.db.profile.minimap
                             return not (m and m.hide)
@@ -276,140 +306,36 @@ function General.CreateTabArgs(addon)
                             end
                         end,
                     },
-                    -- (Display Mode retired: each surface is enabled at the top of its own
-                    -- tab - Standard Queue / Overlay Queue - via W.SetSurfaceEnabled, which
-                    -- still writes the displayMode enum every gate reads.)
-                    -- INTERRUPT (6-9) - own section; not a shared-behavior setting.
-                    interruptHeader = {
-                        type = "header",
-                        name = L["Disruption"],
-                        order = 6,
-                    },
-                    disruptionInfo = {
-                        type = "description",
-                        name = forever and L["Disruption Forever desc"] or L["Disruption desc"],
-                        order = 6.5,
-                        fontSize = "small",
-                    },
-                    interruptMode = W.select(addon, "interruptMode", {
-                        name = L["Interrupt Mode"], desc = L["Interrupt Mode desc"],
-                        order = 7, width = "double", default = "kickPrefer",
-                        values = {
-                            disabled   = L["Interrupt Mode Disabled"],
-                            kickOnly   = L["Interrupt Mode Kick Only"],
-                            kickPrefer = L["Interrupt Mode Kick Prefer"],
-                            ccPrefer   = L["Interrupt Mode CC Prefer"],
-                        },
-                        sorting = { "disabled", "kickOnly", "kickPrefer", "ccPrefer" },
-                        -- Recreate overlay to add/remove interrupt icon
-                        onSet = function() addon:UpdateFrameSize(); rebuildNPO(addon) end,
-                        disabled = fullyDisabled,
-                    }),
-                    includeFears = W.toggle(addon, "includeFears", {
-                        name = L["Include Fears"], desc = L["Include Fears desc"],
-                        order = 7.5, width = "double", default = false,
-                        disabled = function()
-                            local m = addon.db.profile.interruptMode or "kickPrefer"
-                            -- Only relevant when CC can be suggested (kickPrefer / ccPrefer).
-                            return fullyDisabled(addon) or m == "disabled" or m == "kickOnly"
+                    -- Basic/advanced switch (Options.ApplyTiers). Saved for the whole account,
+                    -- not the profile, so a profile copy or reset never flips the panel's look.
+                    showAdvanced = {
+                        type = "toggle",
+                        name = L["Show Advanced Settings"],
+                        desc = L["Show Advanced Settings desc"],
+                        order = 1.6,
+                        width = "double",   -- "normal" cuts the label (enUS too)
+                        get = function() return addon.db.global.showAdvanced == true end,
+                        set = function(_, val)
+                            addon.db.global.showAdvanced = val or nil
+                            W.NotifyChange()
                         end,
-                    }),
-                    -- DISRUPTION MEMBER 2: enrage cleanse. Ordered AFTER the interrupt member and
-                    -- its alert sound, so the panel reads one member at a time rather than
-                    -- interleaving a second feature into the interrupt's own settings.
-                    showSootheCue = W.toggle(addon, "showSootheCue", {
-                        name = L["Show Soothe Cue"],
-                        desc = W.spellDesc("Show Soothe Cue desc", 2908),  -- Soothe
-                        order = 8.5, width = "double", default = true,
-                        -- Deliberately NOT disabled when the interrupt reminder is off: the two
-                        -- share an icon but are independent choices, and the slot is now built
-                        -- for either one. Recreate the frames, since this decides whether that
-                        -- slot exists at all.
-                        onSet = function() addon:UpdateFrameSize(); rebuildNPO(addon) end,
-                        disabled = fullyDisabled,
-                    }),
-                    -- DISRUPTION MEMBER 3: dangerous-cast warning. Watches enemy casts like
-                    -- the interrupt member, so it lives with the Disruption family.
-                    showImportantCastCue = W.toggle(addon, "showImportantCastCue", {
-                        name = L["Show Important Cast Warning"], desc = L["Show Important Cast Warning desc"],
-                        order = 9.5, width = "double", default = false,
-                        -- Drawn above the Main Queue's panel only.
-                        disabled = function() return not W.SurfaceEnabled(addon, "queue") end,
-                    }),
-                    interruptAlertSound = W.select(addon, "interruptAlertSound", {
-                        name = L["Interrupt Alert"], desc = L["Interrupt Alert Sound desc"],
-                        order = 8, width = "double", default = "None",
-                        -- Degrades to a plain dropdown on a partial install (W.soundControl).
-                        dialogControl = W.soundControl(),
-                        values = W.soundValues,
-                        -- The sound only plays on the interrupt icon's show transition,
-                        -- which never happens with the interrupt reminder off.
-                        disabled = function()
-                            return fullyDisabled(addon)
-                                or (addon.db.profile.interruptMode or "kickPrefer") == "disabled"
-                        end,
-                    }),
-                    -- No separate Test button: the sound picker's own speaker icons play
-                    -- through the identical path the real alert uses (LSM fetch +
-                    -- PlaySoundFile on the Master channel), so the preview IS the test.
-                    -- DISRUPTION: the Threat Button (on by default on Forever). Presses the player did not ask the
-                    -- damage queue for, drawn in the Disruption slot (an interrupt takes it
-                    -- first). Saved under defensives.threatCues, but it has no defensive gate.
-                    -- The threat spells come from Forever's spell data, so Forever only.
-                    threatCues = W.toggle(addon, "defensives.threatCues", {
-                        name = L["Threat Cues"], desc = L["Threat Cues desc"],
-                        order = 8.2, width = "double", default = forever,
-                        onSet = function() addon:UpdateFrameSize() end,
-                        hidden = not forever,
-                        -- Drawn on the Main Queue's frame only, like the dangerous-cast warning.
-                        disabled = function() return not W.SurfaceEnabled(addon, "queue") end,
-                    }),
-                    -- INPUT (15-19)
-                    inputHeader = {
-                        type = "header",
-                        name = L["Input"],
-                        order = 15,
                     },
-                    inputPreference = W.select(addon, "inputPreference", {
-                        name = L["Input Preference"], desc = L["Input Preference desc"],
-                        order = 18, width = "normal", default = "auto",
-                        values = { auto = L["Auto-Detect"], keyboard = L["Keyboard"], gamepad = L["Gamepad"] },
-                        sorting = { "auto", "keyboard", "gamepad" },
-                        onSet = function()
-                            clearScannerCaches()
-                            local UIRenderer = LibStub("JustAC-UIRenderer", true)
-                            if UIRenderer and UIRenderer.InvalidateHotkeyCache then
-                                UIRenderer.InvalidateHotkeyCache()
-                            end
-                        end,
-                        disabled = fullyDisabled,
-                    }),
-                    gamepadIconStyle = W.select(addon, "gamepadIconStyle", {
-                        name = L["Gamepad Icon Style"], desc = L["Gamepad Icon Style desc"],
-                        order = 19, width = "normal", default = "xbox",
-                        values = { generic = L["Generic"], xbox = L["Xbox"], playstation = L["PlayStation"] },
-                        onSet = function() clearScannerCaches() end,
-                        -- Applies to both queue and overlay hotkeys; irrelevant on keyboard-only.
-                        hidden = function() return addon.db.profile.inputPreference == "keyboard" end,
-                        disabled = fullyDisabled,
-                    }),
-                    -- BLIZZARD UI (19.3-19.6): the game's own on-bar suggestion highlight
-                    -- and, on Retail, the two Cooldown Manager boxes (General.CreateCdmBoxes,
-                    -- mounted below). GAME-WIDE client settings, not JustAC display state.
-                    -- On WoW Forever the highlight is hidden (Core.lua FOREVER_UNUSED) and
-                    -- the boxes sit on the WoW Forever tab, so the header has nothing under it.
+                    -- BLIZZARD UI (19.3-19.6): the Cooldown Manager box first (19.5), on WoW
+                    -- Forever Track Your Rotation's Buffs (19.52, Options/Forever.lua), then the
+                    -- game's own on-bar suggestion highlight (19.55, hidden on Forever by
+                    -- Core.lua FOREVER_UNUSED) and the hidden-buff box (19.6). GAME-WIDE client
+                    -- settings, not JustAC display state; the boxes are mounted below.
                     blizzardUIHeader = {
                         type = "header",
                         name = L["Blizzard UI"],
                         order = 19.3,
-                        hidden = forever,
                     },
                     -- CVar-backed, not a profile field - stays raw.
                     disableBlizzardHighlight = {
                         type = "toggle",
                         name = L["Disable Blizzard Highlight"],
                         desc = L["Disable Blizzard Highlight desc"],
-                        order = 19.4,
+                        order = 19.55,
                         width = "full",
                         get = function() return not GetCVarBool("assistedCombatHighlight") end,
                         set = function(_, val)
@@ -419,33 +345,23 @@ function General.CreateTabArgs(addon)
                     },
         },
     }
-    if not forever then
-        tab.args.cdmGroup, tab.args.cdmHiddenGroup =
-            General.CreateCdmBoxes(addon, 19.5, 19.6, L["Enable Cooldown Manager desc"])
+    tab.args.cdmGroup, tab.args.cdmHiddenGroup = General.CreateCdmBoxes(addon, 19.5, 19.6,
+        forever and L["Enable Cooldown Manager Forever desc"] or L["Enable Cooldown Manager desc"])
+    local Forever = LibStub("JustAC-OptionsForever", true)   -- per call: loads after this file
+    if forever and Forever and Forever.CreateTrackGroup then
+        tab.args.cdmTrackGroup = Forever.CreateTrackGroup(addon, 19.52)
     end
 
     tab.args.resetHeader, tab.args.resetDefaults =
         W.resetButton(990, L["Reset Page desc"]:format(L["General"]), function()
             local p = addon.db.profile
-            -- displayMode deliberately untouched: the surface enables live on the
-            -- Display tab now, and a General reset must not turn a surface on/off.
-            p.interruptMode       = "kickPrefer"
-            p.showSootheCue       = true
-            p.showImportantCastCue = false
-            p.includeFears        = false
-            p.gamepadIconStyle    = "xbox"
-            p.inputPreference     = "auto"
-            p.interruptAlertSound = "None"
-            -- The Threat Button sits on this page: on on Forever, off (and hidden) on Retail.
-            local SpellDB = LibStub("JustAC-SpellDB", true)
-            p.defensives.threatCues = SpellDB and SpellDB.IsForever and SpellDB.IsForever() or false
+            -- The page's own profile setting is the minimap button: the Blizzard UI rows are
+            -- game settings (CVars, the Cooldown Manager layout), never reset from here, and
+            -- Show Advanced Settings is account-wide.
             p.minimap = p.minimap or {}
             p.minimap.hide = false
             local DBIcon = LibStub("LibDBIcon-1.0", true)
             if DBIcon then DBIcon:Show("JustAssistedCombat") end
-            addon:UpdateFrameSize()
-            rebuildNPO(addon)  -- interruptMode decides whether the overlay's kick icon exists
-            addon:ForceUpdateAll()
             W.NotifyChange()
         end)
     return tab

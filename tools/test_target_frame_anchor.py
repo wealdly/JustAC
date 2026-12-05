@@ -236,13 +236,44 @@ def test_dock_flip_rebuilds_the_target_bar():
     assert lua.eval("addon.targetframe_anchored") is False and lua.eval("rebuilds") == 3
 
 
+def test_centers_on_the_icons():
+    """The Main Queue frame runs past its icons by the drag handle's room (right end, or bottom
+    when vertical); the handle shows only on hover, so the dock centers the icons, not the frame."""
+    lua = load()
+    lua.execute("TargetFrame = NewFrame('TargetFrame', {events = {UNIT_NAME_UPDATE = true}})")
+    lua.execute("""
+        local UIFF = LibStub:NewLibrary('JustAC-UIFrameFactory', 1)
+        function UIFF.HandleReserve(p) return 14 end
+    """)
+    cases = (
+        # (anchor, orientation, x, y)
+        ("TOP", "LEFT", 7, 2), ("BOTTOM", "RIGHT", 7, -2),   # horizontal: handle at the right end
+        ("TOP", "UP", 0, 2),                                 # vertical above: the handle is not across
+        ("LEFT", "DOWN", -2, -7), ("RIGHT", "UP", 2, -7),    # vertical beside: handle at the bottom
+        ("LEFT", "LEFT", -2, 0),                             # horizontal beside: the handle is not across
+    )
+    for anchor, orientation, x, y in cases:
+        lua.execute("profile.targetFrameAnchor = '%s'; profile.queueOrientation = '%s'" % (anchor, orientation))
+        update(lua)
+        got = (lua.eval("mainFrame.points[1].x"), lua.eval("mainFrame.points[1].y"))
+        assert got == (x, y), (anchor, orientation, got, (x, y))
+
+
+def test_handle_reserve_matches_frame_size():
+    """HandleReserve is the one formula both the frame size and the dock read."""
+    source = (ROOT / "UI" / "UIFrameFactory.lua").read_text(encoding="utf-8")
+    assert "local grabTabSpacing = UIFrameFactory.HandleReserve(profile)" in source, \
+        "the Main Queue frame is sized with the same reserve the dock centers by"
+
+
 def main():
     for test in (test_standard_frame, test_replacement, test_found_by_what_it_is, test_replacement_visibility,
                  test_the_frame_walk_is_rare, test_standard_frame_kept_hidden,
-                 test_nothing_to_dock_to, test_never_moves_in_combat, test_dock_flip_rebuilds_the_target_bar):
+                 test_nothing_to_dock_to, test_never_moves_in_combat, test_dock_flip_rebuilds_the_target_bar,
+                 test_centers_on_the_icons, test_handle_reserve_matches_frame_size):
         test()
     print("target frame anchor: Blizzard's frame first, any addon's replacement, "
-          "visibility, fallbacks, combat and the target bar rebuild passed")
+          "visibility, fallbacks, combat, the target bar rebuild and centering on the icons passed")
 
 
 if __name__ == "__main__":

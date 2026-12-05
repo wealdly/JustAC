@@ -260,7 +260,7 @@ def test_interaction_mode_reapplied_after_rebuild() -> None:
             assert(state(addon.mainFrame) == panel and state(addon.grabTab) == panel, why .. ": panel")
             assert(addon.grabTab.shown == (panel ~= ""), why .. ": handle")
         end
-        profile.panelInteraction = "unlocked"
+        profile.panelInteraction, profile.tooltipMode = "unlocked", "always"
         check("clickhover", "clickhover", "unlocked")
         isInCombat = true
         check("hover", "", "unlocked in combat: tooltips only")
@@ -274,6 +274,9 @@ def test_interaction_mode_reapplied_after_rebuild() -> None:
         check("", "", "locked, tooltips out of combat only, in combat")
         profile.tooltipMode, isInCombat = nil, false
         check("hover", "", "and back")
+        isInCombat = true
+        check("", "", "unset reads the default, out of combat only: nothing to hover for in combat")
+        isInCombat = false
         profile.panelInteraction = "unlocked"
         -- Docked to a protected frame: combat lockdown refuses the change, so it waits.
         profile.panelInteraction = "locked"; UIRenderer.ApplyInteractionMode(addon, profile)
@@ -493,6 +496,24 @@ def test_cast_bar_lookup_waits_for_a_cast() -> None:
     print("Interrupt tracker: the cast-bar frame walk runs only once a cast is confirmed")
 
 
+def test_legacy_tooltip_opt_out() -> None:
+    """A profile from before tooltipMode that turned tooltips off keeps them off. AceDB copies
+    the defaults into the profile table itself (rawset), so the migration sees tooltipMode
+    already filled with the default, as here."""
+    main = (ROOT / "JustAC.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+    start = main.index("    -- Migrate legacy tooltip settings")
+    chunk = main[start:main.index("    -- Nil legacy keys", start)]
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("function Migrate(profile)\n" + chunk + "\nprofile.showTooltips = nil\nend")
+    for legacy, saved, want in ((False, None, "never"), (None, None, "outOfCombat"),
+                                (True, None, "outOfCombat"), (None, "always", "always")):
+        profile = lua.table_from({"tooltipMode": saved or "outOfCombat"})
+        profile.showTooltips = legacy
+        lua.globals().Migrate(profile)
+        assert profile.tooltipMode == want, (legacy, saved, profile.tooltipMode)
+    print("Tooltips: a legacy opt-out migrates to Never; everything else keeps its value")
+
+
 def main() -> None:
     test_range_reuses_resolved_slot()
     test_slotless_item_usability()
@@ -504,6 +525,7 @@ def main() -> None:
     test_cast_bar_rearms_per_cast()
     test_interrupt_suppression_is_per_target()
     test_cast_bar_lookup_waits_for_a_cast()
+    test_legacy_tooltip_opt_out()
 
 
 if __name__ == "__main__":
