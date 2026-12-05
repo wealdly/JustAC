@@ -84,15 +84,15 @@ def check_threat_button(lua):
         assert threat.disabled() is off, (mode, "Threat Button greys with the Main Queue off")
         assert a.showImportantCastCue.disabled() is off, mode
     lua.execute("addon.db.profile.displayMode = nil")
-    # Saved where it always was, off by default.
-    assert threat.get() is False
-    threat.set(None, True)
-    assert lua.eval("addon.db.profile.defensives.threatCues") is True and lua.eval("frameSized") == 1
+    # Saved where it always was, on by default on Forever.
+    assert threat.get() is True
+    threat.set(None, False)
+    assert lua.eval("addon.db.profile.defensives.threatCues") is False and lua.eval("frameSized") == 1
     # Every tab reset comes from W.resetButton, which asks before it wipes the tab.
     assert a.resetDefaults.confirm is True, "Reset to Defaults asks first"
-    # The General reset turns it off (it left the Defensive Queue reset).
+    # The General reset turns it back on (it left the Defensive Queue reset).
     a.resetDefaults.func()
-    assert lua.eval("addon.db.profile.defensives.threatCues") is False, "General reset covers the Threat Button"
+    assert lua.eval("addon.db.profile.defensives.threatCues") is True, "General reset covers the Threat Button"
     defensives = (ROOT / "Options" / "Defensives.lua").read_text(encoding="utf-8")
     assert "threatCues" not in defensives, "not on the Defensive Queue tab or in its reset"
 

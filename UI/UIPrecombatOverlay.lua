@@ -12,7 +12,7 @@
 --
 -- Interaction: left-click casts via the button-1-suffixed secure attribute ("type1"), so
 -- only left-click fires the action; the layer forwards hover (the icon's rich tooltip) and
--- right-click (the icon's hotkey-override handler, which enforces panel lock) to the icon
+-- right-click (the icon's menu, which enforces panel lock) to the icon
 -- beneath, and shows an action-bar-style highlight on hover. It yields entirely in
 -- click-through mode (clicks still pass to the game world) and when click-to-cast is
 -- disabled. A drag goes to the icon below as well, for a spell that is on no action bar
@@ -50,9 +50,14 @@ local function HintLabels()
     return hintWait, hintClick
 end
 
-local function IsBusyApplying()
+local function IsBusyApplying(icon)
     local PE = LibStub("JustAC-PrecombatEngine", true)
-    return PE and PE.IsBusyApplying and PE.IsBusyApplying() or false
+    return PE and PE.IsBusyApplying and PE.IsBusyApplying(icon.isItem and icon.itemID or nil) or false
+end
+
+-- What the icon's dimming says: can the offer be used right now?
+local function IsUsableNow(icon)
+    return icon.cachedDefUsable ~= false
 end
 
 -- The hand a weapon stone or oil click applies to: the one PrecombatEngine finds missing,
@@ -110,11 +115,15 @@ local function EnsurePool()
     for i = 1, POOL_SIZE do
         local b = CreateFrame("Button", "JustACClickLayer" .. i, container,
             "SecureActionButtonTemplate")
-        b:RegisterForClicks("AnyDown", "AnyUp")  -- fire regardless of key-down/up cast CVar
+        -- The action runs on release, as the game's own buttons do under the mouse, so a press
+        -- can still turn into a drag. Without this the layer follows the "cast on key down"
+        -- setting and casts on the press. Right-click is handled in PostClick.
+        b:RegisterForClicks("AnyDown", "AnyUp")
+        b:SetAttribute("useOnKeyDown", false)
         b:SetScript("PreClick", function(self, mouseButton)
             if mouseButton == "LeftButton" and not InCombatLockdown() and self.icon then
                 -- Sorting can move/lock a stack between rendering and this hardware event.
-                ArmLayer(self, self.icon, IsBusyApplying())
+                ArmLayer(self, self.icon, IsBusyApplying(self.icon))
             end
         end)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
@@ -138,8 +147,7 @@ local function EnsurePool()
                 local AceLocale = LibStub("AceLocale-3.0", true)
                 local L = AceLocale and AceLocale:GetLocale("JustAssistedCombat", true)
                 local tip = (L and L["Click Layer Tip"]) or "Left-click: cast or use"
-                GameTooltip:AddLine(" ")
-                GameTooltip:AddLine(tip, 0.4, 1, 0.4)
+                GameTooltip:AddLine(tip, 0.4, 1, 0.4)   -- joins the icon's key and menu lines
                 GameTooltip:Show()
             end
         end)
@@ -148,7 +156,7 @@ local function EnsurePool()
             if f then f(self.icon) end
         end)
         -- Right-click resolves no secure action ("type1" is left-click only); forward it to
-        -- the icon's OnClick (hotkey override - it enforces panel lock itself) on release,
+        -- the icon's OnClick (the panel menu - it checks the panel lock itself) on release,
         -- matching the icons' own RightButtonUp registration.
         b:SetScript("PostClick", function(self, mouseButton, down)
             if mouseButton == "RightButton" and not down then
@@ -213,6 +221,7 @@ ArmLayer = function(layer, icon, busy)
     layer.isWeaponEnchant = nil  -- pooled: clear before the branches below re-decide
     layer.armedSlot = nil
     layer.busy = busy or false
+    layer.armedUsable = IsUsableNow(icon)
     layer:SetAttribute("unit", ClickUnit(icon))
     local itemUnavailable = false
     if icon.isItem then layer.armedBagRevision = bagRevision else layer.armedBagRevision = nil end
@@ -277,7 +286,8 @@ ArmLayer = function(layer, icon, busy)
     end
     if layer.clickHint then
         -- Mid-application, clicking anything breaks it, so the hint says "wait".
-        if icon.isPrecombatBuff == true then
+        -- "click" only where a click would work: not over a dimmed offer (out of mana).
+        if icon.isPrecombatBuff == true and (layer.disarmed or layer.armedUsable) then
             local waitLabel, clickLabel = HintLabels()
             layer.clickHint:SetText(layer.disarmed and waitLabel or clickLabel)
             -- The shared centre-tag look, sized to this icon (its remembered size; a live
@@ -377,13 +387,12 @@ function PrecombatOverlay.OverlayClickLayers(addon)
 
     local placed = 0
     if CoverageEnabled(addon) then
-        local busy = IsBusyApplying()
         local function cover(icons)
             if not icons then return end
             for i = 1, #icons do
                 local icon = icons[i]
                 if placed < POOL_SIZE and IsCoverable(icon) then
-                    if ConfigureLayer(layers[placed + 1], icon, busy) then placed = placed + 1 end
+                    if ConfigureLayer(layers[placed + 1], icon, IsBusyApplying(icon)) then placed = placed + 1 end
                 end
             end
         end
@@ -416,7 +425,6 @@ local function ResyncInPlace(addon)
     if not CoverageEnabled(addon) then return placedCount == 0 end
     local icons = addon.defensiveIcons
     if not icons then return placedCount == 0 end
-    local busy = IsBusyApplying()
     local n = 0
     for i = 1, #icons do
         local icon = icons[i]
@@ -430,7 +438,8 @@ local function ResyncInPlace(addon)
                 return false  -- the slot moved: only a re-seat can follow it
             end
             local id = icon.isItem and icon.itemID or icon.spellID
-            if id ~= layer.armedID or busy ~= layer.busy
+            local busy = IsBusyApplying(icon)
+            if id ~= layer.armedID or busy ~= layer.busy or IsUsableNow(icon) ~= layer.armedUsable
                 or (icon.isItem and layer.armedBagRevision ~= bagRevision)
                 or (layer.armedSlot and layer.armedSlot ~= WeaponEnchantSlot()) then
                 if not ArmLayer(layer, icon, busy) then return false end

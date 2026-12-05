@@ -29,8 +29,8 @@ A World of Warcraft addon that shows what to press next, with your keybinds, so 
 - **On the Move:** while you keep moving, attacks you can cast on the move go ahead of spells that need you to stand still. On by default for ranged and healers, and for every class on WoW Forever.
 - **Mana Conservation:** against a single enemy, a free attack can lead ahead of a mana-costing one when your mana is running low. Off by default on Retail, Solo Only on WoW Forever.
 - **Prioritize Your Own Targets** (off by default): on an enemy that is not fighting you, long cooldowns and burst wait for one you get credit for. Openers are never held.
-- A suggested spell that is on none of your action bars dims and reads "drag": drag its icon onto a bar to place it (out of combat, panel unlocked), or Alt+Right-click to stop the reminder.
-- A dot marks abilities you can cast while moving, and optionally abilities that do not trigger the global cooldown. Spells, trinkets and on-use items are all supported, and icons grey out while you cast.
+- A suggested spell that is on none of your action bars dims and reads "drag": drag its icon onto a bar to place it (out of combat, panel unlocked), or right-click it to stop the reminder.
+- A dot marks abilities you can cast while moving, and optionally abilities that do not trigger the global cooldown. Spells, trinkets and on-use items are all supported. While you cast, every icon but the first greys out; a channel greys them all.
 
 ### Your own list
 
@@ -78,15 +78,15 @@ Out of combat, the defensive icons show what you are **missing but own**, as ico
 
 - Flasks, food, augment runes, weapon enchants, poisons, shields, imbues and group buffs. A group buff is offered again when a party member is missing it.
 - Class preparation: on Retail, your spec's druid form, Shadowform and Paladin weapon rites; on WoW Forever, Righteous Fury, Shadowform, Moonkin Form, Battle Shout, a missing Paladin seal or a missing aspect. Form reminders never replace an active form or ask you to shift while mounted.
-- An optional self-heal reminder when you are hurt between pulls. On WoW Forever it can also offer food or a bandage, and your best drink when your mana is low; it stops while you eat or drink.
+- A self-heal reminder when you are hurt between pulls (on by default). On WoW Forever it can also offer food or a bandage, and your best drink when your mana is low; it never repeats what you are already eating or drinking.
 - Timed buffs are offered again out of combat once they could run out during your next fight.
 - Covers every expansion's consumables, so levelling characters are covered too.
 
 ### Keybinds and overrides
 
 - Finds your keybind for every suggestion across all action bars, including macros with conditions and transformed spells. Gamepad button icons for Xbox, PlayStation and generic controllers.
-- Right-click an icon to set your own hotkey label. Icons flash when you press their key.
-- **Overrides** tab: everything set on one spell or item. Hide a spell (or Shift+Right-click it in the queue), change its queue settings, or on Retail take it off your action bars so the game stops suggesting it; **Put back on action bars** returns it to the same slots. Macros are never touched.
+- Right-click an icon (out of combat, panel unlocked) for its menu: your own key label, never suggest this, lock the panel, options. Icons flash when you press their key.
+- **Overrides** tab: everything set on one spell or item. Hide a spell (or right-click it in the queue), change its queue settings, or on Retail take it off your action bars so the game stops suggesting it; **Put back on action bars** returns it to the same slots. Macros are never touched.
 
 ## WoW Forever
 
@@ -105,7 +105,7 @@ What is different on WoW Forever:
 - **Swing timers:** Heroic Strike, Cleave, Raptor Strike and Maul show a bar filling to the swing they wait for; Attack, Auto Shot and wands show their swing timer.
 - **Rear attacks** such as Backstab and Shred are left out while you are not in stealth and the enemy is targeting you or has not picked a target yet; they return once it turns to a tank or pet.
 - **Resource presses** such as Life Tap, Evocation and Innervate come forward when you cannot afford your spells.
-- **Threat Button** (opt-in, General, Disruption): in a group or with your pet out, a magenta button for a threat drop when you are about to pull aggro, or a taunt when you are tanking and losing it.
+- **Threat Button** (WoW Forever, on by default, General, Disruption): in a group or with your pet out, a magenta button for a threat drop when you are about to pull aggro, or a taunt when you are tanking and losing it.
 - **Cooldown Manager** (WoW Forever tab): turn it on, then **Track Your Rotation's Buffs** adds the buffs and damage over time your rotation uses, which makes their timing exact. JustAC offers this once on its own, only for buffs it uses, and can keep the Cooldown Manager's panels hidden so nothing new appears on your screen.
 - Settings that only apply to Retail are hidden.
 
@@ -125,7 +125,7 @@ The game's own proc and Assisted Combat glows are unchanged. JustAC adds its own
 | Cyan | Cleanse an enemy enrage |
 | Orange | Burst window or execute |
 | Violet | Buff or enchantment preparation |
-| Magenta | Threat Button (WoW Forever, opt-in) |
+| Magenta | Threat Button (WoW Forever) |
 
 ## Settings
 

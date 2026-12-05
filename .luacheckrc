@@ -223,6 +223,11 @@ read_globals = {
   -- Not added: bare IsAutoRepeatSpell (documented only as C_Spell.IsAutoRepeatSpell).
   "BankFrame",
   "CANCEL",
+  "OPTIONS",
+  "REMOVE",
+  "MenuUtil",
+  "SetClampedTextureRotation",
+  "C_PetBattles",
   "C_CVar",
   "C_CombatLog",
   "C_DamageMeter",

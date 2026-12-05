@@ -710,7 +710,7 @@ function Defensives.CreateTabArgs(addon)
                                     return pbDisabled(addon)
                                         or addon.db.profile.precombatBuffs.topoffHeal ~= true
                                 end,
-                                get = function() return addon.db.profile.precombatBuffs.topoffThreshold or 80 end,
+                                get = function() return addon.db.profile.precombatBuffs.topoffThreshold or 60 end,
                                 set = function(_, v)
                                     addon.db.profile.precombatBuffs.topoffThreshold = v
                                     pbApply(addon)
@@ -809,8 +809,8 @@ function Defensives.CreateTabArgs(addon)
             p.ccBreakMacro        = nil
             local pb = p.precombatBuffs
             pb.enabled         = true
-            pb.topoffHeal      = false
-            pb.topoffThreshold = 80
+            pb.topoffHeal      = true
+            pb.topoffThreshold = 60
             pb.recoveryManaThreshold = 80
             pb.stealth         = true
             -- Fresh table: assigning the defaults one would alias it into the profile.

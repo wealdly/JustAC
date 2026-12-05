@@ -75,7 +75,7 @@ local function PushEntry(results, spellID, isItem, isProcced, unusable, noResour
     e.unusable, e.noResources = unusable, noResources
     e.precombat, e.topoff = precombat, topoff
     e.waiting, e.storedID = nil, nil
-    e.called, e.waitPlaceholder = nil, nil
+    e.called = nil
     results[#results + 1] = e
     return e
 end
@@ -289,6 +289,10 @@ local HEALTH_BANDS = { 25, 50, 80 }
 local BAND_PANIC, BAND_MAJOR, BAND_MITIGATE, BAND_HEALTHY = 1, 2, 3, 4
 local healthBand, healthBandSource = BAND_HEALTHY, "none"
 local healthBandEscalated = false
+-- The "taking damage" signal drops out between hits (about once a second), so the escalation it
+-- causes is held this long past the last one: without the hold every hit re-sorted the row.
+local ESCALATION_HOLD_SECONDS = 5
+local escalatedUntil = 0
 
 --- Which band + which source answered, for /jac inspect. Diagnostics only - which
 --- is why the escalation suffix is composed HERE and not stored: the resolve path
@@ -352,13 +356,22 @@ ResolveHealthState = function()
     -- Now a promotion by ONE band rather than a jump straight to critical, which
     -- also gives the new middle band its escalation: 60% and dropping asks for a
     -- major, not just a wall.
-    if healthBand > BAND_PANIC and healthBand < BAND_HEALTHY
-       and BlizzardAPI and BlizzardAPI.IsActivelyTakingDamage
-       and BlizzardAPI.IsActivelyTakingDamage()
-       and not (BlizzardAPI.HasBigDefensive and BlizzardAPI.HasBigDefensive("player") == true) then
-        healthBand = healthBand - 1
-        healthBandEscalated = true
-        isLow = healthBand <= BAND_MAJOR
+    if healthBand >= BAND_HEALTHY or not UnitAffectingCombat("player") then
+        escalatedUntil = 0
+        return isLow
+    end
+    local now = GetTime()
+    if BlizzardAPI and BlizzardAPI.IsActivelyTakingDamage and BlizzardAPI.IsActivelyTakingDamage() then
+        escalatedUntil = now + ESCALATION_HOLD_SECONDS
+    end
+    if healthBand > BAND_PANIC and now < escalatedUntil then
+        if BlizzardAPI.HasBigDefensive and BlizzardAPI.HasBigDefensive("player") == true then
+            escalatedUntil = 0
+        else
+            healthBand = healthBand - 1
+            healthBandEscalated = true
+            isLow = healthBand <= BAND_MAJOR
+        end
     end
     return isLow
 end
@@ -615,32 +628,41 @@ local function FillExclusions(set, dpsQueue, count, shown)
     end
 end
 
---- Pet rez joins after the build has decided on a WAIT. Getting the pet back is a press
---- the cluster wants made, so it takes the WAIT's slot instead of trailing behind it. Only
---- a rez that can be cast now does: one out of mana or cooling down trails the WAIT,
---- uncalled, like any other entry that is not live.
-local function PetRezReplacesWait(queue, before, limit)
-    if #queue <= before then return end
-    local rez = queue[#queue]
-    if not (queue[1] and queue[1].waitPlaceholder) then return end
-    if rez.unusable then
-        rez.called = false
-        -- Appended past a full bar only to take the WAIT's place: it may not stay there.
-        if limit and #queue > limit then
-            queue[#queue] = nil
-            entryPool[#entryPool + 1] = rez
-        end
-        return
+-- The last situation read (ResolveSituation, below).
+local situation = { at = -1, known = false, reason = "not resolved", attackers = nil,
+                    dangerous = false, ending = false }
+
+--- The situation is known and none of the first `count` entries is called for.
+local function NothingCalled(queue, count)
+    if not situation.known or count == 0 then return false end
+    for i = 1, count do
+        if queue[i].called then return false end
     end
-    queue[#queue] = nil
-    rez.called = true
-    entryPool[#entryPool + 1] = queue[1]
-    queue[1] = rez
+    return true
 end
 
---- May the pet rez be appended: a spare slot, or a full bar led by a WAIT it can replace.
+--- May the pet rez be appended: a spare slot, or a full bar with nothing called, which it leads.
 local function PetRezHasRoom(queue, limit)
-    return #queue < limit or (queue[1] ~= nil and queue[1].waitPlaceholder == true)
+    return #queue < limit or NothingCalled(queue, #queue)
+end
+
+--- Pet rez joins after the build. Getting the pet back is a press the cluster wants made, so with
+--- nothing else called it leads the row; otherwise it trails it. Only a rez that can be cast now
+--- leads: one out of mana or cooling down trails, uncalled, like any other entry that is not live.
+--- A full bar stays at its limit: the last entry gives way.
+local function PlacePetRez(queue, before, limit)
+    if #queue <= before or not NothingCalled(queue, before) then return end
+    local rez = queue[#queue]
+    if rez.unusable then
+        rez.called = false
+    else
+        queue[#queue] = nil
+        rez.called = true
+        table.insert(queue, 1, rez)
+    end
+    while #queue > limit do
+        entryPool[#entryPool + 1] = table.remove(queue)
+    end
 end
 
 function DefensiveEngine.OnHealthChanged(addon, event, unit)
@@ -696,6 +718,13 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
     -- Skip queue work if neither path needs it
     if not needsDefensives then return end
 
+    -- Nothing here can be pressed (see JustAC:UpdateAlternateControlState): clear both clusters.
+    if addon.playerInAlternateControl then
+        HideDefensiveIconFrames(addon)
+        if overlayActive and npo.showDefensives then UINameplateOverlay.HideDefensiveIcons(addon) end
+        return
+    end
+
     -- Health state - computed once, shared by main panel and overlay paths
     local inCombat = UnitAffectingCombat("player")
     local isLow = ResolveHealthState()
@@ -750,7 +779,7 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         if petNeedsRez and petCombatPriority and PetRezHasRoom(defensiveQueue, maxIcons) then
             local before = #defensiveQueue
             AppendUsableSpells(addon, defensiveQueue, DefensiveEngine.GetClassSpellList(addon, "petRezSpells"), #defensiveQueue + 1, mainAddedSet, true)
-            PetRezReplacesWait(defensiveQueue, before, maxIcons)
+            PlacePetRez(defensiveQueue, before, maxIcons)
         end
 
         -- (Pet heals are rendered by the Sustain slot now - see the note above.)
@@ -774,7 +803,7 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         if petNeedsRez and petCombatPriority and PetRezHasRoom(npoQueue, npoMaxIcons) then
             local before = #npoQueue
             AppendUsableSpells(addon, npoQueue, DefensiveEngine.GetClassSpellList(addon, "petRezSpells"), #npoQueue + 1, npoAddedSet, true)
-            PetRezReplacesWait(npoQueue, before, npoMaxIcons)
+            PlacePetRez(npoQueue, before, npoMaxIcons)
         end
 
         ApplyOverlayQueue(addon, npoQueue)
@@ -825,7 +854,7 @@ local function Unsecret(v)
 end
 
 --------------------------------------------------------------------------------
--- Threat button (opt-in: profile.defensives.threatCues). The game's own threat reads on the
+-- Threat button (Forever, on by default: profile.defensives.threatCues). The game's own threat reads on the
 -- target, as Blizzard's frames and Details' threat plugin use them (UnitThreatSituation,
 -- UnitDetailedThreatSituation, UnitThreatLeadSituation; readable in a group, 2026-11-17 and
 -- 2026-11-23). Hidden until one of these applies:
@@ -1764,8 +1793,6 @@ local DANGEROUS_LEVEL_DELTA = 3
 -- and ends at once when the entry is pressed (it goes on cooldown or is held).
 local CALL_HOLD_SECONDS = 3
 
-local situation = { at = -1, known = false, reason = "not resolved", attackers = nil,
-                    dangerous = false, ending = false }
 local calledUntil = {}       -- list id (negative = item) -> GetTime() a call lasts until
 local calledIDs = {}         -- list id -> true, for the build in progress
 
@@ -2242,6 +2269,12 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
                 e.called = freeCall or (live and not e.waiting and id ~= nil and calledIDs[id] == true)
                     or false
                 if not e.called and id then calledUntil[id] = nil end
+            else
+                -- Situation unknown: lit while hurt (out of combat only a heal), or on a free proc
+                -- with something to do. At full health nothing here asks to be pressed.
+                local useful = healthBand < BAND_HEALTHY and not e.unusable and not e.waiting
+                    and (inCombat or (not e.isItem and SpellDB.IsHealingSpell(e.spellID)))
+                e.called = useful or (e.isProcced and not HealNotNeeded(e.spellID)) or false
             end
         end
         if healthBasedCall then
@@ -2266,25 +2299,14 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         AppendMaintainedProtection(addon, results, maintainedProtection, maxIcons, alreadyAdded)
     end
 
-    -- WAIT in slot 1 when nothing on show is called for. Entries outside the personal list
-    -- (procs, group heals and help, maintained protection) have gates of their own and count
-    -- as called while live. Not for "show when low": there an empty cluster already says wait.
+    -- Entries outside the personal list (procs, group heals and help, maintained protection) have
+    -- gates of their own and count as called while live. With nothing called the row simply stays
+    -- unlit: an unlit first icon already says there is nothing to press.
     if callMode then
-        local anyCalled = false
         for i = 1, #results do
             local e = results[i]
             if e.called == nil then
                 e.called = ((e.isProcced and not HealNotNeeded(e.spellID)) or not e.unusable) and true or false
-            end
-            if e.called then anyCalled = true end
-        end
-        if not anyCalled and #results > 0 and showAllAvailable then
-            local wait = PushEntry(results, nil, false)
-            wait.waitPlaceholder, wait.called = true, false
-            table.remove(results)
-            table.insert(results, 1, wait)
-            while #results > maxIcons do
-                entryPool[#entryPool + 1] = table.remove(results)
             end
         end
     end
@@ -2293,19 +2315,17 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
 end
 
 --- Where a pressed spell stood in the main surface's last build (any rank), for the capture.
---- @return number|nil position, boolean|nil called, boolean waitShown (slot 1 was the WAIT)
+--- @return number|nil position, boolean|nil called
 function DefensiveEngine.QueuePosition(spellID)
-    local first = mainResultsBuf[1]
-    local waitShown = first ~= nil and first.waitPlaceholder == true
-    if type(spellID) ~= "number" then return nil, nil, waitShown end
+    if type(spellID) ~= "number" then return nil, nil end
     local want = RankBaseOf(spellID)
     for i, e in ipairs(mainResultsBuf) do
         if not e.isItem and e.spellID and (e.spellID == spellID or RankBaseOf(e.spellID) == want
            or (e.storedID and RankBaseOf(e.storedID) == want)) then
-            return i, e.called, waitShown
+            return i, e.called
         end
     end
-    return nil, nil, waitShown
+    return nil, nil
 end
 
 --- Is this spell (any rank) in the current spec's personal defensive list?
@@ -2321,21 +2341,20 @@ function DefensiveEngine.IsListedDefensive(addon, spellID)
 end
 
 --- The last situation read, for /jac inspect and the capture: known, why not, attackers,
---- dangerous, fight ending, and the main surface's last build (called flags, WAIT).
+--- dangerous, fight ending, whether anything is lit, and the main surface's last build (called flags).
 function DefensiveEngine.GetCallInfo()
     local s = situation
-    local parts = {}
+    local parts, anyCalled = {}, false
     for i, e in ipairs(mainResultsBuf) do
-        local id
-        if e.waitPlaceholder then id = "wait"
-        elseif e.isItem then id = "item:" .. tostring(e.spellID)
-        else id = tostring(e.spellID) end
+        if e.called then anyCalled = true end
+        local id = tostring(e.spellID)
+        if e.isItem then id = "item:" .. id end
         parts[#parts + 1] = string.format("%d:%s=%s", i, id, tostring(e.called))
     end
     return string.format(
-        "known=%s reason=%s attackers=%s dangerous=%s danger=%s sidePack=%s ending=%s band=%s queue=%s",
+        "known=%s reason=%s attackers=%s dangerous=%s danger=%s sidePack=%s ending=%s band=%s anyLit=%s queue=%s",
         tostring(s.known), tostring(s.reason), tostring(s.attackers), tostring(s.dangerous),
-        tostring(s.danger), tostring(s.sidePack), tostring(s.ending), tostring(healthBand),
+        tostring(s.danger), tostring(s.sidePack), tostring(s.ending), tostring(healthBand), tostring(anyCalled),
         table.concat(parts, ","))
 end
 

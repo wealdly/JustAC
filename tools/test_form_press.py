@@ -132,7 +132,10 @@ def check_closer():
     assert lua.eval("SpellQueue._closerShift") is None, "and nothing kept from the last build"
     assert stage("within = false; hidden = 100")[0] == 78, "a click that hides it hides Charge, and the offer goes"
     icons = (ROOT / "UI" / "UIFrameFactory.lua").read_text(encoding="utf-8")
-    assert "addon:ToggleSpellBlacklist(ClickedSpell(self.spellID))" in icons, "the click is about what the icon shows"
+    menu = icons[icons.index("function UIFrameFactory.OpenPanelMenu("):]
+    menu = menu[:menu.index("\nend\n")]
+    assert "ClickedSpell(shownSpell)" in menu and "addon:ToggleSpellBlacklist(spellID)" in menu, \
+        "the menu is about what the icon shows"
 
 
 if __name__ == "__main__":

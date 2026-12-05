@@ -3,6 +3,48 @@
 
 ## [Unreleased]
 
+## [6.12.0] - 2026-12-04
+
+### Panel and menus
+
+- **Right-click menu.** Right-clicking an icon, the panel or the minimap button opens a normal game menu: change the key label, never suggest this, stop the "drag" reminder, lock or unlock, pause, reset position, options. The Shift, Alt and Ctrl right-clicks are gone.
+- **Edit Mode.** The game's Edit Mode shows the panel and its handles, even when locked or empty, so you can move it with everything else. The position is saved in your JustAC profile.
+- **A short introduction** the first time the panel appears on a new account.
+- The panel no longer takes mouse clicks in combat or while locked: they go to the game world. Tooltips still show, and Click to Cast reminders work out of combat as before.
+- Click Through now covers the interrupt and Sustain icons too, and hidden icons no longer leave invisible squares that block the mouse.
+- Alt-dragging a click-through panel by an attached defensive icon moves the panel.
+- Main Queue: Attach To is now called Dock to Target Frame, and its free-position choice reads Off.
+- Right-clicking an icon in combat no longer opens a text box that swallows your key presses, and Escape in the key label box no longer deletes your label.
+
+### Display
+
+- The first icon stays in full color while you cast, so your next press is always readable. It still dims during a channel, where pressing it would cut the channel short.
+- Pausing the display hides it instead of leaving the last suggestion on screen.
+- The queue and the defensives hide while you are dead or in a pet battle, and the defensives also hide in vehicles.
+
+### Interrupts
+
+- Interrupts and stuns no longer turn grey for every global cooldown. One that cannot reach the target turns red and stops glowing.
+- WoW Forever: the Threat Button is on by default. It shows only in a group or with your pet out, when threat needs a press. Turn it off under General, Disruption.
+
+### Defensives
+
+- The first defensive no longer glows at full health.
+- Defensives no longer change places on every hit you take.
+- WoW Forever: the WAIT icon in front of the defensive row is gone. When nothing is called for, the defensives simply do not glow.
+
+### Before combat
+
+- The Self-heal Reminder is on by default. Turn it off, or choose when it shows, under Defensives.
+- Buff reminders (food, flasks, weapon oils, class buffs) no longer show in cities and inns, or while mounted. Food and drink to recover still do.
+- A reminder you cannot afford no longer glows or reads "click", and reminders no longer get stuck on "wait" in PvP matches.
+- Clicking a reminder acts when you release the button, so starting a drag no longer casts it.
+- WoW Forever: food is offered while you drink, and a drink while you eat.
+
+### Cooldown Manager
+
+- The prompt to add buffs has Add All: every hidden buff JustAC uses goes in at once, including ones you have not learned yet, so you reload once instead of after every new skill.
+
 ## [6.11.2] - 2026-12-04
 
 ### Before combat

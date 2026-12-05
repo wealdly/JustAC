@@ -333,8 +333,7 @@ function StandardQueue.CreateTabArgs(addon)
                         },
                         sorting = { "unlocked", "locked", "clickthrough" },
                         disabled = appearanceDisabled,
-                        -- Applied directly, not via the render loop, which sits out
-                        -- while the display is paused (see JustAC:TogglePanelLock).
+                        -- Applied directly, not via the render loop (see JustAC:TogglePanelLock).
                         onSet = function(a)
                             local UIR = LibStub("JustAC-UIRenderer", true)
                             if UIR and UIR.ApplyInteractionMode then UIR.ApplyInteractionMode(a, a.db.profile) end
@@ -342,7 +341,7 @@ function StandardQueue.CreateTabArgs(addon)
                         end,
                     }),
                     -- Spells on no action bar the player asked not to be reminded about
-                    -- (Alt+Right-click on the icon): bring every reminder back.
+                    -- (the icon's right-click menu): bring every reminder back.
                     resetBarReminders = {
                         type = "execute",
                         name = function()

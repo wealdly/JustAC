@@ -53,7 +53,10 @@ function InCombatLockdown() return combat end
 function IsMounted() return false end
 function UnitIsDeadOrGhost() return false end
 bandaged = nil
-C_UnitAuras = { GetPlayerAuraBySpellID = function() return bandaged end }
+running = {}   -- spell name -> an aura of that name is up
+C_Spell = { GetSpellName = function(id) return ({ [430] = "Drink", [433] = "Food" })[id] end }
+C_UnitAuras = { GetPlayerAuraBySpellID = function() return bandaged end,
+    GetAuraDataBySpellName = function(_, name) return running[name] end }
 function GetTime() return 0 end
 function CreateFrame()
     local f = {}
@@ -141,9 +144,20 @@ def main():
     check(offer() == [1251], "no food carried: a bandage")
     pe.execute("bandaged = { spellId = 11196 }")
     check(offer() == [], "Recently Bandaged: nothing")
-    pe.execute("bandaged = nil; recov.food = 117; eating = { spellId = 433 }")
+    pe.execute("bandaged = nil; recov.food = 117; eating = { spellId = 433 }; running = { Food = {} }")
     check(offer() == [], "already eating: nothing")
-    pe.execute("eating = nil; combat = true")
+    pe.execute('cls = "MAGE"')
+    check(offer() == [159], "eating, low on mana too: the drink is still offered")
+    check(pe.eval("LibStub('JustAC-PrecombatEngine').IsComboRecovery(159)") is True, "as one to use now")
+    pe.execute("running = { Drink = {} }")
+    check(offer() == [117], "drinking, hurt too: the food is still offered")
+    pe.execute("recov.food = nil")
+    check(offer() == [], "drinking with only a bandage: it would end the drink")
+    pe.execute("recov.food = 117; running = { Drink = {}, Food = {} }")
+    check(offer() == [], "eating and drinking: nothing")
+    pe.execute("running = {}")
+    check(offer() == [], "a meal of neither plain kind: nothing")
+    pe.execute('cls = "WARRIOR"; eating = nil; combat = true')
     check(offer() == [], "in combat: nothing")
     pe.execute("combat = false; hpLow, mpLow = false, false")
     check(offer() == [], "healthy: nothing")
@@ -177,7 +191,7 @@ def main():
     check(recovery(None) == [159], "hybrid checks explicit mana rather than active resource")
     pe.execute("gateUnknown = true")
     check(recovery(None) == [], "unknown mana does not offer a drink")
-    pe.execute("gateUnknown = false; eating = { spellId = 430 }")
+    pe.execute("gateUnknown = false; eating = { spellId = 430 }; running = { Drink = {} }; hpLow = false")
     check(recovery(None) == [], "already drinking suppresses mana recovery")
     pe.execute("eating = nil; hpLow = true; recov.food = 159")
     check(recovery(None) == [159], "combined food/drink item is offered only once")

@@ -18,22 +18,25 @@ casting uses.
 
 The two-hardware-events model above is real, but it does **not** give a mouse
 click two secure actions. Traced through `Blizzard_FrameXML/SecureTemplates.lua`
-(`SecureActionButton_OnClick`), a genuine mouse press on a secure button arrives
-with `isKeyPress = false, isSecureAction = true`, so:
+(`SecureActionButton_OnClick`): the button acts on ONE phase, the press or the release.
+
+- Blizzard's own action buttons pass `isSecureAction = true` for a mouse click, which forces
+  `useOnKeyDown` false: they act on the release.
+- An add-on's button gets neither flag (the source says so: it cannot tell an add-on's click from
+  a key press), so it follows the button's `useOnKeyDown` attribute and, without one, the
+  `ActionButtonUseKeyDown` setting. That setting is on by default, so a plain add-on button casts
+  on the PRESS, before a drag can begin.
 
 ```lua
-isSecureMousePress = not isKeyPress and isSecureAction   -- true
-useOnKeyDown       = not isSecureMousePress and (...)    -- forced FALSE
+isSecureMousePress = not isKeyPress and isSecureAction                  -- nil for an add-on button
+useOnKeyDown       = not isSecureMousePress and (ShouldUseOnKeyDown(self) or ...)
 clickAction        = (down and useOnKeyDown) or (not down and not useOnKeyDown)
-                   -- reduces to: not down
 ```
 
-So for mouse input the action fires **once, on the release, reading `type1`**.
-The press does nothing. `typerelease1` is *not* consulted here: the type
-attribute is chosen by `(pressType == PRESS_TYPE_HOLD_RELEASE) and "typerelease"
-or "type"`, and `PRESS_TYPE_HOLD_RELEASE` is only reached via
-`OnActionButtonPressAndHoldRelease`, which needs the `pressAndHoldAction`
-attribute or the `ActionButtonUseKeyHeldSpell` CVar.
+The overlay layers therefore set `useOnKeyDown = false`: the action fires **once, on the release,
+reading `type1`**, as on the game's own buttons. `typerelease1` is *not* consulted: that needs
+`OnActionButtonPressAndHoldRelease`, reached through the `pressAndHoldAction` attribute or the
+`ActionButtonUseKeyHeldSpell` CVar. Source reading; not measured in game.
 
 Consequences for this codebase:
 

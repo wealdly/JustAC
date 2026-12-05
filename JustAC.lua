@@ -59,9 +59,12 @@ end
 
 -- WoW Forever levelling runs on mana and wands, so mana conservation starts on for solo
 -- open-world play there; Retail keeps it opt-in.
-local function DefaultEfficiencyMode()
+local function IsForeverClient()
     local SpellDB = LibStub("JustAC-SpellDB", true)
-    if SpellDB and SpellDB.IsForever and SpellDB.IsForever() then return "solo" end
+    return SpellDB and SpellDB.IsForever and SpellDB.IsForever() or false
+end
+local function DefaultEfficiencyMode()
+    if IsForeverClient() then return "solo" end
     return "off"
 end
 
@@ -190,7 +193,7 @@ local defaults = {
         -- Defensives feature (two tiers: self-heals and major cooldowns)
         defensives = {
             enabled = true,
-            threatCues = false,       -- Forever, opt-in: the Threat button (threat drop / taunt / threat boost)
+            threatCues = IsForeverClient(), -- Forever only: the Threat button (threat drop / taunt / threat boost)
             emergencyPotionChoice = 0, -- Emergency healing potion pick (0 = automatic/highest)
             position = "SIDE1",       -- SIDE1 (health bar side) or SIDE2 (legacy saved "LEADING" reads as SIDE1)
             showHealthBar = true,    -- Display compact health bar above main queue
@@ -211,12 +214,10 @@ local defaults = {
         -- Pre-combat buff checklist (out of combat only; secure click-to-use overlay)
         precombatBuffs = {
             enabled = true,
-            -- Out-of-combat health top-off reminder: offer a cheap self-heal between pulls
-            -- while below full. OFF by default - it is a reminder-to-heal aid, not everyone
-            -- wants it, and the below-full signal is a proxy in secret zones (see
-            -- PrecombatEngine hurt detection).
-            topoffHeal = false,
-            topoffThreshold = 80,   -- Health % below which the top-off nudge shows (emergency band below 35% is fixed)
+            -- Out-of-combat self-heal reminder: offer a cheap self-heal between pulls once
+            -- health is confirmed below the threshold (an unreadable threshold shows nothing).
+            topoffHeal = true,
+            topoffThreshold = 60,   -- Health % below which the top-off nudge shows (emergency band below 35% is fixed)
             recoveryManaThreshold = 80,
             stealth = true,         -- Offer Stealth/Prowl while not stealthed (glows once off cooldown)
             -- per-category override: [cat]=false off, [cat]="haste"/… stat pref, nil=auto/on.
@@ -871,6 +872,16 @@ function JustAC:OnEnable()
     -- override/possess events below cover bar-content changes.
     self:RegisterEvent("UPDATE_OVERRIDE_ACTIONBAR", "OnOverrideBarChanged")
     self:RegisterEvent("UPDATE_POSSESS_BAR",        "OnPossessBarChanged")
+    -- Death and pet battles: nothing the panel shows can be pressed.
+    self:RegisterEvent("PLAYER_DEAD",    "OnSuppressionChanged")
+    self:RegisterEvent("PLAYER_ALIVE",   "OnSuppressionChanged")
+    self:RegisterEvent("PLAYER_UNGHOST", "OnSuppressionChanged")
+    if C_PetBattles and C_PetBattles.IsInBattle then
+        -- pcall: a client can carry the namespace without the events.
+        for _, event in ipairs({ "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE" }) do
+            pcall(self.RegisterEvent, self, event, "OnSuppressionChanged")
+        end
+    end
 
     -- ── Encounter / instance ──────────────────────────────────────────────────────
     -- 12.0.5: aura instance IDs re-randomize at encounter/M+/PvP start - flush stale maps
@@ -905,6 +916,9 @@ function JustAC:OnEnable()
         EventRegistry:RegisterCallback("AssistedCombatManager.OnSetActionSpell", function()
             self:ForceUpdate()
         end, self)
+        -- The game's own Edit Mode is where players go to move things.
+        EventRegistry:RegisterCallback("EditMode.Enter", function() self:SetPanelEditMode(true) end, self)
+        EventRegistry:RegisterCallback("EditMode.Exit", function() self:SetPanelEditMode(false) end, self)
     end
     
     -- Healer specs are enabled by default (the assist queue is their damage
@@ -912,6 +926,7 @@ function JustAC:OnEnable()
     -- "DISABLED" for healer specs at first run - characters carrying that
     -- stored state keep it, and the one-time hint in OnSpecChange plus
     -- /jac enable are their way back in.
+    self:StartIntro()
     self.db.char.firstRun = false
 
     self:ScheduleTimer("ValidateAssistedCombatSetup", 2)
@@ -980,6 +995,8 @@ function JustAC:OnDisable()
         EventRegistry:UnregisterCallback("AssistedCombatManager.OnAssistedHighlightSpellChange", self)
         EventRegistry:UnregisterCallback("AssistedCombatManager.RotationSpellsUpdated", self)
         EventRegistry:UnregisterCallback("AssistedCombatManager.OnSetActionSpell", self)
+        EventRegistry:UnregisterCallback("EditMode.Enter", self)
+        EventRegistry:UnregisterCallback("EditMode.Exit", self)
     end
     
     -- Tear down nameplate overlay (restores nameplateShowEnemies CVar)
@@ -1161,7 +1178,7 @@ function JustAC:OnProfileDeleted(event, db, deletedName)
 end
 
 -- Defensive Engine wrapper methods (delegated to DefensiveEngine module)
--- Threat button (opt-in): your threat state moved, so redraw now rather than at the next
+-- Threat button: your threat state moved, so redraw now rather than at the next
 -- in-combat refresh.
 function JustAC:OnThreatChanged()
     local p = self.db and self.db.profile
@@ -1244,6 +1261,17 @@ function JustAC:GetClassSpellList(listKey)
     if DefensiveEngine then return DefensiveEngine.GetClassSpellList(self, listKey) end
 end
 
+--- Dead or a ghost, as far as the game says: feigning is neither, and a hidden answer is no proof.
+local function PlayerIsDead()
+    local dead = UnitIsDeadOrGhost("player")
+    if BlizzardAPI and BlizzardAPI.IsSecretValue(dead) or not dead then return false end
+    local feigning = UnitIsFeignDeath and UnitIsFeignDeath("player")
+    return (BlizzardAPI and BlizzardAPI.IsSecretValue(feigning)) or not feigning
+end
+
+--- Is there nothing here for the player to press, so neither surface should advise? Sets
+--- playerInAlternateControl: a vehicle or possessed NPC, dead or a ghost, a pet battle, or paused
+--- by the player (/jac toggle).
 function JustAC:UpdateAlternateControlState()
     -- Controlling a vehicle or possessing an NPC replaces WHO you cast as: the player's own
     -- rotation is meaningless there, so nothing renders at all.
@@ -1261,6 +1289,17 @@ function JustAC:UpdateAlternateControlState()
     self.playerInAlternateControl = (UnitHasVehicleUI and UnitHasVehicleUI("player") or false)
         or (HasVehicleActionBar and HasVehicleActionBar() or false)
         or (IsPossessBarVisible and IsPossessBarVisible() or false)
+        or PlayerIsDead()
+        or (C_PetBattles and C_PetBattles.IsInBattle and C_PetBattles.IsInBattle() or false)
+        or (self.db and self.db.profile and self.db.profile.isManualMode or false)
+end
+
+--- Pause or resume the display. Paused, both surfaces are hidden: a frozen suggestion would still
+--- read as one.
+function JustAC:SetPaused(paused)
+    self.db.profile.isManualMode = paused and true or false
+    if not paused then self:InvalidateCaches({spells = true}) end
+    self:OnSuppressionChanged()
 end
 
 function JustAC:LoadModules()
@@ -1415,9 +1454,9 @@ end
 
 function JustAC:UpdateSpellQueue()
     if self.isDisabledMode then return end
-    if not self.db or not self.db.profile or self.db.profile.isManualMode or not self.mainFrame or not SpellQueue or not UIRenderer then return end
+    if not self.db or not self.db.profile or not self.mainFrame or not SpellQueue or not UIRenderer then return end
 
-    -- Suppress queue while controlling a vehicle or possessing an NPC.
+    -- Suppress the queue where nothing can be pressed (UpdateAlternateControlState).
     -- Our rotation spells are meaningless in these states; render an empty queue
     -- so all icons hide cleanly through the normal renderer path.
     -- Suppress while in alternate control - but RE-POLL first, because the flag can be
@@ -1429,9 +1468,10 @@ function JustAC:UpdateSpellQueue()
     -- answer falls straight through to a normal build THIS tick. In combat this loop
     -- always runs; out of combat any player aura change marks the queue dirty, so
     -- recovery still happens promptly.
-    if self.playerInAlternateControl and self:RecheckAlternateControl() then
+    -- The pause is read here as well: a profile switch can bring it without an event.
+    if (self.playerInAlternateControl or self.db.profile.isManualMode) and self:RecheckAlternateControl() then
         if SpellQueue.NoteQueueBlank then
-            SpellQueue.NoteQueueBlank("alternate control (vehicle / possess)")
+            SpellQueue.NoteQueueBlank("nothing to press (vehicle, possess, dead, pet battle or paused)")
         end
         -- EMPTY_QUEUE is a shared read-only constant (renderers only iterate it);
         -- two fresh tables per tick here ran at 40-66/sec for a whole vehicle ride.
@@ -1540,6 +1580,8 @@ function JustAC:OnCombatEvent(event)
         -- Entering combat: animate glows
         if UIRenderer and UIRenderer.SetCombatState then
             UIRenderer.SetCombatState(true)
+            -- Now, while the panel may still change its mouse: lockdown follows this event.
+            UIRenderer.ApplyInteractionMode(self, self:GetProfile())
         end
         -- Force-refresh feature availability immediately (secrets become active on combat entry)
         if BlizzardAPI and BlizzardAPI.RefreshFeatureAvailability then
@@ -1581,6 +1623,7 @@ function JustAC:OnCombatEvent(event)
         end
         if UIRenderer and UIRenderer.SetCombatState then
             UIRenderer.SetCombatState(false)
+            UIRenderer.ApplyInteractionMode(self, self:GetProfile())
         end
         -- Force-refresh feature availability immediately (secrets lifted on combat exit)
         if BlizzardAPI and BlizzardAPI.RefreshFeatureAvailability then
@@ -1939,7 +1982,7 @@ local function HandleAlternateControlChange(self)
         if ActionBarScanner.OnSpecialBarChanged then ActionBarScanner.OnSpecialBarChanged() end
         if ActionBarScanner.InvalidateAssistedSlot then ActionBarScanner.InvalidateAssistedSlot() end
     end
-    self:ForceUpdate()
+    self:ForceUpdateAll()   -- the defensive clusters clear and return with the queue
 end
 
 --- Re-poll the alternate-control state; returns true while still suppressed. The
@@ -1951,7 +1994,7 @@ end
 function JustAC:RecheckAlternateControl()
     local was = self.playerInAlternateControl
     self:UpdateAlternateControlState()
-    if was and not self.playerInAlternateControl then
+    if (was or false) ~= self.playerInAlternateControl then
         HandleAlternateControlChange(self)
     end
     return self.playerInAlternateControl
@@ -1959,6 +2002,10 @@ end
 
 function JustAC:OnVehicleChanged(event, unit)
     if unit ~= "player" then return end
+    HandleAlternateControlChange(self)
+end
+
+function JustAC:OnSuppressionChanged()
     HandleAlternateControlChange(self)
 end
 
@@ -2391,23 +2438,15 @@ function JustAC:SetupMinimapButton()
             type = "launcher",
             text = "JustAssistedCombat",
             icon = "Interface/Icons/Ability_DualWield",
-            OnClick = function(_, button)
+            OnClick = function(frame, button)
                 if button == "RightButton" then
-                    -- Right-click is the LOCK toggle: a locked panel hides its own handle
-                    -- and menu, so this button is the one place lock state is still
-                    -- reachable - and the one place that can show which state you're in.
-                    -- Modifiers reach the rarer commands. Resolved LIVE, not through the
-                    -- file-scope Options upvalue: that is set by LoadModules, one of the
-                    -- steps a broken start-up can skip - and this button is for exactly
-                    -- that situation.
-                    local Opt = Options or LibStub("JustAC-Options", true)
-                    local run = Opt and Opt.RunSlashCommand
-                    if IsControlKeyDown() then
-                        if run then run("reset") end
-                    elseif IsShiftKeyDown() then
-                        if run then run("toggle") end
-                    else
-                        JustAC:TogglePanelLock()
+                    -- The panel's menu, with the entries only this button needs: a locked panel
+                    -- takes no clicks, so lock state and the rescue must be reachable here.
+                    -- Resolved live, not through the file-scope upvalue: that is set by
+                    -- LoadModules, one of the steps a broken start-up can skip.
+                    local UIFF = UIFrameFactory or LibStub("JustAC-UIFrameFactory", true)
+                    if UIFF and UIFF.OpenPanelMenu then
+                        UIFF.OpenPanelMenu(JustAC, frame, nil, { minimap = true })
                     end
                 else
                     JustAC:OpenOptionsPanel()
@@ -2430,8 +2469,6 @@ function JustAC:SetupMinimapButton()
                 tt:AddLine(" ")
                 tt:AddLine(L["Minimap Tip Left"], 1, 1, 1)
                 tt:AddLine(L["Minimap Tip Right"], 1, 1, 1)
-                tt:AddLine(L["Minimap Tip Shift Right"], 1, 1, 1)
-                tt:AddLine(L["Minimap Tip Ctrl Right"], 1, 1, 1)
             end,
         })
     end
@@ -2448,8 +2485,47 @@ function JustAC:SetupMinimapButton()
     end
 end
 
---- Lock/unlock the panel and say so. ONE owner: the minimap button and the panel's own
---- shift+right-click both come here, so the announcement cannot drift between them.
+--- The game's Edit Mode opened or closed: show the panel with its handles so it can be dragged,
+--- locked or not, then put everything back. Positions stay in the JustAC profile.
+function JustAC:SetPanelEditMode(active)
+    if not (UIFrameFactory and UIFrameFactory.SetEditMode) then return end
+    if active and self.isDisabledMode then return end
+    UIFrameFactory.SetEditMode(active)
+    if self.isDisabledMode then return end
+    if not active then
+        if self.grabTab then self.grabTab:SetAlpha(0) end
+        if self.defensiveGrabTab then self.defensiveGrabTab:SetAlpha(0) end
+    end
+    self:ForceUpdateAll()
+end
+
+--- The one-time introduction: for an account whose first character with JustAC is new to it.
+--- Kept pending across sessions until the panel has been on screen to point at.
+function JustAC:StartIntro()
+    local account = self.db.global
+    if account.intro == nil then
+        -- New to the add-on: this is the first run, and no other character has saved settings.
+        local characters = 0
+        for _ in pairs(self.db.sv and self.db.sv.char or {}) do characters = characters + 1 end
+        account.intro = (self.db.char.firstRun and characters <= 1) and "pending" or "done"
+    end
+    if account.intro ~= "pending" then return end
+    local timer
+    timer = self:ScheduleRepeatingTimer(function()
+        if not (UIFrameFactory and UIFrameFactory.ShowIntroTip) then
+            account.intro = "done"
+            self:CancelTimer(timer)
+        elseif UIFrameFactory.ShowIntroTip(self) then
+            -- Only the session that showed it holds back the other prompts (CdmAdvisor).
+            self.introSession = true
+            account.intro = "done"
+            self:CancelTimer(timer)
+        end
+    end, 5)
+end
+
+--- Lock/unlock the panel and say so. ONE owner for the panel's menu and the minimap's, so the
+--- announcement cannot drift between them.
 --- Locking removes the only way to move the panel, so it is always announced out loud.
 function JustAC:TogglePanelLock()
     local profile = self:GetProfile()
@@ -2461,9 +2537,7 @@ function JustAC:TogglePanelLock()
     else
         self:Print(L["Panel Unlocked Msg"])
     end
-    -- Apply the mode NOW rather than waiting for the render loop: that loop
-    -- early-returns while the display is paused, and the minimap button can lock a
-    -- paused panel - the handles would otherwise stay wrong until unpause.
+    -- Apply the mode NOW rather than waiting for the render loop.
     local UIR = UIRenderer or LibStub("JustAC-UIRenderer", true)
     if UIR and UIR.ApplyInteractionMode then UIR.ApplyInteractionMode(self, profile) end
     self:ForceUpdate()
@@ -2569,8 +2643,10 @@ local function OnUpdateTick(_, elapsed)
     local defHidden = (not defIcons or #defIcons == 0)
         and (not JustAC.defensiveFrame or not JustAC.defensiveFrame:IsShown())
     local npHidden = not JustAC.nameplateIcons or #JustAC.nameplateIcons == 0
+    -- Suppressed (dead, pet battle...), keep the slow pass: it notices the end of it even when the
+    -- event came too early to tell.
     if mainHidden and defHidden and npHidden
-            and not spellQueueDirty then
+            and not spellQueueDirty and not JustAC.playerInAlternateControl then
         JustAC.updateTimeLeft = IDLE_CHECK_INTERVAL
         return
     end

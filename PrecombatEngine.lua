@@ -82,7 +82,7 @@ local function SafeAuraList(unit, filter)
 end
 
 -- Top-off "between pulls" reminder fires below this (exact read, OOC only) - toggle-gated.
-local RECUPERATE_HEALTH_PCT = 80
+local RECUPERATE_HEALTH_PCT = 60
 -- Emergency floor: at/below this (the never-secret low-health vignette) the heal ALWAYS
 -- shows, regardless of the top-off toggle - a critical-health survival cue.
 local LOW_HEALTH_PCT = 35
@@ -242,9 +242,12 @@ end
 --- for the ~10s it takes Well Fed to land, not the whole meal. The buff persists once you
 --- stand up, so waiting out the rest of the food aura buys nothing.
 --- OOC-only system, and we only test truthiness (never compare/concat), so this is secret-safe.
-function PrecombatEngine.IsBusyApplying()
+--- @param itemID number|nil the offered item a click would use: food beside a running drink (or
+---   the reverse) is meant to be used during it.
+function PrecombatEngine.IsBusyApplying(itemID)
     if UnitCastingInfo and UnitCastingInfo("player") then return true end
     if UnitChannelInfo and UnitChannelInfo("player") then return true end
+    if itemID and PrecombatEngine.IsComboRecovery(itemID) then return false end
     if SpellDB and SpellDB.IsEatingForBuff then
         return SpellDB.IsEatingForBuff()
     end
@@ -280,6 +283,7 @@ end
 --- `settings` (optional), keyed by category:
 ---   settings[category] = false             -> category disabled
 ---   settings[category] = "haste"/"crit"/…  -> stat preference for the best-owned pick
+local ReadyingForFight   -- defined with the stealth reminder below
 local missingScanAuras = {}   -- the player's HELPFUL list, read at most once per scan
 function PrecombatEngine.GetMissingBuffs(settings)
     local out = {}
@@ -323,9 +327,11 @@ function PrecombatEngine.GetMissingBuffItems(settings, recoveryManaPct)
         return cachedItems
     end
     local out = {}
-    for _, m in ipairs(PrecombatEngine.GetMissingBuffs(settings)) do
-        if (m.entry.source or "item") == "item" then
-            out[#out + 1] = m.entry.id
+    if ReadyingForFight() then
+        for _, m in ipairs(PrecombatEngine.GetMissingBuffs(settings)) do
+            if (m.entry.source or "item") == "item" then
+                out[#out + 1] = m.entry.id
+            end
         end
     end
     PrecombatEngine.AddRecoveryItems(out, recoveryManaPct, settings)
@@ -336,45 +342,70 @@ end
 -- WoW Forever: recover between pulls. Out of combat with mana below RECOVERY_MANA_PCT, offer
 -- the best drink; with health below RECOVERY_HEALTH_PCT, the best food, or a bandage when no
 -- food is in the bags. Health and mana are secret there even out of combat; the engine-side
--- "below N%" checks answer (measured build 70245). Nothing while already eating or drinking,
--- mounted or dead. A no-op on retail, where no recovery items are registered.
+-- "below N%" checks answer (measured build 70245). Nothing while mounted or dead, and nothing a
+-- running meal already covers: food can be eaten beside a drink, not beside another food. A no-op on retail, where no recovery items are registered.
 local RECOVERY_HEALTH_PCT, RECOVERY_MANA_PCT = 70, 80
 function PrecombatEngine.GetRecoveryThresholds(recoveryManaPct)
     return RECOVERY_HEALTH_PCT, recoveryManaPct or RECOVERY_MANA_PCT
 end
 local RECENTLY_BANDAGED = 11196
 local NO_MANA = { WARRIOR = true, ROGUE = true }
+-- The two auras every plain drink and food applies, by name (each rank has its own id).
+local DRINK_SPELL, FOOD_SPELL = 430, 433
+local comboOffers = {}   -- itemID -> true: offered beside a running drink or meal of the other kind
+
+--- Is this item offered to be used DURING the meal or drink already running?
+function PrecombatEngine.IsComboRecovery(itemID)
+    return comboOffers[itemID] == true
+end
+
+--- What is the player consuming: drinking, eating. A meal that is neither plain kind (one item
+--- restoring both, or an unreadable one) counts as both.
+local function ActiveRecovery()
+    if not SpellDB.GetActiveEatingAura then return false, false end
+    local aura, known = SpellDB.GetActiveEatingAura()
+    if not known then return true, true end
+    if not aura then return false, false end
+    local function has(spellID)
+        local name = C_Spell.GetSpellName(spellID)
+        local found, readable = SafeAuraCall(C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName,
+            "GetAuraDataBySpellName", "player", name or "", "HELPFUL")
+        return readable and found ~= nil
+    end
+    local drinking, eating = has(DRINK_SPELL), has(FOOD_SPELL)
+    if not drinking and not eating then return true, true end
+    return drinking, eating
+end
 function PrecombatEngine.IsRecoveryEnabled(settings, category)
     if not settings then return true end
     if settings[category] ~= nil then return settings[category] ~= false end
     return settings.recovery ~= false
 end
 function PrecombatEngine.AddRecoveryItems(out, recoveryManaPct, settings)
+    wipe(comboOffers)
     if not (SpellDB and SpellDB.IsForever() and SpellDB.GetBestRecoveryItem and BlizzardAPI) then return end
     local dead = UnitIsDeadOrGhost("player")
-    local eating, eatingKnown = nil, true
-    if SpellDB.GetActiveEatingAura then
-        eating, eatingKnown = SpellDB.GetActiveEatingAura()
-    end
     if InCombatLockdown() or (IsMounted and IsMounted())
-       or (issecretvalue and issecretvalue(dead)) or dead
-       or not eatingKnown or eating then
+       or (issecretvalue and issecretvalue(dead)) or dead then
         return
     end
+    local drinking, eating = ActiveRecovery()
+    if drinking and eating then return end
     local function add(id)
         if not id then return end
+        if drinking or eating then comboOffers[id] = true end
         for i = 1, #out do
             if out[i] == id then return end
         end
         out[#out + 1] = id
     end
     local _, manaPct = PrecombatEngine.GetRecoveryThresholds(recoveryManaPct)
-    if PrecombatEngine.IsRecoveryEnabled(settings, "manaRecovery")
+    if not drinking and PrecombatEngine.IsRecoveryEnabled(settings, "manaRecovery")
        and not NO_MANA[select(2, UnitClass("player")) or ""] and BlizzardAPI.IsUnitPowerBelow
        and BlizzardAPI.IsUnitPowerBelow("player", manaPct, Enum.PowerType.Mana) == true then
         add(SpellDB.GetBestRecoveryItem("drink"))
     end
-    if PrecombatEngine.IsRecoveryEnabled(settings, "healthRecovery")
+    if not eating and PrecombatEngine.IsRecoveryEnabled(settings, "healthRecovery")
        and BlizzardAPI.IsUnitHealthBelow
        and BlizzardAPI.IsUnitHealthBelow("player", RECOVERY_HEALTH_PCT) == true then
         local heal, healing = PrecombatEngine.GetReadyRecoveryHeal(settings and settings.healthRecovery)
@@ -382,7 +413,7 @@ function PrecombatEngine.AddRecoveryItems(out, recoveryManaPct, settings)
         local food = SpellDB.GetBestRecoveryItem("food")
         if food then
             add(food)
-        else
+        elseif not drinking then   -- bandaging would end the drink
             local bandaged, known = SafeAuraCall(
                 C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID,
                 "GetPlayerAuraBySpellID", RECENTLY_BANDAGED)
@@ -1092,18 +1123,21 @@ PrecombatEngine.STEALTH_REMINDER = STEALTH_REMINDER
 -- Exported so the Stealth Reminder options gate shows the toggle exactly when this runs.
 PrecombatEngine.StealthSpecMatches = StealthSpecMatches
 
---- The player's stealth, when it is worth reminding about: known, not already stealthed, and
---- not in a state where stealthing makes no sense (mounted, flying, on a taxi, resting, in a
---- vehicle, dead). Deliberately NOT gated on the cooldown: the offer keeps its slot with the
---- cooldown swipe, and the renderer holds its glow until the spell is ready.
-local function StealthReminderSpell()
-    if (IsStealthed and IsStealthed()) or (IsMounted and IsMounted())
+--- Is the player somewhere a fight could start? Not in a city or inn, mounted, flying, on a
+--- taxi, in a vehicle or dead: there a reminder to buff up asks for nothing useful.
+ReadyingForFight = function()
+    return not ((IsMounted and IsMounted())
         or (IsFlying and IsFlying()) or (UnitOnTaxi and UnitOnTaxi("player"))
         or (IsResting and IsResting())
         or ReadableBool(UnitInVehicle and UnitInVehicle("player")) == true
-        or ReadableBool(UnitIsDeadOrGhost("player")) ~= false then
-        return nil
-    end
+        or ReadableBool(UnitIsDeadOrGhost("player")) ~= false)
+end
+
+--- The player's stealth, when it is worth reminding about: known, not already stealthed, and a
+--- fight could start. Deliberately NOT gated on the cooldown: the offer keeps its slot with the
+--- cooldown swipe, and the renderer holds its glow until the spell is ready.
+local function StealthReminderSpell()
+    if (IsStealthed and IsStealthed()) or not ReadyingForFight() then return nil end
     local entry = STEALTH_REMINDER[select(2, UnitClass("player"))]
     if not entry or not StealthSpecMatches(entry) then return nil end
     -- OverridesKnown: Subterfuge replaces Stealth (1784 -> 115191), and a replaced base
@@ -1152,7 +1186,10 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
         restock[out[i]] = true
     end
     PrecombatEngine.offeredRestock = restock
-    local groups = (not InCombatLockdown()) and SpellDB and SpellDB.CLASS_MAINTAINED_BUFFS
+    -- Buff upkeep only where a fight could start. Restock above and the heal below keep their
+    -- own rules: a city is where you stock up and top off.
+    local readying = (not InCombatLockdown()) and ReadyingForFight()
+    local groups = readying and SpellDB and SpellDB.CLASS_MAINTAINED_BUFFS
     local class = groups and select(2, UnitClass("player"))
     groups = class and SpellDB.CLASS_MAINTAINED_BUFFS[class]
     local allGroups = groups
@@ -1341,7 +1378,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- have skipped precisely those classes - the gap it was added to close.
     -- `get`/`restricted` are still required: without a readable aura probe every buff
     -- reads as missing and we would nag for buffs already up.
-    local engineBuffs = (not InCombatLockdown()) and get and not restricted
+    local engineBuffs = readying and get and not restricted
         and SpellDB and SpellDB.IsHealingSpell
         and BlizzardAPI and BlizzardAPI.GetGroupBuffItems and BlizzardAPI.GetGroupBuffItems()
     if engineBuffs then
@@ -1378,7 +1415,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- Weapon preparation: a temp weapon ENCHANT, not a player aura, so it can't
     -- ride the group loop above. Suggest the known imbue while the main hand is bare or the
     -- enchant is inside the refresh window - the same read IsCategorySatisfied uses for oils.
-    if not InCombatLockdown() then
+    if readying then
         local imbue = KnownWeaponImbue()
         if imbue and not WeaponEnchantHolds(0, true) and not IsFreshlyApplied(imbue)
            and PreparationReady(imbue) then

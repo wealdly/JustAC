@@ -516,7 +516,8 @@ def prompts():
     CA.MaybePrompt()
     check(len(g.popups) == 1, "the intro is shown once")
 
-    # Learning the unlearned one: a short prompt naming it; Add moves only that one.
+    # Learning the unlearned one: a short prompt naming it; Add All moves it and every other hidden
+    # buff JustAC reads, so the next one learned needs no prompt or reload of its own.
     lua.execute("entries[303][3] = true")
     CA.MaybePrompt()
     p = last()
@@ -524,8 +525,8 @@ def prompts():
           "a newly learned hidden buff prompts by name: %s %s" % (p.name, p.text))
     g.StaticPopupDialogs["JUSTAC_CDM_NEW"].OnButton1(None, p.data)
     ov = overrides()
-    check(ov.get(g.C.TrackedBuff) == [303, 307] and 301 not in ov.get(g.C.TrackedBuff, []),
-          "Add moves only the new one: %s" % ov)
+    check(ov.get(g.C.TrackedBuff) == [301, 303, 305, 306, 307],
+          "Add All moves the new one and every other hidden one JustAC reads: %s" % ov)
     CA.MaybePrompt()
     check(last().name != "JUSTAC_CDM_NEW" or last() is p, "not asked again for the same buff")
 
@@ -535,7 +536,8 @@ def prompts():
     CA.MaybePrompt()
     check(len(g.popups) == n, "a hidden buff JustAC does not read is not offered")
 
-    # Another one: Add, Hide Panels moves it and makes every panel invisible.
+    # Another one (a buff JustAC starts to read later): Add All, Hide Panels moves it and makes
+    # every panel invisible.
     NEW = g.StaticPopupDialogs["JUSTAC_CDM_NEW"]
     check(NEW.DisplayButton2() is True, "the hide button shows while the panels do")
     lua.execute("entries[309] = { C.TrackedBar, HIDE, true, false }")
@@ -544,8 +546,8 @@ def prompts():
     check(p.name == "JUSTAC_CDM_NEW" and p.text == "spell309", "the next new one prompts: %s" % p.text)
     NEW.OnButton2(None, p.data)
     ov = overrides()
-    check(309 in ov.get(g.C.TrackedBuff, []) and 301 not in ov.get(g.C.TrackedBuff, [])
-          and 308 not in ov.get(g.C.TrackedBuff, []), "Add, Hide Panels moves the new one only: %s" % ov)
+    check(309 in ov.get(g.C.TrackedBuff, []) and 308 not in ov.get(g.C.TrackedBuff, []),
+          "Add All, Hide Panels moves it, never a buff JustAC does not read: %s" % ov)
     prof = g.db.profile
     check(prof.hideCdmTrackedBuff and prof.hideCdmTrackedBar and prof.hideCdmEssential and prof.hideCdmUtility
           and CA.PanelsHidden() is True and g.mt.applied is not None, "and every panel is made invisible")
@@ -743,7 +745,7 @@ def one_prompt():
     data = last().data
     lua.execute('visible.JUSTAC_CDM_NEW = nil')
     NEW.OnButton1(None, data)
-    check(last().name == "JUSTAC_CDM_RELOAD", "Add offers the reload")
+    check(last().name == "JUSTAC_CDM_RELOAD", "Add All offers the reload")
     check(lua.eval("#popups") == n + 2, "and nothing else")
 
     lua.execute("entries[311] = { C.TrackedBuff, HIDE, true, false }")

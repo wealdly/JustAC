@@ -503,30 +503,50 @@ def check_badge():
     assert 'self.icon:GetScript("OnDragStart")' in hand_down and "f(self.icon)" in hand_down, \
         "the click layer forwards a drag to its icon"
 
-    # Alt+Right-click, the same on every icon: stop or resume the reminder for a missing spell.
+    # The right-click menu, the same on every icon: stop or resume the reminder for a missing spell.
     start = factory.index("local function ToggleBarReminder(")
-    toggle = LuaRuntime(unpack_returned_tuples=True)
-    toggle.execute("""
-        alt, calls, updates = true, {}, 0
-        function IsAltKeyDown() return alt end
-        local SQ = { SetMissingBarIgnored = function(id, profile, on) calls[#calls + 1] = id .. ":" .. tostring(on) end }
+    end = factory.index("\nend\n", factory.index("function UIFrameFactory.OpenPanelMenu(")) + len("\nend\n")
+    menu = LuaRuntime(unpack_returned_tuples=True)
+    menu.execute("""
+        calls, hidden, entries = {}, {}, nil
+        UIFrameFactory, UIParent = {}, {}
+        L = setmetatable({}, { __index = function(_, k) return k end })
+        function ClickedSpell(id) return id end
+        function OpenOptions() end
+        C_Item = { GetItemNameByID = function() return "Item" end }
+        C_Spell = { GetSpellName = function() return "Spell" end }
+        local SQ = { SetMissingBarIgnored = function(id, _, on) calls[#calls + 1] = id .. ":" .. tostring(on) end }
         function LibStub() return SQ end
-        addon = { ForceUpdate = function() updates = updates + 1 end }
-    """ + factory[start:factory.index("\nend\n", start) + len("\nend\n")].replace("local function", "function", 1))
-    run = toggle.eval("function(presence, id, item) "
-                      "return ToggleBarReminder(addon, { spellPresence = presence, spellID = id, isItem = item }, {}) end")
-    assert run("absent", 8198, None) is True and run("ignored", 8198, None) is True
-    assert list(toggle.globals().calls.values()) == ["8198:true", "8198:false"] and toggle.globals().updates == 2
-    for presence, spell, item in (("key", 8198, None), ("otherForm", 8198, None), ("unbound", 8198, None),
-                                  ("absent", None, None), ("absent", 8198, True)):
-        assert run(presence, spell, item) is False, (presence, spell, item)
-    toggle.execute("alt = false")
-    assert run("absent", 8198, None) is False, "without Alt the click is the icon's usual one"
-    assert toggle.globals().updates == 2
+        MenuUtil = { CreateContextMenu = function(_, build)
+            entries = {}
+            build(nil, { CreateTitle = function() end, CreateDivider = function() end,
+                         CreateButton = function(_, text, run) entries[text] = run end })
+        end }
+        addon = { GetProfile = function() return { panelInteraction = "unlocked" } end, ForceUpdate = function() end,
+                  ToggleSpellBlacklist = function(_, id) hidden[#hidden + 1] = id end }
+        function Open(presence, id, item, canHide)
+            UIFrameFactory.OpenPanelMenu(addon, nil,
+                { spellPresence = presence, spellID = id, isItem = item, itemID = item and id }, { canHide = canHide })
+            local out = {}
+            for text in pairs(entries) do out[#out + 1] = text end
+            table.sort(out)
+            return table.concat(out, "|")
+        end
+    """ + factory[start:end])
+    g = menu.globals()
+    assert g.Open("absent", 8198, None, True) == "Menu Key Label|Menu Lock|Menu Never Suggest|Menu Reminder Off|Options"
+    menu.execute('entries["Menu Reminder Off"](); entries["Menu Never Suggest"]()')
+    assert g.Open("ignored", 8198, None, False) == "Menu Key Label|Menu Lock|Menu Reminder On|Options"
+    menu.execute('entries["Menu Reminder On"]()')
+    assert list(g.calls.values()) == ["8198:true", "8198:false"] and list(g.hidden.values()) == [8198]
+    for presence in ("key", "otherForm", "unbound"):
+        assert "Reminder" not in g.Open(presence, 8198, None, False), presence
+    assert g.Open("absent", 8198, True, True) == "Menu Key Label|Menu Lock|Options", "an item has no spell entries"
+    assert g.Open(None, None, None, True) == "Menu Lock|Options", "an empty icon: the panel's own entries"
     for handler in ("local function CreateSingleDefensiveButton(", "local function WireStandaloneButton(",
                     "function UIFrameFactory.CreateSingleSpellIcon("):
         start = factory.index(handler)
-        assert "ToggleBarReminder(addon, self, profile)" in factory[start:factory.index("\nend\n", start)], handler
+        assert "OpenIconMenu(addon, self, " in factory[start:factory.index("\nend\n", start)], handler
     print("tags: grey key or drag on every icon that takes the mouse, one style and shade, cleared on reuse or when ignored, never in combat or for a secret id")
 
 

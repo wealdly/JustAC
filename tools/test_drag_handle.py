@@ -16,7 +16,7 @@ def main():
     start = source.index("local function RevealTab")
     rule = source[start:source.index("local function TogglePanelLock", start)]
     lua = LuaRuntime(unpack_returned_tuples=True)
-    lua.execute(rule + """
+    lua.execute("UIFrameFactory, editModeActive = {}, false\n" + rule + """
         panel = { IsMouseOver = function() return overPanel end }
         tab = { panel = panel, alpha = 0, shown = true }
         function tab:IsShown() return self.shown end
@@ -42,6 +42,16 @@ def main():
         assert(not tab.fadeOut.on and tab.alpha == 1, "back on the panel during the fade")
         tab.fadeOut.on = true; ResetTab(tab)
         assert(not tab.fadeOut.on and tab.alpha == 0, "hidden while hovered: gone when the panel returns")
+        tab.shown, editModeActive = true, true
+        UIFrameFactory.ShowHandlesForEditMode({ grabTab = tab })
+        assert(tab.alpha == 1, "Edit Mode shows the handle without a hover")
+        ReleaseTab(tab)
+        assert(not tab.fadeOut.on, "and it does not fade there")
+        editModeActive = false; ReleaseTab(tab)
+        assert(tab.fadeOut.on, "Edit Mode closed: it fades again")
+        ResetTab(tab)
+        UIFrameFactory.ShowHandlesForEditMode({ grabTab = tab })
+        assert(tab.alpha == 0, "outside Edit Mode nothing is forced")
         tab.shown = false; RevealTab(tab)
         assert(tab.alpha == 0, "a locked panel's handle stays hidden")
     """)

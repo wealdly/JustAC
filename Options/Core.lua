@@ -225,17 +225,9 @@ local function HandleSlashCommand(addon, input)
 
     if command == "toggle" then
         if addon.db and addon.db.profile then
-            addon.db.profile.isManualMode = not addon.db.profile.isManualMode
-            if addon.db.profile.isManualMode then
-                addon:StopUpdates()
-                addon:Print("Display paused")
-            else
-                addon:StartUpdates()
-                addon:InvalidateCaches({spells = true})
-                addon:OnHealthChanged(nil, "player")
-                addon:ForceUpdateAll()
-                addon:Print("Display resumed")
-            end
+            local paused = not addon.db.profile.isManualMode
+            addon:SetPaused(paused)
+            addon:Print(paused and "Display paused" or "Display resumed")
             -- The General page names a paused queue; redraw it if the panel is open.
             local AceConfigRegistry = LibStub("AceConfigRegistry-3.0", true)
             if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end
@@ -283,8 +275,7 @@ local function HandleSlashCommand(addon, input)
             addon.defensiveFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 100)
         end
         if addon.UpdateFrameSize then addon:UpdateFrameSize() end
-        -- Interaction mode applied directly: the render loop that normally does this
-        -- sits out while the display is paused, and reset must work from any state.
+        -- Interaction mode applied directly: reset must work from any state.
         local UIR = LibStub("JustAC-UIRenderer", true)
         if UIR and UIR.ApplyInteractionMode then UIR.ApplyInteractionMode(addon, p) end
         if addon.ForceUpdateAll then addon:ForceUpdateAll() end

@@ -126,7 +126,7 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
 
     -- 2. Blacklist (full drop)
     local blk = SpellQueue.IsSpellBlacklisted and SpellQueue.IsSpellBlacklisted(spellID)
-    line("Not blacklisted", not blk, blk and "Shift+Right-click its icon to un-blacklist" or nil)
+    line("Not blacklisted", not blk, blk and "bring it back on the Overrides tab" or nil)
 
     -- 2b. Gap-closer management: while the feature is ON, listed gap-closers are
     -- reserved for the slot-1 out-of-range injection and suppressed from the queue.

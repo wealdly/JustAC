@@ -907,8 +907,9 @@ end
 local WELL_FED_SECONDS = 10
 function SpellDB.IsEatingForBuff()
     local a, known = SpellDB.GetActiveEatingAura()
-    if not known then return true end
-    if not a then return false end
+    -- Unreadable auras (a PvP match): no food is offered there, so nothing waits on a meal, and
+    -- answering "eating" left every reminder reading "wait" for the whole match.
+    if not known or not a then return false end
     local ok, dur, exp = pcall(function() return a.duration, a.expirationTime end)
     if not ok then
         ReportAuraReadError("HELPFUL aura timing", dur)

@@ -386,7 +386,7 @@ def test_surface_dispatch():
     start = source.index("AppendUsableSpells = function(")
     end = source.index("\nlocal precombatPetAdded", start)
     lua.execute(source[start:end])
-    start = source.index("--- Pet rez joins after the build has decided on a WAIT.")
+    start = source.index("-- The last situation read (ResolveSituation, below).")
     end = source.index("\n--------------------------------------------------------------------------------", start)
     lua.execute(source[start:end])
     for is_forever in (False, True):
@@ -646,44 +646,45 @@ def test_primary_pet_recovery():
         assert actual == expected, (why, actual)
 
 
-def test_pet_rez_and_wait():
-    """A castable pet rez takes the WAIT's slot and is called; one that cannot be cast now
-    trails the WAIT uncalled; with no WAIT the appended rez is left where it is."""
+def test_pet_rez_place():
+    """With nothing called, a castable pet rez leads the row and is called; one that cannot be cast
+    now trails it uncalled; with something called, or the situation unknown, it stays appended."""
     source = SOURCE.read_text(encoding="utf-8").replace("\r\n", "\n")
-    start = source.index("local function PetRezReplacesWait(")
-    end = source.index("\nend\n", start) + len("\nend\n")
+    start = source.index("--- The situation is known and none of the first")
+    end = source.index("\nend\n", source.index("local function PlacePetRez(")) + len("\nend\n")
     lua = LuaRuntime(unpack_returned_tuples=True)
-    lua.execute("entryPool = {}\n" + source[start:end].replace("local function", "function", 1))
+    lua.execute("entryPool, situation = {}, { known = true }\n"
+                + source[start:end].replace("local function", "function"))
     lua.execute("""
-        local wait = {waitPlaceholder = true}
-        local q = {wait, {spellID = 982}}
-        PetRezReplacesWait(q, 1)
-        assert(#q == 1 and q[1].spellID == 982 and q[1].called == true, "a castable rez takes the WAIT's slot")
-        assert(entryPool[1] == wait, "the WAIT entry goes back to the pool")
-
-        q = {{waitPlaceholder = true}, {spellID = 982, unusable = true}}
-        PetRezReplacesWait(q, 1)
-        assert(#q == 2 and q[1].waitPlaceholder and q[2].spellID == 982, "an uncastable rez trails the WAIT")
-        assert(q[2].called == false, "and is not called")
-
-        q = {{spellID = 5}, {spellID = 982}}
-        PetRezReplacesWait(q, 1)
-        assert(#q == 2 and q[2].spellID == 982 and q[2].called == nil, "no WAIT: appended as before")
-
-        q = {{waitPlaceholder = true}}
-        PetRezReplacesWait(q, 1)
-        assert(#q == 1 and q[1].waitPlaceholder, "nothing appended: the WAIT stays")
-
-        -- A full bar led by a WAIT: the rez is appended past the limit only to take that place.
-        local full = {waitPlaceholder = true}
-        q = {full, {spellID = 1}, {spellID = 2}, {spellID = 3}, {spellID = 982}}
-        PetRezReplacesWait(q, 4, 4)
-        assert(#q == 4 and q[1].spellID == 982 and q[1].called and q[4].spellID == 3,
-            "full bar: the rez replaces the WAIT and the bar stays at its limit")
-        q = {{waitPlaceholder = true}, {spellID = 1}, {spellID = 2}, {spellID = 3}, {spellID = 982, unusable = true}}
-        PetRezReplacesWait(q, 4, 4)
-        assert(#q == 4 and q[1].waitPlaceholder and q[4].spellID == 3,
-            "full bar, rez not castable: it does not overflow the bar")
+        local function row(...)
+            local q = {}
+            for i, id in ipairs({...}) do q[i] = { spellID = id, called = false } end
+            return q
+        end
+        local function ids(q)
+            local out = {}
+            for i, e in ipairs(q) do out[i] = e.spellID .. (e.called and "*" or "") end
+            return table.concat(out, ",")
+        end
+        local function place(q, limit, unusable)
+            if not PetRezHasRoom(q, limit) then return ids(q) end
+            local before = #q
+            q[#q + 1] = { spellID = 982, unusable = unusable }
+            PlacePetRez(q, before, limit)
+            return ids(q)
+        end
+        local function is(got, want, why) assert(got == want, why .. ": " .. got) end
+        is(place(row(1, 2), 4), "982*,1,2", "a castable rez leads an uncalled row")
+        is(place(row(1, 2), 4, true), "1,2,982", "one that cannot be cast trails it")
+        is(place(row(1, 2, 3, 4), 4), "982*,1,2,3", "full bar: the last entry gives way")
+        is(place(row(1, 2, 3, 4), 4, true), "1,2,3,4", "full bar, rez not castable: unchanged")
+        local called = row(1, 2); called[2].called = true
+        is(place(called, 4), "1,2*,982", "something called: appended")
+        called = row(1, 2); called[1].called = true
+        is(place(called, 2), "1*,2", "full bar with a call: no room")
+        situation.known = false
+        is(place(row(1, 2), 4), "1,2,982", "situation unknown: appended")
+        is(place(row(1, 2), 2), "1,2", "situation unknown, full bar: no room")
     """)
 
 
@@ -825,7 +826,7 @@ def main():
     test_surface_dispatch()
     test_primary_pet_recovery()
     test_resource_short_order()
-    test_pet_rez_and_wait()
+    test_pet_rez_place()
     print("pet reminders: complete/partial/denied/secret aura reads, tri-state pet status, both clients/surfaces passed")
     return 0
 

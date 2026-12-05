@@ -1463,13 +1463,7 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
     local visibleCount = 0
     for i, icon in ipairs(defIcons) do
         local entry = defensiveQueue and defensiveQueue[i]
-        if entry and entry.waitPlaceholder then
-            icon.overlayOpacity = opacity
-            if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end
-            UIRenderer.ShowDefensiveWait(icon)
-            icon:SetAlpha(opacity)
-            visibleCount = visibleCount + 1
-        elseif entry and entry.spellID then
+        if entry and entry.spellID then
             icon.overlayOpacity = opacity
             if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end
             UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, i == 1 and entry.called ~= false,

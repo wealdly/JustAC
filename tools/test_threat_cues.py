@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main():
     source = (ROOT / "DefensiveEngine.lua").read_text(encoding="utf-8")
-    start = source.index("-- Threat button (opt-in: profile.defensives.threatCues)")
+    start = source.index("-- Threat button (Forever, on by default: profile.defensives.threatCues)")
     start = source.rindex("\n----", 0, start)
     end = source.index("\nend\n", source.index("function DefensiveEngine.GetThreatCue(")) + len("\nend\n")
     spelldb = (ROOT / "SpellDB.lua").read_text(encoding="utf-8")
@@ -164,7 +164,7 @@ def main():
         assert got_role == role, (why, "role", got_role, role)
         assert got_spell == spell, (why, "spell", got_spell, spell)
     lua.execute(base + "; state=1")
-    assert cue(lua.eval("{defensives={threatCues=false}}"), True) is None, "off by default: hidden"
+    assert cue(lua.eval("{defensives={threatCues=false}}"), True) is None, "turned off: hidden"
     assert cue(on, False) is None, "out of combat: hidden"
     assert cue(on, True) == 9578, "on and in combat: the threat drop"
     print("Threat button: drop, taunt and boost from the target's plain reads; unknowns, solo, off and "

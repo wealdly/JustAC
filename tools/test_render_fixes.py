@@ -99,6 +99,8 @@ def test_eating_probe_needs_food_icon() -> None:
     lua.execute("""
         CHANNEL_EARLY_UNGREY = 0.1
         probes, eating = 0, true
+        combo = false
+        function LibStub() return { IsComboRecovery = function() return combo end } end
         function GetTime() return 10 end
         function UnitChannelInfo() return nil end
         function UnitCastingInfo() return nil end
@@ -119,9 +121,12 @@ def test_eating_probe_needs_food_icon() -> None:
             and probes == 0, "no shown food icon: no aura fetch")
         local channeling, channelID = Resolve(profile, { icon(true, 800), icon(true, 900) })
         assert(channeling == true and channelID == 5900 and probes == 1, "eating greys around the food")
-        eating = false
-        assert(Resolve(profile, { icon(true, 900) }) == false and probes == 2)
-        assert(Resolve({ greyOutWhileCasting = false }, { icon(true, 900) }) == false and probes == 2)
+        combo = true
+        assert(Resolve(profile, { icon(true, 900) }) == false and probes == 2,
+            "food offered beside a running drink is not greyed around")
+        combo, eating = false, false
+        assert(Resolve(profile, { icon(true, 900) }) == false and probes == 3)
+        assert(Resolve({ greyOutWhileCasting = false }, { icon(true, 900) }) == false and probes == 3)
     """)
     print("Eating grey-out: the aura probe runs only while a food icon is shown")
 
@@ -161,6 +166,7 @@ def test_sustain_slot_on_empty_queue() -> None:
         rendered, cleared, faded, hidden, claim = 0, 0, 0, 0, false
         function GetTime() return 10 end
         function LibStub() return nil end
+        function EditingPanel() return editing end
         function FadeOutOrHide(frame) faded = faded + 1; frame.shown = false end
         function ClearMaintenanceSlot(icon) cleared = cleared + 1; if icon then icon._maintShown = false end end
         UIRenderer.HideDefensiveIcon = function() hidden = hidden + 1 end
@@ -193,11 +199,15 @@ def test_sustain_slot_on_empty_queue() -> None:
         addon.db.profile.defensives.enabled = false
         UIRenderer.HideDefensiveIcons(addon)
         assert(rendered == 3 and cleared == 1 and addon.defensiveFrame.shown == false)
+        -- Edit Mode: the empty detached frame stays up so it can be placed.
+        addon.db.profile.defensives.enabled, claim, editing = true, false, true
+        UIRenderer.HideDefensiveIcons(addon)
+        assert(addon.defensiveFrame.shown == true, "shown while the game's Edit Mode is open")
         -- No slot icon (not built): nothing to render, nothing breaks.
-        addon.maintenanceIcon = nil
+        addon.maintenanceIcon, editing = nil, false
         addon.db.profile.defensives.enabled = true
         UIRenderer.HideDefensiveIcons(addon)
-        assert(rendered == 3 and cleared == 2)
+        assert(rendered == 4 and cleared == 2)
     """)
     print("Sustain slot: rendered on its own claims when the ranked defensive queue is empty")
 
@@ -207,24 +217,77 @@ def test_interaction_mode_reapplied_after_rebuild() -> None:
     lua.execute("""
         UIRenderer = {}
         function widget()
-            return { mouse = true, EnableMouse = function(self, on) self.mouse = on end,
+            return { click = true, motion = true, _defVisible = true, shown = true,
+                     SetMouseClickEnabled = function(self, on) self.click = on end,
+                     SetMouseMotionEnabled = function(self, on) self.motion = on end,
+                     EnableMouse = function(self, on) self.click, self.motion = on, on end,
+                     IsProtected = function(self) return self.docked == true end,
+                     SetShown = function(self, on) self.shown = on end,
                      RegisterForClicks = function() end, Show = function() end, Hide = function() end }
         end
-    """ + block("function UIRenderer.ResetInteractionMode()", "\nfunction UIRenderer.RenderSpellQueue("))
+        function state(w) return (w.click and "click" or "") .. (w.motion and "hover" or "") end
+        isInCombat, lockdown, edit = false, false, false
+        function InCombatLockdown() return lockdown end
+        function EditingPanel() return edit and not (isInCombat or lockdown) end
+        UIFrameFactory = { ShowHandlesForEditMode = function() end }
+    """ + block("local function SetMouse(") + "\n" + block("function UIRenderer.ResetInteractionMode()", "\nfunction UIRenderer.RenderSpellQueue("))
     lua.execute("""
         local profile = { panelInteraction = "clickthrough", maxIcons = 1 }
         local addon = { mainFrame = widget(), spellIcons = { widget() }, defensiveIcons = { widget() },
                         defensiveFrame = widget() }
         UIRenderer.ApplyInteractionMode(addon, profile)
-        assert(addon.spellIcons[1].mouse == false and addon.defensiveFrame.mouse == false)
+        assert(state(addon.spellIcons[1]) == "" and state(addon.defensiveFrame) == "")
         -- A rebuild hands back fresh, mouse-enabled surfaces under the same mode.
         addon.spellIcons, addon.defensiveIcons, addon.defensiveFrame = { widget() }, { widget() }, widget()
         UIRenderer.ApplyInteractionMode(addon, profile)
-        assert(addon.spellIcons[1].mouse == true, "the memo holds while nothing was rebuilt")
+        assert(state(addon.spellIcons[1]) == "clickhover", "the memo holds while nothing was rebuilt")
         UIRenderer.ResetInteractionMode()
         UIRenderer.ApplyInteractionMode(addon, profile)
-        assert(addon.spellIcons[1].mouse == false and addon.defensiveIcons[1].mouse == false
-            and addon.defensiveFrame.mouse == false, "rebuilt surfaces get the mode back")
+        assert(state(addon.spellIcons[1]) == "" and state(addon.defensiveIcons[1]) == ""
+            and state(addon.defensiveFrame) == "", "rebuilt surfaces get the mode back")
+
+        -- What each state of the panel takes: clicks only unlocked and out of combat.
+        addon = { mainFrame = widget(), grabTab = widget(), spellIcons = { widget() },
+                  defensiveIcons = { widget(), widget() }, maintenanceIcon = widget(), interruptIcon = widget() }
+        addon.defensiveIcons[2]._defVisible = false
+        local function check(icon, panel, why)
+            UIRenderer.ApplyInteractionMode(addon, profile)
+            for _, w in ipairs({ addon.spellIcons[1], addon.defensiveIcons[1], addon.maintenanceIcon,
+                                 addon.interruptIcon }) do
+                assert(state(w) == icon, why .. ": icon " .. state(w))
+            end
+            assert(state(addon.defensiveIcons[2]) == "", why .. ": a hidden defensive never takes the mouse")
+            assert(state(addon.mainFrame) == panel and state(addon.grabTab) == panel, why .. ": panel")
+            assert(addon.grabTab.shown == (panel ~= ""), why .. ": handle")
+        end
+        profile.panelInteraction = "unlocked"
+        check("clickhover", "clickhover", "unlocked")
+        isInCombat = true
+        check("hover", "", "unlocked in combat: tooltips only")
+        isInCombat, profile.panelInteraction = false, "locked"
+        check("hover", "", "locked: tooltips only")
+        edit = true
+        check("clickhover", "clickhover", "Edit Mode moves a locked panel")
+        edit, profile.tooltipMode = false, "never"
+        check("", "", "locked with no tooltips: nothing to hover for")
+        profile.tooltipMode, isInCombat = "outOfCombat", true
+        check("", "", "locked, tooltips out of combat only, in combat")
+        profile.tooltipMode, isInCombat = nil, false
+        check("hover", "", "and back")
+        profile.panelInteraction = "unlocked"
+        -- Docked to a protected frame: combat lockdown refuses the change, so it waits.
+        profile.panelInteraction = "locked"; UIRenderer.ApplyInteractionMode(addon, profile)
+        for _, w in ipairs({ addon.mainFrame, addon.spellIcons[1] }) do w.docked = true end
+        isInCombat, lockdown, profile.panelInteraction = true, true, "clickthrough"
+        UIRenderer.ApplyInteractionMode(addon, profile)
+        assert(state(addon.spellIcons[1]) == "hover" and state(addon.interruptIcon) == "", "docked: untouched in lockdown")
+        isInCombat, lockdown = false, false
+        UIRenderer.ApplyInteractionMode(addon, profile)
+        assert(state(addon.spellIcons[1]) == "", "written once the fight ends")
+        -- A held drag is not cut off.
+        addon.isDragging, profile.panelInteraction = true, "unlocked"
+        UIRenderer.ApplyInteractionMode(addon, profile)
+        assert(state(addon.spellIcons[1]) == "", "unchanged while dragging")
     """)
     factory = (ROOT / "UI" / "UIFrameFactory.lua").read_text(encoding="utf-8")
     start = factory.index("function UIFrameFactory.UpdateFrameSize(")

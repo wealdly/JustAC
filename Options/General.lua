@@ -39,7 +39,7 @@ end
 
 --- Why no queue shows: one line per saved state that hides it, each naming the way back,
 --- or nil when none applies. Read on every panel refresh. The pause toggle (minimap
---- Shift+right-click, /jac toggle) and /jac enable notify the panel; sets made in the
+--- menu, /jac toggle) and /jac enable notify the panel; sets made in the
 --- panel redraw it. The spec check mirrors JustAC:OnSpecChange, which disables a spec only
 --- while Spec-Based Switching is on.
 local function queueOffReasons(addon)
@@ -352,13 +352,13 @@ function General.CreateTabArgs(addon)
                     -- No separate Test button: the sound picker's own speaker icons play
                     -- through the identical path the real alert uses (LSM fetch +
                     -- PlaySoundFile on the Master channel), so the preview IS the test.
-                    -- DISRUPTION: the opt-in Threat Button. Presses the player did not ask the
+                    -- DISRUPTION: the Threat Button (on by default on Forever). Presses the player did not ask the
                     -- damage queue for, drawn in the Disruption slot (an interrupt takes it
                     -- first). Saved under defensives.threatCues, but it has no defensive gate.
                     -- The threat spells come from Forever's spell data, so Forever only.
                     threatCues = W.toggle(addon, "defensives.threatCues", {
                         name = L["Threat Cues"], desc = L["Threat Cues desc"],
-                        order = 8.2, width = "double", default = false,
+                        order = 8.2, width = "double", default = forever,
                         onSet = function() addon:UpdateFrameSize() end,
                         hidden = not forever,
                         -- Drawn on the Main Queue's frame only, like the dangerous-cast warning.
@@ -436,9 +436,9 @@ function General.CreateTabArgs(addon)
             p.gamepadIconStyle    = "xbox"
             p.inputPreference     = "auto"
             p.interruptAlertSound = "None"
-            -- The Threat Button sits on this page (Forever only; writing off on Retail,
-            -- where it is hidden and off by default, changes nothing).
-            p.defensives.threatCues = false
+            -- The Threat Button sits on this page: on on Forever, off (and hidden) on Retail.
+            local SpellDB = LibStub("JustAC-SpellDB", true)
+            p.defensives.threatCues = SpellDB and SpellDB.IsForever and SpellDB.IsForever() or false
             p.minimap = p.minimap or {}
             p.minimap.hide = false
             local DBIcon = LibStub("LibDBIcon-1.0", true)

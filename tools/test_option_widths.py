@@ -2,7 +2,7 @@
 # Copyright (C) 2024-2026 wealdly
 # Settings panel truncation guard, run outside the game. Long checkbox labels and the
 # dropdowns whose answers differ only at the end get a double-width row; Who Leads stays
-# at the default width on purpose. The Attach To screen answer is the short "Screen"
+# at the default width on purpose. Dock to Target Frame's free answer is the short "Off"
 # (its tooltip already says the queue is dragged), and no translation keeps the old
 # longer meaning. Whether a label still fits at that width is the in-game half.
 #
@@ -74,7 +74,7 @@ def load_locale(name):
 
 
 def check_attach_screen():
-    assert load_locale("enUS")["Attach Screen"] == "Screen", "Attach To screen answer is the short 'Screen'"
+    assert load_locale("enUS")["Attach Screen"] == "Off", "Dock to Target Frame's free answer is the short 'Off'"
     # The old value carried a "(drag to position)" aside in every locale; the short answer has none.
     for name in TRANSLATIONS:
         value = load_locale(name)["Attach Screen"]

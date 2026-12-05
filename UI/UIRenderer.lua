@@ -771,7 +771,8 @@ local isCasting = false
 local castSpellID = nil  -- Override spellID (for cast-fill matching)
 local CHANNEL_EARLY_UNGREY = 0.1  -- Stop greying out 100ms before channel/cast ends
 local hotkeysDirty = true
-local lastPanelLocked = nil
+local lastInteraction = nil     -- what ApplyInteractionMode last applied (mode, combat, Edit Mode, tooltips)
+local iconMouseLevel = "full"   -- what it gives every visible panel icon
 local lastFrameState = {
     shouldShow = false,
     spellCount = 0,
@@ -842,6 +843,11 @@ local function UpdateRangeHotkeyColor(icon, isOutOfRange, hotkeyColor)
 end
 
 --- Fade a frame out, or hide it outright when it has no fade animation.
+--- The game's Edit Mode is open and the panel can be placed: never in combat.
+local function EditingPanel()
+    return UIFrameFactory.IsEditMode() and not (isInCombat or InCombatLockdown())
+end
+
 local function FadeOutOrHide(frame)
     if frame.fadeIn then frame.fadeIn:Stop() end
     if frame.fadeOut then frame.fadeOut:Play() else frame:Hide() end
@@ -923,7 +929,10 @@ local function ResolvePlayerCastState(profile, defIcons)
         for _, dicon in ipairs(defIcons) do
             if dicon:IsShown() and dicon.isItem and dicon.itemCastSpellID
                     and SpellDB.GetPrecombatBuffCategory(dicon.itemID) == "food" then
-                if SpellDB.IsEatingForBuff() then
+                -- A food offered beside a running drink is not what is being consumed.
+                local PE = LibStub("JustAC-PrecombatEngine", true)
+                if SpellDB.IsEatingForBuff()
+                    and not (PE and PE.IsComboRecovery and PE.IsComboRecovery(dicon.itemID)) then
                     isChanneling = true
                     channelSpellID = dicon.itemCastSpellID
                 end
@@ -1253,6 +1262,8 @@ local function ComputeDefensiveGlowState(icon, isProc)
         end
     end
     if icon.isPrecombatBuff then
+        -- Not affordable or not usable right now: the icon is dimmed, and a glow would contradict it.
+        if icon.cachedDefUsable == false then return "none" end
         if (mode == "all" or mode == "primaryOnly" or mode == "procOnly") and not icon.isItem
            and IsUrgentPreparation(icon.spellID) then
             icon.defGlowReason = "critical-preparation"
@@ -1371,11 +1382,24 @@ end
 -- protected: drive visibility with alpha and keep the frame Shown so alpha stays authoritative
 -- (a Hidden frame can't be revealed by alpha alone). The protected Show() is only reconciled
 -- out of combat; the parent main frame still hides the whole cluster when the HUD is hidden.
--- ponytail: a "hidden" icon stays Shown at alpha 0 (a small invisible mouse rect by the queue,
--- same as the DPS-queue empty slots). Upgrade path: EnableMouse(false) at creation if it bites.
+-- A hidden icon stays Shown at alpha 0, so its mouse is turned off with it: an invisible square
+-- beside the queue must not take clicks meant for the game world.
 -- Nameplate-overlay icons are exempt: they anchor to non-protected nameplates and are
 -- Hidden on target loss (UpdateAnchor), so their Show() is combat-safe and must not
 -- wait for OOC or they stay invisible for the rest of combat.
+
+--- How much of the mouse a panel frame takes: "full" (hover, clicks, drag), "hover" (tooltip
+--- only; clicks reach the game world, as on Blizzard's own cooldown icons) or "off".
+--- A frame anchored to a protected one (docked to the target frame) refuses this in combat; its
+--- level is left unstamped, so the pass that runs when combat ends applies it.
+local function SetMouse(frame, level)
+    if not frame or frame.isOverlayIcon or frame._mouseLevel == level then return end
+    if InCombatLockdown() and frame:IsProtected() then return end
+    frame:SetMouseClickEnabled(level == "full")
+    frame:SetMouseMotionEnabled(level ~= "off")
+    frame._mouseLevel = level
+end
+
 local function SetDefensiveIconVisible(defensiveIcon, visible)
     if not defensiveIcon:IsShown() and (defensiveIcon.isOverlayIcon or not InCombatLockdown()) then
         defensiveIcon:Show()
@@ -1384,6 +1408,7 @@ local function SetDefensiveIconVisible(defensiveIcon, visible)
     -- Plain mirror of the alpha: IsShown() stays true for an alpha-hidden slot, so it
     -- cannot tell HideDefensiveIcon whether there is anything left to clear.
     defensiveIcon._defVisible = visible and true or false
+    SetMouse(defensiveIcon, visible and iconMouseLevel or "off")
 end
 
 local function IsOffGCDSpell(spellID)
@@ -1555,8 +1580,11 @@ local function ClearMaintenanceSlot(icon)
     UIAnimations.HideColoredProcGlow(icon, "maintenanceGlow")
     if icon.hasMaintenanceGlow then UIAnimations.StopMaintenanceGlow(icon) end
     icon:SetAlpha(0)
+    icon._defVisible = false
+    SetMouse(icon, "off")
     icon._maintShown, icon._maintGlow, icon._maintID, icon.lastVisualState = false, nil, nil, nil
     icon._maintGlowColor = nil
+    icon.spellID, icon.currentID, icon.isItem, icon.itemID = nil, nil, false, nil
     icon.maintenanceAuraID = nil
     if icon.chargeText then icon.chargeText:Hide() end
 end
@@ -2193,10 +2221,9 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
     end
     
     -- The flags the presence badge reads (inside SetIconHotkey) belong to THIS entry, not to
-    -- the slot's previous occupant: a buff to be clicked never also reads "drag", a held-back
-    -- heal never reads it under its "wait", and a former WAIT does not withhold it.
+    -- the slot's previous occupant: a buff to be clicked never also reads "drag", and a
+    -- held-back heal never reads it under its "wait".
     defensiveIcon.isWaiting = waiting or nil
-    defensiveIcon.isWaitingSpell = nil   -- this slot held the defensive WAIT before
     local isBuff = (not isInCombat and isPrecombatEntry) or false
     defensiveIcon.isPrecombatBuff = isBuff or nil  -- click-overlay reads this for its "click" hint
 
@@ -2274,42 +2301,6 @@ function UIRenderer.HideDefensiveIcon(defensiveIcon, keepSlot)
     end
 end
 
---- The defensive queue's WAIT (DefensiveEngine: nothing on show is called for). Drawn like
---- the damage queue's wait: timer icon, WAIT label, no hotkey, no cooldown, no glow.
-function UIRenderer.ShowDefensiveWait(defensiveIcon)
-    if not defensiveIcon or not defensiveIcon.iconTexture then return end
-    if not defensiveIcon.isWaitingSpell then
-        -- The full clear on the transition, as the damage queue does: a partial one left
-        -- the displaced spell's cue dot and match key behind.
-        ClearIconState(defensiveIcon)
-        defensiveIcon.currentID = nil
-        defensiveIcon.isPrecombatBuff = nil
-        defensiveIcon.isWaiting = nil
-        defensiveIcon.cachedMetadataID = nil
-        defensiveIcon.cachedMetadataIsItem = nil
-        defensiveIcon.cachedMetadataIcon = nil
-        defensiveIcon.cachedMetadataSpellInfo = nil
-        defensiveIcon.previousNormalizedHotkey = nil
-        defensiveIcon.cachedDefUsable = nil
-        defensiveIcon.cachedDefNoResource = nil
-        defensiveIcon.lastDefUsableCheck = nil
-        defensiveIcon.isWaitingSpell = true
-        local tex = defensiveIcon.iconTexture
-        tex:SetTexture(134377)
-        tex:Show()
-        tex:SetDesaturation(0)
-        tex:SetVertexColor(1, 1, 1, 1)
-        if defensiveIcon.centerText then
-            defensiveIcon.centerText:SetText(WAIT_LABEL)
-            defensiveIcon.centerText:Show()
-        end
-    end
-    defensiveIcon.defShowGlow = false
-    defensiveIcon.defGlowReason = "none"
-    ApplyDefensiveGlow(defensiveIcon, "none", isInCombat, true)
-    SetDefensiveIconVisible(defensiveIcon, true)
-end
-
 --- Show the detached defensive container, on the transition only: guarding on IsShown()
 --- prevents restarting the fade animation every tick.
 local function ShowDefensiveFrame(frame)
@@ -2333,15 +2324,15 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
     -- DPS queue, instead of collapsing. When nothing is suggested, hide the slots entirely
     -- (the whole cluster fades out below).
     local hasReal = #queue > 0
+    -- A detached cluster can be placed in Edit Mode, so it shows there even when empty.
+    local editing = addon.defensiveFrame and EditingPanel() or false
+    if editing then hasReal, anyVisible = true, true end
 
     for i, icon in ipairs(icons) do
         local entry = queue[i]
-        if entry and entry.waitPlaceholder then
-            UIRenderer.ShowDefensiveWait(icon)
-            anyVisible = true
-        elseif entry and entry.spellID then
-            -- The primary glow is for slot 1, unless the situation is known and does not call
-            -- for it (entry.called false: held, cooling down, or not needed now).
+        if entry and entry.spellID then
+            -- The primary glow is for slot 1, unless it is not called for (entry.called false:
+            -- held, cooling down, or not needed now).
             local showGlow = (i == 1) and entry.called ~= false
             UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, showGlow, nil, entry.waiting, entry.precombat)
             anyVisible = true
@@ -2370,8 +2361,9 @@ end
 function UIRenderer.HideDefensiveIcons(addon)
     if not addon or not addon.defensiveIcons then return end
 
+    local editing = addon.defensiveFrame and EditingPanel() or false
     for _, icon in ipairs(addon.defensiveIcons) do
-        UIRenderer.HideDefensiveIcon(icon)
+        UIRenderer.HideDefensiveIcon(icon, editing)
     end
 
     -- The Sustain slot has claimants of its own (upkeep, crowd-control escape, pet heal,
@@ -2397,7 +2389,7 @@ function UIRenderer.HideDefensiveIcons(addon)
 
     -- The detached container hides with the ranked icons, unless the slot above is live.
     if addon.defensiveFrame then
-        if slotLive then
+        if slotLive or editing then
             ShowDefensiveFrame(addon.defensiveFrame)
         elseif addon.defensiveFrame:IsShown() then
             FadeOutOrHide(addon.defensiveFrame)
@@ -2406,7 +2398,7 @@ function UIRenderer.HideDefensiveIcons(addon)
 end
 
 --- A slot's spell (interrupt or Threat button): texture and hotkey on a change, cooldowns and
---- hotkey on a refresh tick, and the range colour every pass. Returns whether the spell changed.
+--- hotkey on a refresh tick, and the range colour every pass. Returns whether it is out of range.
 local function RefreshSlotSpell(icon, spellID, updateCooldowns, showHotkeys, hotkeyColor, unreachable)
     local spellChanged = icon.spellID ~= spellID
     if spellChanged then
@@ -2424,8 +2416,29 @@ local function RefreshSlotSpell(icon, spellID, updateCooldowns, showHotkeys, hot
     end
     -- Red text = out of range (per-frame; IsSpellInRange is cheap), or a pick the caller
     -- cannot prove reaches.
-    UpdateRangeHotkeyColor(icon, CheckSpellRange(spellID) or unreachable == true, hotkeyColor)
-    return spellChanged
+    local outOfRange = CheckSpellRange(spellID) or unreachable == true
+    UpdateRangeHotkeyColor(icon, outOfRange, hotkeyColor)
+    return outOfRange
+end
+
+-- The game's own out-of-range icon colour (Cooldown Manager).
+local OUT_OF_RANGE_R, OUT_OF_RANGE_G, OUT_OF_RANGE_B = 0.64, 0.15, 0.15
+
+--- An interrupt that does not reach is not a press for now: red icon, no glow, until it does.
+local function SetInterruptReach(intIcon, outOfRange)
+    if intIcon.outOfRangeTint ~= outOfRange then
+        intIcon.outOfRangeTint = outOfRange
+        if outOfRange then
+            intIcon.iconTexture:SetVertexColor(OUT_OF_RANGE_R, OUT_OF_RANGE_G, OUT_OF_RANGE_B, 1)
+        else
+            intIcon.iconTexture:SetVertexColor(1, 1, 1, 1)
+        end
+    end
+    if outOfRange then
+        if intIcon.hasInterruptGlow then UIAnimations.HideInterruptProcGlow(intIcon) end
+    elseif not intIcon.hasInterruptGlow then
+        UIAnimations.ShowInterruptProcGlow(intIcon)
+    end
 end
 
 --- The Threat button: the threat press for now (nil hides it), with the threat glow, hotkey
@@ -2448,6 +2461,8 @@ end
 function UIRenderer.HideInterruptIcon(intIcon)
     ClearIconState(intIcon)   -- ids, textures, cooldowns, hotkey + match key, proc glow
     intIcon.iconTexture:SetDesaturation(0)
+    intIcon.iconTexture:SetVertexColor(1, 1, 1, 1)
+    intIcon.outOfRangeTint = nil
     if UIAnimations then
         UIAnimations.HideInterruptProcGlow(intIcon)
         UIAnimations.HideInterruptCastBar(intIcon)
@@ -2502,8 +2517,8 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
             interruptShown = true
             -- A self-centred CC has no range to ask about, so the tracker says when it picked one
             -- it cannot prove reaches (EvaluateInterrupt's last resort).
-            RefreshSlotSpell(intIcon, intSpellID, ctx.updateCooldowns, ctx.showHotkeys, ctx.hotkeyColor,
-                intResult.unreachable)
+            local outOfRange = RefreshSlotSpell(intIcon, intSpellID, ctx.updateCooldowns, ctx.showHotkeys,
+                ctx.hotkeyColor, intResult.unreachable)
 
             -- No channeling grey-out for interrupts: they are urgent actions the
             -- player may want to cancel a channel to use.
@@ -2518,9 +2533,7 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
                     and IsMoveCastableNow(intSpellID, BlizzardAPI.GetCachedSpellInfo(intSpellID)),
                 ctx.profile and ctx.profile.showOffGcdDot and IsOffGCDSpell(intSpellID))
 
-            if not intIcon.hasInterruptGlow then
-                UIAnimations.ShowInterruptProcGlow(intIcon)
-            end
+            SetInterruptReach(intIcon, outOfRange)
 
             -- Secret-aware target cast-progress bar with a kick-zone (engine-driven).
             UIAnimations.ShowInterruptCastBar(intIcon)
@@ -2564,8 +2577,7 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
                     CastInterruptTracker.PlayInterruptAlertSound(ctx.profile)
                 end
                 intIcon:Show()
-                -- Fresh display: force the diffed plain writes below to re-apply.
-                intIcon.lastPlainAlpha, intIcon.lastIntDesat = nil, nil
+                intIcon.lastPlainAlpha = nil   -- fresh display: the plain write below re-applies
             end
             local iconOpacity = ctx.opacity or 1.0
             -- Hide a KICK suggestion on a non-interruptible cast via the secret-aware alpha
@@ -2582,13 +2594,6 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
                     intIcon.lastPlainAlpha = iconOpacity
                     intIcon:SetAlpha(iconOpacity)
                 end
-            end
-            -- Grey the reminder (interrupt or CC) while it's on the GCD; off-GCD
-            -- interrupts stay full-color since IsSpellOnGCD is false for them.
-            local intDesat = (MayBeOnGCD() and BlizzardAPI.IsSpellOnGCD(intSpellID)) and 1.0 or 0
-            if intIcon.lastIntDesat ~= intDesat then
-                intIcon.lastIntDesat = intDesat
-                intIcon.iconTexture:SetDesaturation(intDesat)
             end
         elseif intIcon.spellID or intIcon:IsShown() then
             UIRenderer.HideInterruptIcon(intIcon)
@@ -2929,7 +2934,8 @@ local function RenderQueueIcon(icon, i, ctx)
 
         -- Proc glow replaces all other glows to avoid confusing layered animations.
         local glowState = ResolveGlowState(i, spellID, ctx.showPrimaryGlow, ctx.showProcGlow, ctx.showGapCloserGlow)
-        if waitFor then glowState = GLOW_NONE end   -- a wait asks for no press: never the press glow
+        -- A wait asks for no press: never the press glow, on a spell waiting or on the WAIT icon.
+        if waitFor or icon.isWaitingSpell then glowState = GLOW_NONE end
 
         -- Glow hysteresis (positions 2+): require desired glow state to be
         -- stable for GLOW_HOLD_TIME before switching animations. Prevents
@@ -3064,7 +3070,9 @@ local function RenderQueueIcon(icon, i, ctx)
         end
 
         local visualState = ResolveVisualState(icon, spellID,
-            isChanneledSpell, isCastedSpell, ctx.isChanneling, ctx.isCasting,
+            -- Slot 1 is the press for right after the cast and can be pressed early (the game
+            -- queues it), so a cast never greys it. A channel does: pressing would cut it short.
+            isChanneledSpell, isCastedSpell, ctx.isChanneling, ctx.isCasting and i > 1,
             ctx.showUsabilityTint, ctx.inCombat, directSlot, currentTime)
 
         ApplyVisualState(icon, visualState, 0)  -- every slot full color
@@ -3260,78 +3268,61 @@ end
 --- The icons and the detached frame were rebuilt (mouse-enabled again): the next
 --- ApplyInteractionMode must run even though the mode itself did not change.
 function UIRenderer.ResetInteractionMode()
-    lastPanelLocked = nil
+    lastInteraction = nil
 end
 
---- Apply the panel interaction mode (unlocked / locked / clickthrough) to every mouse
---- surface: icon click registration, grab tabs, detached frame. Runs on mode CHANGE
---- from the render loop, and DIRECTLY from JustAC:TogglePanelLock - the render loop
---- early-returns while the display is paused (isManualMode), so a lock toggle from the
---- minimap button while paused would otherwise not hide/show the handles until unpause.
+--- Give every panel frame its share of the mouse. The panel takes clicks only while it is
+--- unlocked and out of combat (or while the game's Edit Mode is open); locked or in combat its
+--- icons keep their tooltips and every click goes to the game world; click-through takes nothing.
+--- Runs on CHANGE from the render loop, and DIRECTLY where a change must not wait for it: lock
+--- and reset (the loop can be stopped) and both combat events (a panel docked to the target frame
+--- cannot change its mouse once combat lockdown has begun).
 function UIRenderer.ApplyInteractionMode(addon, profile)
     if not (addon and profile) then return end
-    local interactionMode = profile.panelInteraction or "unlocked"
-    if lastPanelLocked == interactionMode then return end
-    lastPanelLocked = interactionMode
-    local isClickThrough = interactionMode == "clickthrough"
-    local isLocked = interactionMode == "locked" or isClickThrough
-    local spellIconsRef = addon.spellIcons or {}
-    local maxIcons = profile.maxIcons or #spellIconsRef
+    -- Turning the mouse off under a held button would leave the panel on the cursor.
+    if addon.isDragging then return end
+    local mode = profile.panelInteraction or "unlocked"
+    local inCombat = isInCombat or InCombatLockdown()
+    local editing = EditingPanel()
+    local tooltipMode = profile.tooltipMode or "always"
+    local level
+    if editing or (mode == "unlocked" and not inCombat) then
+        level = "full"
+    elseif mode == "clickthrough" or tooltipMode == "never"
+        or (tooltipMode == "outOfCombat" and inCombat) then
+        level = "off"
+    else
+        level = "hover"
+    end
+    -- Combat is in the key even where the level is the same: frames that refused a change during
+    -- the fight are written once it ends.
+    local key = level .. (inCombat and ":combat" or "") .. (editing and ":edit" or "")
+    if lastInteraction == key then return end
+    lastInteraction = key
+    iconMouseLevel = level
 
-    if addon.mainFrame then
-        addon.mainFrame:EnableMouse(not isLocked)
+    for _, icon in ipairs(addon.spellIcons or {}) do SetMouse(icon, level) end
+    SetMouse(addon.interruptIcon, level)
+    SetMouse(addon.threatIcon, level)
+    for _, icon in ipairs(addon.defensiveIcons or {}) do
+        SetMouse(icon, icon._defVisible and level or "off")
+    end
+    if addon.maintenanceIcon then
+        SetMouse(addon.maintenanceIcon, addon.maintenanceIcon._defVisible and level or "off")
     end
 
-    for i = 1, maxIcons do
-        local icon = spellIconsRef[i]
-        if icon then
-            icon:EnableMouse(not isClickThrough)
-            if isLocked then
-                icon:RegisterForClicks()
-            else
-                icon:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            end
+    -- The frames behind the icons and the drag handles have no tooltip of their own worth a
+    -- hover: they take the mouse only where the panel can be moved.
+    local panelLevel = level == "full" and "full" or "off"
+    SetMouse(addon.mainFrame, panelLevel)
+    SetMouse(addon.defensiveFrame, panelLevel)
+    for _, tab in ipairs({ addon.grabTab or false, addon.defensiveGrabTab or false }) do
+        if tab then
+            if not (InCombatLockdown() and tab:IsProtected()) then tab:SetShown(panelLevel == "full") end
+            SetMouse(tab, panelLevel)
         end
     end
-    if addon.defensiveIcons then
-        for _, defIcon in ipairs(addon.defensiveIcons) do
-            if defIcon then
-                defIcon:EnableMouse(not isClickThrough)
-                if isLocked then
-                    defIcon:RegisterForClicks()
-                else
-                    defIcon:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-                end
-            end
-        end
-    end
-    -- Grab tabs exist to drag the panel and to open the menu on right-click. Both are
-    -- things a LOCKED panel must not offer, so the tabs are hidden whenever the panel
-    -- is not plainly unlocked - locked as well as click-through. Locked used to keep
-    -- them shown and mouse-enabled, so they still popped on hover and right-click
-    -- still opened the options (user-reported). A locked panel takes no drag or
-    -- right-click; the way back is the minimap button or the Panel Interaction option.
-    if addon.grabTab then
-        if isLocked then
-            addon.grabTab:Hide()
-            addon.grabTab:EnableMouse(false)
-        else
-            addon.grabTab:Show()
-            addon.grabTab:EnableMouse(true)
-        end
-    end
-    if addon.defensiveFrame then
-        addon.defensiveFrame:EnableMouse(not isLocked)
-    end
-    if addon.defensiveGrabTab then
-        if isLocked then
-            addon.defensiveGrabTab:Hide()
-            addon.defensiveGrabTab:EnableMouse(false)
-        else
-            addon.defensiveGrabTab:Show()
-            addon.defensiveGrabTab:EnableMouse(true)
-        end
-    end
+    UIFrameFactory.ShowHandlesForEditMode(addon)
 end
 
 function UIRenderer.RenderSpellQueue(addon, spellIDs)
@@ -3354,11 +3345,13 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
     -- "Show in" is checked HERE rather than in SpellQueue's visibility gate: that gate
     -- empties the build the nameplate overlay shares, so hiding this panel in raids would
     -- blank the overlay too.
-    local shouldShowFrame = hasSpells
-        and displayMode ~= "disabled"
+    -- In Edit Mode the panel shows even with nothing to suggest, so it can be placed.
+    local shouldShowFrame = displayMode ~= "disabled"
         and displayMode ~= "overlay"
-        and SpellQueue.ShouldShowQueue()
-        and not BlizzardAPI.HiddenInContent(profile.hideIn)
+        and (EditingPanel()
+            or (hasSpells
+                and SpellQueue.ShouldShowQueue()
+                and not BlizzardAPI.HiddenInContent(profile.hideIn)))
 
     local frameStateChanged = (lastFrameState.shouldShow ~= shouldShowFrame)
     local spellCountChanged = (lastFrameState.spellCount ~= spellCount)
@@ -3618,8 +3611,8 @@ function UIRenderer.OpenHotkeyOverrideDialog(addon, id)
     StaticPopupDialogs["JUSTAC_HOTKEY_OVERRIDE"] = {
         text = "Set custom hotkey display for:\n|T" .. displayIcon .. ":16:16:0:0|t " .. displayName,
         button1 = "Set",
-        button2 = "Remove", 
-        button3 = "Cancel",
+        button2 = CANCEL or "Cancel",   -- the popup's own cancel button: Escape does the same
+        button3 = REMOVE or "Remove",   -- OnAlt
         hasEditBox = true,
         editBoxWidth = 200,
         OnShow = function(self)

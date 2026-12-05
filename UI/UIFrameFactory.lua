@@ -214,8 +214,18 @@ local function OpenOptions(addon)
     end
 end
 
+--- The game's Edit Mode is open: the panel shows, its handles stay visible and it can be
+--- dragged even while locked, as the game's own frames can. JustAC:SetPanelEditMode drives it.
+local editModeActive = false
+function UIFrameFactory.SetEditMode(active)
+    editModeActive = active == true
+end
+function UIFrameFactory.IsEditMode()
+    return editModeActive
+end
+
 local function IsPanelLocked(profile)
-    if not profile then return false end
+    if not profile or editModeActive then return false end
     return (profile.panelInteraction or "unlocked") ~= "unlocked"
 end
 
@@ -230,6 +240,7 @@ end
 local function ReleaseTab(tab)
     -- Already invisible: the fade starts from opaque, so playing it would flash the handle.
     if not (tab and tab.fadeOut) or tab.isDragging or tab:GetAlpha() == 0 then return end
+    if editModeActive then return end
     if tab.panel:IsMouseOver() or tab:IsMouseOver() then return end
     tab.fadeOut:Play()
 end
@@ -241,6 +252,13 @@ local function ResetTab(tab)
     tab:SetAlpha(0)
 end
 
+--- In Edit Mode the handles stay visible without a hover: they are what the player is looking for.
+function UIFrameFactory.ShowHandlesForEditMode(addon)
+    if not editModeActive then return end
+    RevealTab(addon.grabTab)
+    RevealTab(addon.defensiveGrabTab)
+end
+
 local function TogglePanelLock(profile)
     local mode = profile.panelInteraction or "unlocked"
     if mode == "unlocked" then
@@ -250,7 +268,7 @@ local function TogglePanelLock(profile)
     end
     return profile.panelInteraction ~= "unlocked"
 end
-UIFrameFactory.TogglePanelLock = TogglePanelLock   -- shared with the minimap button
+UIFrameFactory.TogglePanelLock = TogglePanelLock   -- applied and announced by JustAC:TogglePanelLock
 
 -- What a click on an offensive icon is about: a stance press standing in for a gap closer is shown
 -- as that closer, so hiding it or setting its key means the closer.
@@ -259,24 +277,84 @@ local function ClickedSpell(spellID)
     return SQ and SQ.GetClickedSpell and SQ.GetClickedSpell(spellID) or spellID
 end
 
--- Shared hotkey tooltip body for icon OnEnter handlers (queue, defensive, interrupt).
--- Respects tooltipMode; shows spell/item tooltip plus hotkey and right-click hints.
--- showBlacklistHint adds the queue-only Shift+Right-click line.
---- Alt+Right-click on an icon whose spell is on no action bar: stop, or resume, the reminder
---- for that spell (SpellQueueBars). The spell stays in the queue; hiding it is the blacklist's
---- job. The same on every icon, so the tooltip's promise holds wherever it is read.
---- @return boolean handled
-local function ToggleBarReminder(addon, icon, profile)
-    if not IsAltKeyDown() or not icon.spellID or icon.isItem then return false end
-    if icon.spellPresence ~= "absent" and icon.spellPresence ~= "ignored" then return false end
+--- A suggested spell that is on no action bar reads "drag". The menu stops, or resumes, that
+--- reminder for one spell (SpellQueueBars). The spell stays in the queue; hiding it is
+--- "Never suggest".
+local function ToggleBarReminder(addon, spellID, off)
     local SQ = LibStub("JustAC-SpellQueue", true)
-    if not (SQ and SQ.SetMissingBarIgnored) then return false end
-    SQ.SetMissingBarIgnored(icon.spellID, profile, icon.spellPresence == "absent")
+    if not (SQ and SQ.SetMissingBarIgnored) then return end
+    SQ.SetMissingBarIgnored(spellID, addon:GetProfile(), off)
     if addon.ForceUpdate then addon:ForceUpdate() end
-    return true
 end
 
-local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
+--- The one right-click menu, the game's own context menu: the same from an icon, a gap, a drag
+--- handle and the minimap button, with the icon's own entries first. What the menu is about is
+--- read once, as it opens: the queue may move on while it is open.
+--- @param owner Frame what was clicked
+--- @param icon Button|nil the suggestion icon clicked, when it was one
+--- @param opts table|nil canHide: a damage queue icon, which can be hidden; minimap: the
+---        panel-wide entries that only the minimap button needs
+function UIFrameFactory.OpenPanelMenu(addon, owner, icon, opts)
+    local profile = addon:GetProfile()
+    if not (profile and MenuUtil and MenuUtil.CreateContextMenu) then
+        OpenOptions(addon)
+        return
+    end
+    local itemID = icon and icon.isItem and icon.itemID or nil
+    local shownSpell = icon and not icon.isItem and icon.spellID or nil
+    local spellID = shownSpell and ClickedSpell(shownSpell) or nil
+    local presence = icon and icon.spellPresence
+    local name
+    if itemID then
+        name = C_Item.GetItemNameByID(itemID)
+    elseif spellID then
+        name = C_Spell.GetSpellName(spellID)
+    end
+
+    MenuUtil.CreateContextMenu(owner or UIParent, function(_, root)
+        root:CreateTitle(name or "JustAssistedCombat")
+        if itemID or spellID then
+            root:CreateButton(L["Menu Key Label"], function()
+                addon:OpenHotkeyOverrideDialog(itemID and -itemID or spellID)
+            end)
+        end
+        if spellID then
+            if opts and opts.canHide then
+                root:CreateButton(L["Menu Never Suggest"], function() addon:ToggleSpellBlacklist(spellID) end)
+            end
+            if presence == "absent" then
+                root:CreateButton(L["Menu Reminder Off"], function() ToggleBarReminder(addon, shownSpell, true) end)
+            elseif presence == "ignored" then
+                root:CreateButton(L["Menu Reminder On"], function() ToggleBarReminder(addon, shownSpell, false) end)
+            end
+        end
+        if itemID or spellID then root:CreateDivider() end
+        local unlocked = (profile.panelInteraction or "unlocked") == "unlocked"
+        root:CreateButton(unlocked and L["Menu Lock"] or L["Menu Unlock"], function() addon:TogglePanelLock() end)
+        if opts and opts.minimap then
+            local Options = LibStub("JustAC-Options", true)
+            local run = Options and Options.RunSlashCommand
+            if run then
+                root:CreateButton(profile.isManualMode and L["Menu Resume"] or L["Menu Pause"],
+                    function() run("toggle") end)
+                root:CreateButton(L["Menu Reset Position"], function() run("reset") end)
+            end
+        end
+        root:CreateButton(OPTIONS or "Options", function() OpenOptions(addon) end)
+    end)
+end
+
+--- Right-click on any icon of ours. Locked or in combat the icons take no clicks at all
+--- (UIRenderer.ApplyInteractionMode); the check is for the out-of-combat click layer, which
+--- covers an icon and hands its right-click down.
+local function OpenIconMenu(addon, icon, mouseButton, opts)
+    if mouseButton ~= "RightButton" or InCombatLockdown() or IsPanelLocked(addon:GetProfile()) then return end
+    UIFrameFactory.OpenPanelMenu(addon, icon, icon, opts)
+end
+
+-- Shared tooltip body for icon OnEnter handlers (queue, defensive, interrupt).
+-- Respects tooltipMode; shows the spell/item tooltip plus its key and the menu hint.
+local function ShowIconHotkeyTooltip(addon, icon)
     local profile = addon:GetProfile()
     local tooltipMode = profile and profile.tooltipMode or "always"
 
@@ -330,7 +408,6 @@ local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
             else
                 GameTooltip:AddLine("|cff00ff00Hotkey: " .. hotkey .. "|r")
             end
-            GameTooltip:AddLine("|cffffff00Press " .. hotkey .. " to cast|r")
         elseif icon.spellPresence == "otherForm" then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("|cffaaaaaaOn a key in another stance or form (shown top left)|r")
@@ -343,11 +420,6 @@ local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
                 GameTooltip:AddLine("|cffaaaaaaUnlock the panel to drag it onto an action bar|r")
             else
                 GameTooltip:AddLine("|cff66ff66Drag this icon to an action bar to place it|r")
-                if icon.spellPresence == "ignored" then
-                    GameTooltip:AddLine("|cffaaaaaaReminder off. Alt+Right-click: remind me again|r")
-                else
-                    GameTooltip:AddLine("|cff66ff66Alt+Right-click: stop reminding me about this spell|r")
-                end
             end
         else
             GameTooltip:AddLine(" ")
@@ -361,15 +433,10 @@ local function ShowIconHotkeyTooltip(addon, icon, showBlacklistHint)
             end
         end
 
-        -- Right-click actions are off while locked, so their hints are too.
+        -- The menu is off while the panel is locked or in combat, so its hint is too. It joins
+        -- the key lines above: one block for how to use the icon.
         if not inCombat and not IsPanelLocked(profile) then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cff66ff66Right-click: Set custom hotkey|r")
-            if showBlacklistHint then
-                local hideTip = (L and L["Icon Tip Never Suggest"]) or "Shift+Right-click: Never suggest (undo: %s tab)"
-                local tabName = (L and L["Overrides Tab"]) or "Overrides"
-                GameTooltip:AddLine("|cffff6666" .. string.format(hideTip, tabName) .. "|r")
-            end
+            GameTooltip:AddLine(L["Menu Tip"], 0.4, 1, 0.4)
         end
     end
 
@@ -1085,21 +1152,8 @@ local function CreateSingleDefensiveButton(addon, profile, index, actualIconSize
 
     UIFrameFactory.EnableSpellPickup(button, addon)
 
-    -- Right-click for hotkey override
     button:RegisterForClicks("RightButtonUp")
-    button:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            local profile = addon:GetProfile()
-            if IsPanelLocked(profile) then return end
-            if ToggleBarReminder(addon, self, profile) then return end
-
-            if self.spellID and not self.isItem then
-                addon:OpenHotkeyOverrideDialog(self.spellID)
-            elseif self.isItem and self.itemID then
-                addon:OpenHotkeyOverrideDialog(-self.itemID)
-            end
-        end
-    end)
+    button:SetScript("OnClick", function(self, mouseButton) OpenIconMenu(addon, self, mouseButton) end)
 
     RegisterMasque(button, actualIconSize, profile)
 
@@ -1157,12 +1211,8 @@ local function CreateDetachedDefensiveFrame(addon)
     frame:SetScript("OnEnter", function() RevealTab(addon.defensiveGrabTab) end)
     frame:SetScript("OnLeave", function() ReleaseTab(addon.defensiveGrabTab) end)
 
-    frame:SetScript("OnMouseDown", function(_, mouseButton)
-        if mouseButton == "RightButton" then
-            -- Locked panels offer no menu (the standard-queue body has the same rule).
-            if IsPanelLocked(addon:GetProfile()) then return end
-            OpenOptions(addon)
-        end
+    frame:SetScript("OnMouseUp", function(self, mouseButton)
+        if mouseButton == "RightButton" then UIFrameFactory.OpenPanelMenu(addon, self) end
     end)
 
     -- Fade animations
@@ -1186,7 +1236,6 @@ end
 --   anchorPoint      - point on `frame` where the tab sits ("RIGHT"/"LEFT"/"BOTTOM"/"TOP")
 --   onDragStart      - optional; called with (tab, profile) after fades stop, before StartMoving
 --   onDragStop       - called with (tab) after StopMovingOrSizing; saves position, marks dirty
---   onShiftRightClick - optional; plain right-click always opens the options panel
 --   addTooltipLines  - adds body lines after the "JustAssistedCombat" title
 local function BuildGrabTab(addon, opts)
     local frame = opts.frame
@@ -1277,16 +1326,8 @@ local function BuildGrabTab(addon, opts)
         ReleaseTab(self)
     end)
 
-    tab:SetScript("OnClick", function(_, mouseButton)
-        if mouseButton ~= "RightButton" then return end
-        if opts.onShiftRightClick and IsShiftKeyDown() then
-            opts.onShiftRightClick()
-        else
-            -- Belt-and-braces: a locked panel hides its tabs (UIRenderer), but a tab that
-            -- is somehow shown must still not open the menu while locked.
-            if IsPanelLocked(addon:GetProfile()) then return end
-            OpenOptions(addon)
-        end
+    tab:SetScript("OnClick", function(self, mouseButton)
+        if mouseButton == "RightButton" then UIFrameFactory.OpenPanelMenu(addon, self) end
     end)
 
     tab:SetScript("OnEnter", function(self)
@@ -1358,7 +1399,7 @@ local function CreateDefensiveGrabTab(addon)
         end,
         addTooltipLines = function()
             GameTooltip:AddLine((L and L["Defensive Icons Drag Tip"]) or "Defensive Icons - drag to move", 1, 1, 1)
-            GameTooltip:AddLine("Right-click for options", 0.7, 0.7, 0.7)
+            GameTooltip:AddLine(L["Menu Tip"], 0.4, 1, 0.4)
         end,
     })
 end
@@ -1372,17 +1413,29 @@ function UIFrameFactory.SetupClickThroughIconDrag(addon)
     local altHoldTimer = nil
     local dragModeActive = false
 
+    -- Every icon the panel can be dragged by; hidden slots stay out of it.
+    local function ForEachDragIcon(fn)
+        for _, icon in ipairs(addon.spellIcons or {}) do fn(icon, addon.mainFrame) end
+        for _, icon in ipairs(addon.defensiveIcons or {}) do
+            -- Attached defensives belong to the main panel and move it.
+            if icon._defVisible then fn(icon, addon.defensiveFrame or addon.mainFrame) end
+        end
+    end
+
+    local dragIcons = {}   -- what EnableIconDragMode wired, so a rebuild or a hidden slot is still undone
     local function DisableIconDragMode()
         dragModeActive = false
-        for _, icon in ipairs(addon.spellIcons or {}) do
-            icon:EnableMouse(false)
+        for i = #dragIcons, 1, -1 do
+            local icon = dragIcons[i]
             icon:SetScript("OnMouseDown", nil)
             icon:SetScript("OnMouseUp", nil)
+            icon._mouseLevel = nil   -- set by hand below: the next pass must write it again
+            dragIcons[i] = nil
         end
-        for _, icon in ipairs(addon.defensiveIcons or {}) do
-            icon:EnableMouse(false)
-            icon:SetScript("OnMouseDown", nil)
-            icon:SetScript("OnMouseUp", nil)
+        local UIRenderer = LibStub("JustAC-UIRenderer", true)
+        if UIRenderer and UIRenderer.ResetInteractionMode then
+            UIRenderer.ResetInteractionMode()
+            UIRenderer.ApplyInteractionMode(addon, addon:GetProfile())
         end
     end
 
@@ -1398,51 +1451,42 @@ function UIFrameFactory.SetupClickThroughIconDrag(addon)
     end
 
     local function EnableIconDragMode()
+        -- A panel docked to the target frame cannot change its mouse, or move, in combat.
+        if InCombatLockdown() then return end
         dragModeActive = true
-        for _, icon in ipairs(addon.spellIcons or {}) do
+        ForEachDragIcon(function(icon, frame)
+            dragIcons[#dragIcons + 1] = icon
             icon:EnableMouse(true)
+            -- Set by hand: unstamped, the pass at combat start turns it off again even if Alt
+            -- is still held then.
+            icon._mouseLevel = nil
             icon:SetScript("OnMouseDown", function(_, button)
                 if button ~= "LeftButton" then return end
                 addon.isDragging = true
                 dragFromX, dragFromY = GetCursorPosition()
-                addon.mainFrame:StartMoving()
+                frame:StartMoving()
             end)
             icon:SetScript("OnMouseUp", function(_, button)
                 if button ~= "LeftButton" or not addon.isDragging then return end
-                addon.mainFrame:StopMovingOrSizing()
+                frame:StopMovingOrSizing()
                 addon.isDragging = false
                 if IconPressMoved() then
-                    -- Same undock rule as the grab tab: SavePosition no-ops while
-                    -- docked, so a docked Alt-drag was silently thrown away.
-                    UIFrameFactory.UndockAfterManualDrag(addon)
-                    UIFrameFactory.SavePosition(addon)
-                    if addon.MarkQueueDirty then addon:MarkQueueDirty() end
+                    if frame == addon.mainFrame then
+                        -- Same undock rule as the grab tab: SavePosition no-ops while
+                        -- docked, so a docked Alt-drag was silently thrown away.
+                        UIFrameFactory.UndockAfterManualDrag(addon)
+                        UIFrameFactory.SavePosition(addon)
+                        if addon.MarkQueueDirty then addon:MarkQueueDirty() end
+                    else
+                        UIFrameFactory.SaveDefensivePosition(addon)
+                    end
                     if addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
                     DisableIconDragMode()
                 elseif addon.UpdateTargetFrameAnchor then
                     addon:UpdateTargetFrameAnchor()
                 end
             end)
-        end
-        for _, icon in ipairs(addon.defensiveIcons or {}) do
-            icon:EnableMouse(true)
-            icon:SetScript("OnMouseDown", function(_, button)
-                if button ~= "LeftButton" then return end
-                addon.isDragging = true
-                dragFromX, dragFromY = GetCursorPosition()
-                if addon.defensiveFrame then addon.defensiveFrame:StartMoving() end
-            end)
-            icon:SetScript("OnMouseUp", function(_, button)
-                if button ~= "LeftButton" or not addon.isDragging then return end
-                if addon.defensiveFrame then addon.defensiveFrame:StopMovingOrSizing() end
-                addon.isDragging = false
-                if IconPressMoved() then
-                    UIFrameFactory.SaveDefensivePosition(addon)
-                    if addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
-                    DisableIconDragMode()
-                end
-            end)
-        end
+        end)
     end
 
     local listener = CreateFrame("Frame")
@@ -1666,26 +1710,11 @@ function UIFrameFactory.CreateMainFrame(addon)
     addon.mainFrame:SetScript("OnEnter", function() RevealTab(addon.grabTab) end)
     addon.mainFrame:SetScript("OnLeave", function() ReleaseTab(addon.grabTab) end)
     
-    -- Right-click on main frame (empty areas) for options
-    -- Use OnMouseDown because the frame lacks RegisterForClicks support
-    addon.mainFrame:SetScript("OnMouseDown", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            local profile = addon:GetProfile()
-            if not profile then return end
-            
-            if IsShiftKeyDown() then
-                -- Announced out loud, not to the debug channel. Locking removes the only way
-                -- to move the panel, and shift+right-click on an icon means "blacklist this
-                -- spell" - so a near-miss on an icon lands here instead and silently takes
-                -- dragging away, leaving nothing on screen to explain why. One owner for
-                -- toggle+announce (JustAC:TogglePanelLock) - the minimap button uses it too.
-                if addon.TogglePanelLock then addon:TogglePanelLock() end
-            else
-                OpenOptions(addon)
-            end
-        end
+    -- The gaps between icons. OnMouseUp because a plain frame has no RegisterForClicks.
+    addon.mainFrame:SetScript("OnMouseUp", function(self, mouseButton)
+        if mouseButton == "RightButton" then UIFrameFactory.OpenPanelMenu(addon, self) end
     end)
-    
+
     -- Start hidden to avoid showing an empty UI; fade in when spells appear
     addon.mainFrame:SetAlpha(0)  -- Start invisible for fade-in
     addon.mainFrame:Hide()
@@ -1731,23 +1760,60 @@ function UIFrameFactory.CreateGrabTab(addon)
             if addon.MarkQueueDirty then addon:MarkQueueDirty() end
             if addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
         end,
-        onShiftRightClick = function()
-            -- Safe in combat: only modifies addon db. One owner announces and applies it.
-            if addon.TogglePanelLock then addon:TogglePanelLock() end
-        end,
         addTooltipLines = function()
-            -- The handle is hidden while locked, so only the unlocked state is ever read.
-            GameTooltip:AddLine("Drag to move", 1, 1, 1)
-            GameTooltip:AddLine("Right-click for options", 0.7, 0.7, 0.7)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("|cff00ff00Panel Unlocked|r", 1, 1, 1)
-            GameTooltip:AddLine("Shift+Right-click to lock", 0.7, 0.7, 0.7)
+            GameTooltip:AddLine(L["Panel Drag Tip"], 1, 1, 1)
+            GameTooltip:AddLine(L["Menu Tip"], 0.4, 1, 0.4)
         end,
     })
     if not addon.grabTab then return end
 
     -- Wire icon drag mode for click-through (once, guarded against re-registration).
     UIFrameFactory.SetupClickThroughIconDrag(addon)
+end
+
+--- One-time introduction, in the look of the game's own help tips: under the first icon, until it
+--- is closed. A frame of our own, because the game's shared help-tip pool is its own to manage.
+--- @return boolean shown
+function UIFrameFactory.ShowIntroTip(addon)
+    local icon = addon.spellIcons and addon.spellIcons[1]
+    if not (icon and icon:IsVisible()) or InCombatLockdown() or addon.introTip then return false end
+    -- A child of the panel: it hides whenever the panel does (dead, a vehicle, no target).
+    local tip = CreateFrame("Frame", nil, addon.mainFrame, "GlowBoxTemplate")
+    addon.introTip = tip
+    tip:SetFrameStrata("DIALOG")
+    tip:SetClampedToScreen(true)
+    tip:EnableMouse(true)
+    tip:SetPoint("TOP", addon.mainFrame, "BOTTOM", 0, -28)
+
+    local title = tip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 15, -15)
+    title:SetWidth(210)
+    title:SetJustifyH("LEFT")
+    title:SetText(L["Intro Title"])
+    local text = tip:CreateFontString(nil, "OVERLAY", "GameFontHighlightLeft")
+    text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    text:SetWidth(230)
+    text:SetText(L["Intro Text"])
+    tip:SetSize(260, title:GetStringHeight() + text:GetStringHeight() + 36)
+
+    -- The template's arrow points down; this one sits on the top edge and points up.
+    local arrow = CreateFrame("Frame", nil, tip, "GlowBoxArrowTemplate")
+    arrow:SetPoint("BOTTOM", tip, "TOP", 0, -3)
+    arrow.Glow:Hide()
+    SetClampedTextureRotation(arrow.Arrow, 180)
+
+    local close = CreateFrame("Button", nil, tip, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 0, 0)
+    close:SetScript("OnClick", function()
+        tip:UnregisterAllEvents()
+        tip:Hide()
+    end)
+
+    -- Out of the way while fighting; back afterwards until it is closed.
+    tip:RegisterEvent("PLAYER_REGEN_DISABLED")
+    tip:RegisterEvent("PLAYER_REGEN_ENABLED")
+    tip:SetScript("OnEvent", function(self, event) self:SetShown(event == "PLAYER_REGEN_ENABLED") end)
+    return true
 end
 
 -- "Position 0": before slot 1, opposite the queue's growth. For RIGHT/UP, icon 1 is shifted
@@ -1769,7 +1835,7 @@ local function AnchorPositionZero(addon, button, orientation, spacing, size)
     end
 end
 
--- Tooltip on hover, right-click for a hotkey override: the same on every standalone button.
+-- Tooltip on hover, right-click for the menu: the same on every standalone button.
 local function WireStandaloneButton(addon, button)
     button:SetScript("OnEnter", function(self)
         RevealTab(addon.grabTab)
@@ -1782,16 +1848,7 @@ local function WireStandaloneButton(addon, button)
     end)
     UIFrameFactory.EnableSpellPickup(button, addon)
     button:RegisterForClicks("RightButtonUp")
-    button:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            local profile = addon:GetProfile()
-            if IsPanelLocked(profile) then return end
-            if ToggleBarReminder(addon, self, profile) then return end
-            if self.spellID then
-                addon:OpenHotkeyOverrideDialog(self.spellID)
-            end
-        end
-    end)
+    button:SetScript("OnClick", function(self, mouseButton) OpenIconMenu(addon, self, mouseButton) end)
 end
 
 -- Create a single interrupt icon positioned in the "leading" direction before slot 1.
@@ -1861,7 +1918,7 @@ local function CreateInterruptIcon(addon, profile)
     addon.resolvedSoothe = SpellDB.ResolveSootheSpells()
 end
 
--- The Threat button (Forever, opt-in: defensives.threatCues), hidden until threat needs a
+-- The Threat button (Forever, on by default: defensives.threatCues), hidden until threat needs a
 -- press (DefensiveEngine.GetThreatCue). It shares position 0 with the interrupt slot, right
 -- before the queue, by urgency: an interrupt first, then the Threat button, then the soothe
 -- cue (UIRenderer: the threat cue is decided before the slot renders).
@@ -1972,37 +2029,14 @@ function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
         button:SetPoint("LEFT", offset, 0)
     end
 
-    -- Right-click menu for configuration
     button:RegisterForClicks("RightButtonUp")
-    button:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            local profile = addon:GetProfile()
-            if IsPanelLocked(profile) then return end
-
-            if self.spellID then
-                if ToggleBarReminder(addon, self, profile) then
-                    -- handled: the reminder for a spell on no action bar was turned off or on
-                elseif IsShiftKeyDown() then
-                    -- Blacklist: hides the spell from every position (incl. position 1).
-                    -- Reordering the fixed queue (positions 2+) is done in the options tab.
-                    addon:ToggleSpellBlacklist(ClickedSpell(self.spellID))
-                else
-                    addon:OpenHotkeyOverrideDialog(ClickedSpell(self.spellID))
-                end
-            else
-                if IsShiftKeyDown() then
-                    if addon.TogglePanelLock then addon:TogglePanelLock() end
-                else
-                    OpenOptions(addon)
-                end
-            end
-        end
-    end)
+    local menuOptions = { canHide = true }
+    button:SetScript("OnClick", function(self, mouseButton) OpenIconMenu(addon, self, mouseButton, menuOptions) end)
 
     button:SetScript("OnEnter", function(self)
         RevealTab(addon.grabTab)
         if self.spellID then
-            ShowIconHotkeyTooltip(addon, self, true)
+            ShowIconHotkeyTooltip(addon, self)
         end
     end)
 

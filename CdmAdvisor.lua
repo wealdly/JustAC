@@ -880,6 +880,8 @@ end
 --     (kept invisible, or shown); on -> offer to track the buffs it hides;
 --   * after that, only when a newly learned skill brings a buff the Cooldown Manager hides.
 -- Only buffs JustAC reads are offered (UsedTest); every hidden buff is the options button.
+-- Each prompt adds all of them at once, learned or not (an unlearned one shows once learned):
+-- the layout loads on a reload, so adding only the buff just learned meant a reload per skill.
 -- Every prompt that adds also offers to make the Cooldown Manager's panels invisible, unless
 -- they already are: most players do not use it and want no new icons on their screen.
 -- "Not now" is not asked again for the same buffs; "Don't ask again" (or the options dropdown)
@@ -1003,8 +1005,8 @@ StaticPopupDialogs["JUSTAC_CDM_OFF"] = {
 -- are invisible already.
 StaticPopupDialogs["JUSTAC_CDM_INTRO"] = {
     text = L["CDM intro prompt"],
-    button1 = L["CDM add"],
-    button2 = L["CDM add hide"],
+    button1 = L["CDM add all"],
+    button2 = L["CDM add all hide"],
     button3 = L["Not now"],
     button4 = L["Don't ask again"],
     selectCallbackByIndex = true,
@@ -1030,19 +1032,19 @@ end
 
 StaticPopupDialogs["JUSTAC_CDM_NEW"] = {
     text = L["CDM new prompt"],
-    button1 = L["CDM add"],
-    button2 = L["CDM add hide"],
+    button1 = L["CDM add all"],
+    button2 = L["CDM add all hide"],
     button3 = L["Not now"],
     button4 = L["Don't ask again"],
     selectCallbackByIndex = true,
     DisplayButton2 = PanelsShown,
-    OnButton1 = function(_, only)
+    OnButton1 = function()
         shownNew, reloadDue = nil, false
-        C_Timer.After(0, function() AddUsed(false, false, only) end)
+        C_Timer.After(0, function() AddUsed(false, false) end)
     end,
-    OnButton2 = function(_, only)
+    OnButton2 = function()
         shownNew, reloadDue = nil, false
-        C_Timer.After(0, function() AddUsed(true, true, only) end)
+        C_Timer.After(0, function() AddUsed(true, true) end)
     end,
     OnButton3 = function() shownNew = nil; ReofferReload() end,
     OnButton4 = function() shownNew = nil; NeverAsk(); ReofferReload() end,
@@ -1155,7 +1157,13 @@ do
     local timer
     local function Later(sec)
         if timer then timer:Cancel() end
-        timer = C_Timer.NewTimer(sec, function() timer = nil; CdmAdvisor.MaybePrompt() end)
+        timer = C_Timer.NewTimer(sec, function()
+            timer = nil
+            -- A first session gets one introduction, the panel's own; this question can wait.
+            local a = Addon()
+            if a and a.introSession then return end
+            CdmAdvisor.MaybePrompt()
+        end)
     end
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:RegisterEvent("SPELLS_CHANGED")      -- a new skill, rank or talent can bring a new buff

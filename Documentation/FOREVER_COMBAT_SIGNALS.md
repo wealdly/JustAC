@@ -610,7 +610,7 @@ above were retired, and `partythreat` and `enemycount` merged into the `enemies`
 question, so the probe can no longer measure a different rule from the one that ships.
 
 Enemies attacking the player (`BlizzardAPI.GetPlayerAttackerCount`, adopted 2026-11-28 for the
-defensive queue's WAIT): hostile plates in combat whose target is the player. Research
+defensive queue's calls): hostile plates in combat whose target is the player. Research
 `targetsOnPlayer` read it with no unreadable plate in three solo Forever captures
 (2026-11-18 warlock 7-8, up to 2; 2026-11-20 warrior 14, up to 3; 2026-11-27 warrior 19, 1).
 In the warrior 14 capture, one attacker left the player at full health 79% of combat time, two
@@ -620,10 +620,10 @@ attackers rather than on low health alone. With the pet tanking (warlock) the en
 in for attacking (inference). Unmeasured grouped and on Retail: the helper answers nil off
 Forever, with nameplates off, and on any unreadable plate, and the defensive queue then behaves
 as before. The capture records it as `attackers=` beside `targetsOnPlayer`, and the queue's
-reading as `defensiveCall`. The `defensive` research question scores the WAIT: `EVIDENCE
+reading as `defensiveCall`. The `defensive` research question scores the calls: `EVIDENCE
 defensive` rows on each change of the defensive cluster's first slot in combat (with the raw
 plate count beside the helper, `agree=`) and on each press of a listed defensive (where it
-stood, lit or behind a WAIT, as the press was sent); marks `pack-on-me`, `needed-defensive` and
+stood and whether it was lit, as the press was sent); marks `pack-on-me`, `needed-defensive` and
 `big-hit` check that a pack registers and that a felt need found something lit.
 
 Crowd-controlled enemies (decided 2026-11-27: counted as usual). A polymorphed, trapped,

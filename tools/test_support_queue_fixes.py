@@ -301,10 +301,12 @@ def test_topoff_slider_thresholds():
     slider = source[source.index("                    topoffThreshold = {"):]
     slider = slider[:slider.index("                    stealthReminder = {")]
     check("min = 50, max = 90, step = 10" in slider, "topoff slider must use 10% selections")
-    check("topoffThreshold or 80" in slider, "slider fallback must default to 80%")
-    check("pb.topoffThreshold = 80" in source, "reset must restore the 80% default")
+    check("topoffThreshold or 60" in slider, "slider fallback must default to 60%")
+    check("pb.topoffThreshold = 60" in source and "pb.topoffHeal      = true" in source,
+          "reset must restore the reminder on at 60%")
     defaults = (ROOT / "JustAC.lua").read_text(encoding="utf-8")
-    check("topoffThreshold = 80," in defaults, "new profiles must default to 80%")
+    check("topoffThreshold = 60," in defaults and "topoffHeal = true," in defaults,
+          "new profiles must have the reminder on at 60%")
     for forever in (True, False):
         lua, _ = new_runtime(forever, precombat=False)
         lua.execute("""
@@ -354,13 +356,13 @@ def test_topoff_slider_thresholds():
                 g.health = threshold + 1
                 check(seq(g.Offer(threshold)) == [], "above threshold clears topoff immediately")
         g.exact = False
-        g.health = 75
+        g.health = 55
         g.Offer(None)
         g.now += 3
-        check(seq(g.Offer(None)) == [139] and g.queriedThreshold == 80,
-              "unset saved threshold must query the default 80% gate")
-        g.health = 85
-        check(seq(g.Offer(None)) == [], "default 80% gate must not offer at 85%")
+        check(seq(g.Offer(None)) == [139] and g.queriedThreshold == 60,
+              "unset saved threshold must query the default 60% gate")
+        g.health = 65
+        check(seq(g.Offer(None)) == [], "default 60% gate must not offer at 65%")
         g.gateUnknown = True
         g.now += 3
         check(seq(g.Offer(60)) == [],
@@ -407,12 +409,12 @@ def test_topoff_threshold_and_protected_aura_paths():
           "85% health incorrectly triggers an 80% configured topoff")
     check(seq(lua.globals().Offer(True, 95)) == [139],
           "92% health does not trigger a 95% configured topoff")
-    lua.globals().exactPct = 79
+    lua.globals().exactPct = 59
     check(seq(lua.globals().Offer(True, None)) == [139],
-          "nil topoff threshold no longer defaults to 80%")
-    lua.globals().exactPct = 81
+          "nil topoff threshold no longer defaults to 60%")
+    lua.globals().exactPct = 61
     check(seq(lua.globals().Offer(True, None)) == [],
-          "default 80% threshold offers above its line")
+          "default 60% threshold offers above its line")
     lua.globals().exactPct = 30
     check(seq(lua.globals().Offer(False, 95)) == [139],
           "the critical-health emergency floor was disabled with topoff off")
