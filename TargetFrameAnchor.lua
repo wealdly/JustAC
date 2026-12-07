@@ -23,6 +23,9 @@ local math_max = math.max
 -- absent on a fresh or reset profile, and every restore path below would otherwise index
 -- straight through it.
 local DEFAULT_POINT, DEFAULT_X, DEFAULT_Y = "CENTER", 0, -150
+-- Space between the docked queue and the target frame. A unit-frame addon's frame ends right at
+-- its art, so the old 2px read as touching; this keeps a clear gap on Blizzard's frame too.
+local DOCK_GAP = 6
 
 --- Put the main frame back where the user last left it, if it was docked. Shared by every path
 --- that stops docking to the target frame, so they can't drift apart.
@@ -306,15 +309,15 @@ local function ApplyTargetFrameAnchor(addon)
     addon.targetframe_anchored = true
     addon.mainFrame:ClearAllPoints()
     if anchor == "TOP" then
-        addon.mainFrame:SetPoint("BOTTOM", frame, "TOP", isVertical and 0 or half, 2)
+        addon.mainFrame:SetPoint("BOTTOM", frame, "TOP", isVertical and 0 or half, DOCK_GAP)
     elseif anchor == "BOTTOM" then
-        addon.mainFrame:SetPoint("TOP", frame, "BOTTOM", isVertical and 0 or half, -2)
+        addon.mainFrame:SetPoint("TOP", frame, "BOTTOM", isVertical and 0 or half, -DOCK_GAP)
     elseif anchor == "LEFT" then
-        local gap = 2
+        local gap = DOCK_GAP
         if isVertical then gap = gap + GetVerticalSidebarOffset(profile, "LEFT") end
         addon.mainFrame:SetPoint("RIGHT", frame, "LEFT", -gap, isVertical and -half or 0)
     elseif anchor == "RIGHT" then
-        local gap = 2
+        local gap = DOCK_GAP
         if isVertical then gap = gap + GetVerticalSidebarOffset(profile, "RIGHT") end
         addon.mainFrame:SetPoint("LEFT", frame, "RIGHT", gap, isVertical and -half or 0)
     end

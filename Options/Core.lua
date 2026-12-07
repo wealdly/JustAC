@@ -155,6 +155,7 @@ for _, path in ipairs({
     "display.nameplate.defensiveDisplay.showDefensives", "display.nameplate.defensiveDisplay.defensiveDisplayMode",
     "display.nameplate.defensiveDisplay.showHealthBar", "display.nameplate.defensiveDisplay.showPetHealthBar",
     "offensive.customQueue.playStyleGroup.playStyle",
+    "general.highlightNextTalent", "general.talentBuild",
     "offensive.customQueue.spellListGroup.priorityList",
     "offensive.customQueue.spellListGroup.mergeNewSpells",
     "offensive.customQueue.queueContentGroup.efficiencyMode",

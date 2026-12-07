@@ -257,304 +257,304 @@ SpellDB.RegisterEatingAuras({
 -- conjured (free) items first.
 SpellDB.RegisterRecoveryItems({
     food = {
+        { id = 262433, amount = 27570, level = 0 },  -- Ketharas' Hyjal Stew
         { id = 19301, amount = 22050, level = 51 },  -- Alterac Manna Biscuit
-        { id = 262433, amount = 22050, level = 0 },  -- Ketharas' Hyjal Stew
-        { id = 22895, amount = 15900, level = 55, conjured = true },  -- Conjured Cinnamon Roll
-        { id = 21023, amount = 12750, level = 45, wellfed = true },  -- Dirge's Kickin' Chimaerok Chops
+        { id = 22895, amount = 19890, level = 55, conjured = true },  -- Conjured Cinnamon Roll
+        { id = 21023, amount = 15930, level = 45, wellfed = true },  -- Dirge's Kickin' Chimaerok Chops
+        { id = 8932, amount = 13440, level = 45 },  -- Alterac Swiss
+        { id = 13935, amount = 13440, level = 45, wellfed = true },  -- Baked Salmon
+        { id = 250067, amount = 13440, level = 45, wellfed = true },  -- Bat Hachee
+        { id = 250070, amount = 13440, level = 45, wellfed = true },  -- Bear Bruscitti
+        { id = 21031, amount = 13440, level = 45 },  -- Cabbage Kimchi
+        { id = 278122, amount = 13440, level = 45 },  -- Carrot Salad
+        { id = 250081, amount = 13440, level = 45, wellfed = true },  -- Clam Linguine
+        { id = 8076, amount = 13440, level = 45, conjured = true },  -- Conjured Sweet Roll
+        { id = 19225, amount = 13440, level = 45 },  -- Deep Fried Candybar
+        { id = 8953, amount = 13440, level = 45 },  -- Deep Fried Plantains
+        { id = 8948, amount = 13440, level = 45 },  -- Dried King Bolete
+        { id = 250069, amount = 13440, level = 45, wellfed = true },  -- Flank au Poivre
+        { id = 23160, amount = 13440, level = 45 },  -- Friendship Bread
+        { id = 13928, amount = 13440, level = 35 },  -- Grilled Squid
+        { id = 287974, amount = 13440, level = 1 },  -- Grilled Squid
+        { id = 11444, amount = 13440, level = 45 },  -- Grim Guzzler Boar
+        { id = 8950, amount = 13440, level = 45 },  -- Homemade Cherry Pie
+        { id = 13929, amount = 13440, level = 35 },  -- Hot Smoked Bass
+        { id = 13933, amount = 13440, level = 45, wellfed = true },  -- Lobster Stew
+        { id = 13934, amount = 13440, level = 45, wellfed = true },  -- Mightfish Steak
+        { id = 11415, amount = 13440, level = 45 },  -- Mixed Berries
+        { id = 13932, amount = 13440, level = 35, wellfed = true },  -- Poached Sunscale Salmon
+        { id = 250075, amount = 13440, level = 45, wellfed = true },  -- Prehistoric Pulled Raptor
+        { id = 21033, amount = 13440, level = 45 },  -- Radish Kimchi
+        { id = 8952, amount = 13440, level = 45 },  -- Roasted Quail
+        { id = 287963, amount = 13440, level = 1 },  -- Roasted Quail
+        { id = 260627, amount = 13440, level = 45 },  -- Savory Shen'dralar Steak
+        { id = 250068, amount = 13440, level = 45, wellfed = true },  -- Savory Turtle Stew
+        { id = 16171, amount = 13440, level = 45 },  -- Shinsollo
+        { id = 20452, amount = 13440, level = 45, wellfed = true },  -- Smoked Desert Dumplings
+        { id = 250066, amount = 13440, level = 45, wellfed = true },  -- Soaring Pamplona
+        { id = 250071, amount = 13440, level = 45, wellfed = true },  -- Steaming Stag Steak
+        { id = 260628, amount = 13440, level = 45 },  -- Stuffed Pumpkin
+        { id = 267341, amount = 13440, level = 55 },  -- Sweetpaw Jam
+        { id = 250072, amount = 13440, level = 45, wellfed = true },  -- Swiftstrike Steak
+        { id = 12763, amount = 13440, level = 45 },  -- Un'Goro Etherfruit
+        { id = 22324, amount = 13440, level = 45 },  -- Winter Kimchi
         { id = 20031, amount = 12750, level = 55 },  -- Essence Mango
         { id = 238638, amount = 12750, level = 55, wellfed = true },  -- Filet o' Flank
-        { id = 8932, amount = 10740, level = 45 },  -- Alterac Swiss
-        { id = 13935, amount = 10740, level = 45, wellfed = true },  -- Baked Salmon
-        { id = 250067, amount = 10740, level = 45, wellfed = true },  -- Bat Hachee
-        { id = 250070, amount = 10740, level = 45, wellfed = true },  -- Bear Bruscitti
-        { id = 21031, amount = 10740, level = 45 },  -- Cabbage Kimchi
-        { id = 278122, amount = 10740, level = 45 },  -- Carrot Salad
-        { id = 250081, amount = 10740, level = 45, wellfed = true },  -- Clam Linguine
-        { id = 8076, amount = 10740, level = 45, conjured = true },  -- Conjured Sweet Roll
-        { id = 19225, amount = 10740, level = 45 },  -- Deep Fried Candybar
-        { id = 8953, amount = 10740, level = 45 },  -- Deep Fried Plantains
-        { id = 8948, amount = 10740, level = 45 },  -- Dried King Bolete
         { id = 13724, amount = 10740, level = 45 },  -- Enriched Manna Biscuit
-        { id = 250069, amount = 10740, level = 45, wellfed = true },  -- Flank au Poivre
-        { id = 23160, amount = 10740, level = 45 },  -- Friendship Bread
-        { id = 13928, amount = 10740, level = 35 },  -- Grilled Squid
-        { id = 287974, amount = 10740, level = 1 },  -- Grilled Squid
-        { id = 11444, amount = 10740, level = 45 },  -- Grim Guzzler Boar
-        { id = 8950, amount = 10740, level = 45 },  -- Homemade Cherry Pie
-        { id = 13929, amount = 10740, level = 35 },  -- Hot Smoked Bass
-        { id = 13933, amount = 10740, level = 45, wellfed = true },  -- Lobster Stew
-        { id = 13934, amount = 10740, level = 45, wellfed = true },  -- Mightfish Steak
-        { id = 11415, amount = 10740, level = 45 },  -- Mixed Berries
-        { id = 13932, amount = 10740, level = 35, wellfed = true },  -- Poached Sunscale Salmon
-        { id = 250075, amount = 10740, level = 45, wellfed = true },  -- Prehistoric Pulled Raptor
-        { id = 21033, amount = 10740, level = 45 },  -- Radish Kimchi
-        { id = 8952, amount = 10740, level = 45 },  -- Roasted Quail
-        { id = 287963, amount = 10740, level = 1 },  -- Roasted Quail
-        { id = 260627, amount = 10740, level = 45 },  -- Savory Shen'dralar Steak
-        { id = 250068, amount = 10740, level = 45, wellfed = true },  -- Savory Turtle Stew
-        { id = 16171, amount = 10740, level = 45 },  -- Shinsollo
-        { id = 20452, amount = 10740, level = 45, wellfed = true },  -- Smoked Desert Dumplings
-        { id = 250066, amount = 10740, level = 45, wellfed = true },  -- Soaring Pamplona
-        { id = 250071, amount = 10740, level = 45, wellfed = true },  -- Steaming Stag Steak
-        { id = 260628, amount = 10740, level = 45 },  -- Stuffed Pumpkin
-        { id = 267341, amount = 10740, level = 55 },  -- Sweetpaw Jam
-        { id = 250072, amount = 10740, level = 45, wellfed = true },  -- Swiftstrike Steak
-        { id = 12763, amount = 10740, level = 45 },  -- Un'Goro Etherfruit
-        { id = 22324, amount = 10740, level = 45 },  -- Winter Kimchi
         { id = 13810, amount = 9666, level = 45, wellfed = true },  -- Blessed Sunfruit
-        { id = 18635, amount = 6960, level = 35 },  -- Bellara's Nutterbar
-        { id = 13546, amount = 6960, level = 25 },  -- Bloodbelly Fish
-        { id = 16971, amount = 6960, level = 40, wellfed = true },  -- Clamlette Surprise
-        { id = 8075, amount = 6960, level = 35, conjured = true },  -- Conjured Sourdough
-        { id = 13927, amount = 6960, level = 35, wellfed = true },  -- Cooked Glossy Mightfish
-        { id = 19306, amount = 6960, level = 35 },  -- Crunchy Frog
-        { id = 4599, amount = 6960, level = 35 },  -- Cured Ham Steak
-        { id = 21030, amount = 6960, level = 35 },  -- Darnassus Kimchi Pie
-        { id = 13930, amount = 6960, level = 35 },  -- Filet of Redgill
-        { id = 3927, amount = 6960, level = 35 },  -- Fine Aged Cheddar
-        { id = 260625, amount = 6960, level = 35 },  -- Garnished Rice Cake
-        { id = 9681, amount = 6960, level = 35 },  -- Grilled King Crawler Legs
-        { id = 16168, amount = 6960, level = 35 },  -- Heaven Peach
-        { id = 249796, amount = 6960, level = 45 },  -- Hyjal Berries
-        { id = 12212, amount = 6960, level = 35, wellfed = true },  -- Jungle Stew
-        { id = 13893, amount = 6960, level = 45 },  -- Large Raw Mightfish
-        { id = 12218, amount = 6960, level = 35, wellfed = true },  -- Monster Omelet
-        { id = 4602, amount = 6960, level = 35 },  -- Moon Harvest Pumpkin
-        { id = 13931, amount = 6960, level = 35, wellfed = true },  -- Nightfin Soup
-        { id = 286152, amount = 6960, level = 35 },  -- Plated Armorfish
-        { id = 260624, amount = 6960, level = 35 },  -- Pristine Peach
-        { id = 250076, amount = 6960, level = 35, wellfed = true },  -- Raptor Rouladen
-        { id = 4608, amount = 6960, level = 35 },  -- Raw Black Truffle
-        { id = 18255, amount = 6960, level = 45 },  -- Runn Tum Tuber
-        { id = 18254, amount = 6960, level = 35, wellfed = true },  -- Runn Tum Tuber Surprise
-        { id = 250065, amount = 6960, level = 35, wellfed = true },  -- Savory Stag Sliders
-        { id = 4601, amount = 6960, level = 35 },  -- Soft Banana Bread
-        { id = 17408, amount = 6960, level = 35 },  -- Spicy Beefstick
-        { id = 17222, amount = 6960, level = 35, wellfed = true },  -- Spider Sausage
-        { id = 8957, amount = 6960, level = 45 },  -- Spinefin Halibut
-        { id = 6887, amount = 6960, level = 35, wellfed = true },  -- Spotted Yellowtail
-        { id = 21552, amount = 6960, level = 35 },  -- Striped Yellowtail
-        { id = 18045, amount = 6960, level = 35, wellfed = true },  -- Tender Wolf Steak
-        { id = 287973, amount = 6960, level = 1, wellfed = true },  -- Tender Wolf Steak
-        { id = 16766, amount = 6960, level = 35, wellfed = true },  -- Undermine Clam Chowder
-        { id = 4457, amount = 4374, level = 25, wellfed = true },  -- Barbecued Buzzard Wing
-        { id = 250074, amount = 4374, level = 25, wellfed = true },  -- Bear Brisket
-        { id = 274971, amount = 4374, level = 25, wellfed = true },  -- Briny Seafood Stew
-        { id = 260623, amount = 4374, level = 25 },  -- Candied Fruit Sampler
-        { id = 1487, amount = 4374, level = 25, conjured = true },  -- Conjured Pumpernickel
-        { id = 4607, amount = 4374, level = 25 },  -- Delicious Cave Mold
-        { id = 6807, amount = 4374, level = 0 },  -- Frog Leg Stew
-        { id = 278120, amount = 4374, level = 25 },  -- Fruit Platter
-        { id = 6038, amount = 4374, level = 25, wellfed = true },  -- Giant Clam Scorcho
-        { id = 250078, amount = 4374, level = 25, wellfed = true },  -- Giant Scrambled Eggs
-        { id = 4539, amount = 4374, level = 25 },  -- Goldenbark Apple
-        { id = 17407, amount = 4374, level = 25 },  -- Graccu's Homemade Meat Pie
-        { id = 20074, amount = 4374, level = 25, wellfed = true },  -- Heavy Crocolisk Stew
-        { id = 12215, amount = 4374, level = 25, wellfed = true },  -- Heavy Kodo Stew
-        { id = 13851, amount = 4374, level = 25, wellfed = true },  -- Hot Wolf Ribs
-        { id = 8364, amount = 4374, level = 25, wellfed = true },  -- Mithril Head Trout
-        { id = 18632, amount = 4374, level = 25 },  -- Moonbrook Riot Taffy
-        { id = 4544, amount = 4374, level = 25 },  -- Mulgore Spice Bread
-        { id = 274976, amount = 4374, level = 25, wellfed = true },  -- Plain Ol' Paletusk
-        { id = 250073, amount = 4374, level = 25, wellfed = true },  -- Raging Raptor Ribs
-        { id = 13755, amount = 4374, level = 35 },  -- Raw Winter Squid
-        { id = 19224, amount = 4374, level = 25 },  -- Red Hot Wings
-        { id = 278118, amount = 4374, level = 25 },  -- Rich Broth
-        { id = 4594, amount = 4374, level = 25 },  -- Rockscale Cod
-        { id = 12216, amount = 4374, level = 25, wellfed = true },  -- Spiced Chili Crab
-        { id = 1707, amount = 4374, level = 25 },  -- Stormwind Brie
-        { id = 3728, amount = 4374, level = 25, wellfed = true },  -- Tasty Lion Steak
-        { id = 8543, amount = 4374, level = 25 },  -- Underwater Mushroom Cap
-        { id = 3771, amount = 4374, level = 25 },  -- Wild Hog Shank
-        { id = 16169, amount = 4374, level = 25 },  -- Wild Ricecake
-        { id = 1119, amount = 2760, level = 0 },  -- Bottled Spirits
-        { id = 4593, amount = 2760, level = 15 },  -- Bristle Whisker Catfish
-        { id = 1114, amount = 2760, level = 15, conjured = true },  -- Conjured Rye
-        { id = 3664, amount = 2760, level = 15, wellfed = true },  -- Crocolisk Gumbo
-        { id = 3665, amount = 2760, level = 15, wellfed = true },  -- Curiously Tasty Omelet
-        { id = 5478, amount = 2760, level = 15 },  -- Dig Rat Stew
-        { id = 422, amount = 2760, level = 15 },  -- Dwarven Mild
-        { id = 5527, amount = 2760, level = 15, wellfed = true },  -- Goblin Deviled Clams
-        { id = 3666, amount = 2760, level = 15, wellfed = true },  -- Gooey Spider Cake
-        { id = 3727, amount = 2760, level = 15, wellfed = true },  -- Hot Lion Chops
-        { id = 5480, amount = 2760, level = 15, wellfed = true },  -- Lean Venison
-        { id = 12209, amount = 2760, level = 15, wellfed = true },  -- Lean Wolf Steak
-        { id = 248613, amount = 2760, level = 15 },  -- Lightning in a Bottle
-        { id = 4592, amount = 2760, level = 5, wellfed = true },  -- Longjaw Mud Snapper
-        { id = 4542, amount = 2760, level = 15 },  -- Moist Cornbread
-        { id = 3770, amount = 2760, level = 15 },  -- Mutton Chop
-        { id = 12214, amount = 2760, level = 15, wellfed = true },  -- Mystery Stew
-        { id = 19305, amount = 2760, level = 15 },  -- Pickled Kodo Foot
-        { id = 12210, amount = 2760, level = 15, wellfed = true },  -- Roast Raptor
-        { id = 21217, amount = 2760, level = 30, wellfed = true },  -- Sagefish Delight
-        { id = 1017, amount = 2760, level = 15, wellfed = true },  -- Seasoned Wolf Kabob
-        { id = 278121, amount = 2760, level = 15 },  -- Smoked Sausage
-        { id = 4538, amount = 2760, level = 15 },  -- Snapvine Watermelon
-        { id = 3729, amount = 2760, level = 15, wellfed = true },  -- Soothing Turtle Bisque
-        { id = 4606, amount = 2760, level = 15 },  -- Spongy Morel
-        { id = 16170, amount = 2760, level = 15 },  -- Steamed Mandu
-        { id = 2685, amount = 2760, level = 15, wellfed = true },  -- Succulent Pork Ribs
-        { id = 7228, amount = 2760, level = 15 },  -- Tigule's Strawberry Ice Cream
+        { id = 18635, amount = 8700, level = 35 },  -- Bellara's Nutterbar
+        { id = 13546, amount = 8700, level = 25 },  -- Bloodbelly Fish
+        { id = 16971, amount = 8700, level = 40, wellfed = true },  -- Clamlette Surprise
+        { id = 8075, amount = 8700, level = 35, conjured = true },  -- Conjured Sourdough
+        { id = 13927, amount = 8700, level = 35, wellfed = true },  -- Cooked Glossy Mightfish
+        { id = 19306, amount = 8700, level = 35 },  -- Crunchy Frog
+        { id = 4599, amount = 8700, level = 35 },  -- Cured Ham Steak
+        { id = 21030, amount = 8700, level = 35 },  -- Darnassus Kimchi Pie
+        { id = 13930, amount = 8700, level = 35 },  -- Filet of Redgill
+        { id = 3927, amount = 8700, level = 35 },  -- Fine Aged Cheddar
+        { id = 260625, amount = 8700, level = 35 },  -- Garnished Rice Cake
+        { id = 9681, amount = 8700, level = 35 },  -- Grilled King Crawler Legs
+        { id = 16168, amount = 8700, level = 35 },  -- Heaven Peach
+        { id = 249796, amount = 8700, level = 45 },  -- Hyjal Berries
+        { id = 12212, amount = 8700, level = 35, wellfed = true },  -- Jungle Stew
+        { id = 13893, amount = 8700, level = 45 },  -- Large Raw Mightfish
+        { id = 12218, amount = 8700, level = 35, wellfed = true },  -- Monster Omelet
+        { id = 4602, amount = 8700, level = 35 },  -- Moon Harvest Pumpkin
+        { id = 13931, amount = 8700, level = 35, wellfed = true },  -- Nightfin Soup
+        { id = 286152, amount = 8700, level = 35 },  -- Plated Armorfish
+        { id = 260624, amount = 8700, level = 35 },  -- Pristine Peach
+        { id = 250076, amount = 8700, level = 35, wellfed = true },  -- Raptor Rouladen
+        { id = 4608, amount = 8700, level = 35 },  -- Raw Black Truffle
+        { id = 18255, amount = 8700, level = 45 },  -- Runn Tum Tuber
+        { id = 18254, amount = 8700, level = 35, wellfed = true },  -- Runn Tum Tuber Surprise
+        { id = 250065, amount = 8700, level = 35, wellfed = true },  -- Savory Stag Sliders
+        { id = 4601, amount = 8700, level = 35 },  -- Soft Banana Bread
+        { id = 17408, amount = 8700, level = 35 },  -- Spicy Beefstick
+        { id = 17222, amount = 8700, level = 35, wellfed = true },  -- Spider Sausage
+        { id = 8957, amount = 8700, level = 45 },  -- Spinefin Halibut
+        { id = 6887, amount = 8700, level = 35, wellfed = true },  -- Spotted Yellowtail
+        { id = 21552, amount = 8700, level = 35 },  -- Striped Yellowtail
+        { id = 18045, amount = 8700, level = 35, wellfed = true },  -- Tender Wolf Steak
+        { id = 287973, amount = 8700, level = 1, wellfed = true },  -- Tender Wolf Steak
+        { id = 16766, amount = 8700, level = 35, wellfed = true },  -- Undermine Clam Chowder
+        { id = 4457, amount = 5481, level = 25, wellfed = true },  -- Barbecued Buzzard Wing
+        { id = 250074, amount = 5481, level = 25, wellfed = true },  -- Bear Brisket
+        { id = 274971, amount = 5481, level = 25, wellfed = true },  -- Briny Seafood Stew
+        { id = 260623, amount = 5481, level = 25 },  -- Candied Fruit Sampler
+        { id = 1487, amount = 5481, level = 25, conjured = true },  -- Conjured Pumpernickel
+        { id = 4607, amount = 5481, level = 25 },  -- Delicious Cave Mold
+        { id = 6807, amount = 5481, level = 0 },  -- Frog Leg Stew
+        { id = 278120, amount = 5481, level = 25 },  -- Fruit Platter
+        { id = 6038, amount = 5481, level = 25, wellfed = true },  -- Giant Clam Scorcho
+        { id = 250078, amount = 5481, level = 25, wellfed = true },  -- Giant Scrambled Eggs
+        { id = 4539, amount = 5481, level = 25 },  -- Goldenbark Apple
+        { id = 17407, amount = 5481, level = 25 },  -- Graccu's Homemade Meat Pie
+        { id = 20074, amount = 5481, level = 25, wellfed = true },  -- Heavy Crocolisk Stew
+        { id = 12215, amount = 5481, level = 25, wellfed = true },  -- Heavy Kodo Stew
+        { id = 13851, amount = 5481, level = 25, wellfed = true },  -- Hot Wolf Ribs
+        { id = 8364, amount = 5481, level = 25, wellfed = true },  -- Mithril Head Trout
+        { id = 18632, amount = 5481, level = 25 },  -- Moonbrook Riot Taffy
+        { id = 4544, amount = 5481, level = 25 },  -- Mulgore Spice Bread
+        { id = 274976, amount = 5481, level = 25, wellfed = true },  -- Plain Ol' Paletusk
+        { id = 250073, amount = 5481, level = 25, wellfed = true },  -- Raging Raptor Ribs
+        { id = 13755, amount = 5481, level = 35 },  -- Raw Winter Squid
+        { id = 19224, amount = 5481, level = 25 },  -- Red Hot Wings
+        { id = 278118, amount = 5481, level = 25 },  -- Rich Broth
+        { id = 4594, amount = 5481, level = 25 },  -- Rockscale Cod
+        { id = 12216, amount = 5481, level = 25, wellfed = true },  -- Spiced Chili Crab
+        { id = 1707, amount = 5481, level = 25 },  -- Stormwind Brie
+        { id = 3728, amount = 5481, level = 25, wellfed = true },  -- Tasty Lion Steak
+        { id = 8543, amount = 5481, level = 25 },  -- Underwater Mushroom Cap
+        { id = 3771, amount = 5481, level = 25 },  -- Wild Hog Shank
+        { id = 16169, amount = 5481, level = 25 },  -- Wild Ricecake
+        { id = 1119, amount = 3456, level = 0 },  -- Bottled Spirits
+        { id = 4593, amount = 3456, level = 15 },  -- Bristle Whisker Catfish
+        { id = 1114, amount = 3456, level = 15, conjured = true },  -- Conjured Rye
+        { id = 3664, amount = 3456, level = 15, wellfed = true },  -- Crocolisk Gumbo
+        { id = 3665, amount = 3456, level = 15, wellfed = true },  -- Curiously Tasty Omelet
+        { id = 5478, amount = 3456, level = 15 },  -- Dig Rat Stew
+        { id = 422, amount = 3456, level = 15 },  -- Dwarven Mild
+        { id = 5527, amount = 3456, level = 15, wellfed = true },  -- Goblin Deviled Clams
+        { id = 3666, amount = 3456, level = 15, wellfed = true },  -- Gooey Spider Cake
+        { id = 3727, amount = 3456, level = 15, wellfed = true },  -- Hot Lion Chops
+        { id = 5480, amount = 3456, level = 15, wellfed = true },  -- Lean Venison
+        { id = 12209, amount = 3456, level = 15, wellfed = true },  -- Lean Wolf Steak
+        { id = 248613, amount = 3456, level = 15 },  -- Lightning in a Bottle
+        { id = 4592, amount = 3456, level = 5, wellfed = true },  -- Longjaw Mud Snapper
+        { id = 4542, amount = 3456, level = 15 },  -- Moist Cornbread
+        { id = 3770, amount = 3456, level = 15 },  -- Mutton Chop
+        { id = 12214, amount = 3456, level = 15, wellfed = true },  -- Mystery Stew
+        { id = 19305, amount = 3456, level = 15 },  -- Pickled Kodo Foot
+        { id = 12210, amount = 3456, level = 15, wellfed = true },  -- Roast Raptor
+        { id = 21217, amount = 3456, level = 30, wellfed = true },  -- Sagefish Delight
+        { id = 1017, amount = 3456, level = 15, wellfed = true },  -- Seasoned Wolf Kabob
+        { id = 278121, amount = 3456, level = 15 },  -- Smoked Sausage
+        { id = 4538, amount = 3456, level = 15 },  -- Snapvine Watermelon
+        { id = 3729, amount = 3456, level = 15, wellfed = true },  -- Soothing Turtle Bisque
+        { id = 4606, amount = 3456, level = 15 },  -- Spongy Morel
+        { id = 16170, amount = 3456, level = 15 },  -- Steamed Mandu
+        { id = 2685, amount = 3456, level = 15, wellfed = true },  -- Succulent Pork Ribs
+        { id = 7228, amount = 3456, level = 15 },  -- Tigule's Strawberry Ice Cream
+        { id = 3726, amount = 1533, level = 5, wellfed = true },  -- Big Bear Steak
+        { id = 3220, amount = 1533, level = 5, wellfed = true },  -- Blood Sausage
+        { id = 250080, amount = 1533, level = 5, wellfed = true },  -- Breakfast Omelette
+        { id = 12213, amount = 1533, level = 5, wellfed = true },  -- Carrion Surprise
+        { id = 5526, amount = 1533, level = 5, wellfed = true },  -- Clam Chowder
+        { id = 1113, amount = 1533, level = 5, conjured = true },  -- Conjured Bread
+        { id = 2684, amount = 1533, level = 5, wellfed = true },  -- Coyote Steak
+        { id = 2683, amount = 1533, level = 5, wellfed = true },  -- Crab Cake
+        { id = 5479, amount = 1533, level = 5, wellfed = true },  -- Crispy Lizard Tail
+        { id = 3662, amount = 1533, level = 5, wellfed = true },  -- Crocolisk Steak
+        { id = 414, amount = 1533, level = 5 },  -- Dalaran Sharp
+        { id = 12238, amount = 1533, level = 5 },  -- Darkshore Grouper
+        { id = 17119, amount = 1533, level = 5 },  -- Deeprun Rat Kabob
+        { id = 2687, amount = 1533, level = 5, wellfed = true },  -- Dry Pork Ribs
+        { id = 268912, amount = 1533, level = 5, wellfed = true, conjured = true },  -- Expiring Crab Cake
+        { id = 268913, amount = 1533, level = 5, wellfed = true, conjured = true },  -- Expiring Crocolisk Steak
+        { id = 5476, amount = 1533, level = 5 },  -- Fillet of Frenzy
+        { id = 5066, amount = 1533, level = 5 },  -- Fissure Plant
+        { id = 4541, amount = 1533, level = 5 },  -- Freshly Baked Bread
+        { id = 724, amount = 1533, level = 5, wellfed = true },  -- Goretusk Liver Pie
+        { id = 252026, amount = 1533, level = 5 },  -- Gustberry Pie
+        { id = 278117, amount = 1533, level = 5 },  -- Hard Boiled Eggs
+        { id = 2287, amount = 1533, level = 5 },  -- Haunch of Meat
+        { id = 252029, amount = 1533, level = 5 },  -- Hippogryph Flank
+        { id = 17406, amount = 1533, level = 5 },  -- Holiday Cheesewheel
+        { id = 3663, amount = 1533, level = 1, wellfed = true },  -- Murloc Fin Soup
+        { id = 252030, amount = 1533, level = 5 },  -- Pungent Skycheddar
+        { id = 252032, amount = 1533, level = 5 },  -- Red Delicious Stormapple
+        { id = 4605, amount = 1533, level = 5 },  -- Red-speckled Mushroom
+        { id = 1082, amount = 1533, level = 5, wellfed = true },  -- Redridge Goulash
+        { id = 1326, amount = 1533, level = 0 },  -- Sauteed Sunfish
+        { id = 787, amount = 1533, level = 1, wellfed = true },  -- Slitherskin Mackerel
+        { id = 21072, amount = 1533, level = 10, wellfed = true },  -- Smoked Sagefish
+        { id = 19304, amount = 1533, level = 5 },  -- Spiced Beef Jerky
+        { id = 18633, amount = 1533, level = 5 },  -- Styleen's Sour Suckerpop
+        { id = 4537, amount = 1533, level = 5 },  -- Tel'Abim Banana
+        { id = 250077, amount = 1533, level = 5, wellfed = true },  -- Twice-Spiced Raptor Slice
+        { id = 16167, amount = 1533, level = 5 },  -- Versicolor Treat
+        { id = 733, amount = 1533, level = 5 },  -- Westfall Stew
         { id = 5473, amount = 1470, level = 1 },  -- Scorpid Surprise
         { id = 3448, amount = 1470, level = 0 },  -- Senggin Root
-        { id = 3726, amount = 1218, level = 5, wellfed = true },  -- Big Bear Steak
-        { id = 3220, amount = 1218, level = 5, wellfed = true },  -- Blood Sausage
-        { id = 250080, amount = 1218, level = 5, wellfed = true },  -- Breakfast Omelette
-        { id = 12213, amount = 1218, level = 5, wellfed = true },  -- Carrion Surprise
-        { id = 5526, amount = 1218, level = 5, wellfed = true },  -- Clam Chowder
-        { id = 1113, amount = 1218, level = 5, conjured = true },  -- Conjured Bread
-        { id = 2684, amount = 1218, level = 5, wellfed = true },  -- Coyote Steak
-        { id = 2683, amount = 1218, level = 5, wellfed = true },  -- Crab Cake
-        { id = 5479, amount = 1218, level = 5, wellfed = true },  -- Crispy Lizard Tail
-        { id = 3662, amount = 1218, level = 5, wellfed = true },  -- Crocolisk Steak
-        { id = 414, amount = 1218, level = 5 },  -- Dalaran Sharp
-        { id = 12238, amount = 1218, level = 5 },  -- Darkshore Grouper
-        { id = 17119, amount = 1218, level = 5 },  -- Deeprun Rat Kabob
-        { id = 2687, amount = 1218, level = 5, wellfed = true },  -- Dry Pork Ribs
-        { id = 268912, amount = 1218, level = 5, wellfed = true, conjured = true },  -- Expiring Crab Cake
-        { id = 268913, amount = 1218, level = 5, wellfed = true, conjured = true },  -- Expiring Crocolisk Steak
-        { id = 5476, amount = 1218, level = 5 },  -- Fillet of Frenzy
-        { id = 5066, amount = 1218, level = 5 },  -- Fissure Plant
-        { id = 4541, amount = 1218, level = 5 },  -- Freshly Baked Bread
-        { id = 724, amount = 1218, level = 5, wellfed = true },  -- Goretusk Liver Pie
-        { id = 252026, amount = 1218, level = 5 },  -- Gustberry Pie
-        { id = 278117, amount = 1218, level = 5 },  -- Hard Boiled Eggs
-        { id = 2287, amount = 1218, level = 5 },  -- Haunch of Meat
-        { id = 252029, amount = 1218, level = 5 },  -- Hippogryph Flank
-        { id = 17406, amount = 1218, level = 5 },  -- Holiday Cheesewheel
-        { id = 3663, amount = 1218, level = 1, wellfed = true },  -- Murloc Fin Soup
-        { id = 252030, amount = 1218, level = 5 },  -- Pungent Skycheddar
-        { id = 252032, amount = 1218, level = 5 },  -- Red Delicious Stormapple
-        { id = 4605, amount = 1218, level = 5 },  -- Red-speckled Mushroom
-        { id = 1082, amount = 1218, level = 5, wellfed = true },  -- Redridge Goulash
-        { id = 1326, amount = 1218, level = 0 },  -- Sauteed Sunfish
-        { id = 787, amount = 1218, level = 1, wellfed = true },  -- Slitherskin Mackerel
-        { id = 21072, amount = 1218, level = 10, wellfed = true },  -- Smoked Sagefish
-        { id = 19304, amount = 1218, level = 5 },  -- Spiced Beef Jerky
-        { id = 18633, amount = 1218, level = 5 },  -- Styleen's Sour Suckerpop
-        { id = 4537, amount = 1218, level = 5 },  -- Tel'Abim Banana
-        { id = 250077, amount = 1218, level = 5, wellfed = true },  -- Twice-Spiced Raptor Slice
-        { id = 16167, amount = 1218, level = 5 },  -- Versicolor Treat
-        { id = 733, amount = 1218, level = 5 },  -- Westfall Stew
-        { id = 16166, amount = 306, level = 1 },  -- Bean Soup
-        { id = 2888, amount = 306, level = 1, wellfed = true },  -- Beer Basted Boar Ribs
-        { id = 5525, amount = 306, level = 1, wellfed = true },  -- Boiled Clams
-        { id = 278119, amount = 306, level = 1 },  -- Bread with Butter
-        { id = 6290, amount = 306, level = 1, wellfed = true },  -- Brilliant Smallfish
-        { id = 11584, amount = 306, level = 0, wellfed = true },  -- Cactus Apple Surprise
-        { id = 7807, amount = 306, level = 1, wellfed = true },  -- Candy Bar
-        { id = 17344, amount = 306, level = 1 },  -- Candy Cane
-        { id = 2679, amount = 306, level = 1 },  -- Charred Wolf Meat
-        { id = 7808, amount = 306, level = 1, wellfed = true },  -- Chocolate Square
-        { id = 5349, amount = 306, level = 1, conjured = true },  -- Conjured Muffin
-        { id = 2682, amount = 306, level = 1, wellfed = true },  -- Cooked Crab Claw
-        { id = 12224, amount = 306, level = 1, wellfed = true },  -- Crispy Bat Wing
-        { id = 19223, amount = 306, level = 1 },  -- Darkmoon Dog
-        { id = 2070, amount = 306, level = 1 },  -- Darnassian Bleu
-        { id = 17198, amount = 306, level = 1, wellfed = true },  -- Egg Nog
-        { id = 4604, amount = 306, level = 1 },  -- Forest Mushroom Cap
-        { id = 252028, amount = 306, level = 1 },  -- Fresh Gustberry Bread
-        { id = 252022, amount = 306, level = 1 },  -- Galestrider Jerky
-        { id = 267474, amount = 306, level = 1 },  -- Galeswept Forestshroom
-        { id = 17197, amount = 306, level = 1, wellfed = true },  -- Gingerbread Cookie
-        { id = 961, amount = 306, level = 0 },  -- Healing Herb
-        { id = 6888, amount = 306, level = 1, wellfed = true },  -- Herb Baked Egg
-        { id = 5472, amount = 306, level = 1, wellfed = true },  -- Kaldorei Spider Kabob
-        { id = 7097, amount = 306, level = 1 },  -- Leg Meat
-        { id = 6316, amount = 306, level = 5 },  -- Loch Frenzy Delight
-        { id = 7806, amount = 306, level = 1, wellfed = true },  -- Lollipop
-        { id = 263512, amount = 306, level = 5, wellfed = true },  -- Pincer Bites
-        { id = 5095, amount = 306, level = 5, wellfed = true },  -- Rainbow Fin Albacore
-        { id = 5057, amount = 306, level = 1 },  -- Ripe Watermelon
-        { id = 2681, amount = 306, level = 1, wellfed = true },  -- Roasted Boar Meat
-        { id = 5474, amount = 306, level = 1, wellfed = true },  -- Roasted Kodo Meat
-        { id = 4536, amount = 306, level = 1 },  -- Shiny Red Apple
-        { id = 263509, amount = 306, level = 5, wellfed = true },  -- Skywall Souffle
-        { id = 4656, amount = 306, level = 1 },  -- Small Pumpkin
-        { id = 6890, amount = 306, level = 1, wellfed = true },  -- Smoked Bear Meat
-        { id = 2680, amount = 306, level = 1, wellfed = true },  -- Spiced Wolf Meat
-        { id = 5477, amount = 306, level = 1, wellfed = true },  -- Strider Stew
-        { id = 250079, amount = 306, level = 1, wellfed = true },  -- Tasty Raptor Bites
-        { id = 4540, amount = 306, level = 1 },  -- Tough Hunk of Bread
-        { id = 117, amount = 306, level = 1 },  -- Tough Jerky
-        { id = 278569, amount = 306, level = 1 },  -- Yesterday's Leftovers
-        { id = 252023, amount = 306, level = 1 },  -- Zaalanarr Sharp
-        { id = 278265, amount = 150, level = 1 },  -- Nutritious Slime Sludge
-        { id = 6299, amount = 150, level = 1 },  -- Sickly Looking Fish
-        { id = 11109, amount = 150, level = 1 },  -- Special Chicken Feed
+        { id = 16166, amount = 378, level = 1 },  -- Bean Soup
+        { id = 2888, amount = 378, level = 1, wellfed = true },  -- Beer Basted Boar Ribs
+        { id = 5525, amount = 378, level = 1, wellfed = true },  -- Boiled Clams
+        { id = 278119, amount = 378, level = 1 },  -- Bread with Butter
+        { id = 6290, amount = 378, level = 1, wellfed = true },  -- Brilliant Smallfish
+        { id = 11584, amount = 378, level = 0, wellfed = true },  -- Cactus Apple Surprise
+        { id = 7807, amount = 378, level = 1, wellfed = true },  -- Candy Bar
+        { id = 17344, amount = 378, level = 1 },  -- Candy Cane
+        { id = 2679, amount = 378, level = 1 },  -- Charred Wolf Meat
+        { id = 7808, amount = 378, level = 1, wellfed = true },  -- Chocolate Square
+        { id = 5349, amount = 378, level = 1, conjured = true },  -- Conjured Muffin
+        { id = 2682, amount = 378, level = 1, wellfed = true },  -- Cooked Crab Claw
+        { id = 12224, amount = 378, level = 1, wellfed = true },  -- Crispy Bat Wing
+        { id = 19223, amount = 378, level = 1 },  -- Darkmoon Dog
+        { id = 2070, amount = 378, level = 1 },  -- Darnassian Bleu
+        { id = 17198, amount = 378, level = 1, wellfed = true },  -- Egg Nog
+        { id = 4604, amount = 378, level = 1 },  -- Forest Mushroom Cap
+        { id = 252028, amount = 378, level = 1 },  -- Fresh Gustberry Bread
+        { id = 252022, amount = 378, level = 1 },  -- Galestrider Jerky
+        { id = 267474, amount = 378, level = 1 },  -- Galeswept Forestshroom
+        { id = 17197, amount = 378, level = 1, wellfed = true },  -- Gingerbread Cookie
+        { id = 961, amount = 378, level = 0 },  -- Healing Herb
+        { id = 6888, amount = 378, level = 1, wellfed = true },  -- Herb Baked Egg
+        { id = 5472, amount = 378, level = 1, wellfed = true },  -- Kaldorei Spider Kabob
+        { id = 7097, amount = 378, level = 1 },  -- Leg Meat
+        { id = 6316, amount = 378, level = 5 },  -- Loch Frenzy Delight
+        { id = 7806, amount = 378, level = 1, wellfed = true },  -- Lollipop
+        { id = 263512, amount = 378, level = 5, wellfed = true },  -- Pincer Bites
+        { id = 5095, amount = 378, level = 5, wellfed = true },  -- Rainbow Fin Albacore
+        { id = 5057, amount = 378, level = 1 },  -- Ripe Watermelon
+        { id = 2681, amount = 378, level = 1, wellfed = true },  -- Roasted Boar Meat
+        { id = 5474, amount = 378, level = 1, wellfed = true },  -- Roasted Kodo Meat
+        { id = 4536, amount = 378, level = 1 },  -- Shiny Red Apple
+        { id = 263509, amount = 378, level = 5, wellfed = true },  -- Skywall Souffle
+        { id = 4656, amount = 378, level = 1 },  -- Small Pumpkin
+        { id = 6890, amount = 378, level = 1, wellfed = true },  -- Smoked Bear Meat
+        { id = 2680, amount = 378, level = 1, wellfed = true },  -- Spiced Wolf Meat
+        { id = 5477, amount = 378, level = 1, wellfed = true },  -- Strider Stew
+        { id = 250079, amount = 378, level = 1, wellfed = true },  -- Tasty Raptor Bites
+        { id = 4540, amount = 378, level = 1 },  -- Tough Hunk of Bread
+        { id = 117, amount = 378, level = 1 },  -- Tough Jerky
+        { id = 278569, amount = 378, level = 1 },  -- Yesterday's Leftovers
+        { id = 252023, amount = 378, level = 1 },  -- Zaalanarr Sharp
+        { id = 278265, amount = 195, level = 1 },  -- Nutritious Slime Sludge
+        { id = 6299, amount = 195, level = 1 },  -- Sickly Looking Fish
+        { id = 11109, amount = 195, level = 1 },  -- Special Chicken Feed
     },
     drink = {
-        { id = 231778, amount = 25500, level = 55, conjured = true },  -- Mountain Spring Water
+        { id = 231778, amount = 31890, level = 55, conjured = true },  -- Mountain Spring Water
+        { id = 262433, amount = 27570, level = 0 },  -- Ketharas' Hyjal Stew
+        { id = 8079, amount = 26250, level = 55, conjured = true },  -- Conjured Crystal Water
+        { id = 18300, amount = 26250, level = 55 },  -- Hyjal Nectar
         { id = 19301, amount = 22050, level = 51 },  -- Alterac Manna Biscuit
         { id = 13724, amount = 22050, level = 45 },  -- Enriched Manna Biscuit
         { id = 20031, amount = 22050, level = 55 },  -- Essence Mango
-        { id = 262433, amount = 22050, level = 0 },  -- Ketharas' Hyjal Stew
-        { id = 8079, amount = 21000, level = 55, conjured = true },  -- Conjured Crystal Water
-        { id = 18300, amount = 21000, level = 55 },  -- Hyjal Nectar
-        { id = 8078, amount = 14670, level = 45, conjured = true },  -- Conjured Sparkling Water
-        { id = 8766, amount = 14670, level = 45 },  -- Morning Glory Dew
+        { id = 8078, amount = 18330, level = 45, conjured = true },  -- Conjured Sparkling Water
+        { id = 8766, amount = 18330, level = 45 },  -- Morning Glory Dew
+        { id = 249870, amount = 18330, level = 45, wellfed = true },  -- Sage's Tea
+        { id = 249876, amount = 18330, level = 45, wellfed = true },  -- Wicked Smoothie
         { id = 287964, amount = 14670, level = 1 },  -- Morning Glory Dew
-        { id = 249870, amount = 14670, level = 45, wellfed = true },  -- Sage's Tea
-        { id = 249876, amount = 14670, level = 45, wellfed = true },  -- Wicked Smoothie
-        { id = 19300, amount = 9960, level = 35 },  -- Bottled Winterspring Water
-        { id = 8077, amount = 9960, level = 35, conjured = true },  -- Conjured Mineral Water
-        { id = 1645, amount = 9960, level = 35 },  -- Moonberry Juice
-        { id = 249875, amount = 9960, level = 35, wellfed = true },  -- Spicy Smoothie
-        { id = 249869, amount = 9960, level = 35, wellfed = true },  -- Sunny Tea
-        { id = 249874, amount = 6723, level = 25, wellfed = true },  -- Calcified Smoothie
-        { id = 3772, amount = 6723, level = 25, conjured = true },  -- Conjured Spring Water
-        { id = 4791, amount = 6723, level = 25 },  -- Enchanted Water
-        { id = 10841, amount = 6723, level = 25 },  -- Goldthorn Tea
-        { id = 1708, amount = 6723, level = 25 },  -- Sweet Nectar
-        { id = 249868, amount = 6723, level = 25, wellfed = true },  -- Triage Tea
-        { id = 9451, amount = 4176, level = 15 },  -- Bubbling Water
-        { id = 2136, amount = 4176, level = 15, conjured = true },  -- Conjured Purified Water
-        { id = 19299, amount = 4176, level = 15 },  -- Fizzy Faire Drink
-        { id = 1205, amount = 4176, level = 15 },  -- Melon Juice
-        { id = 249873, amount = 4176, level = 15, wellfed = true },  -- Mrrggl Smrrthle
-        { id = 249867, amount = 4176, level = 15, wellfed = true },  -- Root Tea
-        { id = 17404, amount = 2184, level = 5 },  -- Blended Bean Brew
-        { id = 2288, amount = 2184, level = 5, conjured = true },  -- Conjured Fresh Water
-        { id = 252027, amount = 2184, level = 5 },  -- Gustberry Juice
-        { id = 1179, amount = 2184, level = 5 },  -- Ice Cold Milk
-        { id = 249866, amount = 2184, level = 5, wellfed = true },  -- Royal Tea
-        { id = 249872, amount = 2184, level = 5, wellfed = true },  -- Slimy Smoothie
+        { id = 19300, amount = 12450, level = 35 },  -- Bottled Winterspring Water
+        { id = 8077, amount = 12450, level = 35, conjured = true },  -- Conjured Mineral Water
+        { id = 1645, amount = 12450, level = 35 },  -- Moonberry Juice
+        { id = 249875, amount = 12450, level = 35, wellfed = true },  -- Spicy Smoothie
+        { id = 249869, amount = 12450, level = 35, wellfed = true },  -- Sunny Tea
+        { id = 249874, amount = 8397, level = 25, wellfed = true },  -- Calcified Smoothie
+        { id = 3772, amount = 8397, level = 25, conjured = true },  -- Conjured Spring Water
+        { id = 4791, amount = 8397, level = 25 },  -- Enchanted Water
+        { id = 10841, amount = 8397, level = 25 },  -- Goldthorn Tea
+        { id = 1708, amount = 8397, level = 25 },  -- Sweet Nectar
+        { id = 249868, amount = 8397, level = 25, wellfed = true },  -- Triage Tea
+        { id = 9451, amount = 5232, level = 15 },  -- Bubbling Water
+        { id = 2136, amount = 5232, level = 15, conjured = true },  -- Conjured Purified Water
+        { id = 19299, amount = 5232, level = 15 },  -- Fizzy Faire Drink
+        { id = 1205, amount = 5232, level = 15 },  -- Melon Juice
+        { id = 249873, amount = 5232, level = 15, wellfed = true },  -- Mrrggl Smrrthle
+        { id = 249867, amount = 5232, level = 15, wellfed = true },  -- Root Tea
+        { id = 17404, amount = 2730, level = 5 },  -- Blended Bean Brew
+        { id = 2288, amount = 2730, level = 5, conjured = true },  -- Conjured Fresh Water
+        { id = 252027, amount = 2730, level = 5 },  -- Gustberry Juice
+        { id = 1179, amount = 2730, level = 5 },  -- Ice Cold Milk
+        { id = 249866, amount = 2730, level = 5, wellfed = true },  -- Royal Tea
+        { id = 249872, amount = 2730, level = 5, wellfed = true },  -- Slimy Smoothie
         { id = 3448, amount = 1470, level = 0 },  -- Senggin Root
-        { id = 5350, amount = 756, level = 1, conjured = true },  -- Conjured Water
-        { id = 252031, amount = 756, level = 1 },  -- Crisp Spring Water
-        { id = 249865, amount = 756, level = 1, wellfed = true },  -- Peace Tea
-        { id = 159, amount = 756, level = 1 },  -- Refreshing Spring Water
-        { id = 249871, amount = 756, level = 1, wellfed = true },  -- Venomous Smoothie
+        { id = 5350, amount = 954, level = 1, conjured = true },  -- Conjured Water
+        { id = 252031, amount = 954, level = 1 },  -- Crisp Spring Water
+        { id = 249865, amount = 954, level = 1, wellfed = true },  -- Peace Tea
+        { id = 159, amount = 954, level = 1 },  -- Refreshing Spring Water
+        { id = 249871, amount = 954, level = 1, wellfed = true },  -- Venomous Smoothie
         { id = 1401, amount = 300, level = 4 },  -- Green Tea Leaf
     },
     bandage = {
-        { id = 23684, amount = 2500, level = 0 },  -- Crystal Infused Bandage
-        { id = 19307, amount = 2000, level = 0 },  -- Alterac Heavy Runecloth Bandage
-        { id = 20066, amount = 2000, level = 45 },  -- Arathi Basin Runecloth Bandage
-        { id = 272058, amount = 2000, level = 45 },  -- Darkspear Islands Runecloth Bandage
-        { id = 20234, amount = 2000, level = 45 },  -- Defiler's Runecloth Bandage
-        { id = 14530, amount = 2000, level = 0 },  -- Heavy Runecloth Bandage
-        { id = 20243, amount = 2000, level = 45 },  -- Highlander's Runecloth Bandage
-        { id = 19066, amount = 2000, level = 45 },  -- Warsong Gulch Runecloth Bandage
-        { id = 14529, amount = 1360, level = 0 },  -- Runecloth Bandage
-        { id = 20065, amount = 1104, level = 35 },  -- Arathi Basin Mageweave Bandage
-        { id = 272057, amount = 1104, level = 35 },  -- Darkspear Islands Mageweave Bandage
-        { id = 20232, amount = 1104, level = 35 },  -- Defiler's Mageweave Bandage
-        { id = 8545, amount = 1104, level = 0 },  -- Heavy Mageweave Bandage
-        { id = 20237, amount = 1104, level = 35 },  -- Highlander's Mageweave Bandage
-        { id = 19067, amount = 1104, level = 35 },  -- Warsong Gulch Mageweave Bandage
-        { id = 8544, amount = 800, level = 0 },  -- Mageweave Bandage
-        { id = 20067, amount = 640, level = 25 },  -- Arathi Basin Silk Bandage
-        { id = 272056, amount = 640, level = 25 },  -- Darkspear Islands Silk Bandage
-        { id = 20235, amount = 640, level = 25 },  -- Defiler's Silk Bandage
-        { id = 6451, amount = 640, level = 0 },  -- Heavy Silk Bandage
-        { id = 20244, amount = 640, level = 25 },  -- Highlander's Silk Bandage
-        { id = 19068, amount = 640, level = 25 },  -- Warsong Gulch Silk Bandage
-        { id = 6450, amount = 400, level = 0 },  -- Silk Bandage
-        { id = 3531, amount = 301, level = 0 },  -- Heavy Wool Bandage
-        { id = 3530, amount = 161, level = 0 },  -- Wool Bandage
-        { id = 2581, amount = 114, level = 0 },  -- Heavy Linen Bandage
-        { id = 1251, amount = 66, level = 0 },  -- Linen Bandage
+        { id = 23684, amount = 3130, level = 0 },  -- Crystal Infused Bandage
+        { id = 19307, amount = 2504, level = 0 },  -- Alterac Heavy Runecloth Bandage
+        { id = 20066, amount = 2504, level = 45 },  -- Arathi Basin Runecloth Bandage
+        { id = 272058, amount = 2504, level = 45 },  -- Darkspear Islands Runecloth Bandage
+        { id = 20234, amount = 2504, level = 45 },  -- Defiler's Runecloth Bandage
+        { id = 14530, amount = 2504, level = 0 },  -- Heavy Runecloth Bandage
+        { id = 20243, amount = 2504, level = 45 },  -- Highlander's Runecloth Bandage
+        { id = 19066, amount = 2504, level = 45 },  -- Warsong Gulch Runecloth Bandage
+        { id = 14529, amount = 1704, level = 0 },  -- Runecloth Bandage
+        { id = 20065, amount = 1384, level = 35 },  -- Arathi Basin Mageweave Bandage
+        { id = 272057, amount = 1384, level = 35 },  -- Darkspear Islands Mageweave Bandage
+        { id = 20232, amount = 1384, level = 35 },  -- Defiler's Mageweave Bandage
+        { id = 8545, amount = 1384, level = 0 },  -- Heavy Mageweave Bandage
+        { id = 20237, amount = 1384, level = 35 },  -- Highlander's Mageweave Bandage
+        { id = 19067, amount = 1384, level = 35 },  -- Warsong Gulch Mageweave Bandage
+        { id = 8544, amount = 1000, level = 0 },  -- Mageweave Bandage
+        { id = 20067, amount = 800, level = 25 },  -- Arathi Basin Silk Bandage
+        { id = 272056, amount = 800, level = 25 },  -- Darkspear Islands Silk Bandage
+        { id = 20235, amount = 800, level = 25 },  -- Defiler's Silk Bandage
+        { id = 6451, amount = 800, level = 0 },  -- Heavy Silk Bandage
+        { id = 20244, amount = 800, level = 25 },  -- Highlander's Silk Bandage
+        { id = 19068, amount = 800, level = 25 },  -- Warsong Gulch Silk Bandage
+        { id = 6450, amount = 504, level = 0 },  -- Silk Bandage
+        { id = 3531, amount = 378, level = 0 },  -- Heavy Wool Bandage
+        { id = 3530, amount = 203, level = 0 },  -- Wool Bandage
+        { id = 2581, amount = 144, level = 0 },  -- Heavy Linen Bandage
+        { id = 1251, amount = 84, level = 0 },  -- Linen Bandage
     },
 })
 -- Conjures: class spells that create a recovery item, the best product first.

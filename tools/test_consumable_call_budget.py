@@ -36,7 +36,7 @@ def test_ownership_memo():
             GetItemCount = function(id) calls.count = calls.count + 1; return counts[id] or 0 end,
             IsUsableItem = function(id) calls.usable = calls.usable + 1; return true end,
         }
-        SpellDB = {}
+        SpellDB = { IsItemUsable = function(id) return C_Item.IsUsableItem(id) end }
         PlayerHasToy, IsPlayerSpell = nil, nil
     """)
     lua.execute(OWNERSHIP + "\nOwns = OwnsBuffEntry")

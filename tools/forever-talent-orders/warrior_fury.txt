@@ -1,0 +1,90 @@
+# Warrior, Fury: levelling talent order (51 points, levels 10 to 60). Dual wield from level 20.
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07; no warrior tuning was announced for 2026-12-04 to 12-07):
+#   wowcarry.com, John Langan, updated 2026-11-04: full order by level, 16 Arms / 35 Fury
+#     https://wowcarry.com/blog/wow-forever/classes/warrior-guide
+#   ExpCarry, editorial team (no author named), 2026-12-04: full order by level,
+#     17 Arms / 34 Fury; its Fury page gives a slightly different order to the same split
+#     https://expcarry.com/wow-forever-warrior-guide
+#     https://expcarry.com/wow-forever-fury-warrior-guide
+#   Zockify, no author shown, updated 2026-12-05: order by level, 17 Arms / 34 Fury (the page
+#     calls its order provisional)
+#     https://www.zockify.com/forever/warrior/leveling/
+#   wowforeverguides.com, Harenil, updated 2026-12-03: full order by level, 20 Arms / 31 Fury
+#     (its own preset, checked in its planner, not tested in game)
+#     https://wowforeverguides.com/builds/warrior
+#   LePrestore, Graham Smith, updated 2026-11-04: by level range, 10 Arms / 41 Fury
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-fury-warrior-guide-best-builds-race-professions/
+#   Timesaver, Sam Okonkwo, 2026-12-05 (checked after the 2026-12-04 hotfixes): full order by
+#     level, 11 Arms / 40 Fury; its level 60 raid build is 17 Arms / 34 Fury with Deep Wounds,
+#     Impale and four Enrage points
+#     https://timesaver.gg/guides/wow-forever/warrior/fury
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     11 Arms / 40 Fury, the same order as Timesaver (counted with it as one voice)
+#     https://kami-labs.fr/en/wow-forever/build-guerrier-fureur-leveling-wow-forever/
+#   wowforever.gg, no author shown, 2026-11-03: points held at 20, 30, 40, 50 and 60
+#     https://wowforever.gg/en/builds/warrior-fury-leveling/
+#   Warcraft Tavern, Passion, no date shown: builds as images only; names Piercing Howl as the
+#     place for a moved Enrage point
+#     https://www.warcrafttavern.com/forever/guides/warrior-leveling/
+#     https://www.warcrafttavern.com/forever/guides/fury-warrior/
+# Not readable when this was written (refused the fetch): Mobalytics, Icy Veins, Wowhead.
+# Method's warrior levelling guide (Babyhoof, 2026-11-14) gives no Fury build.
+#
+# Where the sources differ:
+#   Furious Precision (off-hand hit): wowcarry, ExpCarry and Zockify fill it at 20 to 22, when
+#     two weapons first become usable; wowforever.gg starts it at 20, wowforeverguides and
+#     LePrestore by 24, all three full by 34. Timesaver and Kami Labs leave it to 43 to 45 and
+#     open with two Enrage points. It leads here from 20: the larger group, and it is damage
+#     alone and in a group.
+#   Enrage: Timesaver and Kami Labs take two points at 20 and wowforever.gg all five by 30;
+#     wowcarry and ExpCarry take it only after Bloodthirst (four and three points), and Zockify,
+#     wowforeverguides and LePrestore never. It follows Bloodthirst here, three points as in
+#     ExpCarry, which leaves room for both Impale points.
+#   Blood Craze: every ordered guide takes it in the 20s or early 30s; with Furious Precision
+#     it opens the fourth row, and the client requires all three points for Gore Drinker (the
+#     arrow between them). Two points before Dual Wield Specialization and the third at 32 is
+#     the wowcarry and Zockify order.
+#   Gore Drinker: Timesaver, Kami Labs, wowcarry, wowforeverguides and ExpCarry take both
+#     points between 31 and 36; LePrestore after 40.
+#   Second row: wowcarry takes Lingering Rage, every other guide Unbridled Wrath.
+#   Piercing Howl (a slow, not damage): wowforeverguides, LePrestore and ExpCarry's Fury page
+#     take it in the 20s; the others never.
+#   After Bloodthirst: wowcarry, ExpCarry, Zockify, wowforeverguides and wowforever.gg go to Arms
+#     for Deep Wounds, and all five hold Impale at 60; Timesaver's
+#     levelling order, Kami Labs and LePrestore fill Deflection and stay at 10 or 11 Arms points.
+#     Deep Wounds and Impale lead here: the larger group, and damage rather than parry.
+#   First Arms row: ExpCarry, wowforeverguides and wowforever.gg take Improved Heroic Strike
+#     beside Improved Rend; wowcarry and Zockify take Deflection.
+
+Cruelty 5
+Unbridled Wrath 5
+Furious Precision 3
+Blood Craze 2
+Reckless Swings 1
+Dual Wield Specialization 4
+Death Wish 1
+Dual Wield Specialization 1
+Blood Craze 1
+Gore Drinker 2
+Flurry 3
+Improved Whirlwind 2
+Bloodthirst 1
+Enrage 2
+Enrage 1 | Piercing Howl
+Improved Rend 3
+Improved Heroic Strike 2 | Deflection
+Improved Overpower 2
+Improved Tactical Mastery 3
+Deep Wounds 3
+Anger Management 1
+Improved Heroic Strike 1 | Deflection
+Impale 2
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Strength > Stamina

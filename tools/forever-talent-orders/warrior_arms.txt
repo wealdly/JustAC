@@ -1,0 +1,81 @@
+# Warrior, Arms: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07; no warrior tuning was announced for 2026-12-04 to 12-07):
+#   Timesaver, Sam Okonkwo, 2026-12-04 (checked after that day's hotfixes): full order by level,
+#     34 Arms / 15 Fury / 2 Protection; no Impale while levelling (its level 60 dungeon and raid
+#     build adds it)
+#     https://timesaver.gg/guides/wow-forever/warrior/leveling
+#     https://timesaver.gg/guides/wow-forever/warrior/arms
+#   wowcarry.com, John Langan, updated 2026-11-04: full order by level, 31 Arms / 20 Fury
+#     https://wowcarry.com/blog/wow-forever/classes/warrior-guide
+#   wowforeverguides.com, Harenil, updated 2026-12-03: full order by level, 31 Arms / 20 Fury
+#     (its own preset, checked in its planner, not tested in game)
+#     https://wowforeverguides.com/builds/warrior
+#   ExpCarry, editorial team (no author named), 2026-12-04: full order by level,
+#     32 Arms / 17 Fury / 2 Protection
+#     https://expcarry.com/wow-forever-warrior-guide
+#   LePrestore, Graham Smith, updated 2026-11-04: by level range, 31 Arms / 20 Fury
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-arms-warrior-guide-best-builds-race-professions/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     32 Arms / 19 Fury
+#     https://kami-labs.fr/en/wow-forever/build-guerrier-armes-leveling-wow-forever/
+#   wowforever.gg, no author shown, 2026-11-03: points held at 20, 30, 40, 50 and 60
+#     https://wowforever.gg/en/builds/warrior-arms-leveling/
+#   Method, Babyhoof, 2026-11-14: pickup sequence without ranks
+#     https://www.method.gg/wow-forever/wow-forever-warrior-leveling-guide-and-talents
+#   Warcraft Tavern, Passion, no date shown: names the swaps (Deflection for Improved Tactical
+#     Mastery, Spearing Strike skippable)
+#     https://www.warcrafttavern.com/forever/guides/warrior-leveling/
+# Read, with a talent list but no order: RankedBoost (2026-11-21), allthings.how (2026-11-08).
+# Not readable when this was written (refused the fetch): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   Second row: five guides fill Improved Tactical Mastery by 19 (wowforever.gg by 30); Kami Labs
+#     takes more Deflection and both Improved Charge points instead. Timesaver and ExpCarry take
+#     Improved Overpower before it, wowcarry, wowforeverguides and LePrestore after.
+#   Anger Management: Timesaver, wowforeverguides and ExpCarry take it at 20 before Deep Wounds;
+#     wowcarry after Deep Wounds, at 23; Kami Labs never. Deep Wounds leads here (damage first).
+#   Impale: five guides hold at least one point by 30 (wowforeverguides and ExpCarry both, in
+#     place of Spearing Strike; wowcarry, LePrestore and Kami Labs one, next to Spearing Strike)
+#     and wowforever.gg both by 40; only Timesaver levels without it. It is taken here at 29 in
+#     place of Timesaver's second Improved Charge point, and finished at 41.
+#   Spearing Strike: five guides take it by 30; wowforeverguides skips it, ExpCarry takes it at
+#     41 and Warcraft Tavern calls it skippable.
+#   Improved Charge: Timesaver, Kami Labs and wowforever.gg take both points, wowforeverguides
+#     and LePrestore one, wowcarry and ExpCarry none.
+#   Fury: seven sources take Unbridled Wrath; Timesaver and ExpCarry take Lingering Rage.
+#   Last four points: Timesaver finishes Deflection and takes Improved Bloodrage; ExpCarry takes
+#     Improved Execute and Improved Bloodrage; the others stay in Fury (Blood Craze, Piercing
+#     Howl, Reckless Swings, Lingering Rage). None of these is damage for a two-handed build, so
+#     they stay optional.
+
+Improved Rend 3
+Deflection 2
+Improved Overpower 2
+? Improved Tactical Mastery 3 | Deflection
+Deep Wounds 3
+? Anger Management 1 | Improved Charge
+Improved Charge 1
+Two-Handed Weapon Specialization 3
+? Spearing Strike 1 | Impale | Improved Charge
+Impale 1 | Improved Charge
+Sweeping Strikes 1
+Bloodthrill 2
+Weaponmaster 2
+Improved Slam 2
+Weaponmaster 3
+Mortal Strike 1
+Impale 1
+Cruelty 5
+Unbridled Wrath 5 | Lingering Rage
+Enrage 5
+? Deflection 3 | Lingering Rage
+? Improved Charge 1 | Improved Bloodrage | Lingering Rage
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Strength > Stamina

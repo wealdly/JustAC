@@ -1,0 +1,76 @@
+# Paladin, Holy: levelling talent order for a dungeon healer (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 31 Holy / 8 Protection / 12
+#     Retribution, Holy from 10, Holy Shock at 30, Light's Vigil at 40, then Retribution
+#     https://timesaver.gg/guides/wow-forever/paladin/holy
+#   wowcarry.com, John Langan, updated 2026-11-04 (before launch): order by level, 31 / 11 / 9,
+#     Holy from 10, Holy Shock at 30, Light's Vigil at 40, then Protection
+#     https://wowcarry.com/blog/wow-forever/classes/paladin-guide
+#   LepreStore, Graham Smith, updated 2026-11-04 (before launch): order by level, 31 / 15 / 5,
+#     Holy from 10, Holy Shock at 30, Light's Vigil at 40, then Protection
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-holy-paladin-guide-best-builds-race-professions/
+#   wowforever.gg, no author shown, 2026-11-13: points held at 20, 30, 40 and 50; Holy from 10,
+#     Light's Vigil by 40 (with Improved Seals, without Infusion of Light or Boundless Light),
+#     then 20 Retribution points
+#     https://wowforever.gg/en/builds/paladin-holy-leveling/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level
+#     range, 34 / 5 / 12, twelve Retribution points first (Benediction, Conviction, Improved
+#     Judgement, Pursuit of Justice), Holy from 22, Holy Shock at 42
+#     https://kami-labs.fr/en/wow-forever/build-paladin-sacre-leveling-wow-forever/
+# Level 60 builds read as leads for the final set: RankedBoost (no author, 31 / 12 / 8),
+# wowforeverguides.com (Decarebia, preset 32 / 7 / 12).
+# Read, with no Holy order in text: Method, expcarry.com, Guided.news, Conquest Capped, Zockify
+# (a Holy and Protection mix only), GamesFuze. Not readable (refuse the fetch): Mobalytics, Icy
+# Veins, Wowhead, Destructoid.
+#
+# Where the sources differ:
+#   Where to start: four guides spend in Holy from level 10 and reach Light's Vigil at 40; Kami
+#     Labs spends twelve Retribution points first. Holy leads from 10: the larger group, and the
+#     build is picked to heal. Timesaver says outright that questing alone is better done as
+#     Retribution, so this build is the slow one outside dungeons.
+#   15 to 19: Healing Light and Reverence in all four, in either order.
+#   20: Divine Favor in Timesaver and wowcarry; LepreStore and wowforever.gg take Purifying
+#     Power here and Divine Favor by 27 to 30.
+#   25 to 28: Oath of Light at 25 and Infusion of Light after it in Timesaver and wowcarry;
+#     LepreStore finishes Illumination first and takes Oath of Light at 28.
+#   29, 33 and 34: three spare points before Holy Power. Purifying Power fills two in Timesaver,
+#     LepreStore and wowforever.gg and one in wowcarry; Holy Conduit fills two in wowcarry and
+#     one in Timesaver; LepreStore uses Divine Precision for the third.
+#   After 40: Timesaver goes to Retribution first (Benediction, Conviction, Sanctified Judgement,
+#     Pursuit of Justice, the twelve points Kami Labs opens with, but for Improved Judgement in
+#     place of Sanctified Judgement); wowcarry and LepreStore take Divine Intellect and more
+#     Protection first, Benediction last. Retribution leads here: it is what helps when questing
+#     alone, and Benediction and Divine Intellect are in four guides either way.
+#   Last point: Sacred Duty (Timesaver, LepreStore) or Precision (wowcarry, LepreStore).
+
+Spiritual Focus 5
+Healing Light 3
+Reverence 2
+Divine Favor 1
+Illumination 4
+Oath of Light 1
+Illumination 1
+Infusion of Light 2
+Purifying Power 1 | Holy Conduit
+Holy Shock 1
+Boundless Light 2
+Purifying Power 1
+Holy Conduit 1 | Divine Precision
+Holy Power 5
+Light's Vigil 1
+Benediction 5
+Conviction 3
+Sanctified Judgement 2 | Improved Judgement
+Pursuit of Justice 2
+Divine Intellect 5
+Guardian's Favor 2
+? Sacred Duty 1 | Precision
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Spirit

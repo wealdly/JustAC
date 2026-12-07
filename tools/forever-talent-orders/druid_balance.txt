@@ -1,0 +1,68 @@
+# Druid, Balance: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo (reviewed by Lovebh), published 2026-12-04, updated 2026-12-05:
+#     order by level for a 31 Balance / 13 Restoration core done at level 53, then 7 free
+#     points (a crowd control set or a raid set); prerequisites from the tooltips
+#     https://timesaver.gg/guides/wow-forever/druid/balance/talents
+#   Kami Labs, Kami, dated 2026-11-12 (the page says it was adapted to the 2026-11-25
+#     hotfixes, so it was revised later than its date): talents per ten levels, 36 Balance /
+#     15 Restoration. It uses two older talent names; see the note below.
+#     https://kami-labs.fr/en/wow-forever/build-druide-equilibre-leveling-wow-forever/
+#   Method, BirraGzeeZ, 2026-11-29: prose only, no ranks or split (Genesis, Nature's Splendor,
+#     Nature's Reach and Moonglow early, Insect Swarm at 25, Reflection and Naturalist from
+#     Restoration, nothing from Feral)
+#     https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents
+#   Warcraft Tavern, Luxrah, no date shown: 41 / 0 / 10 split and a list of key talents; the
+#     build itself is an image, so it gave no ranks or order
+#     https://www.warcrafttavern.com/forever/guides/balance-druid/
+# Not readable when this was written (refuse automated fetches): Mobalytics, Icy Veins, Wowhead.
+#
+# Names: Kami Labs and Warcraft Tavern write "Improved Wrath" and "Improved Moonfire", which
+# the client does not have. They are read here as Starlight Wrath and Moon and Stars (same
+# places in the tree; Kami Labs lists 2 + 3 points of the first, 2 of the second). That
+# reading is ours, not stated by either page.
+#
+# Prerequisites (Timesaver, from the tooltips; not checked by the generator): Nature's Splendor
+# needs Nature's Majesty 2, Vengeance needs Moon and Stars 2. The order respects both.
+#
+# Where the sources differ:
+#   Opening: Timesaver finishes Starlight Wrath first and leaves Genesis to 35-39; Kami Labs
+#     takes two points of it, then Genesis and Moonglow, and finishes it after Moonkin Form.
+#     Starlight Wrath leads here (damage from the first cast).
+#   Twenties and thirties: Timesaver goes Vengeance, Eclipse, Nature's Grace; Kami Labs puts
+#     Improved Entangling Roots in first and takes Vengeance last, at 39. Both have Insect
+#     Swarm at 25 and Moonkin Form at 40. Timesaver's order is used (damage before roots).
+#   Restoration: both take Nature's Focus, Naturalist and Reflection in full; Timesaver takes
+#     Reflection before Naturalist, Kami Labs after. Naturalist (damage) goes first here.
+#   The last seven points: both take Improved Starfire 2 and Improved Entangling Roots 3
+#     (Timesaver in its crowd control set). For the other two Kami Labs takes Heart of the
+#     Wild, Timesaver Overgrowth. Timesaver's raid set spends all seven on Dreamstate 4 and
+#     Subtlety 3 instead; those are the alternatives on the two optional steps.
+
+Starlight Wrath 5
+Moonglow 3
+Moon and Stars 2
+Nature's Majesty 2
+Nature's Splendor 1
+Nature's Reach 2
+Insect Swarm 1
+Vengeance 5
+Eclipse 3
+Nature's Grace 1
+Genesis 5
+Moonkin Form 1
+Improved Starfire 2
+Nature's Focus 5
+Naturalist 5
+Reflection 3
+? Improved Entangling Roots 3 | Dreamstate | Subtlety
+? Heart of the Wild 2 | Overgrowth | Dreamstate
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Spirit

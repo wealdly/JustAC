@@ -212,6 +212,39 @@ def test_sustain_slot_on_empty_queue() -> None:
     print("Sustain slot: rendered on its own claims when the ranked defensive queue is empty")
 
 
+def test_undrawable_entry_is_not_a_suggestion() -> None:
+    """An entry whose icon the client has not loaded yet draws nothing: no placeholder row, and
+    the caller is told nothing was drawn so the bars do not span an empty cluster."""
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        UIRenderer = {}
+        undrawable, kept = {}, {}
+        function GetTime() return 10 end
+        function LibStub() return nil end
+        function EditingPanel() return false end
+        function FadeOutOrHide(frame) frame.shown = false end
+        function ClearMaintenanceSlot() end
+        UIRenderer.ShowDefensiveIcon = function(_, id, _, icon) icon.currentID = (not undrawable[id]) and id or nil end
+        UIRenderer.HideDefensiveIcon = function(icon, keepSlot) icon.currentID = nil; kept[#kept + 1] = keepSlot and true or false end
+        UIRenderer.RenderMaintenanceSlot = function() end
+    """ + block("local function ShowDefensiveFrame(", "\n--- A slot's spell (interrupt or Threat button)"))
+    lua.execute("""
+        local addon = { defensiveIcons = { {}, {}, {} }, db = { profile = { defensives = { enabled = true } } } }
+        undrawable[9] = true
+        local drawn = UIRenderer.ShowDefensiveIcons(addon, { { spellID = 9 } })
+        assert(drawn == 0, "nothing drawn is reported")
+        assert(#kept == 3 and not kept[1] and not kept[2] and not kept[3], "no placeholder row around nothing")
+        kept = {}
+        drawn = UIRenderer.ShowDefensiveIcons(addon, { { spellID = 9 }, { spellID = 2 } })
+        assert(drawn == 1 and addon.defensiveIcons[2].currentID == 2, "the drawable entry shows")
+        assert(#kept == 2 and kept[1] and kept[2], "the other slots pad the row")
+        kept = {}
+        drawn = UIRenderer.ShowDefensiveIcons(addon, { { spellID = 1 }, { spellID = 2 }, { spellID = 3 } })
+        assert(drawn == 3 and #kept == 0, "a full row hides nothing")
+    """)
+    print("Defensive row: an entry that cannot be drawn yet leaves no empty placeholder row")
+
+
 def test_interaction_mode_reapplied_after_rebuild() -> None:
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute("""
@@ -520,6 +553,7 @@ def main() -> None:
     test_eating_probe_needs_food_icon()
     test_casting_feedback_is_one_toggle()
     test_sustain_slot_on_empty_queue()
+    test_undrawable_entry_is_not_a_suggestion()
     test_interaction_mode_reapplied_after_rebuild()
     test_defensive_glow_arbitrated_once()
     test_cast_bar_rearms_per_cast()

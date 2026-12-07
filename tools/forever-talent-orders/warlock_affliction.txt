@@ -1,0 +1,85 @@
+# Warlock, Affliction: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     40 Affliction / 11 Destruction, Siphon Life at 30, Wrack at 40
+#     https://kami-labs.fr/en/wow-forever/build-demoniste-affliction-leveling-wow-forever/
+#   Guided.news, Sascha Asendorf, 2026-11-11: full order by level, Siphon Life 30, Wrack 40, ends
+#     in Destruction (it names a Destruction talent the client's tree does not have)
+#     https://guided.news/en/guides/wow-forever-warlock-leveling-talents-pets-soul-shards/
+#   wowcarry.com, John Langan, updated 2026-11-11: order by level, Siphon Life 30, Wrack 40,
+#     31 Affliction / 20 Destruction
+#     https://wowcarry.com/blog/wow-forever/classes/warlock-guide
+#   allthings.how, staff (no author named), updated 2026-11-11: order by level, Siphon Life 30,
+#     Wrack 40, 46 Affliction / 5 Demonology
+#     https://allthings.how/wow-forever-affliction-warlock-guide/
+#   wowforever.gg, no author shown, 2026-11-13: points held at 20, 30, 40, 50 and 60; Siphon Life
+#     by 30, Wrack by 40, then twenty points in Demonology
+#     https://wowforever.gg/en/builds/warlock-affliction-leveling/
+#   conquestcapped.com, Kir, updated 2026-11-26: order by level to 30 (beta), then Siphon Life 30,
+#     Wrack 40 and Destruction, without ranks
+#     https://conquestcapped.com/guides/wow-forever/wow-forever-warlock-leveling/
+#   wowforeverguides.com, Harenil, updated 2026-12-04: a partial order it marks as incomplete,
+#     Siphon Life 30, Wrack 40, then Demonology (a lead only)
+#     https://wowforeverguides.com/leveling/warlock
+#   Warcraft Tavern, Zephan, no date shown: by level range, 41 / 7 Demonology / 3, seven
+#     Demonology points at 18 to 24, Wrack at 47
+#     https://www.warcrafttavern.com/forever/guides/warlock-leveling/
+#     (games.gg, George, 2026-12-02, credits this order and counts with it)
+#     https://games.gg/world-of-warcraft/guides/wow-forever-warlock-leveling-guide-1-60-talents-demons-and-rotation/
+#   Timesaver, Sam Okonkwo (reviewed by Strain), updated 2026-12-05: full order by level,
+#     39 Affliction / 12 Demonology, seven Demonology points at 19 to 25, Shadow Mastery from 54,
+#     no Wrack
+#     https://timesaver.gg/guides/wow-forever/warlock/affliction/talents
+#   Method, Roguery, 2026-11-16: pickup sequence, some ranks not stated, ends with ten points in
+#     Demonology
+#     https://www.method.gg/wow-forever/wow-forever-warlock-leveling-guide-and-talents
+# Not readable when this was written (refuse automated fetches): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   Seven of the ten stay in Affliction to Wrack at 40, with Shadow Mastery at 35 to 39; Warcraft
+#     Tavern and Timesaver spend seven Demonology points around 20 and reach Wrack at 47 or not
+#     at all. The larger group leads; the base here is the Kami Labs ranges, rows as they open.
+#   Siphon Life: the seven take it at 30, when its row opens. It is taken at 30 here, with the
+#     second point of Grim Reach held until 34.
+#   Rows two to six: all take Improved Corruption and three or four points of Suppression early;
+#     the rest (Improved Drains, Fel Concentration, Soul Harvest, Grim Reach, Nightfall, Pandemic,
+#     Improved Bane of Agony) varies guide by guide, with no clear majority for any one order.
+#   Improved Life Tap: five take it before 30 (Guided.news, wowcarry, Method, Timesaver,
+#     wowforeverguides), five late or never. It is mana, not damage, so it stays optional here.
+#   Amplify Curse and Curse of Exhaustion: Kami Labs and allthings.how take both.
+#     Curse of Exhaustion is not offered as an alternative: the client requires Amplify Curse
+#     for it, and it is a slow, not damage.
+#   The last eleven points: Destruction (Kami Labs, Guided.news, wowcarry, conquestcapped) or
+#     Demonology (Method, Warcraft Tavern, Timesaver, allthings.how, wowforever.gg,
+#     wowforeverguides, which do not agree on the Demonology talents). Destruction stays: its
+#     talents are damage, and Unholy Power is offered for the Demonology side.
+
+Improved Corruption 5
+Suppression 4
+Improved Drains 3
+Fel Concentration 3
+Soul Harvest 2
+Nightfall 2
+Grim Reach 1
+Siphon Life 1
+Soul Siphon 3
+Grim Reach 1
+Shadow Mastery 5
+Wrack 1
+Improved Bane of Agony 2
+Pandemic 3
+? Improved Life Tap 1 | Amplify Curse
+? Improved Life Tap 1 | Suppression
+Malevolence 2
+Improved Shadow Bolt 5
+? Bane 5 | Unholy Power
+? Shadowburn 1 | Malevolence | Suppression
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Stamina > Intellect

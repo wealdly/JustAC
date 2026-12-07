@@ -1,0 +1,100 @@
+# Warrior, Protection: levelling talent order (51 points, levels 10 to 60). One-hander and
+# shield; a tank for dungeons that still kills quest mobs alone.
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo, updated 2026-12-05 (checked after the 2026-12-04 hotfixes): full
+#     order by level, 10 Arms / 10 Fury / 31 Protection, no Defiance while levelling; its level
+#     60 dungeon and raid builds are 4 / 15 / 32 with Defiance, Enrage and Improved Shield Wall
+#     https://timesaver.gg/guides/wow-forever/warrior/protection
+#   ExpCarry, editorial team (no author named), 2026-12-04: order by level, Protection to
+#     Shield Slam at 40, then Cruelty, Unbridled Wrath, Enrage and Deflection (the page states
+#     4 / 15 / 32; its listed ranks do not add up to that)
+#     https://expcarry.com/wow-forever-warrior-guide
+#   wowcarry.com, John Langan, updated 2026-11-04 (before launch): full order by level,
+#     11 Arms / 5 Fury / 35 Protection
+#     https://wowcarry.com/blog/wow-forever/classes/warrior-guide
+#   Zockify, no author shown, updated 2026-12-05: order by level, 20 Fury / 31 Protection (the
+#     page calls its order provisional)
+#     https://www.zockify.com/forever/warrior/leveling/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     5 Arms / 15 Fury / 31 Protection
+#     https://kami-labs.fr/en/wow-forever/build-guerrier-protection-leveling-wow-forever/
+#   wowforeverguides.com, Harenil, updated 2026-12-03: point order from 10 to 60 for its level 60
+#     dungeon and raid tank build, 15 Arms / 5 Fury / 31 Protection (its own preset, checked in
+#     its planner, not tested in game)
+#     https://wowforeverguides.com/builds/warrior
+#   LePrestore, Graham Smith, updated 2026-11-04: by level range, 5 Fury / 46 Protection (its
+#     listed ranks do not add up cleanly)
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-protection-warrior-guide-best-builds-race-professions/
+#   wowforever.gg, no author shown, 2026-11-03: points held at 20, 30, 40, 50 and 60,
+#     20 Arms / 31 Protection
+#     https://wowforever.gg/en/builds/warrior-protection-leveling/
+#   Method, Babyhoof, 2026-11-14: pickup sequence without ranks or levels; calls the build good
+#     for levelling alone
+#     https://www.method.gg/wow-forever/wow-forever-warrior-leveling-guide-and-talents
+#   Warcraft Tavern, Passion, no date shown: builds as images only; names Improved Bloodrage and
+#     Anticipation as the points that could move to Improved Shield Wall
+#     https://www.warcrafttavern.com/forever/guides/warrior-leveling/
+#     https://www.warcrafttavern.com/forever/guides/protection-warrior/
+# Not readable when this was written (refused the fetch): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   10 to 17: all take Shield Specialization first; seven then fill Improved Revenge
+#     (wowforever.gg takes Improved Bloodrage and Improved Thunder Clap ahead of it).
+#   18 and 19: Improved Thunder Clap in Timesaver, ExpCarry, Zockify, Kami Labs, LePrestore and
+#     wowforever.gg; Anticipation in wowcarry and wowforeverguides, which never take the Thunder
+#     Clap talent. Thunder Clap leads: the larger group, and it helps on several mobs alone.
+#   20 to 24: Timesaver, ExpCarry, Zockify, Kami Labs and LePrestore open the third row with
+#     Master of Defense; wowcarry and wowforeverguides with Last Stand. Last Stand comes between
+#     20 and 23 in those four with a level for it, in the 20s in Kami Labs and wowforever.gg,
+#     at 27 in Zockify and after 40 in LePrestore.
+#   Defiance: seven guides fill it in the 20s; only Timesaver levels without it, and adds it at
+#     60. It is taken here around Vanguard, which every guide takes at 25 or 26.
+#   28 and 29: Improved Bloodrage (Timesaver, Zockify, Kami Labs and wowforever.gg by then,
+#     LePrestore later, Method early), Anticipation (ExpCarry, wowcarry, wowforeverguides) or
+#     Improved Sunder Armor (wowcarry, wowforeverguides, LePrestore).
+#   30 to 40: Concussion Blow at 30, Focused Rage 31 to 33, Bastion 35 to 39 and Shield Slam
+#     at 40 in six guides (wowforever.gg fills Anticipation and skips Bastion; LePrestore
+#     takes Bastion after 40). The point at 34 is Improved Shield Wall in ExpCarry, wowcarry,
+#     Zockify and Kami Labs, Anticipation in Timesaver and wowforeverguides.
+#   After 40: seven guides take Cruelty; ExpCarry, Zockify and Kami Labs take it first, wowcarry
+#     and wowforeverguides last, Timesaver after its Arms points. ExpCarry, Zockify and Kami Labs
+#     go on to 15 or more Fury points with Enrage, as do both of Timesaver's level 60 builds;
+#     wowcarry, wowforeverguides and wowforever.gg spend the points in Arms instead (Deflection,
+#     Improved Tactical Mastery, Improved Heroic Strike), and LePrestore stays in Protection.
+#     Fury leads here: Cruelty and Enrage are damage alone and in a group, and Deflection, the
+#     one Arms talent six guides share, still fits at the end.
+#   Second Fury row: Unbridled Wrath in ExpCarry and Timesaver, Lingering Rage in Kami Labs and
+#     Zockify.
+#   Last two points: Deflection (Timesaver, ExpCarry, wowcarry, wowforeverguides, wowforever.gg)
+#     or Improved Rend (Kami Labs takes three points of it with two of Deflection; Timesaver
+#     takes it at 41).
+
+Shield Specialization 5
+Improved Revenge 3
+Improved Thunder Clap 2
+Master of Defense 2
+Last Stand 1
+Improved Thunder Clap 1
+Defiance 1
+Vanguard 1
+Defiance 2
+Improved Bloodrage 2 | Anticipation | Improved Sunder Armor
+Concussion Blow 1
+Focused Rage 3
+Improved Shield Wall 1 | Anticipation
+Bastion 5
+Shield Slam 1
+Cruelty 5
+Unbridled Wrath 5 | Lingering Rage
+Enrage 5
+Deflection 3
+? Deflection 2 | Improved Rend
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Strength = Stamina > Agility

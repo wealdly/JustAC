@@ -515,6 +515,13 @@ function BlizzardAPI.CheckDefensiveItemState(itemID, profile)
         return false, false, false
     end
 
+    -- An owned item the player cannot use (required level, profession, zone, class, combat
+    -- restriction) counts as not held, so it is never shown. Unknown keeps it (fail-open).
+    local SpellDB = LibStub("JustAC-SpellDB", true)
+    if SpellDB and SpellDB.IsItemUsable and SpellDB.IsItemUsable(itemID) == false then
+        return false, false, false
+    end
+
     -- Lazily map this item's use-spell for combat use detection (plain values)
     if not itemUseSpellMapped[itemID] then
         itemUseSpellMapped[itemID] = true

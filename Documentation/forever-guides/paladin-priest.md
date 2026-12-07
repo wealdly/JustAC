@@ -218,6 +218,8 @@ Seal of Command and Seal of Righteousness right after each auto attack. Not avai
 **Damage when idle (wowhead)**
 Seal of Righteousness -> Judgement -> Holy Strike -> Exorcism (Undead/Demon) -> Holy Shock -> Consecration.
 
+- **JustAC (2026-12-07):** Holy's damage list gains Hammer of Wrath below 20% after Judgement, as the other two trees have it. Simulated on the Holy build at 44 and 60 (`behind` and `average` gear, 4 batches of 300): kills 9 to 12% faster on regular targets one below to one above, never slower, less time including drinking; elite unchanged. Consecration on one target was not added: 9 to 15% faster kills at 20 to 30 for 6 to 16% more time including drinking, and slower on elites from 44; a healer's mana is for healing. Not checked in game.
+
 **Defensives**
 - Divine Shield self; Blessing of Protection / Hammer of Justice to save an ally (BoP on a tank drops their threat).
 - Voice of Truth (talent): 6 s immunity to silence/interrupt.

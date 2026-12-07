@@ -6,7 +6,9 @@ stage:   copy the live CSV folder to <folder>.staging, download the target build
          update_data.py --skip-gen, and verify that every live table is present on exactly that
          one build. The live folder is untouched.
 accept:  verify staging again, keep the live folder as <folder>.previous (replacing an older
-         one), move staging live, run that client's generators and show the Data/ impact.
+         one), move staging live, report the Forever talent changes against the levelling
+         orders (audit_forever_talents.py), run that client's generators and show the Data/
+         impact.
 discard: delete the staging folder.
 
 Run: python tools/stage_csv_update.py forever <wowf-build>
@@ -29,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LIVE = {"retail": ROOT / "Documentation" / "wow_spell_csv",
         "forever": ROOT / "Documentation" / "wow_spell_csv_forever"}
 FOREVER_GENS = ["gen_forever_rotations.py", "gen_forever_defaults.py", "gen_forever_consumables.py",
-                "gen_cc_breakers.py", "gen_form_breaks.py"]
+                "gen_cc_breakers.py", "gen_form_breaks.py", "gen_forever_talents.py"]
 NOT_SHIPPED = {"gen_aura_durations.py"}
 
 
@@ -90,6 +92,10 @@ def main():
         live.rename(previous)
         staging.rename(live)
         print(f"{live.name} is now build {build}; the old snapshot is in {previous.name}")
+        if args.client == "forever":
+            # Before the generators: gen_forever_talents.py stops on a talent an order can no
+            # longer resolve, and this report says what changed and which orders it touches.
+            run([sys.executable, str(ROOT / "tools" / "audit_forever_talents.py")])
         for gen in generators(args.client):
             run([sys.executable, str(ROOT / "tools" / gen)])
         if args.client == "retail":

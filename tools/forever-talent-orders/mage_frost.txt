@@ -1,0 +1,74 @@
+# Mage, Frost: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     39 Frost / 12 Arcane
+#     https://kami-labs.fr/en/wow-forever/build-mage-givre-leveling-wow-forever/
+#   Method, Celz, 2026-11-29: by level range without ranks (Frost to 42, then 18 Arcane)
+#     https://www.method.gg/wow-forever/wow-forever-mage-leveling-guide-and-talents
+#   wowcarry.com, John Langan, updated 2026-11-07: order by level, 34 Frost / 17 Arcane, no
+#     Frostbite, Frost Channeling spread over 24 to 33
+#     https://wowcarry.com/blog/wow-forever/classes/mage-guide
+#   wowforeveraddon.com, no author named, 2026-11-11: by level range, the same talents as Method
+#     to 42 (its point totals do not add up, so it is a lead only)
+#     https://www.wowforeveraddon.com/guides/mage-leveling-guide/
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: final allocation only, 33 Frost / 18 Arcane, no
+#     Winter's Chill or Improved Cone of Cold while levelling
+#     https://timesaver.gg/guides/wow-forever/mage/frost
+#   ExpCarry, editorial team, updated 2026-12-04: order by level, 41 Frost / 10 Arcane. RankedBoost
+#     (updated December 2) and foreverspec.com (Geery, 2026-11-13) give the same order, which
+#     foreverspec credits to the talentsforever.com levelling orders: one voice.
+#     https://expcarry.com/wow-forever-mage-guide
+#     https://rankedboost.com/world-of-warcraft/forever/build/mage/frost-leveling/
+#   ConquestCapped, Kir, updated 2026-11-26: order by level to 30 only
+#     https://conquestcapped.com/guides/wow-forever/wow-forever-mage-leveling/
+#   Written before launch, leads only: LepreStore (Graham Smith, 2026-11-05), wowforever.gg
+#     (no author shown, 2026-11-03), urgametips.com (team, 2026-10-22), foreverupgrades.com
+#     (2026-10-29), Warcraft Tavern (Nevermore, calculator link only).
+# Read, with no talent order: wowforeverguides.com (Harenil, 2026-12-04; it withdrew its tables).
+#
+# Where the sources differ:
+#   The Frost points to Ice Barrier are the same talents in Kami Labs and Method; the order is
+#     Kami Labs's ranges, rows as they open.
+#   Precision at 15: Kami Labs, Method, wowcarry and two of the leads; the ExpCarry group and
+#     LepreStore take Frostbite and Improved Frost Nova there and Precision after 35. Precision
+#     leads: the larger group, and hit is damage where Improved Frost Nova is control.
+#   Winter's Chill at 35: Kami Labs, Method and wowcarry take it; Timesaver, the ExpCarry group and
+#     the pre-launch leads spend those points on Permafrost, Arctic Reach and Frost Channeling.
+#     It stays: guides are split and it is the damage side.
+#   Frost Channeling: wowcarry and ConquestCapped start it in the twenties, Kami Labs and the
+#     ExpCarry group take it after 33, Method never. It stays late and optional.
+#   After Ice Barrier: Kami Labs takes Frost Channeling and Improved Blizzard and ends with 12
+#     Arcane points; Method and Timesaver stop Frost at 33 and take 18 Arcane (Arcane Concentration
+#     and Missile Barrage in full, Arcane Blast, Arcane Meditation), wowcarry 17; the ExpCarry
+#     group ends with 10. Method calls Improved Blizzard optional.
+#   Method names Wand Specialization as an optional early pick; it is not in this order.
+
+Improved Frostbolt 5
+Precision 3
+Frostbite 2
+Ice Lance 1
+Ice Shards 5
+Ice Block 1
+Shatter 3
+Fingers of Frost 2
+Cold Snap 1
+Improved Cone of Cold 2
+Winter's Chill 5
+Ice Barrier 1
+Improved Cone of Cold 1
+? Frostbite 1 | Permafrost
+? Frost Channeling 3 | Permafrost | Improved Blizzard
+? Improved Blizzard 3 | Permafrost
+Improved Channeling 5
+Arcane Concentration 4
+Missile Barrage 1
+Arcane Subtlety 2
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Stamina > Spirit

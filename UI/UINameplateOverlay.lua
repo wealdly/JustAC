@@ -1527,11 +1527,8 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
     -- the rest of the cluster shows as empty slots up to Max Icons, so the cluster and the
     -- health bars beside it keep the width the player set instead of shrinking to the
     -- filled count. With nothing suggested the slots hide entirely.
-    local hasReal = false
-    for i = 1, #defIcons do
-        local entry = defensiveQueue and defensiveQueue[i]
-        if entry and entry.spellID then hasReal = true; break end
-    end
+    -- "Suggested" means drawn: an entry whose icon is not loaded yet draws nothing, and
+    -- placeholders and bars around nothing are an empty row. Entries render first.
     local visibleCount = 0
     for i, icon in ipairs(defIcons) do
         local entry = defensiveQueue and defensiveQueue[i]
@@ -1540,9 +1537,16 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
             if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end
             UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, i == 1 and entry.called ~= false,
                 npoGlowMode, entry.waiting, entry.precombat, useCachedMetadata)
-            icon:SetAlpha(opacity)
-            visibleCount = visibleCount + 1
-        else
+            if icon.currentID then
+                icon:SetAlpha(opacity)
+                visibleCount = visibleCount + 1
+            end
+        end
+    end
+    local hasReal = visibleCount > 0
+    for i, icon in ipairs(defIcons) do
+        local entry = defensiveQueue and defensiveQueue[i]
+        if not (entry and entry.spellID and icon.currentID) then
             UIRenderer.HideDefensiveIcon(icon, hasReal)
             if hasReal then
                 if icon:GetScale() ~= npoDefScale then icon:SetScale(npoDefScale) end

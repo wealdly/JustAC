@@ -246,11 +246,11 @@ def test_centers_on_the_icons():
         function UIFF.HandleReserve(p) return 14 end
     """)
     cases = (
-        # (anchor, orientation, x, y)
-        ("TOP", "LEFT", 7, 2), ("BOTTOM", "RIGHT", 7, -2),   # horizontal: handle at the right end
-        ("TOP", "UP", 0, 2),                                 # vertical above: the handle is not across
-        ("LEFT", "DOWN", -2, -7), ("RIGHT", "UP", 2, -7),    # vertical beside: handle at the bottom
-        ("LEFT", "LEFT", -2, 0),                             # horizontal beside: the handle is not across
+        # (anchor, orientation, x, y); a 6px gap from the target frame on every side
+        ("TOP", "LEFT", 7, 6), ("BOTTOM", "RIGHT", 7, -6),   # horizontal: handle at the right end
+        ("TOP", "UP", 0, 6),                                 # vertical above: the handle is not across
+        ("LEFT", "DOWN", -6, -7), ("RIGHT", "UP", 6, -7),    # vertical beside: handle at the bottom
+        ("LEFT", "LEFT", -6, 0),                             # horizontal beside: the handle is not across
     )
     for anchor, orientation, x, y in cases:
         lua.execute("profile.targetFrameAnchor = '%s'; profile.queueOrientation = '%s'" % (anchor, orientation))

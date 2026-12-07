@@ -106,6 +106,7 @@ What is different on WoW Forever:
 - **Rear attacks** such as Backstab and Shred are left out while you are not in stealth and the enemy is targeting you or has not picked a target yet; they return once it turns to a tank or pet.
 - **Resource presses** such as Life Tap, Evocation and Innervate come forward when you cannot afford your spells.
 - **Threat Button** (WoW Forever, on by default, Disruption tab): in a group or with your pet out, a magenta button for a threat drop when you are about to pull aggro, or a taunt when you are tanking and losing it.
+- **Highlight Next Talent** (General): with a talent point to spend, the next talent of your leveling build glows in the talent window, and the character sheet numbers the attributes the build wants most. **Leveling Build** picks the build, in the options or at the bottom left of the talent window. It adapts to the talents you already have and never spends a point for you. On by default for a character that starts below level 10.
 - **Cooldown Manager** (General): turn it on, then **Track Your Rotation's Buffs** adds the buffs and damage over time your rotation uses, which makes their timing exact. JustAC offers this once on its own, only for buffs it uses, and can keep the Cooldown Manager's panels hidden so nothing new appears on your screen.
 - Settings that only apply to Retail are hidden.
 

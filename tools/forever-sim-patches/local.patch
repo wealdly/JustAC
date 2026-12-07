@@ -482,7 +482,7 @@ index c4b64c0..54dc043 100644
  
  func (druid *Druid) newFerociousBiteSpellConfig(rank FerociousBiteRankInfo) core.SpellConfig {
 diff --git a/sim/druid/forms.go b/sim/druid/forms.go
-index 738f987..a1dc462 100644
+index 738f987..51b54cf 100644
 --- a/sim/druid/forms.go
 +++ b/sim/druid/forms.go
 @@ -41,13 +41,25 @@ func formWeapon(equipped core.Weapon, interval float64) core.Weapon {
@@ -629,6 +629,33 @@ index 738f987..a1dc462 100644
  	rageMetrics := druid.NewRageMetrics(actionID)
  
  	// The Bear half of Furor is the Classic one, a chance at 10 Rage on the shift.
+@@ -486,6 +538,10 @@ func (druid *Druid) registerMoonkinFormSpell() {
+ 
+ 	actionID := core.ActionID{SpellID: 24858}
+ 
++	// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-25, client 1.60.1.71309. Moonkin Form (Passive) 24905
++	// has a new effect 3, MOD_DAMAGE_PERCENT_DONE (79) for Arcane | Nature (72), 10%.
++	schoolMultiplier := core.TernaryFloat64(druid.Env.IsForever(), 1.10, 1)
++
+ 	druid.MoonkinFormAura = druid.RegisterAura(core.Aura{
+ 		Label:      "Moonkin Form",
+ 		ActionID:   actionID,
+@@ -498,11 +554,15 @@ func (druid *Druid) registerMoonkinFormSpell() {
+ 			druid.form = Moonkin
+ 			druid.SetShapeshift(aura)
+ 			druid.ApplyDynamicEquipScaling(sim, stats.Armor, MoonkinFormArmorMultiplier)
++			druid.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexArcane] *= schoolMultiplier
++			druid.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexNature] *= schoolMultiplier
+ 		},
+ 		OnExpire: func(aura *core.Aura, sim *core.Simulation) {
+ 			druid.form = Humanoid
+ 			druid.SetShapeshift(nil)
+ 			druid.RemoveDynamicEquipScaling(sim, stats.Armor, MoonkinFormArmorMultiplier)
++			druid.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexArcane] /= schoolMultiplier
++			druid.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexNature] /= schoolMultiplier
+ 		},
+ 	})
+ 
 diff --git a/sim/druid/forms_test.go b/sim/druid/forms_test.go
 index 888d148..470e08b 100644
 --- a/sim/druid/forms_test.go
@@ -664,10 +691,23 @@ index 1f6356c..5b90b74 100644
  		return
  	}
 diff --git a/sim/druid/lacerate.go b/sim/druid/lacerate.go
-index 3943f21..a6ccf65 100644
+index 3943f21..41cfc9a 100644
 --- a/sim/druid/lacerate.go
 +++ b/sim/druid/lacerate.go
-@@ -11,13 +11,30 @@ const LacerateMaxStacks int32 = 5
+@@ -8,16 +8,43 @@ import (
+ 
+ const LacerateMaxStacks int32 = 5
+ 
++// LOCAL CHANGE (2026-12-06): WoW: Forever class tuning of 2026-12-04 and 2026-12-07 for the bear, not
++// in the client spell tables of build 1.60.1.71309. Delete a line once a client build carries it.
++const (
++	foreverTuneLacerateWeapon    = 0.20 // Lacerate: 20% weapon damage per stack (was 10%).
++	foreverTuneLacerateThreat    = 1.5  // Lacerate's weapon damage threat multiplier (was 3.33).
++	foreverTuneLacerateDotThreat = 2.3  // Lacerate's damage over time threat multiplier (was 3.33).
++	foreverTuneMaulThreat        = 1.2  // Maul's threat multiplier (was 1.75).
++	foreverTunePrimalBiteThreat  = 2.1  // Primal Bite's threat multiplier (was 3).
++)
++
  // Forever trains Lacerate at 42, 50 and 58 (414644, 1235826, 1235827). Beta client 1.60.1.69893: 15 Rage, 10% weapon
  // damage per existing stack on the hit (Sept 30 class deep dive), and a bleed of 10 / 12 / 15 a tick per stack over 15 sec that no longer scales with
  // attack power. The client does not carry threat, so the 3.33x is still Season of Discovery's.
@@ -700,7 +740,29 @@ index 3943f21..a6ccf65 100644
  		SpellSchool: core.SpellSchoolPhysical,
  		DefenseType: core.DefenseTypeMelee,
  		ProcMask:    core.ProcMaskMeleeMHSpecial,
-@@ -60,13 +77,7 @@ func (druid *Druid) registerLacerateSpell() {
+@@ -35,7 +62,7 @@ func (druid *Druid) registerLacerateSpell() {
+ 		},
+ 
+ 		DamageMultiplier: 1,
+-		ThreatMultiplier: 3.33,
++		ThreatMultiplier: core.TernaryFloat64(druid.Env.IsForever(), foreverTuneLacerateThreat, 3.33),
+ 
+ 		ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
+ 			// Berserk's extra-target modifier names only Mangle (family mask 0x40),
+@@ -44,7 +71,11 @@ func (druid *Druid) registerLacerateSpell() {
+ 			if !druid.Env.IsForever() {
+ 				stacks = min(stacks+1, LacerateMaxStacks)
+ 			}
+-			baseDamage := spell.Unit.MHWeaponDamage(sim, spell.MeleeAttackPower(target)) * 0.1 * float64(stacks)
++			perStack := 0.1
++			if druid.Env.IsForever() {
++				perStack = foreverTuneLacerateWeapon
++			}
++			baseDamage := spell.Unit.MHWeaponDamage(sim, spell.MeleeAttackPower(target)) * perStack * float64(stacks)
+ 			result := spell.CalcAndDealDamage(sim, target, baseDamage, spell.OutcomeMeleeSpecialHitAndCrit)
+ 			if result.Landed() {
+ 				druid.LacerateBleed.Cast(sim, target)
+@@ -60,13 +91,7 @@ func (druid *Druid) registerLacerateSpell() {
  	})
  }
  
@@ -715,8 +777,30 @@ index 3943f21..a6ccf65 100644
  
  	druid.LacerateBleed = druid.RegisterSpell(Bear, core.SpellConfig{
  		ActionID:    core.ActionID{SpellID: 414647},
+@@ -76,7 +101,7 @@ func (druid *Druid) registerLacerateBleedSpell() {
+ 		Flags:       core.SpellFlagMeleeMetrics | core.SpellFlagNoOnCastComplete,
+ 
+ 		DamageMultiplier: 1,
+-		ThreatMultiplier: 3.33,
++		ThreatMultiplier: core.TernaryFloat64(druid.Env.IsForever(), foreverTuneLacerateDotThreat, 3.33),
+ 
+ 		Dot: core.DotConfig{
+ 			Aura: core.Aura{
+diff --git a/sim/druid/mangle.go b/sim/druid/mangle.go
+index ce4eb3f..645eee5 100644
+--- a/sim/druid/mangle.go
++++ b/sim/druid/mangle.go
+@@ -33,7 +33,7 @@ func (druid *Druid) registerMangleBearSpell() {
+ 	spellID := [...]int32{0, 407995, 1238069, 1238070, 1238073}[rank]
+ 	threatMultiplier := 1.5
+ 	if druid.Env.IsForever() {
+-		threatMultiplier *= 2
++		threatMultiplier = foreverTunePrimalBiteThreat // LOCAL CHANGE (2026-12-06): lacerate.go (was 1.5 x 2)
+ 	}
+ 	results := make([]*core.SpellResult, min(MangleBerserkTargets, druid.Env.GetNumTargets()))
+ 
 diff --git a/sim/druid/maul.go b/sim/druid/maul.go
-index 05cb1bb..5ec894b 100644
+index 05cb1bb..b8d4ee1 100644
 --- a/sim/druid/maul.go
 +++ b/sim/druid/maul.go
 @@ -4,25 +4,18 @@ import (
@@ -753,6 +837,15 @@ index 05cb1bb..5ec894b 100644
  
  	rageCost := 15 - float64(druid.Talents.Ferocity)
  
+@@ -49,7 +42,7 @@ func (druid *Druid) registerMaulSpell() {
+ 
+ 		DamageMultiplierAdditive: 1 + 0.05*float64(druid.Talents.SavageFury),
+ 		DamageMultiplier:         1,
+-		ThreatMultiplier:         1.75,
++		ThreatMultiplier:         core.TernaryFloat64(druid.Env.IsForever(), foreverTuneMaulThreat, 1.75), // LOCAL CHANGE (2026-12-06): lacerate.go
+ 
+ 		ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
+ 			damage := baseDamage + spell.Unit.MHWeaponDamage(sim, spell.MeleeAttackPower(target))
 @@ -87,7 +80,7 @@ func (druid *Druid) registerMaulSpell() {
  
  // Swaps the queued Maul in for the regular swing while there is rage to pay for it.
@@ -797,10 +890,10 @@ index 6fde146..56d3c9f 100644
  		DefenseType: core.DefenseTypeMelee,
  		ProcMask:    core.ProcMaskMeleeMHSpecial,
 diff --git a/sim/druid/starfire.go b/sim/druid/starfire.go
-index 7a5fdc9..ea18ca0 100644
+index 7a5fdc9..33e7a75 100644
 --- a/sim/druid/starfire.go
 +++ b/sim/druid/starfire.go
-@@ -33,6 +33,16 @@ func (druid *Druid) newStarfireSpellConfig(rank int) core.SpellConfig {
+@@ -33,10 +33,34 @@ func (druid *Druid) newStarfireSpellConfig(rank int) core.SpellConfig {
  	spellId := StarfireSpellId[rank]
  	baseDamageLow := StarfireBaseDamage[rank][0]
  	baseDamageHigh := StarfireBaseDamage[rank][1]
@@ -817,6 +910,36 @@ index 7a5fdc9..ea18ca0 100644
  	manaCost := StarfireManaCost[rank]
  	level := StarfireLevel[rank]
  
+ 	castTime := 3500
++	castTimeReduction := time.Millisecond * 100 * time.Duration(druid.Talents.ImprovedStarfire)
++	pushbackReduction := 0.0
++	if druid.Env.IsForever() {
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-25, client 1.60.1.71309. The ImprovedWrath field is
++		// Starlight Wrath (16814): effect 0 is a flat cast time mod of -100 ms per point, its mask now
++		// Wrath | Starfire (5, was 1). Improved Starfire (16850) lost its cast time mod (effect 0 is now a
++		// dummy); only the stun chance is left, which the sim does not model.
++		castTimeReduction = time.Millisecond * 100 * time.Duration(druid.Talents.ImprovedWrath)
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-25, the ImprovedMoonfire field is Moon and Stars
++		// (16821): new effect 3, pct mod 9 on Starfire (mask 4), keeps Starfire from losing cast time to
++		// damage. ASSUMED 50% per point, capped at 100%, from the hotfix notes (50/100%); the client
++		// shows 100 on the rank row.
++		pushbackReduction = min(1, 0.5*float64(druid.Talents.ImprovedMoonfire))
++	}
+ 
+ 	return core.SpellConfig{
+ 		ActionID:    core.ActionID{SpellID: spellId},
+@@ -55,9 +79,10 @@ func (druid *Druid) newStarfireSpellConfig(rank int) core.SpellConfig {
+ 		Cast: core.CastConfig{
+ 			DefaultCast: core.Cast{
+ 				GCD:      core.GCDDefault,
+-				CastTime: time.Millisecond*time.Duration(castTime) - time.Millisecond*100*time.Duration(druid.Talents.ImprovedStarfire),
++				CastTime: time.Millisecond*time.Duration(castTime) - castTimeReduction,
+ 			},
+ 		},
++		PushbackReduction: pushbackReduction,
+ 
+ 		DamageMultiplier: 1,
+ 		ThreatMultiplier: 1,
 diff --git a/sim/druid/swipe.go b/sim/druid/swipe.go
 index 2e4086b..f021a2c 100644
 --- a/sim/druid/swipe.go
@@ -857,6 +980,73 @@ index 2e4086b..f021a2c 100644
  
  	rageCost := 20 - float64(druid.Talents.Ferocity)
  	numHits := min(3, druid.Env.GetNumTargets())
+diff --git a/sim/druid/talents.go b/sim/druid/talents.go
+index c47214c..c927b6e 100644
+--- a/sim/druid/talents.go
++++ b/sim/druid/talents.go
+@@ -268,6 +268,22 @@ func (druid *Druid) applyEclipse() {
+ 	castTimeReduction := time.Millisecond * []time.Duration{0, 170, 330, 500}[druid.Talents.Eclipse]
+ 	const chargesPerWrath = 2
+ 
++	// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-25, client 1.60.1.71309. Eclipse (408248) has a new
++	// effect 4, flat crit mod (7) on Wrath (mask 1), 20 at full rank: 7 / 13 / 20% at all times.
++	if druid.Env.IsForever() {
++		wrathCrit := []float64{0, 7, 13, 20}[druid.Talents.Eclipse] * core.SpellCritRatingPerCritChance
++		druid.RegisterAura(core.Aura{
++			Label: "Eclipse Wrath Crit",
++			OnInit: func(aura *core.Aura, sim *core.Simulation) {
++				for _, spell := range druid.Wrath {
++					if spell != nil {
++						spell.BonusCritRating += wrathCrit
++					}
++				}
++			},
++		})
++	}
++
+ 	starfireSpells := []*DruidSpell{}
+ 	druid.EclipseAura = druid.RegisterAura(core.Aura{
+ 		Label:     "Eclipse",
+@@ -312,10 +328,10 @@ func (druid *Druid) applyMoonfury() {
+ 
+ 	multiplier := 0.02 * float64(druid.Talents.Moonfury)
+ 	if druid.Env.IsForever() {
+-		// 16896 / effect 694153: MOD_DAMAGE_PERCENT_DONE, Arcane | Nature (72).
+-		// This includes spell power and is not restricted to the old Balance spell list.
+-		druid.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexArcane] *= 1 + multiplier
+-		druid.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexNature] *= 1 + multiplier
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-25, client 1.60.1.71309. Trait definition 134397,
++		// the talent slot this field fills, now grants Dreamstate (408258, Innervate on another target)
++		// instead of Moonfury (16896). That is mana, not damage, and is not modelled. Moonkin Form now
++		// carries the Arcane and Nature damage bonus (see forms.go).
+ 		return
+ 	}
+ 
+@@ -358,7 +374,9 @@ func (druid *Druid) attachThickHide(aura *core.Aura, formMultiplier float64) {
+ 	points := float64(druid.Talents.ThickHide)
+ 	armorPerDefense := 0.67 * points
+ 	if druid.Env.IsForever() {
+-		armorPerDefense = []float64{0, 0.67, 1.33, 2}[druid.Talents.ThickHide]
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, 1/2/3 armor per level (was 0.66/1.33/2).
++		// ASSUMED: the post's "per level" is this coefficient; the flat armor per level below is unchanged.
++		armorPerDefense = []float64{0, 1, 2, 3}[druid.Talents.ThickHide]
+ 	}
+ 	aura.AttachStatBuff(stats.Armor, points*float64(druid.Level)*formMultiplier)
+ 	aura.AttachStatDependency(druid.NewDynamicStatDependency(stats.Defense, stats.Armor, armorPerDefense*formMultiplier))
+@@ -425,7 +443,12 @@ func (druid *Druid) applyNaturalReaction() {
+ 	}
+ 
+ 	// The beta client's curves are 1-5% dodge and a 20-100% chance at the Rage.
+-	druid.AddStat(stats.Dodge, float64(druid.Talents.NaturalReaction)*core.DodgeRatingPerDodgeChance)
++	// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, 2/4/6/8/10% dodge in Forever (was 1 to 5%).
++	dodgePerPoint := 1.0
++	if druid.Env.IsForever() {
++		dodgePerPoint = 2
++	}
++	druid.AddStat(stats.Dodge, dodgePerPoint*float64(druid.Talents.NaturalReaction)*core.DodgeRatingPerDodgeChance)
+ 
+ 	procChance := 0.2 * float64(druid.Talents.NaturalReaction)
+ 	rageMetrics := druid.NewRageMetrics(core.ActionID{SpellID: 57878})
 diff --git a/sim/druid/tank/tank.go b/sim/druid/tank/tank.go
 index f76a61c..da0f3bd 100644
 --- a/sim/druid/tank/tank.go
@@ -935,10 +1125,10 @@ index f0cf8cf..71d6949 100644
  	level := [7]int{0, 20, 28, 36, 44, 52, 60}[rank]
  
 diff --git a/sim/hunter/arcane_shot.go b/sim/hunter/arcane_shot.go
-index 03f1846..33552f9 100644
+index 03f1846..a2f7f3b 100644
 --- a/sim/hunter/arcane_shot.go
 +++ b/sim/hunter/arcane_shot.go
-@@ -17,6 +17,13 @@ func (hunter *Hunter) getArcaneShotConfig(rank int, timer *core.Timer) core.Spel
+@@ -17,6 +17,17 @@ func (hunter *Hunter) getArcaneShotConfig(rank int, timer *core.Timer) core.Spel
  	rapCoeff := 0.0
  	if hunter.Env.IsForever() {
  		spellCoeff, rapCoeff = 0, 0.10
@@ -949,14 +1139,70 @@ index 03f1846..33552f9 100644
 +				baseDamage = r.Points(0)
 +			}
 +		}
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-12-04, "damage on all ranks reduced by
++		// approximately 30%". ASSUMED: the cut is to each rank's base damage; the 10% of ranged
++		// attack power is kept (hotfixes_local.go).
++		baseDamage *= foreverHotfixArcaneShot
  	}
  	manaCost := [9]float64{0, 25, 35, 50, 80, 105, 135, 160, 190}[rank]
  	level := [9]int{0, 6, 12, 20, 28, 36, 44, 52, 60}[rank]
+@@ -33,9 +44,7 @@ func (hunter *Hunter) getArcaneShotConfig(rank int, timer *core.Timer) core.Spel
+ 		RequiredLevel: level,
+ 		MissileSpeed:  40,
+ 
+-		ManaCost: core.ManaCostOptions{
+-			FlatCost: manaCost,
+-		},
++		ManaCost: foreverPctManaCost(hunter, manaCost),
+ 		Cast: core.CastConfig{
+ 			DefaultCast: core.Cast{
+ 				GCD: core.GCDDefault,
+diff --git a/sim/hunter/hawk.go b/sim/hunter/hawk.go
+index 50b0441..fa72f76 100644
+--- a/sim/hunter/hawk.go
++++ b/sim/hunter/hawk.go
+@@ -51,7 +51,9 @@ func (hunter *Hunter) hawkStatInheritance() core.PetStatInheritance {
+ 			stats.Armor:       0.3 * owner[stats.Armor],
+ 			stats.AttackPower: 0.8 * owner[stats.RangedAttackPower],
+ 			// The pet's MeleeCrit is the owner's higher of melee and ranged crit (core.ForeverPetInheritance).
+-			stats.MeleeCrit: 0.5*owner[stats.MeleeCrit] + ferocity,
++			// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-25 fixed hawks having "~5% less crit
++			// chance than intended"; the fit is from before it. ASSUMED: 5 points of crit chance.
++			stats.MeleeCrit: 0.5*owner[stats.MeleeCrit] + ferocity + hunter.foreverHawkCritFix(),
+ 			stats.MeleeHit:  owner[stats.MeleeHit],
+ 			stats.Expertise: owner[stats.Expertise],
+ 		}
+@@ -81,6 +83,11 @@ func (hunter *Hunter) newHawk(slot int) *Hawk {
+ 	config.BonusCoefficient = 0
+ 	// Unleashed Fury names hawks; the owner's multipliers come through the hawk's own (OnPetEnable).
+ 	config.DamageMultiplier = 1 + .03*float64(hunter.Talents.UnleashedFury)
++	// LOCAL CHANGE (2026-12-06): hotfixes of 2026-11-10 (hawk melee damage increased by about 80%)
++	// and 2026-12-04 (reduced by approximately 25%) (hotfixes_local.go). The fit above comes from
++	// logs in the simulator's 2026-11-01 base, before both. ASSUMED: both apply to the whole swing.
++	// No ruleset check: Summon Hawk is a Forever talent, and the environment does not exist yet here.
++	config.DamageMultiplier *= foreverHotfixHawkBuff * foreverHotfixHawkDamage
+ 	config.ExtraCastCondition = func(sim *core.Simulation, _ *core.Unit) bool {
+ 		hawk.updateTarget()
+ 		return hawk.IsEnabled() && sim.CurrentTime < hawk.expiresAt && hawkTargetActive(hawk.CurrentTarget)
 diff --git a/sim/hunter/hunter.go b/sim/hunter/hunter.go
-index 0dd6c1e..56c4a58 100644
+index 0dd6c1e..3237a8d 100644
 --- a/sim/hunter/hunter.go
 +++ b/sim/hunter/hunter.go
-@@ -339,8 +339,8 @@ func NewHunter(character *core.Character, options *proto.Player) *Hunter {
+@@ -197,7 +197,12 @@ func (hunter *Hunter) Initialize() {
+ 	hunter.registerMongooseBiteSpell()
+ 	hunter.registerLaceratingStrikesSpell()
+ 	hunter.registerWingClipSpell()
+-	hunter.registerStriderKickSpell()
++	// LOCAL CHANGE (2026-12-06): Forever's Strider Kick shares Aimed Shot and Multi-Shot's cooldown.
++	var striderKickShared *core.Timer
++	if hunter.Env.IsForever() {
++		striderKickShared = multiShotTimer
++	}
++	hunter.registerStriderKickSpell(striderKickShared)
+ 	hunter.registerConcussiveShotSpell()
+ 	hunter.registerDisengageSpell()
+ 	hunter.registerVolleySpell()
+@@ -339,8 +344,8 @@ func NewHunter(character *core.Character, options *proto.Player) *Hunter {
  	hunter.AddStatDependency(stats.Strength, stats.AttackPower, core.APPerStrength[character.Class])
  	hunter.AddStatDependency(stats.Agility, stats.AttackPower, 1)
  	hunter.AddStatDependency(stats.Agility, stats.RangedAttackPower, 2)
@@ -967,6 +1213,29 @@ index 0dd6c1e..56c4a58 100644
  
  	guardians.ConstructGuardians(&hunter.Character)
  
+diff --git a/sim/hunter/hunters_mark.go b/sim/hunter/hunters_mark.go
+index 9a5235a..bd23b02 100644
+--- a/sim/hunter/hunters_mark.go
++++ b/sim/hunter/hunters_mark.go
+@@ -1,6 +1,8 @@
+ package hunter
+ 
+ import (
++	"math"
++
+ 	"github.com/wowsims/classic/sim/core"
+ )
+ 
+@@ -13,6 +15,9 @@ func (hunter *Hunter) registerHuntersMark() {
+ 			level     int32
+ 			mana, rap float64
+ 		}{{6, 15, 26}, {22, 30, 59}, {40, 45, 98}, {58, 60, core.HuntersMarkRank4AttackPower}}[i]
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-12-04, 90 at max rank (was 143), lower ranks in
++		// proportion (hotfixes_local.go). ASSUMED: rounded to whole attack power, as the client stores it.
++		rank.rap = math.Round(rank.rap * foreverHotfixHuntersMark)
+ 		if hunter.Level < rank.level {
+ 			continue
+ 		}
 diff --git a/sim/hunter/lacerating_strikes.go b/sim/hunter/lacerating_strikes.go
 index 60d0bc8..58035f5 100644
 --- a/sim/hunter/lacerating_strikes.go
@@ -1373,6 +1642,79 @@ index 6759ae2..8187562 100644
  	}
  	manaCost := [10]float64{0, 15, 30, 50, 80, 115, 150, 190, 230, 250}[rank]
  	level := [10]int{0, 4, 10, 18, 26, 34, 42, 50, 58, 60}[rank]
+diff --git a/sim/hunter/strider_kick.go b/sim/hunter/strider_kick.go
+index efce6b1..42cabdc 100644
+--- a/sim/hunter/strider_kick.go
++++ b/sim/hunter/strider_kick.go
+@@ -8,7 +8,7 @@ import (
+ 
+ // Strider Kick from the beta client (1317257): 100% normalized melee weapon damage, 8 sec
+ // cooldown, 5.81% of base mana.
+-func (hunter *Hunter) registerStriderKickSpell() {
++func (hunter *Hunter) registerStriderKickSpell(sharedTimer *core.Timer) {
+ 	// Effect 3 is A_MOD_INCREASE_SPEED 30 on the caster for 3 sec ("Strider Kick now increases movement speed by
+ 	// 30% for 3 seconds", 24 September notes): it shortens a weave's walk back out to Auto Shot range.
+ 	var speedAura *core.Aura
+@@ -49,6 +49,13 @@ func (hunter *Hunter) registerStriderKickSpell() {
+ 				Timer:    hunter.NewTimer(),
+ 				Duration: time.Second * 8,
+ 			},
++			// LOCAL CHANGE (2026-12-06): hotfix of 2026-12-04, Strider Kick shares a cooldown with
++			// Aimed Shot and Multi-Shot (hotfixes_local.go). ASSUMED: it joins their 6 s category
++			// cooldown and keeps its own 8 s, as the client models a shared category.
++			SharedCD: core.Cooldown{
++				Timer:    sharedTimer,
++				Duration: foreverStriderKickSharedCD,
++			},
+ 		},
+ 		ExtraCastCondition: func(sim *core.Simulation, target *core.Unit) bool {
+ 			return hunter.DistanceFromTarget <= core.MaxMeleeAttackDistance
+diff --git a/sim/hunter/summon_hawk.go b/sim/hunter/summon_hawk.go
+index db6d2ba..1ca9168 100644
+--- a/sim/hunter/summon_hawk.go
++++ b/sim/hunter/summon_hawk.go
+@@ -44,9 +44,7 @@ func (hunter *Hunter) registerSummonHawkSpell(timer *core.Timer) {
+ 		MissileSpeed:  35,
+ 		MinTravelTime: time.Second,
+ 
+-		ManaCost: core.ManaCostOptions{
+-			FlatCost: manaCost,
+-		},
++		ManaCost: foreverPctManaCost(hunter, manaCost),
+ 		Cast: core.CastConfig{
+ 			DefaultCast: core.Cast{
+ 				GCD: core.GCDDefault,
+diff --git a/sim/hunter/talents.go b/sim/hunter/talents.go
+index 67b2242..c299ed3 100644
+--- a/sim/hunter/talents.go
++++ b/sim/hunter/talents.go
+@@ -52,7 +52,8 @@ func (hunter *Hunter) ApplyTalents() {
+ 			}
+ 		}
+ 	} else if hunter.Talents.LoneWolf {
+-		hunter.PseudoStats.DamageDealtMultiplier *= 1.2
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-12-04, 15% in Forever (was 20%; hotfixes_local.go).
++		hunter.PseudoStats.DamageDealtMultiplier *= core.TernaryFloat64(hunter.Env.IsForever(), foreverHotfixLoneWolf, 1.2)
+ 	}
+ 
+ 	if hunter.Talents.ImprovedTracking > 0 {
+diff --git a/sim/hunter/volley.go b/sim/hunter/volley.go
+index 2c57a18..c35588c 100644
+--- a/sim/hunter/volley.go
++++ b/sim/hunter/volley.go
+@@ -45,6 +45,12 @@ func (hunter *Hunter) getVolleyConfig(rank int) core.SpellConfig {
+ 			DefaultCast: core.Cast{
+ 				GCD: core.GCDDefault,
+ 			},
++			// LOCAL CHANGE (2026-12-06): hotfix of 2026-12-04, Volley has a 30 s cooldown in Forever
++			// (hotfixes_local.go). Only one rank is registered, so its own timer is the spell's.
++			CD: core.Cooldown{
++				Timer:    hunter.foreverVolleyTimer(),
++				Duration: foreverHotfixVolleyCD,
++			},
+ 		},
+ 
+ 		Dot: core.DotConfig{
 diff --git a/sim/hunter/wing_clip.go b/sim/hunter/wing_clip.go
 index fa99606..a94c4f5 100644
 --- a/sim/hunter/wing_clip.go
@@ -1496,6 +1838,20 @@ index 2d4282e..76471bc 100644
  
  	return mage
  }
+diff --git a/sim/paladin/holy_shield.go b/sim/paladin/holy_shield.go
+index df6aaf8..3aee29d 100644
+--- a/sim/paladin/holy_shield.go
++++ b/sim/paladin/holy_shield.go
+@@ -44,6 +44,9 @@ func (paladin *Paladin) registerHolyShield() {
+ 		procID := []int32{20955, 20956, 20957}[i]
+ 		manaCost := values.manaCost
+ 		damage := values.damage
++		if paladin.Env.IsForever() {
++			damage *= foreverTuneFuryDamage // LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07 (sof.go)
++		}
+ 
+ 		if paladin.Level < level {
+ 			break
 diff --git a/sim/paladin/paladin.go b/sim/paladin/paladin.go
 index 99b9e0e..c0f28d8 100644
 --- a/sim/paladin/paladin.go
@@ -1520,6 +1876,216 @@ index 99b9e0e..c0f28d8 100644
  
  	// Paladins get 1 block value per 20 str
  	paladin.PseudoStats.BlockValuePerStrength = 0.05
+diff --git a/sim/paladin/righteous_fury.go b/sim/paladin/righteous_fury.go
+index 3a6bc2c..9ca0693 100644
+--- a/sim/paladin/righteous_fury.go
++++ b/sim/paladin/righteous_fury.go
+@@ -18,7 +18,13 @@ func (paladin *Paladin) registerRighteousFury() {
+ 	})
+ 
+ 	// Improved Righteous Fury no longer adds threat, it cuts damage taken while Righteous Fury is up.
+-	paladin.PseudoStats.DamageTakenMultiplier *= 1 - 0.02*float64(paladin.Talents.ImprovedRighteousFury)
++	// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, 4/8/12% in Forever (the post gives 3/6/9% as
++	// the old value; the simulator had 2% a point).
++	improvedPerPoint := 0.02
++	if paladin.Env.IsForever() {
++		improvedPerPoint = 0.04
++	}
++	paladin.PseudoStats.DamageTakenMultiplier *= 1 - improvedPerPoint*float64(paladin.Talents.ImprovedRighteousFury)
+ 
+ 	rfAura := core.MakePermanent(&core.Aura{Label: "Righteous Fury", ActionID: actionID})
+ 	paladin.RegisterAura(*rfAura)
+diff --git a/sim/paladin/sof.go b/sim/paladin/sof.go
+index b9266c0..9cb263d 100644
+--- a/sim/paladin/sof.go
++++ b/sim/paladin/sof.go
+@@ -15,6 +15,18 @@ import (
+ // on the registered tagged shield spell, without changing seal uptime.
+ const sealOfFuryShieldDuration = 30 * time.Second
+ 
++// LOCAL CHANGE (2026-12-06): WoW: Forever class tuning of 2026-12-04 and 2026-12-07 for Paladin, not
++// in the client spell tables of build 1.60.1.71309. Seal of Fury exists only in Forever. Delete a
++// line once a client build carries it. ASSUMED: the "approximately 18%" is taken as written and
++// applies to the whole hit, spell power share included.
++// NOT applied: Righteous Fury's threat (the post says 80% of all threat, was 33%; the client row and
++// the simulator have 90% of Holy threat, so the old value does not match) and the Holy changes
++// (healing).
++const (
++	foreverTuneFuryDamage = 0.82 // Seal of Fury, Judgement of Fury and Holy Shield damage reduced by about 18%.
++	foreverTuneFuryAbsorb = 1.0  // Seal of Fury turns 100% of its damage into an absorb (was 50%).
++)
++
+ type furyRank struct {
+ 	level, cap                                  int32
+ 	seal, proc, judge                           int32
+@@ -82,7 +94,7 @@ func (paladin *Paladin) registerSealOfFury() {
+ 		judgement := paladin.RegisterSpell(core.SpellConfig{ActionID: core.ActionID{SpellID: rank.judge}, SpellSchool: core.SpellSchoolHoly, DefenseType: core.DefenseTypeMelee, ProcMask: core.ProcMaskMeleeMHSpecial,
+ 			RequiredLevel: int(rank.level), Rank: index + 1,
+ 			Flags:            core.SpellFlagMeleeMetrics | core.SpellFlagSuppressWeaponProcs | core.SpellFlagSuppressEquipProcs | core.SpellFlagBinary,
+-			DamageMultiplier: paladin.improvedSeals(), ThreatMultiplier: 1, BonusCoefficient: .429, // 0.45 until 70425 (October 15: instant-cast coefficient)
++			DamageMultiplier: paladin.improvedSeals() * foreverTuneFuryDamage, ThreatMultiplier: 1, BonusCoefficient: .429, // 0.45 until 70425 (October 15: instant-cast coefficient)
+ 			ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
+ 				result := spell.CalcDamage(sim, target, sim.Roll(mean*(1-rank.variance/2), mean*(1+rank.variance/2)), spell.OutcomeMeleeSpecialNoBlockDodgeParry)
+ 				spell.DealDamage(sim, result)
+@@ -94,14 +106,14 @@ func (paladin *Paladin) registerSealOfFury() {
+ 		proc := paladin.RegisterSpell(core.SpellConfig{ActionID: core.ActionID{SpellID: rank.proc}, SpellSchool: core.SpellSchoolHoly, DefenseType: core.DefenseTypeMelee, ProcMask: core.ProcMaskMeleeMHSpecial,
+ 			RequiredLevel: int(rank.level), Rank: index + 1,
+ 			Flags:            core.SpellFlagMeleeMetrics | core.SpellFlagPassiveSpell | core.SpellFlagSuppressEquipProcs,
+-			DamageMultiplier: paladin.improvedSeals(), ThreatMultiplier: 1, BonusCoefficient: .10000000149,
++			DamageMultiplier: paladin.improvedSeals() * foreverTuneFuryDamage, ThreatMultiplier: 1, BonusCoefficient: .10000000149,
+ 			ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
+ 				result := spell.CalcDamage(sim, target, rank.damage, spell.OutcomeMeleeSpecialCritOnly)
+ 				spell.DealDamage(sim, result)
+ 				if shield.Duration == 0 {
+ 					shield.Deactivate(sim)
+ 				} else if paladin.OffHand().WeaponType == proto.WeaponType_WeaponTypeShield && result.Damage > 0 {
+-					shield.Apply(sim, .5*result.Damage)
++					shield.Apply(sim, foreverTuneFuryAbsorb*result.Damage)
+ 				}
+ 			},
+ 		})
+diff --git a/sim/planner/expected_generated.go b/sim/planner/expected_generated.go
+index 5fc83f4..eabbe22 100644
+--- a/sim/planner/expected_generated.go
++++ b/sim/planner/expected_generated.go
+@@ -1,5 +1,5 @@
+ // Code generated by tools/forever_levels/generate_planner_tables.py. DO NOT EDIT.
+-// Client ExpectedStat, build 1.60.1.70374.
++// Client ExpectedStat, build 1.60.1.71309.
+ 
+ package planner
+ 
+@@ -7,67 +7,67 @@ type expectedCreature struct{ health, autoAttackDPS, armor, armorConstant float6
+ 
+ var expectedCreatures = [...]expectedCreature{
+ 	{},
+-	{42, 0.770, 20, 485},       // 1
+-	{55, 1.157, 21, 570},       // 2
+-	{71, 1.629, 46, 655},       // 3
+-	{86, 2.251, 82, 740},       // 4
+-	{102, 3.006, 126, 825},     // 5
+-	{120, 4.004, 180, 910},     // 6
+-	{137, 5.184, 245, 995},     // 7
+-	{156, 6.024, 322, 1080},    // 8
+-	{180, 6.906, 412, 1165},    // 9
+-	{208, 7.620, 518, 1250},    // 10
+-	{239, 8.600, 545, 1335},    // 11
+-	{272, 9.836, 580, 1420},    // 12
+-	{307, 10.713, 615, 1505},   // 13
+-	{345, 11.808, 650, 1590},   // 14
+-	{385, 12.855, 685, 1675},   // 15
+-	{427, 13.587, 721, 1760},   // 16
+-	{473, 14.564, 756, 1845},   // 17
+-	{521, 15.253, 791, 1930},   // 18
+-	{572, 16.182, 826, 2015},   // 19
+-	{629, 17.103, 861, 2100},   // 20
+-	{677, 17.745, 897, 2185},   // 21
+-	{731, 18.599, 932, 2270},   // 22
+-	{787, 19.227, 967, 2355},   // 23
+-	{846, 20.052, 1002, 2440},  // 24
+-	{909, 20.828, 1037, 2525},  // 25
+-	{975, 21.485, 1072, 2610},  // 26
+-	{1040, 22.348, 1108, 2695}, // 27
+-	{1109, 22.996, 1142, 2780}, // 28
+-	{1177, 23.822, 1177, 2865}, // 29
+-	{1242, 24.694, 1212, 2950}, // 30
+-	{1308, 25.316, 1247, 3035}, // 31
+-	{1374, 26.084, 1283, 3120}, // 32
+-	{1443, 26.739, 1317, 3205}, // 33
+-	{1512, 27.511, 1353, 3290}, // 34
+-	{1586, 28.256, 1387, 3375}, // 35
+-	{1660, 28.944, 1494, 3460}, // 36
+-	{1737, 29.852, 1607, 3545}, // 37
+-	{1814, 30.626, 1724, 3630}, // 38
+-	{1897, 31.589, 1849, 3715}, // 39
+-	{1981, 32.586, 1980, 3800}, // 40
+-	{2061, 34.143, 2117, 3885}, // 41
+-	{2146, 36.286, 2262, 3970}, // 42
+-	{2231, 38.707, 2414, 4055}, // 43
+-	{2317, 41.914, 2574, 4140}, // 44
+-	{2402, 43.993, 2742, 4225}, // 45
+-	{2495, 44.895, 2798, 4310}, // 46
+-	{2587, 46.021, 2853, 4395}, // 47
+-	{2681, 46.929, 2907, 4480}, // 48
+-	{2779, 48.030, 2963, 4565}, // 49
+-	{2909, 49.202, 3018, 4650}, // 50
+-	{3040, 50.160, 3072, 4735}, // 51
+-	{3174, 51.385, 3128, 4820}, // 52
+-	{3317, 52.369, 3183, 4905}, // 53
+-	{3458, 53.563, 3237, 4990}, // 54
+-	{3602, 54.683, 3292, 5075}, // 55
+-	{3755, 55.763, 3348, 5160}, // 56
+-	{3909, 56.940, 3402, 5245}, // 57
+-	{4105, 58.032, 3457, 5330}, // 58
+-	{4234, 59.215, 3512, 5415}, // 59
+-	{4365, 60.453, 3566, 5500}, // 60
+-	{4496, 61.530, 3622, 5585}, // 61
+-	{4629, 62.752, 3677, 5670}, // 62
+-	{4763, 63.861, 3731, 5755}, // 63
++	{42, 0.924, 20, 485},       // 1
++	{55, 1.389, 21, 570},       // 2
++	{71, 1.955, 46, 655},       // 3
++	{86, 2.701, 82, 740},       // 4
++	{102, 3.608, 126, 825},     // 5
++	{120, 4.805, 180, 910},     // 6
++	{137, 6.220, 245, 995},     // 7
++	{156, 7.229, 322, 1080},    // 8
++	{180, 8.287, 412, 1165},    // 9
++	{208, 9.143, 518, 1250},    // 10
++	{239, 10.319, 545, 1335},   // 11
++	{272, 11.803, 580, 1420},   // 12
++	{307, 12.855, 615, 1505},   // 13
++	{345, 14.170, 650, 1590},   // 14
++	{385, 15.426, 685, 1675},   // 15
++	{427, 16.305, 721, 1760},   // 16
++	{473, 17.477, 756, 1845},   // 17
++	{521, 18.304, 791, 1930},   // 18
++	{572, 19.419, 826, 2015},   // 19
++	{629, 20.523, 861, 2100},   // 20
++	{677, 21.294, 897, 2185},   // 21
++	{731, 22.318, 932, 2270},   // 22
++	{787, 23.072, 967, 2355},   // 23
++	{846, 24.063, 1002, 2440},  // 24
++	{909, 24.994, 1037, 2525},  // 25
++	{975, 25.782, 1072, 2610},  // 26
++	{1040, 26.818, 1108, 2695}, // 27
++	{1109, 27.595, 1142, 2780}, // 28
++	{1177, 28.586, 1177, 2865}, // 29
++	{1242, 29.633, 1212, 2950}, // 30
++	{1308, 30.379, 1247, 3035}, // 31
++	{1374, 31.301, 1283, 3120}, // 32
++	{1443, 32.087, 1317, 3205}, // 33
++	{1512, 33.013, 1353, 3290}, // 34
++	{1586, 33.907, 1387, 3375}, // 35
++	{1660, 34.733, 1494, 3460}, // 36
++	{1737, 35.823, 1607, 3545}, // 37
++	{1814, 36.751, 1724, 3630}, // 38
++	{1897, 37.907, 1849, 3715}, // 39
++	{1981, 39.103, 1980, 3800}, // 40
++	{2061, 40.971, 2117, 3885}, // 41
++	{2146, 43.543, 2262, 3970}, // 42
++	{2231, 46.449, 2414, 4055}, // 43
++	{2317, 50.296, 2574, 4140}, // 44
++	{2402, 52.791, 2742, 4225}, // 45
++	{2495, 53.875, 2798, 4310}, // 46
++	{2587, 55.226, 2853, 4395}, // 47
++	{2681, 56.315, 2907, 4480}, // 48
++	{2779, 57.636, 2963, 4565}, // 49
++	{2909, 59.042, 3018, 4650}, // 50
++	{3040, 60.192, 3072, 4735}, // 51
++	{3174, 61.662, 3128, 4820}, // 52
++	{3317, 62.843, 3183, 4905}, // 53
++	{3458, 64.275, 3237, 4990}, // 54
++	{3602, 65.619, 3292, 5075}, // 55
++	{3755, 66.915, 3348, 5160}, // 56
++	{3909, 68.328, 3402, 5245}, // 57
++	{4105, 69.638, 3457, 5330}, // 58
++	{4234, 71.058, 3512, 5415}, // 59
++	{4365, 72.543, 3566, 5500}, // 60
++	{4496, 73.836, 3622, 5585}, // 61
++	{4629, 75.303, 3677, 5670}, // 62
++	{4763, 76.634, 3731, 5755}, // 63
+ }
 diff --git a/sim/priest/holy_fire.go b/sim/priest/holy_fire.go
 index aaeebcd..f06ddd3 100644
 --- a/sim/priest/holy_fire.go
@@ -1540,6 +2106,21 @@ index aaeebcd..f06ddd3 100644
  	dotDamage := HolyFireDotDamage[rank] / float64(ticks)
  	manaCost := HolyFireManaCost[rank]
  	level := HolyFireLevel[rank]
+diff --git a/sim/priest/mind_flay.go b/sim/priest/mind_flay.go
+index e09809b..54cc1ff 100644
+--- a/sim/priest/mind_flay.go
++++ b/sim/priest/mind_flay.go
+@@ -96,7 +96,9 @@ func (priest *Priest) newMindFlaySpellConfig(rank int, tickIdx int32) core.Spell
+ 			OnTick: func(sim *core.Simulation, target *core.Unit, dot *core.Dot) {
+ 				// Improved Mind Flay (client 1.60.1.70425): each tick deals 10/20% more than the one
+ 				// before, read as compounding (tick n at (1+x)^(n-1)); the beta wording does not say.
+-				step := 1 + 0.1*float64(priest.Talents.ImprovedMindFlay)
++				// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, 18/25% a tick (was 10/20%). Not in
++				// client 1.60.1.71309. Delete once a client build carries it.
++				step := 1 + []float64{0, 0.18, 0.25}[priest.Talents.ImprovedMindFlay]
+ 				escalation := math.Pow(step, float64(max(dot.TickCount-1, 0)))
+ 				dot.Spell.DamageMultiplier *= escalation
+ 				dot.CalcAndDealPeriodicSnapshotDamage(sim, target, dot.OutcomeTick)
 diff --git a/sim/priest/power_word_shield.go b/sim/priest/power_word_shield.go
 index 3e95d26..0409c6d 100644
 --- a/sim/priest/power_word_shield.go
@@ -1730,6 +2311,24 @@ index a25bb29..27549f3 100644
  }
  
  type SmitePriest struct {
+diff --git a/sim/priest/talents.go b/sim/priest/talents.go
+index b8843c8..31bad01 100644
+--- a/sim/priest/talents.go
++++ b/sim/priest/talents.go
+@@ -334,9 +334,11 @@ func (priest *Priest) applyShadowWeaving() {
+ 		ActionID:  core.ActionID{SpellID: 15258},
+ 		Duration:  time.Second * 15,
+ 		MaxStacks: 5,
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, 3% Shadow damage a stack (was 2%). Not in
++		// client 1.60.1.71309. Delete once a client build carries it.
+ 		OnStacksChange: func(aura *core.Aura, sim *core.Simulation, oldStacks int32, newStacks int32) {
+-			aura.Unit.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexShadow] /= 1 + 0.02*float64(oldStacks)
+-			aura.Unit.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexShadow] *= 1 + 0.02*float64(newStacks)
++			aura.Unit.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexShadow] /= 1 + 0.03*float64(oldStacks)
++			aura.Unit.PseudoStats.SchoolDamageDealtMultiplier[stats.SchoolIndexShadow] *= 1 + 0.03*float64(newStacks)
+ 		},
+ 	})
+ }
 diff --git a/sim/rogue/ambush.go b/sim/rogue/ambush.go
 index 852fdda..446c294 100644
 --- a/sim/rogue/ambush.go
@@ -1791,7 +2390,7 @@ index 1d2f152..197794d 100644
  	damageMultiplier := 1.5 *
  		[]float64{1, 1.05, 1.1}[rogue.Talents.Opportunity] *
 diff --git a/sim/rogue/eviscerate.go b/sim/rogue/eviscerate.go
-index c3a85cd..7ccadce 100644
+index c3a85cd..fc11eec 100644
 --- a/sim/rogue/eviscerate.go
 +++ b/sim/rogue/eviscerate.go
 @@ -7,33 +7,14 @@ import (
@@ -1836,6 +2435,20 @@ index c3a85cd..7ccadce 100644
  
  	rogue.Eviscerate = rogue.RegisterSpell(core.SpellConfig{
  		SpellCode:    SpellCode_RogueEviscerate,
+@@ -64,9 +45,11 @@ func (rogue *Rogue) registerEviscerate() {
+ 
+ 		// Ranks 2 and 3 were extrapolated from rank 1's 7% until the beta showed 13% and
+ 		// 20%, so the talent is slightly weaker than a straight multiple.
+-		DamageMultiplier: 1 +
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07 (tuning_local.go). ASSUMED: the 11%
++		// multiplies the talents' sum.
++		DamageMultiplier: (1 +
+ 			[]float64{0, 0.07, 0.13, 0.20}[rogue.Talents.ImprovedEviscerate] +
+-			[]float64{0, 0.02, 0.04, 0.06}[rogue.Talents.Aggression],
++			rogue.aggressionBonus()) * rogue.foreverTune(foreverTuneEviscerate),
+ 		ThreatMultiplier: 1,
+ 		BonusCoefficient: 1,
+ 
 diff --git a/sim/rogue/expose_armor.go b/sim/rogue/expose_armor.go
 index e90b289..190cdf3 100644
 --- a/sim/rogue/expose_armor.go
@@ -1893,7 +2506,7 @@ index 9e73804..0d70441 100644
  		ActionID:    core.ActionID{SpellID: 1966},
  		SpellSchool: core.SpellSchoolPhysical,
 diff --git a/sim/rogue/garrote.go b/sim/rogue/garrote.go
-index 3f2335a..f6fef98 100644
+index 3f2335a..9f978f3 100644
 --- a/sim/rogue/garrote.go
 +++ b/sim/rogue/garrote.go
 @@ -7,19 +7,14 @@ import (
@@ -1924,7 +2537,18 @@ index 3f2335a..f6fef98 100644
  
  	rogue.Garrote = rogue.GetOrRegisterSpell(core.SpellConfig{
  		SpellCode:   SpellCode_RogueGarrote,
-@@ -55,8 +50,8 @@ func (rogue *Rogue) registerGarrote() {
+@@ -47,23 +42,29 @@ func (rogue *Rogue) registerGarrote() {
+ 			return rogue.Talents.DirtyDeeds > 0 || !rogue.PseudoStats.InFrontOfTarget
+ 		},
+ 
+-		DamageMultiplier: 1 +
+-			0.05*float64(rogue.Talents.Opportunity),
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07 (tuning_local.go).
++		DamageMultiplier: (1 +
++			0.05*float64(rogue.Talents.Opportunity)) * rogue.foreverTune(foreverTuneGarrote),
+ 		ThreatMultiplier: 1,
+ 
+ 		Dot: core.DotConfig{
  			Aura: core.Aura{
  				Label: "Garrote",
  			},
@@ -1935,6 +2559,35 @@ index 3f2335a..f6fef98 100644
  			OnSnapshot: func(sim *core.Simulation, target *core.Unit, dot *core.Dot, isRollover bool) {
  				damage := baseDamage + dot.Spell.MeleeAttackPower(target)*0.03
  				dot.Snapshot(target, damage, isRollover)
+ 			},
+ 			OnTick: func(sim *core.Simulation, target *core.Unit, dot *core.Dot) {
+ 				if sim.IsForever() {
+-					dot.Spell.CalcAndDealPeriodicDamage(sim, target, baseDamage+dot.Spell.MeleeAttackPower(target)*0.03, dot.OutcomeTick)
++					// LOCAL CHANGE (2026-12-06): Hemorrhage on the target raises Garrote as it does Rupture.
++					damage := baseDamage + dot.Spell.MeleeAttackPower(target)*0.03
++					if rogue.isHemorrhaging(target) {
++						damage *= rogue.hemorrhageBleedMultiplier()
++					}
++					dot.Spell.CalcAndDealPeriodicDamage(sim, target, damage, dot.OutcomeTick)
+ 				} else {
+ 					dot.CalcAndDealPeriodicSnapshotDamage(sim, target, dot.OutcomeTick)
+ 				}
+diff --git a/sim/rogue/hemorrhage.go b/sim/rogue/hemorrhage.go
+index ede35ab..d42bf81 100644
+--- a/sim/rogue/hemorrhage.go
++++ b/sim/rogue/hemorrhage.go
+@@ -49,7 +49,10 @@ func (rogue *Rogue) registerHemorrhageSpell() {
+ 
+ 		CritDamageBonus: rogue.lethality(),
+ 
+-		DamageMultiplier: core.TernaryFloat64(rogue.HasDagger(core.MainHand), 1.45, 1),
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07 (tuning_local.go).
++		DamageMultiplier: core.TernaryFloat64(rogue.Env.IsForever(),
++			core.TernaryFloat64(rogue.HasDagger(core.MainHand), foreverTuneHemorrhageDagger, foreverTuneHemorrhage),
++			core.TernaryFloat64(rogue.HasDagger(core.MainHand), 1.45, 1)),
+ 		ThreatMultiplier: 1,
+ 		BonusCoefficient: 1,
+ 
 diff --git a/sim/rogue/items_sets_pve.go b/sim/rogue/items_sets_pve.go
 index d811d0f..47540b4 100644
 --- a/sim/rogue/items_sets_pve.go
@@ -1962,10 +2615,10 @@ index d811d0f..47540b4 100644
  			})
  		},
 diff --git a/sim/rogue/mutilate.go b/sim/rogue/mutilate.go
-index a721fa9..1511658 100644
+index a721fa9..9e381c6 100644
 --- a/sim/rogue/mutilate.go
 +++ b/sim/rogue/mutilate.go
-@@ -13,19 +13,28 @@ func (rogue *Rogue) registerMutilateSpell() {
+@@ -13,19 +13,33 @@ func (rogue *Rogue) registerMutilateSpell() {
  
  	// The beta client ranks Mutilate: 23, 33, 48 and 67 flat added to each hand's weapon damage
  	// before the 75%. Rank 1 is level 30, so level 25 borrows it.
@@ -1985,6 +2638,11 @@ index a721fa9..1511658 100644
  		60: 67,
 -	}[rogue.Level]
 +	}[bracket]
++	if rogue.Env.IsForever() {
++		// LOCAL CHANGE (2026-12-06): client 1.60.1.71309 has three ranks, at 40/50/60, adding 44/63/88
++		// to each hand (child spells 399960, 1241585, 1241586). Below 40 the first rank is borrowed.
++		flatDamage = map[int32]float64{25: 44, 40: 44, 50: 63, 60: 88}[bracket]
++	}
  
  	spellID := map[int32]int32{
  		25: 1310707,
@@ -1996,7 +2654,23 @@ index a721fa9..1511658 100644
  
  	actionID := core.ActionID{SpellID: spellID}
  	strikeFlags := SpellFlagBuilder | SpellFlagColdBlooded | core.SpellFlagMeleeMetrics | core.SpellFlagNoOnCastComplete
-@@ -126,5 +135,8 @@ func (rogue *Rogue) mutilateDamage(target *core.Unit, flatDamage float64, weapon
+@@ -117,6 +131,15 @@ func (rogue *Rogue) registerMutilateSpell() {
+ // Each half strikes for 75% of weapon damage plus a flat bonus, and hits harder while one of
+ // the rogue's lingering poisons is on the target.
+ func (rogue *Rogue) mutilateDamage(target *core.Unit, flatDamage float64, weaponDamage float64) float64 {
++	if rogue.Env.IsForever() {
++		// LOCAL CHANGE (2026-12-06): the client's 90% and 20% (the simulator had 75%), then the tuning
++		// of 2026-12-04/07 to 100% and 50% (tuning_local.go).
++		baseDamage := foreverTuneMutilate * (flatDamage + weaponDamage)
++		if rogue.isPoisoned(target) {
++			baseDamage *= foreverTuneMutilatePoison
++		}
++		return baseDamage
++	}
+ 	baseDamage := 0.75 * (flatDamage + weaponDamage)
+ 	if rogue.isPoisoned(target) {
+ 		baseDamage *= 1.2
+@@ -126,5 +149,8 @@ func (rogue *Rogue) mutilateDamage(target *core.Unit, flatDamage float64, weapon
  
  // Instant Poison leaves nothing behind, so only the two lingering poisons count.
  func (rogue *Rogue) isPoisoned(target *core.Unit) bool {
@@ -2006,7 +2680,7 @@ index a721fa9..1511658 100644
  	return rogue.deadlyPoisonTick.Dot(target).IsActive() || rogue.woundPoisonDebuffAuras.Get(target).IsActive()
  }
 diff --git a/sim/rogue/poisons.go b/sim/rogue/poisons.go
-index 618677f..d9fb34f 100644
+index 618677f..c920f70 100644
 --- a/sim/rogue/poisons.go
 +++ b/sim/rogue/poisons.go
 @@ -71,7 +71,7 @@ func (rogue *Rogue) multiplyPoisonDamage(multiplier float64) {
@@ -2066,7 +2740,7 @@ index 618677f..d9fb34f 100644
  		50: 14,
  		60: core.TernaryFloat64(core.IncludeAQ, 23, 18),
 -	}[rogue.Level]
-+	}[rogue.poisonBracket()]
++	}[rogue.poisonBracket()] * rogue.foreverTune(foreverTuneDeadlyPoison) // LOCAL CHANGE (2026-12-06): tuning_local.go
  	spellID := map[int32]int32{
  		25: 2823,
  		40: 2824,
@@ -2092,7 +2766,7 @@ index 618677f..d9fb34f 100644
  		50: 45,
  		60: 76,
 -	}[rogue.Level]
-+	}[rogue.poisonBracket()]
++	}[rogue.poisonBracket()] * rogue.foreverTune(foreverTuneInstantPoison) // LOCAL CHANGE (2026-12-06): tuning_local.go
  
  	damageVariance := map[int32]float64{
  		25: 4,
@@ -2100,7 +2774,7 @@ index 618677f..d9fb34f 100644
  		50: 12,
  		60: 24,
 -	}[rogue.Level]
-+	}[rogue.poisonBracket()]
++	}[rogue.poisonBracket()] * rogue.foreverTune(foreverTuneInstantPoison)
  
  	spellID := map[int32]int32{
  		25: 8679,
@@ -2149,7 +2823,7 @@ index bbf5b34..71bb245 100644
  
  	guardians.ConstructGuardians(&rogue.Character)
 diff --git a/sim/rogue/rupture.go b/sim/rogue/rupture.go
-index c0475fa..95c362d 100644
+index c0475fa..63a3f06 100644
 --- a/sim/rogue/rupture.go
 +++ b/sim/rogue/rupture.go
 @@ -7,12 +7,12 @@ import (
@@ -2171,7 +2845,35 @@ index c0475fa..95c362d 100644
  
  	rogue.Rupture = rogue.RegisterSpell(core.SpellConfig{
  		SpellCode:    SpellCode_RogueRupture,
-@@ -94,19 +94,11 @@ func (rogue *Rogue) registerRupture() {
+@@ -40,7 +40,8 @@ func (rogue *Rogue) registerRupture() {
+ 			return rogue.ComboPoints() > 0
+ 		},
+ 
+-		DamageMultiplier: []float64{1, 1.1, 1.2, 1.3}[rogue.Talents.SerratedBlades],
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07 (tuning_local.go).
++		DamageMultiplier: []float64{1, 1.1, 1.2, 1.3}[rogue.Talents.SerratedBlades] * rogue.foreverTune(foreverTuneRupture),
+ 		ThreatMultiplier: 1,
+ 
+ 		Dot: core.DotConfig{
+@@ -56,7 +57,7 @@ func (rogue *Rogue) registerRupture() {
+ 				}
+ 				damage := rogue.RuptureDamage(target, rogue.ComboPoints())
+ 				if rogue.isHemorrhaging(target) {
+-					damage *= HemorrhageRuptureMultiplier
++					damage *= rogue.hemorrhageBleedMultiplier()
+ 				}
+ 				dot.Snapshot(target, damage, isRollover)
+ 			},
+@@ -64,7 +65,7 @@ func (rogue *Rogue) registerRupture() {
+ 				if sim.IsForever() {
+ 					damage := rogue.RuptureDamage(target, dot.AppliedComboPoints)
+ 					if rogue.isHemorrhaging(target) {
+-						damage *= HemorrhageRuptureMultiplier
++						damage *= rogue.hemorrhageBleedMultiplier()
+ 					}
+ 					dot.Spell.CalcAndDealPeriodicDamage(sim, target, damage, dot.OutcomeTick)
+ 				} else {
+@@ -94,19 +95,11 @@ func (rogue *Rogue) registerRupture() {
  func (rogue *Rogue) RuptureDamage(target *core.Unit, comboPoints int32) float64 {
  	// Beta client 1.60.1.69893 cut every rank's tick and its per combo point step (rank 6 60 + 8
  	// -> 35 + 4.73). The attack power share below is not in the client and stays Classic's.
@@ -2197,7 +2899,7 @@ index c0475fa..95c362d 100644
  	return baseTickDamage + comboTickDamage*float64(comboPoints) +
  		[]float64{0, 0.04 / 4, 0.10 / 5, 0.18 / 6, 0.21 / 7, 0.24 / 8}[comboPoints]*rogue.Rupture.MeleeAttackPower(target)
 diff --git a/sim/rogue/sinister_strike.go b/sim/rogue/sinister_strike.go
-index 62cfc6f..d8795e8 100644
+index 62cfc6f..adcb6d9 100644
 --- a/sim/rogue/sinister_strike.go
 +++ b/sim/rogue/sinister_strike.go
 @@ -7,20 +7,12 @@ import (
@@ -2227,6 +2929,15 @@ index 62cfc6f..d8795e8 100644
  
  	rogue.SinisterStrike = rogue.RegisterSpell(core.SpellConfig{
  		SpellCode:   SpellCode_RogueSinisterStrike,
+@@ -43,7 +35,7 @@ func (rogue *Rogue) registerSinisterStrikeSpell() {
+ 
+ 		CritDamageBonus: rogue.lethality(),
+ 
+-		DamageMultiplier: []float64{1, 1.02, 1.04, 1.06}[rogue.Talents.Aggression],
++		DamageMultiplier: 1 + rogue.aggressionBonus(), // LOCAL CHANGE (2026-12-06): tuning_local.go
+ 		ThreatMultiplier: 1,
+ 		BonusCoefficient: 1,
+ 
 diff --git a/sim/rogue/slice_and_dice.go b/sim/rogue/slice_and_dice.go
 index 7d46a49..4a0f55f 100644
 --- a/sim/rogue/slice_and_dice.go
@@ -2396,6 +3107,58 @@ index acaec7e..75dab66 100644
  	shaman.AddStatDependency(stats.BonusArmor, stats.Armor, 1)
  	shaman.PseudoStats.BlockValuePerStrength = .05 // 20 str = 1 block
  
+diff --git a/sim/shaman/talents.go b/sim/shaman/talents.go
+index bf5f651..470f01c 100644
+--- a/sim/shaman/talents.go
++++ b/sim/shaman/talents.go
+@@ -485,10 +485,27 @@ func (shaman *Shaman) applyMaelstromWeapon() {
+ 	if shaman.Env.IsForever() {
+ 		ppm = 10
+ 	}
+-	ppmm := shaman.AutoAttacks.NewPPMManager(ppm, core.ProcMaskMelee)
+ 
+ 	castTimeReductionPerStack := .04 * float64(shaman.Talents.MaelstromWeapon)
+ 	costReductionPerStack := 4 * shaman.Talents.MaelstromWeapon
++	// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, Maelstrom Weapon reduces cast time and mana
++	// cost by 20% per application at every rank (was 4/8/12/16/20%) and activates 6/7/8/9/10 times
++	// per minute by rank (was 20 per minute at any rank; the 10 above was fitted to that). The
++	// measured rate this replaces predates the hotfix.
++	if shaman.Env.IsForever() {
++		ppm = 5 + float64(shaman.Talents.MaelstromWeapon)
++		castTimeReductionPerStack, costReductionPerStack = .20, 20
++	}
++	// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, Maelstrom Weapon also gives 1/3/5/7/9% spell
++	// hit and 3/6/9/12/15% Lightning Bolt damage per stack. Not in client 1.60.1.71309. ASSUMED: the
++	// spell hit is passive and the damage adds per stack (15% to 75% at five stacks with 5/5).
++	// NOT applied: Call of Thunder's 50% mana cut (the simulator has no such talent).
++	boltDamagePerStack := 0.0
++	if shaman.Env.IsForever() {
++		shaman.AddStat(stats.SpellHit, core.SpellHitRatingPerHitChance*float64(2*shaman.Talents.MaelstromWeapon-1))
++		boltDamagePerStack = .03 * float64(shaman.Talents.MaelstromWeapon)
++	}
++	ppmm := shaman.AutoAttacks.NewPPMManager(ppm, core.ProcMaskMelee)
+ 
+ 	// Five stacks (408498) lasting 30 sec (the buff, 408505) at every rank, from the beta client.
+ 	shaman.MaelstromWeaponAura = shaman.RegisterAura(core.Aura{
+@@ -505,6 +522,7 @@ func (shaman *Shaman) applyMaelstromWeapon() {
+ 
+ 				spell.CastTimeMultiplier -= castTimeReductionPerStack * float64(stacks)
+ 				spell.Cost.Multiplier -= costReductionPerStack * stacks
++				spell.DamageMultiplier *= (1 + boltDamagePerStack*float64(newStacks)) / (1 + boltDamagePerStack*float64(oldStacks))
+ 			}
+ 		},
+ 		OnCastComplete: func(aura *core.Aura, sim *core.Simulation, spell *core.Spell) {
+@@ -641,7 +659,9 @@ func (shaman *Shaman) registerElementalMasteryCD() {
+ 	spell := shaman.RegisterSpell(core.SpellConfig{
+ 		ActionID: actionID,
+ 		Flags:    core.SpellFlagNoOnCastComplete,
+-		Cast:     core.CastConfig{CD: core.Cooldown{Timer: shaman.NewTimer(), Duration: 3 * time.Minute}},
++		// LOCAL CHANGE (2026-12-06): tuning of 2026-12-04/07, Lightning Mastery (16166) has a 2 minute
++		// cooldown in Forever (was 3).
++		Cast: core.CastConfig{CD: core.Cooldown{Timer: shaman.NewTimer(), Duration: core.TernaryDuration(shaman.Env.IsForever(), 2*time.Minute, 3*time.Minute)}},
+ 		ApplyEffects: func(sim *core.Simulation, _ *core.Unit, _ *core.Spell) {
+ 			aura.Activate(sim)
+ 		},
 diff --git a/sim/warlock/armors.go b/sim/warlock/armors.go
 index 3294d91..f1da32c 100644
 --- a/sim/warlock/armors.go
@@ -2789,7 +3552,7 @@ index 82ca4f0..f7ddce2 100644
  	return warlock.makePet(cfg, warlock.Options.Summon == proto.WarlockOptions_Felhunter)
  }
 diff --git a/sim/warlock/imp.go b/sim/warlock/imp.go
-index 0994bad..7ac9bd0 100644
+index 0994bad..44334fb 100644
 --- a/sim/warlock/imp.go
 +++ b/sim/warlock/imp.go
 @@ -14,56 +14,62 @@ func (warlock *Warlock) makeImp() *WarlockPet {
@@ -2926,6 +3689,36 @@ index 0994bad..7ac9bd0 100644
  	}
  
  	if wp.owner.Options.MaxFireboltRank != proto.WarlockOptions_NoMaximum {
+@@ -121,6 +134,9 @@ func (wp *WarlockPet) registerImpFireboltSpell() {
+ 
+ 	spellCoeff := [8]float64{0, .164, .314, .529, .571, .571, .571, .571}[rank]
+ 	baseDamage := impFireboltBaseDamage(rank)
++	if wp.Env.IsForever() && rank <= 4 {
++		baseDamage = impFireboltHotfixedBaseDamage(rank, warlockLevel)
++	}
+ 	spellId := [8]int32{0, 3110, 7799, 7800, 7801, 7802, 11762, 11763}[rank]
+ 	manaCost := [8]float64{0, 10, 20, 35, 50, 70, 95, 115}[rank]
+ 	level := [8]int{0, 1, 8, 18, 28, 38, 48, 58}[rank]
+@@ -182,3 +198,19 @@ func impFireboltBaseDamage(rank int) [2]float64 {
+ 		.11428570747, .11764705926, .11267604679, .11363636702}[rank]
+ 	return [2]float64{mean * (1 - variance/2), mean * (1 + variance/2)}
+ }
++
++// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, client 1.60.1.71309. Imp Firebolt base damage was
++// raised for the first four ranks (the note gives no numbers). The client now stores, for 3110, 7799,
++// 7800 and 7801, means of 6/11/15/18 growing 0.3/0.4/0.4/0.4 per level up to SpellLevels.MaxLevel
++// (5, 13, 23, 33) and spreads of 0.333/0.182/0.235/0.222. The imp's level is its owner's.
++// ASSUMED: the growth counts from the rank's learn level, as Incinerate's does. Ranks 5-7 keep the
++// table above; the hotfix did not name them and their base points did not change.
++func impFireboltHotfixedBaseDamage(rank int, level int32) [2]float64 {
++	mean := [5]float64{0, 6, 11, 15, 18}[rank]
++	perLevel := [5]float64{0, 0.30000001192, 0.40000000596, 0.40000000596, 0.40000000596}[rank]
++	baseLevel := [5]int32{0, 1, 8, 18, 28}[rank]
++	maxLevel := [5]int32{0, 5, 13, 23, 33}[rank]
++	variance := [5]float64{0, .33333340287, .18181821704, .23529414833, .22222217917}[rank]
++	mean += perLevel * float64(max(0, min(level, maxLevel)-baseLevel))
++	return [2]float64{mean * (1 - variance/2), mean * (1 + variance/2)}
++}
 diff --git a/sim/warlock/incinerate.go b/sim/warlock/incinerate.go
 index 2f3ee68..94d8c6a 100644
 --- a/sim/warlock/incinerate.go
@@ -3273,6 +4066,70 @@ index cb7b13e..02498ff 100644
  	}
  
  	spellCoeff := [7]float64{0, .429, .429, .429, .429, .429, .429}[rank]
+diff --git a/sim/warlock/talents.go b/sim/warlock/talents.go
+index d290488..d1e3363 100644
+--- a/sim/warlock/talents.go
++++ b/sim/warlock/talents.go
+@@ -41,6 +41,7 @@ func (warlock *Warlock) ApplyTalents() {
+ 	warlock.applyAgonizingFlames()
+ 	warlock.applyFireAndBrimstone()
+ 	warlock.applyShadowAndFlame()
++	warlock.applyIntensity()
+ }
+ 
+ func (warlock *Warlock) applyWeaponImbue() {
+@@ -115,6 +116,23 @@ func (warlock *Warlock) improvedDrainsMultiplier(sim *core.Simulation, target *c
+ 		return multiplier
+ 	}
+ 
++	// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, client 1.60.1.71309. Soul Siphon now counts only
++	// Corruption, Siphon Life and Bane of Agony on the target (4/8/12% each, at most 36%), not any
++	// Affliction effect; the per-effect value and cap are unchanged. ASSUMED: each of the three counts
++	// once, whichever rank is on the target, and Bane of Doom does not count.
++	if warlock.Env.IsForever() {
++		counted := 0
++		seen := [3]bool{}
++		for _, spell := range warlock.DoTSpells {
++			slot := slices.Index([]int32{SpellCode_WarlockCorruption, SpellCode_WarlockSiphonLife, SpellCode_WarlockBaneOfAgony}, spell.SpellCode)
++			if slot >= 0 && !seen[slot] && spell.Dot(target).IsActive() {
++				seen[slot] = true
++				counted++
++			}
++		}
++		return multiplier * (1 + 0.04*float64(warlock.Talents.SoulSiphon)*float64(counted))
++	}
++
+ 	effects := 0
+ 	for _, spell := range warlock.DoTSpells {
+ 		if spell.Flags.Matches(WarlockFlagAffliction) && spell.Dot(target).IsActive() {
+@@ -975,3 +993,27 @@ func (warlock *Warlock) applyShadowAndFlame() {
+ 		},
+ 	}))
+ }
++
++// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-23, client 1.60.1.71309. Intensity (18135, trait entry
++// 135413, 3 ranks) is a SPELLMOD 9 (pushback) modifier of 70 on family masks 0x3E5 / 0x40: Shadow Bolt,
++// Immolate, Rain of Fire, Hellfire, Shadowburn, Searing Pain, Conflagrate, Soul Fire and (mask 2 0x40,
++// fixed by the hotfix) Incinerate. The talent was never read. spell.PushbackReduction is the chance a
++// damaging hit while casting does not push the cast or channel back.
++// ASSUMED: 70 is the three-rank total, so each point gives 70/3 (in-game rank 1 tooltip reads 23), and
++// resisting pushback is what "resist interruption caused by damage" means in this core, which has no
++// damage interrupts.
++func (warlock *Warlock) applyIntensity() {
++	if !warlock.Env.IsForever() || warlock.Talents.Intensity == 0 {
++		return
++	}
++
++	reduction := 0.70 * float64(min(warlock.Talents.Intensity, 3)) / 3
++	affectedSpellCodes := []int32{SpellCode_WarlockShadowBolt, SpellCode_WarlockImmolate, SpellCode_WarlockShadowburn, SpellCode_WarlockSearingPain, SpellCode_WarlockConflagrate, SpellCode_WarlockSoulFire, SpellCode_WarlockIncinerate}
++	warlock.OnSpellRegistered(func(spell *core.Spell) {
++		// Rain of Fire and Hellfire carry no spell code; they are the Destruction channels.
++		channel := spell.Flags.Matches(WarlockFlagDestruction) && spell.Flags.Matches(core.SpellFlagChanneled)
++		if channel || slices.Contains(affectedSpellCodes, spell.SpellCode) {
++			spell.PushbackReduction += reduction
++		}
++	})
++}
 diff --git a/sim/warlock/voidwalker.go b/sim/warlock/voidwalker.go
 index 6959871..acad55d 100644
 --- a/sim/warlock/voidwalker.go
@@ -3470,6 +4327,116 @@ index f4bbaa9..28905df 100644
  	warlock.AddStatDependency(stats.BonusArmor, stats.Armor, 1)
  
  	switch warlock.Options.Armor {
+diff --git a/sim/warlock/wrack.go b/sim/warlock/wrack.go
+index a3e38b7..28cbc5a 100644
+--- a/sim/warlock/wrack.go
++++ b/sim/warlock/wrack.go
+@@ -19,6 +19,26 @@ func (warlock *Warlock) registerWrackSpell() {
+ 	spellCoeff := 0.143
+ 	manaCost := 200.0
+ 
++	// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, client 1.60.1.71309. Wrack's damage was cut by
++	// 30%: 1316697 now stores 25.2 per tick (36 x 0.7) growing 1.75 per level from 40 to SpellLevels
++	// MaxLevel 60, a 0.2002 coefficient (0.286 x 0.7) and a 6 sec duration (DurationIndex 32) ticking
++	// every 1000 ms. ASSUMED: the per-level growth applies as it does for Incinerate, so a level 60
++	// warlock's tick is 60.2 before spell power.
++	var wrackTicking []*core.Spell
++	if warlock.Env.IsForever() {
++		if spellRank := rankFor("wrack", warlock.Level); spellRank != nil {
++			effect := spellRank.Effects[0]
++			growthLevels := min(warlock.Level, spellRank.MaxLevel) - spellRank.Level
++			baseDamage = effect.BasePoints + effect.PerLevel*float64(max(0, growthLevels))
++			spellCoeff = effect.Coefficient
++			tickLength = time.Duration(effect.PeriodMs) * time.Millisecond
++			numTicks = spellRank.DurationMs / effect.PeriodMs
++			manaCost = spellRank.Cost
++		}
++	}
++	// Extra periodic time Corruption, Siphon Life and Bane of Agony have gained from the channel.
++	hastedTime := map[*core.Dot]time.Duration{}
++
+ 	warlock.Wrack = warlock.RegisterSpell(core.SpellConfig{
+ 		SpellCode:   SpellCode_WarlockWrack,
+ 		ActionID:    core.ActionID{SpellID: 11704},
+@@ -44,6 +64,9 @@ func (warlock *Warlock) registerWrackSpell() {
+ 		Dot: core.DotConfig{
+ 			Aura: core.Aura{
+ 				Label: "Wrack-" + warlock.Label,
++				OnGain: func(aura *core.Aura, sim *core.Simulation) {
++					clear(hastedTime)
++				},
+ 			},
+ 			NumberOfTicks:       numTicks,
+ 			TickLength:          tickLength,
+@@ -57,6 +80,9 @@ func (warlock *Warlock) registerWrackSpell() {
+ 				result := dot.CalcSnapshotDamage(sim, target, dot.OutcomeTick)
+ 				result.Damage *= warlock.improvedDrainsMultiplier(sim, target)
+ 				dot.Spell.DealPeriodicDamage(sim, result)
++				if warlock.Env.IsForever() {
++					warlock.wrackHastePeriodics(sim, target, wrackTicking, hastedTime, dot.TickPeriod())
++				}
+ 			},
+ 		},
+ 
+@@ -70,6 +96,21 @@ func (warlock *Warlock) registerWrackSpell() {
+ 		},
+ 	})
+ 
++	if warlock.Env.IsForever() {
++		// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, client 1.60.1.71309. Wrack no longer raises the
++		// warlock's periodic damage on the target (1316697 effect 1 is now a dummy of 100, not the old
++		// aura 271 modifier). While it channels, Corruption, Siphon Life and Bane of Agony tick 100% faster.
++		warlock.OnSpellRegistered(func(spell *core.Spell) {
++			switch spell.SpellCode {
++			case SpellCode_WarlockCorruption, SpellCode_WarlockSiphonLife, SpellCode_WarlockBaneOfAgony:
++				if len(spell.Dots()) > 0 {
++					wrackTicking = append(wrackTicking, spell)
++				}
++			}
++		})
++		return
++	}
++
+ 	// 1316697 effect 1349557 (aura 271, family mask 0x402) modifies
+ 	// owned Corruption and Agony, not every Shadow DoT or drain.
+ 	for _, target := range warlock.Env.Encounter.TargetUnits {
+@@ -88,3 +129,36 @@ func (warlock *Warlock) registerWrackSpell() {
+ 		})
+ 	}
+ }
++
++// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, client 1.60.1.71309. Each Wrack tick gives the
++// target's Corruption, Siphon Life and Bane of Agony as much extra periodic time again as the tick
++// interval that just passed, so they run at double speed for the channel. Each full tick period of
++// extra time deals one of the effect's remaining ticks now (same damage per tick, Bane of Agony's ramp
++// counted) and brings its end forward by one period, so the tick count and total are unchanged and the
++// damage arrives sooner. ASSUMED: the core cannot shorten a running tick timer from this package, so the
++// extra ticks land on Wrack's ticks rather than halving the effect's own interval; the last remaining
++// tick is left to the effect's own timer; extra time short of a full period is lost when the channel
++// ends; an effect applied during the channel starts gaining from the next Wrack tick.
++func (warlock *Warlock) wrackHastePeriodics(sim *core.Simulation, target *core.Unit, spells []*core.Spell, hastedTime map[*core.Dot]time.Duration, elapsed time.Duration) {
++	for _, spell := range spells {
++		dot := spell.Dot(target)
++		if dot == nil || !dot.IsActive() {
++			if dot != nil {
++				delete(hastedTime, dot)
++			}
++			continue
++		}
++
++		period := dot.TickPeriod()
++		if period <= 0 {
++			continue
++		}
++		hastedTime[dot] += elapsed
++		for hastedTime[dot] >= period && dot.IsActive() && dot.MaxTicksRemaining() >= 2 {
++			hastedTime[dot] -= period
++			dot.TickCount++
++			dot.OnTick(sim, target, dot)
++			dot.UpdateExpires(sim, dot.ExpiresAt()-period)
++		}
++	}
++}
 diff --git a/sim/warrior/heroic_strike_cleave.go b/sim/warrior/heroic_strike_cleave.go
 index d69ee12..310c46c 100644
 --- a/sim/warrior/heroic_strike_cleave.go
@@ -3948,6 +4915,59 @@ index 0000000..8968ff3
 +	}
 +	return form
 +}
+diff --git a/sim/hunter/hotfixes_local.go b/sim/hunter/hotfixes_local.go
+new file mode 100644
+index 0000000..81b8205
+--- /dev/null
++++ b/sim/hunter/hotfixes_local.go
+@@ -0,0 +1,47 @@
++package hunter
++
++import (
++	"time"
++
++	"github.com/wowsims/classic/sim/core"
++)
++
++// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, Arcane Shot and Summon Hawk cost 11% of base
++// mana at every rank in Forever (client 1.60.1.71309 SpellPower PowerCostPct 11 on every rank).
++func foreverPctManaCost(hunter *Hunter, flat float64) core.ManaCostOptions {
++	if hunter.Env.IsForever() {
++		return core.ManaCostOptions{BaseCost: 0.11}
++	}
++	return core.ManaCostOptions{FlatCost: flat}
++}
++
++// foreverHawkCritFix is the hawk crit the 2026-11-25 hotfix restored (Forever only).
++func (hunter *Hunter) foreverHawkCritFix() float64 {
++	if !hunter.Env.IsForever() {
++		return 0
++	}
++	return foreverHotfixHawkCrit * core.CritRatingPerCritChance
++}
++
++// foreverVolleyTimer is Volley's cooldown timer in Forever (none elsewhere).
++func (hunter *Hunter) foreverVolleyTimer() *core.Timer {
++	if !hunter.Env.IsForever() {
++		return nil
++	}
++	return hunter.NewTimer()
++}
++
++// LOCAL CHANGE (2026-12-06): WoW: Forever server hotfixes for Hunter (2026-11-10 to 2026-12-04), which are not in
++// the client spell tables of build 1.60.1.71309. Values as the hotfix notes state them; "approximately"
++// percentages are taken as written, and lower ranks are scaled by the same ratio as the top rank
++// ("lower ranks reduced proportionately"). Delete a line here once a client build carries it.
++const (
++	foreverHotfixArcaneShot   = 0.70             // Arcane Shot: damage on all ranks reduced by approximately 30%.
++	foreverHotfixHuntersMark  = 90.0 / 143.0     // Hunter's Mark: 90 ranged attack power at max rank (was 143).
++	foreverHotfixLoneWolf     = 1.15             // Lone Wolf: 15% more damage with no pet (was 20%).
++	foreverHotfixVolleyCD     = 30 * time.Second // Volley: now has a 30 second cooldown.
++	foreverHotfixHawkDamage   = 0.75             // Summon Hawk: damage reduced by approximately 25%.
++	foreverHotfixHawkBuff     = 1.80             // 2026-11-10: hawk melee damage increased by about 80%.
++	foreverHotfixHawkCrit     = 5.0              // 2026-11-25: hawks had about 5% less crit than intended.
++	foreverStriderKickSharedCD = 6 * time.Second // Strider Kick shares Aimed Shot and Multi-Shot's 6 s cooldown.
++)
 diff --git a/sim/hunter/level_ranks.go b/sim/hunter/level_ranks.go
 new file mode 100644
 index 0000000..b67da33
@@ -4166,6 +5186,58 @@ index 0000000..bf5a9b6
 +		return 25
 +	}
 +	return 0
++}
+diff --git a/sim/rogue/tuning_local.go b/sim/rogue/tuning_local.go
+new file mode 100644
+index 0000000..0ff716f
+--- /dev/null
++++ b/sim/rogue/tuning_local.go
+@@ -0,0 +1,46 @@
++package rogue
++
++// LOCAL CHANGE (2026-12-06): WoW: Forever class tuning of 2026-12-04 and 2026-12-07 for Rogue, which
++// is not in the client spell tables of build 1.60.1.71309. Values as Blizzard's tuning post states
++// them. Delete a line here once a client build carries it.
++// NOT modelled: Boot Knife's 10 Energy off the next finisher and Death Mark's higher cap (the
++// simulator has neither talent).
++const (
++	foreverTuneEviscerate       = 1.11 // Eviscerate damage increased by 11%.
++	foreverTuneDeadlyPoison     = 1.35 // Deadly Poison damage increased by 35%.
++	foreverTuneInstantPoison    = 1.20 // Instant Poison damage increased by 20%.
++	foreverTuneGarrote          = 1.18 // Garrote damage increased by 18%.
++	foreverTuneRupture          = 1.18 // Rupture damage increased by 18%.
++	foreverTuneMutilate         = 1.00 // Mutilate: 100% weapon damage (was 90%).
++	foreverTuneMutilatePoison   = 1.50 // Mutilate: 50% more damage to Poisoned targets (was 20%).
++	foreverTuneHemorrhage       = 1.45 // Hemorrhage: 145% weapon damage (was 100%).
++	foreverTuneHemorrhageDagger = 2.10 // Hemorrhage with a dagger: 210% (was 145%).
++	foreverTuneHemorrhageBleeds = 1.40 // Hemorrhage: Rupture and Garrote deal 40% more (was 15%).
++)
++
++// foreverTune is a tuning multiplier in Forever and 1 elsewhere.
++func (rogue *Rogue) foreverTune(multiplier float64) float64 {
++	if rogue.Env.IsForever() {
++		return multiplier
++	}
++	return 1
++}
++
++// aggressionBonus is Aggression's bonus to Eviscerate and Sinister Strike: 10/20/30% in Forever
++// after the tuning (the post gives 5/10/15% as the old value; the client row and the simulator
++// had 2% a point). ASSUMED: Backstab keeps the simulator's 2% a point, the post does not name it.
++func (rogue *Rogue) aggressionBonus() float64 {
++	if rogue.Env.IsForever() {
++		return []float64{0, 0.10, 0.20, 0.30}[rogue.Talents.Aggression]
++	}
++	return []float64{0, 0.02, 0.04, 0.06}[rogue.Talents.Aggression]
++}
++
++// hemorrhageBleedMultiplier is what Hemorrhage on the target does to the rogue's own Rupture
++// and, in Forever, Garrote.
++func (rogue *Rogue) hemorrhageBleedMultiplier() float64 {
++	if rogue.Env.IsForever() {
++		return foreverTuneHemorrhageBleeds
++	}
++	return HemorrhageRuptureMultiplier
 +}
 diff --git a/sim/shaman/level_ranks.go b/sim/shaman/level_ranks.go
 new file mode 100644

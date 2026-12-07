@@ -228,7 +228,12 @@ EXTRA = {
                 # deal Holy damage, so like Shield Block it feeds the damage list. At 60, where the
                 # simulator's build has it: kills 8 to 19% faster, threat 12 to 27% higher, solo
                 # and grouped (2026-11-24 simulation, Righteous Fury up).
-                dict(spell="holy_shield", trees=["protection"], at="front", move=True)],
+                dict(spell="holy_shield", trees=["protection"], at="front", move=True),
+                # Hammer of Wrath (44) is the execute the other two trees already list; Holy's
+                # pinned list had none. On the Holy build at 44 and 60: kills 9 to 12% faster on
+                # regular targets, never slower, elite unchanged (2026-12-07 simulation, not
+                # checked in game).
+                dict(spell="hammer_of_wrath", trees=["holy"], at="after:judgement")],
     # Backstab is absent from the selected upstream APLs. Prefer it to Sinister Strike when
     # usable from behind, while keeping the tree's main builder (Mutilate, Hemorrhage) first.
     # Spell usability handles the rear requirement; no position signal is inferred here.

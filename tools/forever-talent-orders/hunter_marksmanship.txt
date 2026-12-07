@@ -1,0 +1,82 @@
+# Hunter, Marksmanship: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level range,
+#     19 Beast Mastery / 32 Marksmanship, Sniper Shot at level 40
+#     https://kami-labs.fr/en/wow-forever/build-chasseur-precision-leveling-wow-forever/
+#   WoW Handbook, no author shown, updated 2026-12-07 (client 1.60.1.71309): by level, the same
+#     order as Kami Labs up to Sniper Shot at 40, then Efficiency, Improved Arcane Shot, Lone Wolf
+#     at 50 (5 / 41 / 5)
+#     https://wowhandbook.com/classes/hunter/talents/
+#   Timesaver, Sam Okonkwo, published 2026-12-04, updated 2026-12-06 (patch 1.60.1), its own
+#     recommendation: full order by level, 15 Beast Mastery / 36 Marksmanship, no Sniper Shot
+#     https://timesaver.gg/guides/wow-forever/hunter/marksmanship
+#   wowcarry.com, John Langan, updated 2026-11-04: order by level, 20 Beast Mastery /
+#     31 Marksmanship, Efficiency from 15, Trueshot Aura 25, all of Barrage, Sniper Shot 40
+#     https://wowcarry.com/blog/wow-forever/classes/hunter-guide
+#   wowforeverguides.com, Harenil, updated 2026-12-05: order by point, 20 / 31, all of Efficiency
+#     from 15, Trueshot Aura 27, Sniper Shot 40
+#     https://wowforeverguides.com/builds/hunter
+#   wowforever.gg, no author shown, 2026-11-13 (revised after the December 4 hotfix): points held
+#     every ten levels, Hawk Eye first, Sniper Shot by 40, 20 / 31
+#     https://wowforever.gg/en/builds/hunter-marksmanship-leveling/
+#   topbuilds.gg, no author shown, updated 2026-11-25: order by level, Hawk Eye first, Trueshot
+#     Aura 25, Sniper Shot 40, 14 / 37
+#     https://topbuilds.gg/wow-forever/hunter/marksmanship/
+#   foreverspec.com, Geery, updated 2026-11-13: order by level, Efficiency 22 to 24, Trueshot Aura
+#     30, Improved Stings 31 to 33, Sniper Shot 44, 0 / 38 / 13
+#     https://foreverspec.com/classes/hunter/marksmanship/
+#   neverff.com, no author shown, updated for the November 23 hotfixes: order by level, Hawk Eye
+#     first, Lone Wolf 25, Sniper Shot 42, 5 / 33 / 13
+#     https://www.neverff.com/wow-forever/specs/hunter/marksmanship
+#   Warcraft Tavern, Sponge, no date shown: no order; keep the pet and skip Lone Wolf while
+#     levelling, unlock levels (Trueshot Aura 25, Rapid Recuperation 30, Sniper Shot 40)
+#     https://www.warcrafttavern.com/forever/guides/hunter-leveling/
+# Not readable when this was written (refuse automated fetches): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   All take Lethal Attacks, Careful Aim, Rapid Killing, Trueshot Aura and Mortal Shots first, and
+#     all but Timesaver reach Sniper Shot (six at 40, two a little later).
+#   The three spare points before Trueshot Aura: Timesaver, wowcarry, wowforeverguides and
+#     foreverspec take Efficiency; wowforever.gg, topbuilds and neverff Hawk Eye; Kami Labs and
+#     WoW Handbook Improved Stings. No side has a majority, so the damage talent leads (Improved
+#     Stings raises Serpent Sting damage; Efficiency is mana, Hawk Eye range) and the other two
+#     count as taken.
+#   Rapid Recuperation at 30 and 31: Kami Labs, WoW Handbook and Timesaver; three more take it
+#     later, three skip it.
+#   Levels 33 and 34: Kami Labs and WoW Handbook take Barrage, Timesaver finishes Efficiency.
+#   Lone Wolf: only neverff takes it while levelling (WoW Handbook at 50); the others keep the
+#     pet, and the December 4 tuning cut it from 20% to 15%.
+#   Beast Mastery, after Deadly Aspects and Focused Fire in most: Kami Labs takes Improved Revive
+#     Pet, one point of Endurance Training, Pathfinding, all of Unleashed Fury and Summon Hawk;
+#     Timesaver and wowcarry take three points of Endurance Training; wowcarry also takes all
+#     of Unleashed Fury and Summon Hawk, then Ferocity. This order follows Kami Labs.
+
+Lethal Attacks 5
+Careful Aim 5
+Rapid Killing 2
+Improved Stings 3 | Efficiency | Hawk Eye
+Trueshot Aura 1
+Mortal Shots 4
+Rapid Recuperation 2
+Mortal Shots 1
+Barrage 2 | Efficiency
+Ranged Weapon Specialization 5
+Sniper Shot 1
+Deadly Aspects 5
+Focused Fire 2
+Improved Revive Pet 2 | Endurance Training
+Barrage 1
+Endurance Training 1
+Pathfinding 2
+Bestial Swiftness 1
+Unleashed Fury 5
+Summon Hawk 1
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Agility > Intellect

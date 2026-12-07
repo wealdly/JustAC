@@ -224,7 +224,20 @@ def client_damage():
             period = float(r["EffectAuraPeriod"] or 0)
             if period > 0 and misc.get(r["SpellID"], 0) > 0:
                 rec[3].append((points, misc[r["SpellID"]] / period, per_point))
+    names = dict((int(r["ID"]), r["Name_lang"]) for r in cfa.rows("SpellName"))
+    for sid, rec in out.items():
+        scale = SERVER_HOTFIX_SCALE.get(names.get(sid))
+        if scale:
+            rec[2] = [(points * scale, per_level * scale, per_point * scale) for points, per_level, per_point in rec[2]]
     return dict((k, v) for k, v in out.items() if v[2] or v[3])
+
+
+# Server hotfixes the client spell tables do not carry: spell name -> multiplier on its stated hit,
+# every rank. The simulator applies the same values (tools/forever-sim-patches/README.md). Delete a
+# line once a client build carries it.
+SERVER_HOTFIX_SCALE = {
+    "Arcane Shot": 0.70,  # 2026-12-04: damage on all ranks reduced by approximately 30%.
+}
 
 
 # Not checked: Seal of Righteousness's strike scales with the weapon's speed, which its client row

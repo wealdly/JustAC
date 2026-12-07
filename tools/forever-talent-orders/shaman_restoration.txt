@@ -1,0 +1,121 @@
+# Shaman, Restoration: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# A healer build for a player who levels mostly through dungeons. Every guide read says the
+# damage trees quest faster; this order sits beside them and leans to the talents that also help
+# alone (hit chance, critical strikes, Intellect) where the guides are split.
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 10 Enhancement / 41 Restoration,
+#     Tidal Focus first, Water Shield at 20, Mana Tide Totem at 25, Tidal Mastery 26 to 30,
+#     Nature's Swiftness at 31, Riptide at 40, Thundering Strikes 41 to 45, Healing Focus late
+#     https://timesaver.gg/guides/wow-forever/shaman/restoration
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level range,
+#     10 / 41, Tidal Focus first, one point of Healing Focus in the twenties, Riptide at 40,
+#     Thundering Strikes in the forties, Ancestral Knowledge last
+#     https://kami-labs.fr/en/wow-forever/build-chaman-restauration-leveling-wow-forever/
+#   wowforeverinfo.com, no author named, updated 2026-11-09: order by level, 7 / 44, Tidal Focus
+#     first, Healing Focus 21 to 23, Mana Tide Totem at 25, Nature's Swiftness at 30, Riptide at
+#     40, Thundering Strikes 41 to 45
+#     https://wowforeverinfo.com/guides/shaman-leveling/
+#   Simplified Forever, no author named, updated 2026-12-06: order by level, 10 / 41, Tidal Focus
+#     first, Healing Focus 21 to 23, Ancestral Healing in place of Tidal Mastery, Riptide at 40,
+#     Thundering Strikes 41 to 45
+#     https://simplifiedforever.gg/guides/shaman/restoration/leveling/
+#   Leprestore, Graham Smith, updated 2026-11-04: order by level, 10 / 41, Improved Healing Wave
+#     first, Water Shield at 23, one point of Healing Focus, Mana Tide Totem at 25, Nature's
+#     Swiftness at 30, Riptide at 40, Ancestral Knowledge before Thundering Strikes
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-restoration-shaman-guide-best-builds-race-professions/
+#   wowcarry.com, John Langan, updated 2026-11-11: order by level, 20 Enhancement / 31
+#     Restoration, Improved Healing Wave first, Totemic Focus in place of Tidal Focus, Water
+#     Shield at 20, Mana Tide Totem at 25, Nature's Swiftness at 30, Riptide at 40
+#     https://wowcarry.com/blog/wow-forever/classes/shaman-guide
+#   wowforever.gg, no author named, 2026-11-13: points held at 10, 20, 30, 40, 50 and 60, 31
+#     Restoration then 20 Elemental, Improved Healing Wave first, Water Shield by 20, no Healing
+#     Focus, Riptide by 40
+#     https://wowforever.gg/en/builds/shaman-restoration-leveling/
+#   classicwowforever.com, Garazon, updated 2026-11-18: order by level (marked untested), 10 / 41,
+#     Improved Healing Wave first, Water Shield at 20, Healing Focus 21 to 23, Mana Tide Totem at
+#     25, Nature's Swiftness at 30, Riptide at 40, Enhancement last
+#     https://classicwowforever.com/class-guides/shaman/restoration/
+#   thewowdb.com, no author named, 2026-11-25: order by level, all 51 in Restoration, Improved
+#     Healing Wave first, Water Shield at 20, Healing Focus 21 to 23, Riptide at 40
+#     https://thewowdb.com/wow-forever/classes/shaman/restoration/leveling/
+#   topbuilds.gg, no author named, updated 2026-11-25: order by level, 37 Restoration / 14
+#     Elemental, Improved Healing Wave first, Riptide at 44
+#     https://topbuilds.gg/wow-forever/shaman/restoration/
+# Leads for the final talent set only (level 60 builds, or no usable levelling order):
+#   wowforeverguides.com, Harenil, updated 2026-12-04: level 60 dungeon and raid build as a point
+#     order, 10 / 41, the same 51 talents this order ends with
+#     https://wowforeverguides.com/builds/shaman
+#   RankedBoost, no author named, updated 2026-11-28: level 60 build, 10 / 41, the same ranks
+#     https://rankedboost.com/world-of-warcraft/forever/build/shaman/restoration-healing/
+#   Warcraft Tavern, Shadostruct, no date shown: 10 / 41 as a calculator link
+#     https://www.warcrafttavern.com/forever/guides/restoration-shaman/
+#   talentsforever.com, no author named, counted 2026-11-05: the most planned order, 10 / 41,
+#     Improved Healing Wave first, Riptide at 55
+#     https://talentsforever.com/shaman/leveling
+#   foreverwow.com, no author named, updated 2026-11-07: by level range, close to
+#     classicwowforever, but its table does not add up
+#     https://foreverwow.com/talents/shaman/
+# Read, with no Restoration talent order in text: Method (Erik, 2026-11-24, Enhancement only),
+# Warcraft Tavern levelling guide (Shadostruct, beta, calculator link), wow.gg (Fouren,
+# 2026-11-04, calculator code only).
+# Not readable when this was written (refused the fetch): Mobalytics, Icy Veins, Wowhead,
+# Overgear.
+#
+# Where the sources differ:
+#   First five points: Tidal Focus in Timesaver, Kami Labs, wowforeverinfo and Simplified
+#     Forever; Improved Healing Wave in Leprestore, wowcarry, wowforever.gg, classicwowforever,
+#     thewowdb and topbuilds (the larger group). Both end at five ranks in nearly every guide, so
+#     only the order is in question. Tidal Focus leads here because it is the one that also helps
+#     alone (the client's text gives it chance to hit as well as cheaper heals); Improved Healing
+#     Wave is the alternative, and the later steps for either talent accept the other.
+#   Water Shield: at 20, the first level its row allows, in every levelling order but Leprestore
+#     (23) and topbuilds (23).
+#   21 to 24: Healing Focus in full in wowforeverinfo, Simplified Forever, classicwowforever and
+#     thewowdb; one point in Kami Labs, Leprestore and wowcarry; more Improved Healing Wave in
+#     Timesaver and Kami Labs. Healing Focus leads: the larger group, and it keeps a heal on time
+#     while a quest mob is hitting the player.
+#   Mana Tide Totem at 25: eight orders. Tidal Mastery 26 to 29 and Nature's Swiftness at 30:
+#     Kami Labs, wowforeverinfo, Leprestore, classicwowforever and wowforever.gg; Timesaver fills
+#     Tidal Mastery first and takes Nature's Swiftness at 31.
+#   Healing Way, the last point of Tidal Mastery, Purification 35 to 39 and Riptide at 40: every
+#     levelling order that reaches Riptide at 40 agrees but for the place of that one Tidal
+#     Mastery point.
+#   After 40: Thundering Strikes first in Timesaver, wowforeverinfo, Simplified Forever and Kami
+#     Labs (critical strikes for spells and attacks); Leprestore and wowcarry take Ancestral
+#     Knowledge first; classicwowforever and thewowdb finish Restoration first.
+#   The last Restoration points: Timesaver, Kami Labs, classicwowforever, wowforeverguides and
+#     RankedBoost end with the same talents (Ancestral Healing 3, Restorative Totems 5, Healing
+#     Focus 3, 10 Enhancement). Leprestore takes Totemic Focus in place of Ancestral Healing and
+#     two points of Healing Focus; wowforeverinfo and Simplified Forever add Natural Grace;
+#     wowcarry and wowforever.gg stop at 31 Restoration and put 20 points in a damage tree.
+#   Ancestral Healing before Restorative Totems is the Timesaver and Kami Labs order;
+#     classicwowforever and wowforeverinfo take the totems first.
+
+Tidal Focus 5 | Improved Healing Wave
+Mindfulness 3
+Improved Healing Wave 2 | Tidal Focus
+Water Shield 1
+Healing Focus 3
+Improved Healing Wave 1 | Tidal Focus
+Mana Tide Totem 1
+Tidal Mastery 4
+Nature's Swiftness 1
+Healing Way 3
+Tidal Mastery 1
+Purification 5
+Riptide 1
+Thundering Strikes 5
+Improved Healing Wave 2 | Tidal Focus
+Ancestral Healing 3
+Restorative Totems 5
+Ancestral Knowledge 5
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Spirit

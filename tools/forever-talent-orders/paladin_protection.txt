@@ -1,0 +1,81 @@
+# Paladin, Protection: levelling talent order for a tank (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   wowcarry.com, John Langan, updated 2026-11-04 (before launch): order by level, 13 Holy / 31
+#     Protection / 7 Retribution, Protection from 10, Holy Shield at 30, Shieldsworn at 40
+#     https://wowcarry.com/blog/wow-forever/classes/paladin-guide
+#   LepreStore, Graham Smith, updated 2026-11-04 (before launch): order by level, 0 / 43 / 8,
+#     Protection from 10, Holy Shield at 30, Shieldsworn at 40, Retribution last
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-protection-paladin-guide-best-builds-race-professions/
+#   wowforever.gg, no author shown, 2026-11-13: points held at 20, 30, 40 and 50; Protection
+#     from 10, Shieldsworn by 40, then 20 Retribution points (Deflection and Benediction both)
+#     https://wowforever.gg/en/builds/paladin-protection-leveling/
+#   PC Games, Philipp Sattler, 2026-11-04 (before launch, German): talent list in order without
+#     levels, 35 Protection points first for group play, then Retribution; names a Retribution
+#     start as the solo path without giving it
+#     http://www.pcgames.de/World-of-Warcraft-Spiel-42971/Tipps/WoW-Forever-Paladin-Schutz-Guide-1556595
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 0 / 32 / 19, twelve Retribution
+#     points first (Benediction, Sanctified Judgement, Conviction, Pursuit of Justice) and
+#     Protection from 22; names a tank-first 7 / 31 / 13 variant for players who mainly tank
+#     https://timesaver.gg/guides/wow-forever/paladin/protection
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level
+#     range, 0 / 35 / 16, twelve Retribution points first and Protection from 22
+#     https://kami-labs.fr/en/wow-forever/build-paladin-protection-leveling-wow-forever/
+# Level 60 builds read as leads for the final set: Warcraft Tavern (Passion, 0 / 35 / 16 with
+# Sacred Arbiter), wowforeverguides.com (Decarebia, presets 0 / 35 / 16 and 0 / 32 / 19),
+# RankedBoost (no author, its card does not sum to 51).
+# Read, with no Protection order in text: Method, expcarry.com, Guided.news, Conquest Capped,
+# Zockify (a Holy and Protection mix only), GamesFuze. Not readable (refuse the fetch):
+# Mobalytics, Icy Veins, Wowhead, Destructoid.
+#
+# Where the sources differ:
+#   Where to start: four guides spend in Protection from level 10 (wowcarry, LepreStore,
+#     wowforever.gg, PC Games for group play); Timesaver and Kami Labs spend twelve Retribution
+#     points first and reach Redoubt at 22. Protection leads from 10: the larger group, the build
+#     is picked to tank, and Timesaver names the same start for players who mainly tank. Three of
+#     the four were written before launch; the two orders dated after launch start in
+#     Retribution.
+#   15 to 19: Precision then Sacred Duty in wowcarry and PC Games; wowforever.gg and LepreStore
+#     put Divine Intellect here. Precision leads (hit chance helps alone as well).
+#   20 to 30: this is wowcarry's order, which the Timesaver and Kami Labs Protection stretch
+#     match talent for talent (Templar's Bulwark, Shield Specialization, two of Toughness, Swift
+#     Judgement, Improved Righteous Fury). LepreStore fills Toughness first; wowforever.gg and PC
+#     Games fill Anticipation first.
+#   31 to 40: Reckoning, Iron Creed and Shieldsworn at 40 in every guide that starts in
+#     Protection; the one point needed to open the last row is Anticipation in wowcarry.
+#   After 40: Retribution in five guides, Holy (Divine Strength, Improved Seals) in wowcarry
+#     alone. The sixteen Retribution points are the Kami Labs set, which Timesaver and
+#     wowforever.gg share but for Timesaver's Vindication. Benediction first as Timesaver, Kami
+#     Labs and LepreStore have it; wowcarry takes Deflection and wowforever.gg takes both.
+#   Last four points: the rest of Anticipation (Kami Labs, wowforever.gg, LepreStore, PC Games).
+#     Timesaver spends them on Vindication and Guardian's Favor instead.
+
+Redoubt 5
+Precision 3
+Sacred Duty 2
+Templar's Bulwark 1
+Shield Specialization 2
+Toughness 2
+Swift Judgement 1
+Improved Righteous Fury 3
+Toughness 1
+Holy Shield 1
+Reckoning 5
+Iron Creed 3
+Anticipation 1
+Shieldsworn 1
+Benediction 5 | Deflection
+Improved Judgement 2
+Conviction 3
+Pursuit of Justice 2
+Sanctified Judgement 3
+Sacred Arbiter 1
+Anticipation 4
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Stamina > Intellect > Strength

@@ -71,6 +71,43 @@ STUBS = """
 """
 
 
+def nothing_available_tests(check_value):
+    """A character with no defensive it can press (a new character, an emptied list, no stored
+    lists yet) gets an empty queue on both clients, at full and at low health, with no error."""
+    for forever in (True, False):
+        for cls in ("WARRIOR", "PRIEST", "HUNTER"):
+            lua = load(forever)
+            lua.execute("function InCombatLockdown() return inCombat end; function ResolveBaseSpellID(id) return id end")
+            setup(lua, cls)
+            lua.execute(STUBS)
+            lua.execute("""
+                local specKey, playerClass = SpellDB.GetSpecKey()
+                key = specKey or playerClass
+                function Both()
+                    local full = Build()
+                    band, healthPct = 1, 10
+                    local low = Build()
+                    band, healthPct = 4, 100
+                    return full .. "|" .. low
+                end
+            """)
+            who = "%s %s" % ("Forever" if forever else "Retail", cls.lower())
+            # First load with nothing learned: the default list is seeded, none of it is known.
+            lua.execute("""
+                BlizzardAPI.IsSpellAvailable = function() return false end
+                profile.defensives.classSpells = nil
+                DE.InitializeDefensiveSpells(addon)
+            """)
+            check_value(True, lua.eval("#profile.defensives.classSpells[key].defensiveSpells > 0"),
+                        who + ": the default list is still seeded")
+            check_value("|", lua.eval("Both()"), who + ": nothing known gives an empty queue")
+            lua.execute("profile.defensives.classSpells[key] = { defensiveSpells = {}, groupHelpSpells = {} }")
+            check_value("|", lua.eval("Both()"), who + ": emptied lists give an empty queue")
+            lua.execute("profile.defensives.classSpells[key] = nil")
+            check_value("|", lua.eval("Both()"), who + ": no stored lists give an empty queue")
+            check_value(None, lua.eval("DE.GetEmergencyHealID(addon)"), who + ": no emergency heal to offer")
+
+
 def queue_tests(lua, check):
     lua.execute(STUBS)
     # Single target at full health: nothing is called for.
@@ -384,6 +421,7 @@ def main():
     lua = warrior
     attacker_tests(check_value)
     probe_tests(check_value)
+    nothing_available_tests(check_value)
     # The engine's capture helpers, on the real build.
     lua.execute("attackers = 2; profile.defensives.displayMode = 'always'; now = now + 10")
     lua.eval("Build()")

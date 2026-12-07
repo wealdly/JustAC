@@ -28,6 +28,34 @@ local function IsForever()
     return (SDB and SDB.IsForever and SDB.IsForever()) == true
 end
 
+--- The class's levelling builds (TalentGuide.Builds): class token, trees, tree followed; nil
+--- when there are none.
+local function talentBuilds()
+    local TG = LibStub("JustAC-TalentGuide", true)
+    if not (TG and TG.Builds) then return nil end
+    return TG.Builds()
+end
+
+--- How a build plays, for the Leveling Build tooltip (TalentGuide.BuildStyle); nil when unknown.
+local function buildStyle(class, tree)
+    local TG = LibStub("JustAC-TalentGuide", true)
+    if not (TG and TG.BuildStyle) then return nil end
+    return TG.BuildStyle(class, tree)
+end
+
+--- Is the next-talent highlight on for this character (the option, or its per-character default)?
+local function talentHighlightOn()
+    local TG = LibStub("JustAC-TalentGuide", true)
+    return (TG and TG.IsEnabled and TG.IsEnabled()) == true
+end
+
+--- tree key -> the name shown for the build (TalentGuide.BuildNames).
+local function buildNames()
+    local TG = LibStub("JustAC-TalentGuide", true)
+    if not (TG and TG.BuildNames) then return {} end
+    return TG.BuildNames()
+end
+
 --- The start-here text: its first line is the status, set apart by a blank line; each
 --- later line is a "Label: where" step whose label takes the gold of Blizzard's settings
 --- labels. A line without a colon (ASCII or full-width) stays plain.
@@ -320,7 +348,8 @@ function General.CreateTabArgs(addon)
                             W.NotifyChange()
                         end,
                     },
-                    -- BLIZZARD UI (19.3-19.6): the Cooldown Manager box first (19.5), on WoW
+                    -- BLIZZARD UI (19.3-19.6): on WoW Forever the talent window's next-talent
+                    -- highlight (19.4, mounted below), the Cooldown Manager box (19.5), on WoW
                     -- Forever Track Your Rotation's Buffs (19.52, Options/Forever.lua), then the
                     -- game's own on-bar suggestion highlight (19.55, hidden on Forever by
                     -- Core.lua FOREVER_UNUSED) and the hidden-buff box (19.6). GAME-WIDE client
@@ -351,15 +380,81 @@ function General.CreateTabArgs(addon)
     if forever and Forever and Forever.CreateTrackGroup then
         tab.args.cdmTrackGroup = Forever.CreateTrackGroup(addon, 19.52)
     end
+    if forever then
+        -- Glow the next talent of the followed tree's levelling order in the game's talent
+        -- window (TalentGuide.lua). A suggestion: it never spends or changes a talent.
+        -- Unset, it is on for a character first seen below level 10 (TalentGuide.IsEnabled).
+        tab.args.highlightNextTalent = W.toggle(addon, "highlightNextTalent", {
+            order = 19.4, width = "full",
+            name = L["Highlight Next Talent"], desc = L["Highlight Next Talent desc"],
+            get = talentHighlightOn,
+            onSet = function()
+                local TG = LibStub("JustAC-TalentGuide", true)
+                if TG and TG.Refresh then TG.Refresh() end
+            end,
+        })
+        -- Which of the class's levelling builds the highlight follows. Shown only for a class
+        -- with more than one; the player's choice, per class, never changed for them (a respec
+        -- costs gold). Raw: the value is stored under the class token.
+        tab.args.talentBuild = {
+            type = "select", order = 19.41, width = "double",
+            name = L["Leveling Build"],
+            desc = function()
+                local lines = { L["Leveling Build desc"], "" }
+                local class, trees = talentBuilds()
+                local names = buildNames()
+                for _, tree in ipairs(trees or {}) do
+                    local style = buildStyle(class, tree)
+                    if style then lines[#lines + 1] = ("|cffffd100%s|r: %s"):format(names[tree] or tree, style) end
+                    local TG = LibStub("JustAC-TalentGuide", true)
+                    local stats = TG and TG.StatLine and TG.StatLine(class, tree)
+                    if stats then lines[#lines + 1] = L["Stat Priority Line"]:format(stats) end
+                end
+                return table.concat(lines, "\n")
+            end,
+            values = function()
+                local _, trees = talentBuilds()
+                local names, values = buildNames(), {}
+                for _, tree in ipairs(trees or {}) do values[tree] = names[tree] or tree end
+                return values
+            end,
+            sorting = function()
+                local _, trees = talentBuilds()
+                return trees or {}
+            end,
+            get = function()
+                local _, _, current = talentBuilds()
+                return current
+            end,
+            set = function(_, val)
+                local class = talentBuilds()
+                if not class then return end
+                local p = addon.db.profile
+                p.talentBuild = p.talentBuild or {}
+                p.talentBuild[class] = val
+                local TG = LibStub("JustAC-TalentGuide", true)
+                if TG and TG.Refresh then TG.Refresh() end
+            end,
+            hidden = function()
+                local _, trees = talentBuilds()
+                return not trees or #trees < 2
+            end,
+            disabled = function() return not talentHighlightOn() end,
+        }
+    end
 
     tab.args.resetHeader, tab.args.resetDefaults =
         W.resetButton(990, L["Reset Page desc"]:format(L["General"]), function()
             local p = addon.db.profile
-            -- The page's own profile setting is the minimap button: the Blizzard UI rows are
-            -- game settings (CVars, the Cooldown Manager layout), never reset from here, and
-            -- Show Advanced Settings is account-wide.
+            -- The page's own profile settings are the minimap button and the next-talent
+            -- highlight: the other Blizzard UI rows are game settings (CVars, the Cooldown
+            -- Manager layout), never reset from here, and Show Advanced Settings is account-wide.
+            -- The Leveling Build chosen stays: it is the player's plan for their points.
             p.minimap = p.minimap or {}
             p.minimap.hide = false
+            p.highlightNextTalent = nil
+            local TG = LibStub("JustAC-TalentGuide", true)
+            if TG and TG.Refresh then TG.Refresh() end
             local DBIcon = LibStub("LibDBIcon-1.0", true)
             if DBIcon then DBIcon:Show("JustAssistedCombat") end
             W.NotifyChange()

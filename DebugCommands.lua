@@ -35,6 +35,7 @@ local INSPECT_TOPICS = {
     { "rank",        "ContextRankDiagnostics",   nil,  "Queue context inference and per-spell ordering ranks" },
     { "dots",        "DotDiagnostics",           nil,  "Maintained-DoT tracking state for the current target" },
     { "coverage",    "CdmCoverage",              nil,  "Forever: each known DoT, maintained debuff and HoT as tracked, hidden or unavailable in the Cooldown Manager" },
+    { "talents",     "TalentGuideDiagnostics",   nil,  "Forever: Highlight Next Talent, every gate from the option to the glow (talent window open)" },
     { "character",   "ExportCharacter",          nil,  "Forever: this character (level, ranks, talents, gear) as JSON for the offline list comparison tool (out of combat)" },
     { "curses",      "CurseDiagnostics",        nil,  "Cooldown Manager curse aura signals for the current target" },
     { "gates",       "GateDiagnostics",          nil,  "SimC gate layer: buff-window tracker + live gate eval (in combat)" },

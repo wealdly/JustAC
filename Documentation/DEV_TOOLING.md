@@ -153,7 +153,18 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    [Forever guide-to-archetype workflow](forever-guides/README.md#guide-to-archetype-workflow).
    Forever has no native Assisted Combat priority feed. A recent repository or
    simulation result alone is not evidence of an importable, reliable list.
-7. Review generated diffs, run affected audits/tests and the Lua gate. Audits are
+7. Talent orders (Forever). A respec costs the player gold, so every update check re-reads the
+   levelling orders the next-talent highlight follows:
+   - `python tools\audit_forever_talents.py` compares the previous Forever snapshot with the live
+     one and lists each talent whose name, ranks, row, arrow or spell data changed, marked with the
+     orders that use it. `stage_csv_update.py forever --accept` runs it before the generators.
+   - `gen_forever_talents.py` then refuses an order that names a missing talent, exceeds its
+     ranks, or breaks a row requirement or an arrow (`TraitEdge`).
+   - Server hotfixes are not in the client tables. Read the official hotfix and class tuning
+     notes since the last check, and for each order they touch (or that the audit marks) re-read
+     its guides and [revise the order](#changing-a-forever-talent-order) where they moved.
+     Tuning that only changes numbers needs a guide to change the advice, not our own guess.
+8. Review generated diffs, run affected audits/tests and the Lua gate. Audits are
    report-only: candidates require judgment, not automatic curated-list changes.
    After validated runtime changes, sync and verify both test copies as described below.
    Do not reconcile old branches as part of an update check.
@@ -289,10 +300,39 @@ that spine:
 | `gen_forever_killtime.py` | Forever `ExpectedStat` (creature health by level) | `Forever/KillTime.lua` (kill-time slope per player level, for the display-only kill-time estimate) |
 | `gen_aura_durations.py` | `SpellDuration` | *(retained, not shipped - durations are secret in combat)* |
 | `gen_archetypes.sh` | `SpellTargetRestrictions`, `SpellEffect` (role heuristics) | `SpellArchetypes.lua` |
+| `gen_forever_talents.py` | `tools/forever-talent-orders/*.txt` + Forever trait tables (`TraitNode`, `TraitNodeEntry`, `TraitNodeXTraitNodeEntry`, `TraitDefinition`, `TraitNodeGroupXTraitNode`, `TraitNodeGroupXTraitCond`, `TraitCond`, `TraitEdge`, `SkillLineXTraitTree`) | `Forever/TalentOrders.lua` (levelling talent orders for the next talent highlight) |
 | `gen_simc_rotations.py` | SimC APL text + `Data/` token bridge (not a straight DB2 read) | `SimcRotations.lua` |
 
 Curated-by-hand (no generator, no CSV): `SpellCategories.lua`,
 `InterruptAbilities.lua`, `RangeReferences.lua`.
+
+### Changing a Forever talent order
+
+The next talent highlight (`TalentGuide.lua`, Forever only) follows one levelling build,
+the same from the first point to the last whatever list the queue runs: the class default, or
+the one the player picks under Leveling Build (shown when a class has more than one). Builds are
+kept as `tools/forever-talent-orders/<class>_<tree>.txt`; the tree name is the queue's tree key
+and says which tree the build is for. The class's default tree must have one. A respec costs
+gold, so a build is only added when at least two independent guides level with it. A damage build
+must suit both questing and dungeons; a tank or healer build is for a player who levels through
+dungeons and must still be able to quest alone. Each added build needs its play-style line in
+`BuildStyles` (`TalentGuide.lua`; `tools/test_talent_guide.py` checks each build has one) and the locales, leading with the role and saying plainly
+when it is slow alone. The druid bear build shares the Feral tree, so it has its own name line. `--check <file>` validates one order on its own. Orders are re-read at every
+[update check](#two-client-update-check-and-refresh), step 7. Each file's header gives the line format and records its sources (author,
+URL, date) and where they differ. Guides are leads: write our own order from where they agree,
+copy no guide text, and prefer a talent that helps both alone and in a group. Mark a step `?`
+(optional) or give it `|` alternatives only where a guide names the choice. A class with no file
+gets no highlight. Then run `python tools\gen_forever_talents.py`, which refuses an order the
+client's trait tables would not allow (unknown name, too many ranks, a row taken too early, a
+talent before the one its arrow comes from, not 51 points), and
+`python tools\test_talent_guide.py`. An alternative is held to the same rules as the step.
+
+An order file may end with one `stats:` line, the primary attributes the build wants most
+(`stats: Agility > Strength > Stamina`, or `Spirit = Intellect > Stamina` where guides agree on
+a pair but not its order). The character sheet marks those attributes with their rank while the
+highlight is on, and the build tooltips list them. Same evidence rule: only what two independent
+levelling guides support, cut short or tied where they split, and no line at all when nothing is
+clear. What the guides said is recorded in `tools/forever-talent-orders/STAT_SOURCES.md`.
 
 ### Changing a Forever priority list
 

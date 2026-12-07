@@ -1012,6 +1012,36 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
             addon:Print("  " .. m.category .. " -> " .. nm)
         end
     end
+    -- The checklist above is what the bags and auras allow; the row also needs the player to
+    -- be somewhere a fight could start. Print that gate and what the row is actually handed.
+    addon:Print(string.format("  place gates: resting %s, mounted %s, flying %s, taxi %s (any true: consumables wait)",
+        tostring(IsResting and IsResting()), tostring(IsMounted and IsMounted()),
+        tostring(IsFlying and IsFlying()), tostring(UnitOnTaxi and UnitOnTaxi("player"))))
+    if Engine.GetMissingBuffItems then
+        local handed = {}
+        for _, itemID in ipairs(Engine.GetMissingBuffItems(pre.categories, pre.recoveryManaThreshold)) do
+            handed[#handed + 1] = (C_Item.GetItemInfo(itemID)) or ("item " .. itemID)
+        end
+        addon:Print("  handed to the row: " .. (#handed > 0 and table.concat(handed, ", ") or "nothing"))
+    end
+    -- What the row is drawing right now, slot by slot.
+    local def = profile.defensives
+    local drawn = {}
+    for i, icon in ipairs(addon.defensiveIcons or {}) do
+        local label = "empty"
+        if icon.currentID then
+            if icon.isItem then
+                label = "item " .. ((C_Item.GetItemInfo(icon.currentID)) or icon.currentID)
+            else
+                label = (C_Spell.GetSpellName(icon.currentID) or "spell") .. " " .. icon.currentID
+            end
+        end
+        drawn[#drawn + 1] = string.format("[%d] %s%s%s", i, label,
+            icon.isPrecombatBuff and " (pre)" or "", icon:IsVisible() and "" or " hidden")
+    end
+    addon:Print(string.format("  row (enabled %s, max %s, in combat %s): %s",
+        tostring(def and def.enabled), tostring(def and def.maxIcons), tostring(InCombatLockdown()),
+        #drawn > 0 and table.concat(drawn, "; ") or "no slots"))
 
     -- Class maintained buffs (poisons/shields): dump the AC demand chain the picks
     -- defer to, so a wrong pick can be traced to its source (api read / queue head /

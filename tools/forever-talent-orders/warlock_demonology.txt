@@ -1,0 +1,51 @@
+# Warlock, Demonology: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo (reviewed by Strain), updated 2026-12-05: full order by level,
+#     15 Affliction / 36 Demonology; the same order is on its talent calculator page
+#     https://timesaver.gg/guides/wow-forever/warlock/demonology/talents
+#     https://timesaver.gg/tools/wow-forever/talent-calculator/warlock/demonology
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     20 Affliction / 31 Demonology
+#     https://kami-labs.fr/en/wow-forever/build-demoniste-demonologie-leveling-wow-forever/
+#   Method, Roguery, 2026-11-16: Demonology pickup sequence, some ranks not stated, ends in
+#     Affliction like Kami Labs
+#     https://www.method.gg/wow-forever/wow-forever-warlock-leveling-guide-and-talents
+# Not readable when this was written (refuse automated fetches): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   Opening: Timesaver goes straight into Unholy Power; Kami Labs puts one point in Improved
+#     Corruption first and Method four in Suppression. Unholy Power leads here.
+#   Third row of Demonology: Timesaver and Kami Labs take Improved Sayaad; Method takes Demonic
+#     Aegis and Demonic Embrace instead.
+#   The spare point that opens Master Demonologist: Demonic Embrace (Kami Labs, Method) or
+#     Improved Health Funnel (Timesaver).
+#   Fel Domination needs Master Summoner, Soul Link needs Demonic Sacrifice and Demonic Pact needs
+#     Soul Link (Timesaver lists these); the order below keeps them.
+#   Suppression: five in one go (Kami Labs, Method) or four, with the fifth as the last point
+#     (Timesaver).
+#   Last seven points: Improved Bane of Agony and Malevolence (Kami Labs, Method), or the rest of
+#     Demonic Embrace and Improved Life Tap, which Timesaver itself calls flexible.
+
+Unholy Power 5
+Demonic Energies 2
+Fel Vitality 3
+Master Summoner 2
+Improved Sayaad 3
+Demonic Brand 3
+Fel Domination 1
+Demonic Sacrifice 1
+Soul Link 1
+Demonic Knowledge 3
+Demonic Embrace 1 | Improved Health Funnel
+Master Demonologist 5
+Demonic Pact 1
+Improved Corruption 5
+Suppression 5
+Pandemic 3
+? Improved Bane of Agony 2 | Improved Life Tap
+? Malevolence 5

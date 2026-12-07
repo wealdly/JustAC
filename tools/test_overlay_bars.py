@@ -86,7 +86,13 @@ libs["JustAC-BlizzardAPI"] = {
 }
 libs["JustAC-SpellDB"] = Permissive({ ClassHasPetDefaults = function() return true end })
 libs["JustAC-UIAnimations"] = Permissive({})
-libs["JustAC-UIRenderer"] = Permissive({})
+-- As the real renderer: a drawn icon carries its id, a hidden one does not. `undrawable` ids
+-- model an icon the client has not loaded yet (ShowDefensiveIcon bails out).
+undrawable = {}
+libs["JustAC-UIRenderer"] = Permissive({
+    ShowDefensiveIcon = function(_, id, _, icon) icon.currentID = (not undrawable[id]) and id or nil end,
+    HideDefensiveIcon = function(icon) icon.currentID = nil end,
+})
 libs["JustAC-UISootheCue"] = Permissive({})
 libs["JustAC-UIFrameFactory"] = Permissive({
     COOLDOWN_UPDATE_INTERVAL = 0.1,
@@ -334,6 +340,16 @@ def test_overlay_empty_slots():
         kept = {}
         O.RenderDefensives(addon, {})
         assert(#kept == 3 and not kept[1] and not kept[2] and not kept[3], "nothing suggested: no placeholders")
+        -- An entry whose icon cannot be drawn yet is not a suggestion on screen.
+        undrawable[9] = true
+        kept = {}
+        O.RenderDefensives(addon, { { spellID = 9 } })
+        assert(#kept == 3 and not kept[1] and not kept[2] and not kept[3], "undrawable entry: no placeholders")
+        assert(not bar:IsShown(), "undrawable entry: no bars around an empty row")
+        kept = {}
+        O.RenderDefensives(addon, { { spellID = 9 }, { spellID = 2 } })
+        assert(#kept == 2 and kept[1] and kept[2], "one drawn entry: the other two slots are placeholders")
+        assert(bar:IsShown(), "one drawn entry: the bars return")
     """)
     print("Overlay: empty defensive slots pad the row and the bars keep its width")
 

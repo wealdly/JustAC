@@ -1,0 +1,90 @@
+# Priest, Shadow: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range
+#     with level marks (Mind Flay 22, Vampiric Embrace 27, Silence 32, Shadowform 42),
+#     33 Shadow / 15 Discipline / 3 Holy
+#     https://kami-labs.fr/en/wow-forever/build-pretre-ombre-leveling-wow-forever/
+#   wowhandbook.com, no author shown, updated 2026-12-07: order by level, Wand Specialization
+#     first, Mind Flay 24, Silence 32, Darkness 37 to 41, Shadowform 42
+#     https://wowhandbook.com/classes/priest/leveling/
+#   expcarry.com, editorial team, modified 2026-12-04: order by level, Wand Specialization first,
+#     Mind Flay 22, Darkness 37 to 41, Shadowform 42, Dark Inspiration in place of Silence
+#     https://expcarry.com/wow-forever-priest-guide
+#   topbuilds.gg, no author shown, updated 2026-11-25: order by level, Wand Specialization first,
+#     Mind Flay 24, Improved Mind Blast 31 to 35, Shadowform 42
+#     https://topbuilds.gg/wow-forever/priest/shadow/
+#   Leprestore, Graham Smith, updated 2026-11-05: order by level, Wand Specialization first,
+#     Shadow Focus 17 to 21, Mind Flay 24, Shadowform 42, 17 Discipline / 34 Shadow
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-shadow-priest-guide-best-builds-race-professions/
+#   wowforever.gg, no author shown, 2026-11-03: points held at each tenth level, Wand
+#     Specialization first, Mind Flay 24, Vampiric Embrace 27, Shadowform 42
+#     https://wowforever.gg/en/builds/priest-shadow-leveling/
+#   wowforeverclasses.com, no author shown, checked 2026-11-30, credits Kami Labs, Timesaver and
+#     Method among others (not a separate voice): order by level, Darkness 37 to 41,
+#     Shadowform 42, Early Demise 47 to 48
+#     https://wowforeverclasses.com/classes/priest/leveling
+#   wowcarry.com, John Langan, updated 2026-11-25: order by level, Spirit Tap first, Mind Flay 20,
+#     Darkness 35 to 39, Shadowform 40, Wand Specialization 41 to 42
+#     https://wowcarry.com/blog/wow-forever/classes/priest-guide
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, Shadow Focus then Spirit Tap,
+#     Mind Flay 20, Darkness 35 to 39, Shadowform 40, Wand Specialization 41 to 42
+#     https://timesaver.gg/guides/wow-forever/priest/shadow/talents
+#   classicwowforever.com, no author shown, updated 2026-11-22: order by level, no Wand
+#     Specialization, Mind Flay 20, Darkness 35 to 39, Shadowform 40
+#     https://classicwowforever.com/talents/priest/shadow/
+#   foreverspec.com, Geery, updated 2026-11-24: order by level, no Wand Specialization, Improved
+#     Mind Blast early, Mind Flay 20, Darkness 35 to 39, Shadowform 40
+#     https://foreverspec.com/classes/priest/shadow/
+# Read, with no usable order: Method (Amaxagon, 2026-12-05) and ConquestCapped (Kir, 2026-11-26)
+# level in another build and respec to Shadow at 40, talents shown as images; Warcraft Tavern
+# (Cyradys, beta), image only.
+#
+# Where the sources differ:
+#   Wand Specialization: six separate guides open with it and reach Shadowform at 42; four leave
+#     it until after Shadowform (or skip it) and reach Shadowform at 40. It opens here: the
+#     larger group.
+#   Before Mind Flay: Kami Labs and expcarry finish Shadow Reach and take Mind Flay at 22 (this
+#     order); four others put three or more Shadow Focus points there and take Mind Flay at 22 or 24.
+#   Improved Mind Flay: every order by level takes it straight after Mind Flay, so it does here
+#     (the 2026-12-07 tuning raises it to 18 / 25% a tick).
+#   Darkness and Early Demise: seven separate guides finish Darkness before Shadowform and take Early
+#     Demise after it or not at all; Kami Labs and Leprestore take Early Demise first. Darkness
+#     leads here: the larger group, and it adds to every Shadow spell.
+#   Dark Inspiration: seven guides put one to five points in it before Shadowform. It raises
+#     Spirit only, so the points here go to Shadow Focus, Improved Mind Blast and Early Demise.
+#   Silence: seven separate guides take it between 30 and 38, three skip it. Kept at 32.
+#   After Shadowform: all go to Discipline (Twin Disciplines, Mental Strength, Meditation); only
+#     Kami Labs and wowhandbook add Twilight Focus.
+
+Wand Specialization 2
+Spirit Tap 5
+Improved Shadow Word: Pain 2
+Shadow Reach 2
+Shadow Focus 1
+Mind Flay 1
+Improved Mind Flay 2
+Shadow Focus 2
+Vampiric Embrace 1
+Shadow Weaving 3
+Shadow Focus 1
+Silence 1
+Shadow Focus 1
+Devouring Contagion 2
+Improved Mind Blast 1
+Darkness 5
+Shadowform 1
+Early Demise 2
+Twilight Focus 3
+Twin Disciplines 5
+Mental Strength 4
+Meditation 3
+Inner Focus 1
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Spirit = Intellect > Stamina

@@ -1,0 +1,66 @@
+# Shaman, Enhancement: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   wowcarry.com, John Langan, updated 2026-11-11: order by level, Maelstrom Weapon 35 to 39, Rage
+#     of the Farseer 40, then Tidal Focus, Mindfulness and Totemic Focus
+#     https://wowcarry.com/blog/wow-forever/classes/shaman-guide
+#   wowforeverguides.com, Harenil, updated 2026-12-04: order by point, Maelstrom Weapon 36 to 41
+#     https://wowforeverguides.com/builds/shaman
+#   allthings.how, staff (no author named), updated 2026-11-11: order by level, Maelstrom Weapon
+#     36 to 41 (its table sums to 53 points, so it is a lead only)
+#     https://allthings.how/wow-forever-enhancement-shaman-guide/
+#   wowforever.gg, no author shown, 2026-11-13: points held at 30, 40 and 50; Maelstrom Weapon
+#     full by 40
+#     https://wowforever.gg/en/builds/shaman-enhancement-leveling/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     36 Enhancement / 11 Restoration / 4 Elemental, Maelstrom Weapon from 46
+#     https://kami-labs.fr/en/wow-forever/build-chaman-amelioration-leveling-wow-forever/
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, no Maelstrom Weapon while
+#     levelling (Elemental from 35)
+#     https://timesaver.gg/guides/wow-forever/shaman/enhancement
+#   Method, Erik, 2026-11-24: Stormstrike at 25, then Improved Ghost Wolf
+#     https://www.method.gg/wow-forever/wow-forever-shaman-leveling-guide-and-talents
+# Read, with no talent order in text: Warcraft Tavern (Shadostruct, beta).
+#
+# Where the sources differ:
+#   Maelstrom Weapon: four guides take it as soon as its row opens (35 or 36) and reach 25
+#     Enhancement points without leaving the tree; Kami Labs spends eight Restoration points
+#     first and starts it at 46; Timesaver never takes it while levelling. It leads here from 35:
+#     the larger group, and the 2026-12-07 tuning adds spell hit and Lightning Bolt damage to it.
+#   Second row: Kami Labs takes Ancestral Knowledge, three others Improved Lightning Shield.
+#   25 to 34: all take Stormstrike at 25; the order of Improved Ghost Wolf, Flurry, Improved
+#     Stormstrike, Mental Quickness and Spirit Weapons varies. This is the wowcarry and Timesaver
+#     order.
+#   After 40: the split and the Restoration talents are Kami Labs' (36 / 11 / 4), which wowcarry's
+#     Tidal Focus, Mindfulness and Totemic Focus fit. The last four points are marked optional:
+#     only one source places them.
+
+Thundering Strikes 5
+Mental Dexterity 3
+Ancestral Knowledge 2 | Improved Lightning Shield
+Shamanistic Focus 1
+Elemental Weapons 3
+Ancestral Knowledge 1 | Improved Lightning Shield
+Stormstrike 1
+Improved Ghost Wolf 2
+Flurry 2
+Improved Stormstrike 2
+Mental Quickness 2
+Spirit Weapons 1
+Maelstrom Weapon 5
+Rage of the Farseer 1
+Tidal Focus 5
+Mindfulness 3
+Totemic Focus 2
+Water Shield 1
+Flurry 3
+Ancestral Knowledge 2
+? Concussion 4 | Convection
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Strength > Intellect > Agility

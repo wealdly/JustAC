@@ -1,0 +1,89 @@
+# Mage, Fire: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# An alternative to the Frost order for a player who stands and casts. Every guide read that
+# compares the two calls Frost the safer way to quest alone (Method, ExpCarry, Conquest Capped,
+# Warcraft Tavern); this order is for the player who has chosen Fire anyway.
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 18 Arcane / 31 Fire / 2 Frost;
+#     Accelerant then all of Incineration, Pyroblast at 21, Ignite 24 to 29, nine Arcane points at
+#     30 to 38, Combustion at 50; no Master of Elements, Blast Wave or Improved Scorch
+#     https://timesaver.gg/guides/wow-forever/mage/fire
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     17 Arcane / 31 Fire / 3 Frost; Accelerant, Precision and Ignite to 19, Combustion in the
+#     early forties, then Arcane
+#     https://kami-labs.fr/en/wow-forever/build-mage-feu-leveling-wow-forever/
+#   classicwowforever.com, no author named, updated 2026-11-22: order by level, 38 Fire / 13
+#     Frost; Accelerant, Ignite, Pyroblast at 20, Improved Scorch 26 to 28, Blast Wave at 30,
+#     Combustion at 40
+#     https://classicwowforever.com/talents/mage/fire/
+#   topbuilds.gg, no author named, updated 2026-11-25: order by level, 36 Fire / 15 Frost;
+#     Incineration first, Pyroblast at 24, Blast Wave at 30, Combustion at 40
+#     https://topbuilds.gg/wow-forever/mage/fire/
+#   Written before launch, leads only:
+#     LepreStore, Graham Smith, updated 2026-11-05: order by level, 41 Fire / 10 Frost; Accelerant,
+#       Ignite, Pyroblast at 20, Master of Elements 26 to 28, Blast Wave at 30, Combustion at 40
+#       https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-fire-mage-guide-best-builds-race-professions/
+#     wowforever.gg, no author shown, 2026-11-03, talent data credited to talentsforever.com:
+#       points held at 20, 30, 40 and 50; 20 Arcane / 31 Fire, Combustion by 40, then Arcane
+#       https://wowforever.gg/en/builds/mage-fire-leveling/
+#   Final allocation only: wowcarry.com (John Langan, updated 2026-11-07; 16 Arcane / 32 Fire / 3
+#     Frost), https://wowcarry.com/blog/wow-forever/classes/mage-guide
+# Read, with no Fire levelling order: Method (Celz; its levelling guide is Frost only and its Fire
+# talents page says its level 60 builds are not for levelling), ExpCarry, Conquest Capped,
+# Warcraft Tavern (Nevermore, calculator link only), wowforeverguides.com (Harenil; it gives no
+# point order on purpose).
+#
+# Where the sources differ:
+#   First five points: Accelerant in five of six orders; topbuilds.gg starts in Incineration.
+#   15 to 19: Ignite in classicwowforever, LepreStore, wowforever.gg and topbuilds.gg; Kami Labs
+#     splits the levels between Precision and Ignite; Timesaver takes Incineration and leaves
+#     Ignite to 24. Ignite leads (the larger group).
+#   Improved Fire Blast after Pyroblast: Timesaver, Kami Labs, classicwowforever and LepreStore
+#     take it; wowforever.gg and topbuilds.gg do not.
+#   Row four after Heating Up: Master of Elements (Kami Labs, LepreStore, wowforever.gg,
+#     topbuilds.gg; classicwowforever late) or Improved Scorch (classicwowforever, topbuilds.gg,
+#     wowforever.gg; LepreStore late). Timesaver takes neither. Master of Elements leads, with
+#     Improved Scorch as the either/or.
+#   Blast Wave at 30: every order but Timesaver's.
+#   Combustion: at 40 in four orders, a few levels later in Kami Labs, at 50 in Timesaver, which
+#     spends 30 to 38 in Arcane first. Fire first leads (five of six).
+#   The two filler points that open Combustion's row: Flame Throwing in most, Incineration in
+#     Timesaver, classicwowforever, LepreStore and topbuilds.gg (all five ranks).
+#   After Combustion: Arcane in Timesaver, Kami Labs and wowforever.gg, and in wowcarry's final
+#     build; Frost control talents in classicwowforever, topbuilds.gg and LepreStore. Arcane
+#     leads: it is the side the named, post-launch guides take, and it is the damage and mana side.
+#   Precision: all three ranks by 19 in Kami Labs, one rank at 15 and one at 51 in Timesaver,
+#     three ranks in wowcarry's final build, after 45 in the Frost-ending orders. Here it comes
+#     straight after Combustion.
+
+Accelerant 5
+Ignite 5
+Pyroblast 1
+Improved Fire Blast 2
+Burning Soul 2
+Heating Up 1
+Master of Elements 3 | Improved Scorch
+Burning Soul 1
+Blast Wave 1
+Critical Mass 3
+Flame Throwing 1 | Incineration
+Fire Power 3
+Flame Throwing 1 | Incineration
+Incineration 1
+Combustion 1
+Precision 3
+Improved Channeling 5
+Missile Barrage 2
+Arcane Concentration 5
+Arcane Subtlety 2
+Arcane Blast 1
+? Arcane Meditation 2 | Incineration
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Spirit

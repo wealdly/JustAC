@@ -1,0 +1,44 @@
+# Druid, Feral: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Guided.news, Sascha Asendorf, 2026-11-16: full order by level, 9 Balance / 31 Feral /
+#     11 Restoration
+#     https://guided.news/en/guides/wow-forever-druid-leveling-1-60-forms-weapons-talents/
+#   games.gg, Larc, 2026-11-25: the same order with trees named
+#     https://games.gg/world-of-warcraft/guides/wow-forever-druid-leveling-guide/
+#   Method, BirraGzeeZ, 2026-11-29: prose (Ferocity first, Shifting Power over Primal Bite)
+#     https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents
+#
+# Where the sources differ:
+#   The two full orders match. Both name a Bear variant for regular tanking that swaps in Feral
+#     Instinct, Natural Reaction and Primal Bite; those are the alternatives here.
+
+Ferocity 3
+Furor 5
+Feral Swiftness 2
+Sharpened Claws 2
+Savage Fury 2
+Feral Charge 1
+Predatory Discipline 1
+Blood Frenzy 2
+Predatory Strikes 2
+Leader of the Pack 1
+Natural Instinct 2 | Feral Instinct
+Predatory Strikes 1
+Ferocity 1
+Rend and Tear 5 | Natural Reaction
+Shifting Power 1 | Primal Bite
+Genesis 5
+Nature's Majesty 2
+Nature's Reach 2
+Heart of the Wild 5
+Naturalist 5
+Natural Shapeshifter 1
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Agility > Strength > Stamina

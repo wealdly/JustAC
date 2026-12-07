@@ -1,0 +1,75 @@
+# Rogue, Combat: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo, updated 2026-12-06: order by level, 35 Combat / 16 Assassination,
+#     Blade Flurry 32, Adrenaline Rush 42
+#     https://timesaver.gg/guides/wow-forever/rogue/combat
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     35 Combat / 16 Assassination
+#     https://kami-labs.fr/en/wow-forever/build-voleur-combat-leveling-wow-forever/
+#   games.gg, George, 2026-12-02: the same by-range table as Kami Labs, so one voice with it
+#     https://games.gg/world-of-warcraft/guides/wow-forever-rogue-leveling-guide-1-60/
+#   wowcarry.com, John Langan, updated 2026-11-04: order by level, 31 Combat / 20 Assassination,
+#     no Remorseless Attacks, Blade Flurry 30, Adrenaline Rush 40
+#     https://wowcarry.com/blog/wow-forever/classes/rogue-guide
+#   wowforeverguides.com, Harenil, updated 2026-12-05: order by level, 31 Combat / 20
+#     Assassination, no Remorseless Attacks, Blade Flurry 30, Adrenaline Rush 40
+#     https://wowforeverguides.com/builds/rogue/combat
+#   wowforever.gg, no author shown, updated 2026-11-03 (before launch): points held at each tenth
+#     level, so a lead only
+#     https://wowforever.gg/en/builds/rogue-combat-leveling/
+#   Method, Reholy, 2026-11-14: prose (Blade Flurry as early as possible, the dagger swap)
+#     https://www.method.gg/wow-forever/wow-forever-rogue-leveling-guide-and-talents
+# Read, with no talent order in text: Warcraft Tavern (Nevermore), RankedBoost.
+# Not readable when this was written (refused the fetch): Mobalytics, Icy Veins, Wowhead,
+# Epiccarry.
+#
+# Where the sources differ:
+#   Remorseless Attacks at 18 and 19: Kami Labs and Timesaver take it and reach Blade Flurry at
+#     32 and Adrenaline Rush at 42; wowcarry and wowforeverguides skip it and reach them at 30
+#     and 40. Evenly split, so it stays as it was.
+#   Flawless Execution: Timesaver (27) and wowcarry (25) take it before Blade Flurry, Kami Labs
+#     after 50, wowforeverguides not at all. It leads here at 27, and the second Weapon Expertise
+#     point waits until after Blade Flurry, as in Timesaver's order. The 2026-12-07 tuning raises
+#     Eviscerate and doubles Aggression, which this talent feeds.
+#   Aggression: three ranks everywhere but wowcarry (two).
+#   Hack and Slash and Flash of Steel before Adrenaline Rush: Kami Labs and wowcarry take two
+#     and five, Timesaver five and one, wowforeverguides four and five.
+#   Assassination points: Timesaver, wowcarry and wowforeverguides all take Ruthlessness in
+#     full; Kami Labs takes Vigor and Blood Splatter in its place (games.gg names Ruthlessness as
+#     the other choice). Ruthlessness leads; the talent set after 45 is Timesaver's.
+#   Method and Timesaver swap Endurance and Lightning Reflexes for Puncturing Wounds with daggers.
+
+Efficient Strikes 2
+Coup de Grace 3
+Deflection 3
+Remorseless Attacks 2
+Precision 3
+Riposte 1
+? Endurance 2 | Puncturing Wounds
+? Lightning Reflexes 1 | Puncturing Wounds
+Flawless Execution 1
+Aggression 3
+Weapon Expertise 1
+Blade Flurry 1
+Weapon Expertise 1
+Dual Wield Specialization 2
+Hack and Slash 2
+Flash of Steel 5
+Adrenaline Rush 1
+Hack and Slash 3
+Malice 3
+Improved Slice and Dice 3
+Malice 2
+Ruthlessness 2 | Vigor
+Ruthlessness 1 | Blood Splatter
+Lethality 2
+Cold Blood 1
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Agility > Strength > Stamina

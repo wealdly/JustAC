@@ -1,0 +1,92 @@
+# Rogue, Assassination (daggers): levelling talent order (51 points, levels 10 to 60).
+#
+# The dagger build: Mutilate at 40 needs a dagger in each hand; a dagger in the main hand before
+# that for Backstab and Ambush. The Combat order (rogue_combat.txt) stays the default.
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   wowcarry.com, John Langan, updated 2026-11-04 (before launch): order by level, 31
+#     Assassination / 20 Combat, Malice first, no Remorseless Attacks, Vile Poisons 26 to 31,
+#     Venom 30, Mutilate 40
+#     https://wowcarry.com/blog/wow-forever/classes/rogue-guide
+#   wowforeverguides.com, Decarebia, updated 2026-12-05: order by level, 31 / 20, the same first
+#     fifteen levels as wowcarry, Improved Poisons 25 to 29, Venom 30, Mutilate 40
+#     https://wowforeverguides.com/builds/rogue/assassination
+#   Le Prestore, Graham Smith, updated 2026-11-04 (before launch): order by level, 39 / 12,
+#     Remorseless Attacks first, Vile Poisons from 29, Venom 30, Mutilate 40, Improved Poisons
+#     and Relentless Strikes after
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-assassination-rogue-guide-best-builds-race-professions/
+#   stillsixty, staff (no author named), updated 2026-10-31 (before launch): order by level,
+#     39 / 12, Malice then Remorseless Attacks, Vile Poisons 26 to 30, Venom 31, Mutilate 40
+#     https://www.stillsixty.com/leveling/rogue
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level
+#     range, 34 Assassination / 12 Combat / 5 Subtlety, Remorseless Attacks first, Mutilate in
+#     the low 40s
+#     https://kami-labs.fr/en/wow-forever/build-voleur-assassinat-leveling-wow-forever/
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 31 / 16 / 4, opens in Combat
+#     (Puncturing Wounds 17 to 19 for Backstab) and reaches Mutilate at 56
+#     https://timesaver.gg/guides/wow-forever/rogue/assassination
+#   wowforever.gg, no author shown, updated 2026-11-03 (before launch): points held at each tenth
+#     level, Mutilate 40, so a lead only
+#     https://wowforever.gg/en/builds/rogue-assassination-leveling/
+#   Method, Reholy, 2026-11-14: prose (Backstab with a main-hand dagger until Mutilate)
+#     https://www.method.gg/wow-forever/wow-forever-rogue-leveling-guide-and-talents
+# Read, with no usable Assassination order in text: Classic WoW Forever (Garazon; level bands
+# that do not add up), Warcraft Tavern (Nevermore), games.gg, Zockify, WoW Handbook, The Forever
+# Era, wowforeverleveling.com. Not readable (refused the fetch): Mobalytics, Icy Veins, Wowhead,
+# Epiccarry, wow-forever.gg.
+#
+# Where the sources differ:
+#   Straight down the tree or Combat first: six orders reach Mutilate at 40 or just after;
+#     Timesaver alone opens in Combat for Backstab talents and takes Mutilate at 56. The larger
+#     group leads, so Puncturing Wounds comes after 40 here, as wowcarry, wowforeverguides,
+#     stillsixty and Le Prestore place it.
+#   Remorseless Attacks: taken by Le Prestore, Kami Labs and Timesaver (first), stillsixty (15)
+#     and wowforever.gg; skipped by wowcarry and wowforeverguides. It leads at 10: the larger
+#     group, and it pays on every quest kill.
+#   Improved Slice and Dice: two or three ranks in every guide; by 21 in five, late in
+#     stillsixty, after the Combat opening in Timesaver.
+#   Vigor and Blood Splatter: every guide but Timesaver takes Vigor; Kami Labs and Timesaver
+#     skip Blood Splatter.
+#   Vile Poisons or Improved Poisons first: Vile Poisons in wowcarry, stillsixty and Le
+#     Prestore; Improved Poisons in wowforeverguides, Kami Labs and Timesaver. Evenly split.
+#     Vile Poisons leads here and Improved Poisons follows Mutilate, as in stillsixty and Le
+#     Prestore, which take both; wowcarry never takes Improved Poisons, wowforeverguides and
+#     Timesaver never take Vile Poisons.
+#   Relentless Strikes: five ranks everywhere; before Mutilate in wowcarry, wowforeverguides
+#     and Kami Labs, after it in stillsixty and Le Prestore. Split across 40 here to fit
+#     Remorseless Attacks.
+#   Combat points after 40: Coup de Grace, Puncturing Wounds and Precision in nearly all;
+#     Efficient Strikes in five. The last two points are Deflection (wowcarry, Kami Labs,
+#     Timesaver, wowforever.gg) or Lightning Reflexes (wowforeverguides, stillsixty, Le Prestore,
+#     Kami Labs). Kami Labs and Timesaver put four or five points in Opportunity instead.
+
+Remorseless Attacks 2
+Malice 5
+Ruthlessness 3
+Improved Slice and Dice 2
+Lethality 2
+Vigor 2
+Blood Splatter 1
+Cold Blood 1
+Vile Poisons 2
+Venom 1
+Vile Poisons 3
+Relentless Strikes 1
+Seal Fate 3
+Relentless Strikes 2
+Mutilate 1
+Relentless Strikes 2
+Improved Poisons 5
+Coup de Grace 3
+Efficient Strikes 2
+Puncturing Wounds 3
+Precision 3
+? Deflection 2 | Lightning Reflexes
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Agility > Strength > Stamina

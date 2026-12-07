@@ -190,8 +190,14 @@ end
 -- Show or hide main-panel defensive icons based on a resolved queue.
 local function ApplyMainPanelQueue(addon, defensiveQueue)
     if #defensiveQueue > 0 then
+        local drawn
         if addon.defensiveIcons and #addon.defensiveIcons > 0 and UIRenderer and UIRenderer.ShowDefensiveIcons then
-            UIRenderer.ShowDefensiveIcons(addon, defensiveQueue)
+            drawn = UIRenderer.ShowDefensiveIcons(addon, defensiveQueue)
+        end
+        if drawn == 0 then
+            -- Nothing could be drawn yet (icons not loaded): the row is empty, so are the bars.
+            ResizeHealthBars(addon, 0)
+            return
         end
         -- The cluster is padded with empty slots up to maxIcons (see ShowDefensiveIcons),
         -- so the health bar spans the full cluster width, not just the filled count.
@@ -1954,7 +1960,10 @@ local function ResolveEmergencyDefensives(list, profile)
         local potID
         if choice == -1 then
             potID = nil  -- disabled via the tile dropdown
-        elseif choice and choice > 0 and (C_Item.GetItemCount(choice) or 0) > 0 then
+        elseif choice and choice > 0 and (C_Item.GetItemCount(choice) or 0) > 0
+           and not (SpellDB.IsItemUsable and SpellDB.IsItemUsable(choice) == false) then
+            -- An owned choice the player cannot use (level, zone) falls back to auto, as an
+            -- unowned one does; the saved choice itself is kept.
             potID = choice
         elseif SpellDB.GetBestHealingItem then
             potID = SpellDB.GetBestHealingItem()

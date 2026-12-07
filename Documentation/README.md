@@ -61,6 +61,7 @@ local only (listed in [.gitignore](../.gitignore)), so a fresh clone does not ha
 | [MIDNIGHT_POST_LAUNCH_RESEARCH.md](MIDNIGHT_POST_LAUNCH_RESEARCH.md) | Launch-era API research, with some later corrections |
 | [AURA_DETECTION_ALTERNATIVES.md](AURA_DETECTION_ALTERNATIVES.md) | Earlier aura techniques; later denial/identity references take precedence |
 | [FOREVER_DEAD_CODE.md](FOREVER_DEAD_CODE.md) | Historical inventory, not permission to delete shared Retail paths |
+| [FOREVER_CONSOLE_COMMANDS.md](FOREVER_CONSOLE_COMMANDS.md) | Macro conditionals, handler-less slash commands and console names the Forever client reports; untested leads |
 | [PRIORITY_AUDIT_2026-07-19.md](PRIORITY_AUDIT_2026-07-19.md) | Single-pass audit with unverified findings; leads only, not current task guidance |
 | [HEAL_MODE_PLAN.md](HEAL_MODE_PLAN.md) | Design proposal, not proof that listed features are absent or implemented |
 | [KILL_TIME_ESTIMATE_PLAN.md](KILL_TIME_ESTIMATE_PLAN.md) | Design proposal (2026-11-26): graded expected kill time and one damage-over-time payback rule; not implemented |

@@ -1,0 +1,85 @@
+# Paladin, Retribution: levelling talent order (51 points, levels 10 to 60).
+#
+# One line per step: [?] Talent Name <ranks> [| Alternative | Alternative ...]
+#   ?    the step is optional (guides call it flexible); it is the first to go when the player
+#        spends points outside this order
+#   |    talents a player may take instead; the step counts as taken with either
+# Names are the client's own talent names. tools/gen_forever_talents.py resolves them against the
+# Forever trait tables and refuses an order the client would not allow.
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 12 Holy / 8 Protection / 31
+#     Retribution, Benediction first, Seal of Command at 20, Sacred Arbiter at 28
+#     https://timesaver.gg/guides/wow-forever/paladin/retribution
+#   expcarry.com, editorial team (no author named), updated 2026-12-04: order by level, 12 / 8 /
+#     31, Benediction first, Seal of Command at 20, Sacred Arbiter at 25, Unyielding Faith at 34
+#     https://expcarry.com/wow-forever-retribution-paladin-guide
+#   wowcarry.com, John Langan, updated 2026-11-04 (before launch): order by level, 15 / 5 / 31,
+#     Benediction first, Seal of Command at 20, Sacred Arbiter at 25
+#     https://wowcarry.com/blog/wow-forever/classes/paladin-guide
+#   wowforever.gg, no author shown, 2026-11-13: points held at 20, 30, 40 and 50; Benediction
+#     first, Seal of Command by 20, Sacred Arbiter listed at 25, all 20 later points in Holy
+#     https://wowforever.gg/en/builds/paladin-retribution-leveling/
+#   Guided.news, Sascha Asendorf, 2026-11-21, written for the live client: full order by level,
+#     12 / 8 / 31, Deflection first, Seal of Command at 22, Sacred Arbiter at 28
+#     https://guided.news/en/guides/wow-forever-paladin-leveling-guide-talents-seals-mana/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level
+#     range, the same order as Guided.news (so the two may be one voice)
+#     https://kami-labs.fr/en/wow-forever/build-paladin-vindicte-leveling-wow-forever/
+#   Method, Jurdi, 2026-11-14: ordered talent list without ranks, Benediction first, Sacred
+#     Arbiter named before Two-Handed Weapon Specialization
+#     https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents
+#   Conquest Capped, Kir, updated 2026-12-06: no order; all of Benediction before Seal of Command
+#     https://conquestcapped.com/guides/wow-forever/wow-forever-paladin-leveling/
+#   Warcraft Tavern, Passion, beta (level 30 cap): Repentance named as the skippable point
+#     https://www.warcrafttavern.com/forever/guides/paladin-leveling/
+# Read, with no levelling order in text: wowforeverguides.com (points to Method), RankedBoost,
+# Gfinity, wow.gg. Not readable (refuse the fetch): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   First five points: Benediction in six guides, Deflection in Guided.news and Kami Labs, with
+#     Benediction as Guided.news's named alternative. Benediction leads (the larger group; it
+#     helps alone and in a group).
+#   Seal of Command: Timesaver, expcarry, wowcarry and wowforever.gg take it at 20, the first
+#     level its row allows, and Pursuit of Justice after; Guided.news, Kami Labs and Method take
+#     Pursuit of Justice first and the seal at 22. The seal leads at 20: the larger group, and
+#     damage before travel speed.
+#   Sacred Arbiter: expcarry, wowcarry and wowforever.gg take it at 25 when its row opens, ahead
+#     of Two-Handed Weapon Specialization, and Method lists it first; Timesaver, Guided.news and
+#     Kami Labs take it at 28 after the weapon talent. It leads at 25 here, with the last point
+#     of Sanctified Judgement at 29 as wowcarry and Guided.news place it.
+#   Second row, 15 to 19: every guide fills two of Conviction, Improved Judgement and Sanctified
+#     Judgement first and no pair has a clear lead. This is the wowcarry and Guided.news pair.
+#   The spare Retribution point at 34: Unyielding Faith (Method, expcarry), a first-row talent
+#     (Timesaver, Guided.news, Kami Labs) or Eye for an Eye (wowcarry, wowforever.gg). Repentance
+#     is taken either way: the client requires it for Unsealed Wrath (the arrow between them).
+#   After 40: Divine Strength then Improved Seals in most; expcarry takes Protection first.
+#   Last two Holy points: Holy Conduit (Method, expcarry, wowcarry; Timesaver for raids) or
+#     Reverence (Timesaver, Guided.news, Kami Labs, wowforever.gg).
+#   2026-12-07 tuning: nothing changes Retribution damage talents; the 2026-12-03 fix lowers the
+#     mana Sanctified Judgement returns with Benediction, which moves no step here.
+
+Benediction 5 | Deflection
+Improved Judgement 2
+Conviction 3
+Seal of Command 1
+Pursuit of Justice 2
+Sanctified Judgement 2
+Sacred Arbiter 1
+Two-Handed Weapon Specialization 3
+Sanctified Judgement 1
+Vengeance 3
+Repentance 1
+? Unyielding Faith 1 | Deflection | Benediction
+Champion of the Light 5
+Unsealed Wrath 1
+Divine Strength 5
+Improved Seals 5
+? Holy Conduit 2 | Reverence
+Divine Intellect 5
+Precision 3
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Strength

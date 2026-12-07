@@ -1,0 +1,107 @@
+# Priest, Holy: levelling talent order for a dungeon healer (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# A group build beside the Shadow default: for a priest who levels mostly by healing dungeons
+# and kills quest mobs alone with Smite, Holy Fire and a wand. Every guide read says Holy
+# quests more slowly than Shadow.
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   foreverspec.com, Geery, updated 2026-11-13, credits Method and wow.gg for its level 60 build:
+#     order by level, Wand Specialization first, Holy Specialization 12 to 16, Divine Fury 17 to
+#     21, Searing Light 27 to 28, Prayer of Mending 44, 16 Discipline / 35 Holy
+#     https://foreverspec.com/classes/priest/holy/
+#   classicwowforever.com, no author shown, updated 2026-11-22: order by level, Twilight Focus
+#     first, Divine Fury 15 to 19, Holy Nova 20, Prayer of Mending 40, 14 Discipline / 37 Holy
+#     https://classicwowforever.com/talents/priest/holy/
+#   wowcarry.com, John Langan, updated 2026-11-25: order by level, Twilight Focus first, Divine
+#     Fury 15 to 19, Holy Nova 20, Holy Binding 25, Prayer of Mending 40, 20 Discipline / 31 Holy
+#     https://wowcarry.com/blog/wow-forever/classes/priest-guide
+#   topbuilds.gg, no author shown, updated 2026-11-25: order by level, Improved Renew first,
+#     Divine Fury 15 to 19, Twin Disciplines 20 to 24, Searing Light 37 to 38, Prayer of Mending
+#     48, 20 Discipline / 31 Holy
+#     https://topbuilds.gg/wow-forever/priest/holy/
+#   Leprestore, Graham Smith, updated 2026-11-05: order by level range, Improved Renew then Holy
+#     Specialization first, Holy Binding 25, Prayer of Mending 40, 19 Discipline / 32 Holy
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-holy-priest-guide-best-builds-race-professions/
+#   wowforever.gg, no author shown, 2026-11-03: points held at each tenth level, Improved Renew
+#     first, Divine Fury by 20, Prayer of Mending by 40, 23 Discipline / 28 Holy
+#     https://wowforever.gg/en/builds/priest-holy-leveling/
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, Wand Specialization then Spirit
+#     Tap first, Twilight Focus 17 to 19, Discipline 23 to 33, Divine Fury 34 to 40, Prayer of
+#     Mending 58, 14 Discipline / 32 Holy / 5 Shadow
+#     https://timesaver.gg/guides/wow-forever/priest/holy
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level range,
+#     the same talents in the same ranges as Timesaver (so the two may be one voice)
+#     https://kami-labs.fr/en/wow-forever/build-pretre-sacre-leveling-wow-forever/
+#   neverff.com, no author shown, updated for the 11-23 fixes: order by level, Improved Renew
+#     first, Prayer of Mending 44, 16 Discipline / 35 Holy; the same order as wowforeverguides.com
+#     (Decarebia, updated 2026-12-05, which credits Method and says its order is not a levelling
+#     recommendation), so the two are one voice
+#     https://www.neverff.com/wow-forever/specs/priest/holy
+#     https://wowforeverguides.com/builds/priest
+#   foreverguide.onrender.com, no author or date shown: order by level, Improved Renew first,
+#     Prayer of Mending 40, 19 Discipline / 32 Holy
+#     https://foreverguide.onrender.com/en/priest/talents/
+#   talentsforever.com, no author shown, counted 2026-11-05 from planned builds: most common Holy
+#     order to level 39 only, Holy Specialization then Divine Fury first
+#     https://talentsforever.com/priest/leveling
+# Read, with no Holy levelling order in text: Warcraft Tavern (Cyradys, beta; Holy named for
+# players who mostly heal dungeons, talents as images), Method (Amaxagon, 2026-12-05; Shadow
+# from 40, healing dungeons without a respec), ConquestCapped (Kir, 2026-11-26; a Discipline
+# Penance respec at 30 for dungeon healers), expcarry.com (level 60 splits only), wowhandbook.com,
+# wowforeverclasses.com, lootguard.de, wow4ever.quest (beta, 21 points). Not readable (refuse the
+# fetch): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   Holy or Discipline for a levelling healer: ten separate guides give a Holy healing order
+#     (above); five give a Discipline one (Timesaver, Kami Labs from Icy Veins, wowcarry,
+#     wowforever.gg, talentsforever.com). Of those that say which to level in for dungeons, three
+#     name Holy (Warcraft Tavern, foreverspec, Leprestore) and two Discipline (Timesaver,
+#     ConquestCapped). Holy is the larger group.
+#   Wand Specialization: foreverspec and Timesaver (with Kami Labs) open with it; the others never
+#     take it. It opens here: it is the one talent in these builds for killing alone with a wand,
+#     and two separate guides place it first.
+#   Spirit Tap: only Timesaver and Kami Labs (one order) spend five Shadow points on it. Left out:
+#     it does nothing in a dungeon.
+#   First Holy points: Improved Renew in five guides, Twilight Focus in three (it keeps Smite
+#     casting under attack), Holy Specialization in two. Improved Renew leads, the larger group.
+#   Holy Specialization before Divine Fury: two points in four guides, five in four. Two here, so
+#     Divine Fury (faster Smite, Holy Fire and Heal) comes sooner; the rest follow later.
+#   Fourth row: Searing Light in foreverspec, topbuilds and Timesaver; Holy Reach in the neverff
+#     order, wowforever.gg and classicwowforever. Searing Light leads: it raises Holy damage.
+#   Holy Binding: six guides take it between 25 and 32; Timesaver, topbuilds and foreverguide skip it.
+#   Discipline points: seven guides finish Holy through Prayer of Mending first (40 to 44) and
+#     spend Discipline after; Timesaver and topbuilds take Discipline in the 20s and reach Prayer
+#     of Mending at 48 or 58. Holy first here: the larger group.
+#   Discipline talents: all take Twin Disciplines and Mental Strength, nearly all Meditation and
+#     Inner Focus. This is the foreverspec, classicwowforever and Timesaver set; four guides
+#     add Improved Power Word: Shield, Mental Agility or Silent Resolve in place of the last Holy
+#     points.
+
+Wand Specialization 2
+Improved Renew 3 | Twilight Focus
+Holy Specialization 2
+Divine Fury 5
+Holy Nova 1
+Inspiration 3
+Holy Specialization 1
+Searing Light 2 | Holy Reach
+Improved Healing 3
+Holy Binding 1
+Spiritual Guidance 5
+Spiritual Healing 3
+Spirit of Redemption 1
+Prayer of Mending 1
+Litany of Light 2
+Holy Specialization 2
+Twin Disciplines 5
+Mental Strength 5
+Meditation 3
+Inner Focus 1
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Spirit > Stamina

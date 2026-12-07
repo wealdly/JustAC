@@ -1,0 +1,87 @@
+# Shaman, Elemental: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level range,
+#     33 Elemental / 7 Enhancement / 11 Restoration, Earthbound in the twenties
+#     https://kami-labs.fr/en/wow-forever/build-chaman-elementaire-leveling-wow-forever/
+#   wowforeverinfo.com, no author named, updated 2026-11-09: order by level, the same order as
+#     Kami Labs (no credit given; counted with it as one voice)
+#     https://wowforeverinfo.com/guides/shaman-leveling/
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: order by level, 33 / 7 / 11, Restoration first
+#     (Water Shield at 20), Earthbound at 39, Call of Thunder at 41
+#     https://timesaver.gg/guides/wow-forever/shaman/elemental
+#   wowforever.gg, no author named, 2026-11-13: points held at levels 10, 20, 30, 40, 50 and 60,
+#     31 Elemental / 20 Restoration, one point of Elemental Reach, no Earthbound
+#     https://wowforever.gg/en/builds/shaman-elemental-leveling/
+#   wowcarry.com, John Langan, updated 2026-11-11: order by level, 31 Elemental / 20 Restoration,
+#     Earthbound at 25 and one point of Elemental Reach at 34, no Concussion
+#     https://wowcarry.com/blog/wow-forever/classes/shaman-guide
+#   wowforeverguides.com, Harenil, updated 2026-12-04: order by point (marked untested),
+#     Earthbound at 25 and Elemental Reach at 34
+#     https://wowforeverguides.com/builds/shaman
+#   Leprestore, Graham Smith, updated 2026-11-04: order by level range, 31 / 7 / 13, Elemental
+#     Reach at 34 and 35, no Earthbound
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-elemental-shaman-guide-best-builds-race-professions/
+#   classicwowforever.com, Garazon, updated 2026-11-18: order by level (marked untested),
+#     Elemental Reach at 34, no Earthbound
+#     https://classicwowforever.com/class-guides/shaman/elemental/
+#   foreverwow.com, no author named, updated 2026-11-07: by level range, Elemental Reach in the
+#     thirties, no Earthbound
+#     https://foreverwow.com/talents/shaman/
+#   wow4ever.quest, no author named, reviewed 2026-11-03: the 21 points held at level 30, no
+#     Earthbound, Elemental Reach as the next spare point
+#     https://wow4ever.quest/en/articles/guia-chaman-wow-forever
+# Read, with no Elemental talent order in text: Method (Erik, 2026-11-24, Enhancement only;
+# Finduz, 2026-12-03, level 60 build as a calculator), Warcraft Tavern (Shadostruct, build only
+# as a calculator link), BlazingBoost (no author, key talents only).
+# Not readable when this was written (refused the fetch): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   First five points: Kami Labs and Timesaver open the tree with Concussion; wowforever.gg,
+#     wowcarry, wowforeverguides, Leprestore, classicwowforever and foreverwow with Convection.
+#     Concussion leads (damage before mana cost, and the 2026-12-07 tuning halves the mana cost
+#     of Lightning Bolt and Chain Lightning through Call of Thunder from 30); Convection is the
+#     alternative.
+#   Call of Thunder: every source but Timesaver takes it at 30, the first level its row allows.
+#     So does this order; the 2026-12-07 tuning adds the mana cost reduction to it.
+#   The spare Elemental point before Elemental Fury: seven sources put a point in Elemental
+#     Reach, five of them without Earthbound; Kami Labs and Timesaver take Earthbound without
+#     Elemental Reach, wowcarry and wowforeverguides take both. Elemental Reach leads (the larger
+#     group, and range serves damage where the root is utility); Earthbound is the alternative.
+#   Trial by Fire: Kami Labs takes it in the twenties and wow4ever.quest by 30, wowcarry takes
+#     one point, Timesaver takes it after 50, the rest skip it. It stays in the twenties.
+#   The two Restoration points that open Water Shield: Kami Labs takes Improved Reincarnation,
+#     Timesaver takes Totemic Focus in its build and Improved Healing Wave in its order.
+#   After Lightning Mastery: Kami Labs and Timesaver end 7 Enhancement / 11 Restoration,
+#     wowforever.gg and wowcarry put all 20 in Restoration, Leprestore ends 7 / 13. The two that
+#     agree on 33 / 7 / 11 are followed.
+#   The order inside each level range is ours, rows as they open.
+
+Concussion 5 | Convection
+Elemental Alacrity 3
+Call of Flame 2
+Elemental Focus 1
+Call of Flame 1
+Convection 3
+Trial by Fire 2
+Eye of the Storm 3
+Call of Thunder 1
+Lightning Overload 3
+Elemental Reach 1 | Earthbound
+Elemental Fury 5
+Lightning Mastery 1
+Tidal Focus 5
+Mindfulness 3
+Totemic Focus 2 | Improved Reincarnation | Improved Healing Wave
+Water Shield 1
+Convection 2
+Thundering Strikes 5
+Ancestral Knowledge 2
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect > Spirit

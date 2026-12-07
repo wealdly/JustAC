@@ -482,7 +482,7 @@ assert not any(g["t"] == "near" for g in gate_list(entry_of(classes.MAGE_F.frost
     "a ranged spell keeps its range, not a radius"
 assert not any(g["t"] == "near" for g in gate_list(entry_of(classes.WARLOCK_F.destruction.aoe, 5740))), \
     "a ground-targeted area (Rain of Fire) is not point-blank"
-for tree in ("protection", "retribution"):
+for tree in ("holy", "protection", "retribution"):
     wrath = entry_of(classes.PALADIN_F[tree].st, 24275)
     assert {"t": "execute", "op": "<", "pct": 20} in [dict(g) for g in gate_list(wrath)], \
         (tree, "Hammer of Wrath carries the game's below-20% restriction")

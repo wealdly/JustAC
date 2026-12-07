@@ -1,0 +1,72 @@
+# Druid, Restoration: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# A healer order for a druid who levels mostly through dungeons. Every source calls it slow
+# for questing alone; the Balance points after 40 are where the solo damage comes from.
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Timesaver, Sam Okonkwo (reviewed by Lovebh), published 2026-12-04, updated 2026-12-05:
+#     order by level, 11 Balance / 40 Restoration, Heart of the Wild first, Swiftmend 25, Wild
+#     Growth 40, then Genesis
+#     https://timesaver.gg/guides/wow-forever/druid/restoration
+#   Leprestore, Graham Smith, updated 2026-12-05: order by level, 11 / 0 / 40, Heart of the
+#     Wild first, Reflection 20 to 22, Swiftmend 29, Wild Growth 40, Balance from 50
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-restoration-druid-guide-best-builds-rotation-race-professions/
+#   wowcarry.com, John Langan, updated 2026-12-02: order by level, 20 / 0 / 31, Nature's Focus
+#     first, Reflection 20 to 22, Swiftmend 25, Wild Growth 40, then Starlight Wrath and Genesis
+#     https://wowcarry.com/blog/wow-forever/classes/druid-guide
+#   wowforever.gg, no author shown, 2026-11-26: points held every ten levels, 18 / 0 / 33,
+#     Nature's Focus first, Wild Growth by 40, then Starlight Wrath and other Balance talents
+#     https://wowforever.gg/en/builds/druid-restoration-leveling/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Icy Veins levelling guide: by level
+#     range, 18 / 0 / 33, Balance and Restoration mixed from the start, Wild Growth at 58. It
+#     writes "Improved Wrath", read here as Starlight Wrath.
+#     https://kami-labs.fr/en/wow-forever/build-druide-restauration-leveling-wow-forever/
+#   Method, BirraGzeeZ, 2026-11-30 (level 60 page, prose only): Genesis, Nature's Majesty,
+#     Nature's Splendor and Moonglow from Balance, nothing from Feral
+#     https://www.method.gg/wow-forever/class-guides/restoration-druid/talents
+# Read, with no talent order in text: Warcraft Tavern (Luxrah, 13 / 0 / 38 as an image), wow.gg,
+# Guided.news and games.gg (Feral only). Not readable (refuse the fetch): Mobalytics, Icy Veins,
+# Wowhead.
+#
+# Where the sources differ:
+#   First five points: Nature's Focus (wowcarry, wowforever.gg, Kami Labs) or Heart of the Wild
+#     (Timesaver, Leprestore). Neither group takes the other talent at all. Nature's Focus leads
+#     as the larger group; Heart of the Wild is the alternative.
+#   Twenties: Reflection at 20 in Leprestore and wowcarry, at 34 in Timesaver. Swiftmend at 25
+#     in Timesaver and wowcarry, 29 in Leprestore. Gift of Nature is finished by 30 in three
+#     sources and left at three points by wowcarry; here two points come before Swiftmend and
+#     the rest in the thirties.
+#   After 40: all five take Nature's Majesty, Moonglow and Nature's Splendor, and four take
+#     Genesis. Timesaver goes to Balance at 41, Leprestore at 50. Balance comes first here: it
+#     is the damage for questing alone.
+#   The last seven points: Starlight Wrath with Moon and Stars or Nature's Reach (wowcarry,
+#     wowforever.gg) or Tranquil Spirit with Improved Tranquility (Timesaver, Leprestore). The
+#     damage set leads; both steps are optional.
+
+Nature's Focus 5 | Heart of the Wild
+Naturalist 5
+Reflection 3
+Gift of Nature 2
+Swiftmend 1
+Improved Rejuvenation 3
+Bloom 1
+Nature's Swiftness 1
+Living Spirit 3
+Gift of Nature 3
+Improved Regrowth 3
+Wild Growth 1
+Genesis 5
+Nature's Majesty 2
+Moonglow 3
+Nature's Splendor 1
+Improved Regrowth 2
+? Starlight Wrath 5 | Tranquil Spirit
+? Moon and Stars 2 | Improved Tranquility | Nature's Reach
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Intellect = Spirit

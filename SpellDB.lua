@@ -69,7 +69,7 @@ local RANGE_ITEM_REFERENCES = {}
 
 -- Ranked health-restoring consumables (Data/HealingItems.lua); see GetBestHealingItem.
 local HEALING_ITEMS = {}
-local bestHealingItem = nil    -- cached best owned item id, or nil
+local rankedHealingItems = {}  -- owned healing item ids, best heal first (see GetBestHealingItem)
 local healingBagsDirty = true  -- bags changed; re-scan on next OOC GetBestHealingItem
 
 --- Populate the category tables from Data/SpellCategories.lua. Merges into the
@@ -135,6 +135,36 @@ function SpellDB.RegisterHealingItems(t)
     healingBagsDirty = true
 end
 
+--- Can the player use this item now? true / false, or nil when unknown (API missing, a
+--- failed or secret read). Ownership is the caller's check. Two reads, either can say no:
+--- the game's own bag-use gate (C_Item.IsUsableItem: level, profession, zone, class, combat
+--- restrictions), and the item's required level (C_Item.GetItemInfo itemMinLevel, from cached
+--- item data) against the player's, so an item too high for the player never passes. Lack of
+--- mana alone (IsUsableItem's noMana) is a resource shortage, not "cannot use".
+local UnitLevel = UnitLevel ---@diagnostic disable-line: undefined-global
+function SpellDB.IsItemUsable(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then return false end
+    local usable, noMana
+    local isUsableItem = C_Item and C_Item.IsUsableItem
+    if isUsableItem then
+        local ok, u, nm = pcall(isUsableItem, itemID)
+        if ok and not IsSecret(u) and not IsSecret(nm) then usable, noMana = u, nm end
+    end
+    if usable == false and not noMana then return false end
+    local getItemInfo = C_Item and C_Item.GetItemInfo
+    if getItemInfo and UnitLevel then
+        local okInfo, _, _, _, _, minLevel = pcall(getItemInfo, itemID)
+        local okLevel, level = pcall(UnitLevel, "player")
+        if okInfo and okLevel and not IsSecret(minLevel) and not IsSecret(level)
+           and type(minLevel) == "number" and type(level) == "number"
+           and level > 0 and minLevel > level then
+            return false
+        end
+    end
+    if usable == nil then return nil end
+    return true
+end
+
 --- Mark the bag scan stale (call on BAG_UPDATE / zone-in so leveling pot swaps are caught).
 function SpellDB.MarkHealingBagsDirty()
     healingBagsDirty = true
@@ -182,27 +212,34 @@ local function HealInfo(itemID)
     return best, false, best
 end
 
---- Best health-restoring item the player currently owns, or nil. Scans out of combat
---- (GetItemCount + tooltips are readable there) and caches until bags change. Ranks
---- by effective heal so a percentage pot is compared correctly against a fixed one;
---- exact ties fall back to the list's recency order. A scan with any owned pot still
---- unreadable stays dirty and re-runs rather than latching a partial ranking.
+--- Best health-restoring item the player currently owns and can use, or nil. Scans out of
+--- combat (GetItemCount + tooltips are readable there) and caches the ranking until bags
+--- change; usability (SpellDB.IsItemUsable: level, zone, profession) is asked live on each
+--- call, so a level-up or zone change needs no rescan. Ranks by effective heal so a
+--- percentage pot is compared correctly against a fixed one; exact ties fall back to the
+--- list's recency order. A scan with any owned pot still unreadable stays dirty and re-runs
+--- rather than latching a partial ranking.
+local healingHeal = {}
+local function HealingRankBefore(a, b)
+    local ha, hb = healingHeal[a], healingHeal[b]
+    if ha ~= hb then return ha > hb end
+    return healingHeal[-a] < healingHeal[-b]   -- list position: recency order
+end
 function SpellDB.GetBestHealingItem()
     if healingBagsDirty and not InCombatLockdown() then
-        bestHealingItem = nil
-        local bestHeal = -1
+        wipe(rankedHealingItems)
+        wipe(healingHeal)
         local allReadable = true
         for i = 1, #HEALING_ITEMS do
             local id = HEALING_ITEMS[i]
-            if (C_Item.GetItemCount(id) or 0) > 0 then
+            if (C_Item.GetItemCount(id) or 0) > 0 and healingHeal[id] == nil then
                 local heal = HealInfo(id)
                 if heal <= 0 then allReadable = false end
-                if heal > bestHeal then
-                    bestHeal = heal
-                    bestHealingItem = id
-                end
+                healingHeal[id], healingHeal[-id] = heal, i
+                rankedHealingItems[#rankedHealingItems + 1] = id
             end
         end
+        table.sort(rankedHealingItems, HealingRankBefore)
         -- Tooltips load async, so an owned pot that read as 0 is "not loaded yet", not
         -- "heals nothing" - latching that ranks it below every pot that did load. Stay
         -- dirty and re-scan on the next OOC build; the pick is still served meanwhile,
@@ -211,7 +248,12 @@ function SpellDB.GetBestHealingItem()
         -- again; if a pot ever parses to 0 permanently, cap the retries.
         healingBagsDirty = not allReadable
     end
-    return bestHealingItem
+    for i = 1, #rankedHealingItems do
+        local id = rankedHealingItems[i]
+        -- An emergency pick: only a known "cannot use" skips it; an unknown read keeps it.
+        if SpellDB.IsItemUsable(id) ~= false then return id end
+    end
+    return nil
 end
 
 --- Detail about the current auto-best pot, for the options tooltip: a table
@@ -1146,10 +1188,10 @@ local function OwnsBuffEntry(e)
     elseif source == "spell" then
         return IsPlayerSpell and IsPlayerSpell(e.id)
     end
-    if source ~= "item" or not OwnsItem(e.id) or not C_Item.IsUsableItem then
+    if source ~= "item" or not OwnsItem(e.id) then
         return false
     end
-    return C_Item.IsUsableItem(e.id) == true
+    return SpellDB.IsItemUsable(e.id) == true
 end
 
 -- Caster specs (intellect primary) want weapon oils; physical specs want stones/whetstones.
@@ -1203,7 +1245,7 @@ function SpellDB.GetBestRecoveryItem(kind)
     for i = 1, #list do
         local e = list[i]
         local free = e.conjured and not e.wellfed
-        if (free or not plain) and OwnsItem(e.id) and C_Item.IsUsableItem(e.id) then
+        if (free or not plain) and OwnsItem(e.id) and SpellDB.IsItemUsable(e.id) == true then
             if free then return e.id, true end
             if e.wellfed then
                 fallback = fallback or e.id
@@ -1225,7 +1267,7 @@ function SpellDB.GetConjuredRecoveryCount(kind)
         local e = list[i]
         if e.conjured and not e.wellfed then   -- buff food is not a recovery stock
             local count = OwnedCount(e.id)
-            if count > 0 and C_Item.IsUsableItem(e.id) then total = total + count end
+            if count > 0 and SpellDB.IsItemUsable(e.id) == true then total = total + count end
         end
     end
     return total

@@ -1,0 +1,46 @@
+# Hunter, Beast Mastery: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Method, Celz, 2026-11-28: by level range, 31 Beast Mastery / 20 Marksmanship
+#     https://www.method.gg/wow-forever/wow-forever-hunter-leveling-guide-and-talents
+#   games.gg, George, 2026-12-02: the same order, credited to Method
+#     https://games.gg/world-of-warcraft/guides/wow-forever-hunter-leveling-guide-1-60-talents-rotation-and-weapons/
+#   Kami Labs, Kami, 2026-11-12, order credited to the Mobalytics levelling guide: by level range,
+#     the same split
+#     https://kami-labs.fr/en/wow-forever/build-chasseur-maitrise-des-betes-leveling-wow-forever/
+#   Warcraft Tavern, Sponge: unlock levels (Summon Hawk 25, Intimidation 30, Bestial Wrath 40)
+#     https://www.warcrafttavern.com/forever/guides/hunter-leveling/
+#
+# Where the sources differ:
+#   Method's list is five points short of 31 in Beast Mastery; Kami Labs spends them on Ferocity.
+#   Marksmanship: Method takes Efficiency, Kami Labs Hawk Eye.
+
+Deadly Aspects 5
+Focused Fire 2
+Improved Revive Pet 2
+Endurance Training 1
+Pathfinding 2
+Unleashed Fury 3
+Summon Hawk 1
+Unleashed Fury 1
+Bestial Swiftness 1
+Ferocity 2
+Intimidation 1
+Bestial Discipline 2
+Ferocity 3
+Frenzy 4
+Bestial Wrath 1
+Lethal Attacks 5
+Careful Aim 5
+Rapid Killing 2
+Efficiency 3 | Hawk Eye
+Trueshot Aura 1
+Mortal Shots 4
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Agility > Intellect

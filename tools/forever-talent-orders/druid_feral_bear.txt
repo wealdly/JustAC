@@ -1,0 +1,85 @@
+# Druid, Feral bear: levelling talent order (51 points, levels 10 to 60).
+#
+# Line format, the meaning of ? and |, and the rules: paladin_retribution.txt and
+# Documentation/DEV_TOOLING.md (Changing a Forever talent order).
+#
+# A tank order for a druid who levels mostly through dungeons and still quests as a cat. It sits
+# beside druid_feral.txt (the cat order) and differs from it before 40: Feral Instinct at 17,
+# Lacerate and Thick Hide in the thirties, Primal Bite instead of Shifting Power at 40, and no
+# Predatory Discipline.
+#
+# Our own order, assembled where the sources agree; no guide text is copied.
+# Sources (read 2026-12-07):
+#   Conquest Capped, Kir, updated 2026-11-26: one Feral path by level range for Bear and Cat:
+#     Ferocity, Feral Swiftness and Feral Instinct by 19, Furor 20 to 24, Leader of the Pack 30,
+#     Thick Hide, Predatory Strikes, Lacerate and Blood Frenzy 31 to 39, Primal Bite 40, then
+#     Natural Instinct, Rend and Tear and 13 Restoration points; skips Shredding Attacks and
+#     Shifting Power
+#     https://conquestcapped.com/guides/wow-forever/wow-forever-druid-leveling/
+#   wowcarry.com, John Langan, updated 2026-12-02: a separate Bear order by level, 0 / 31 / 20:
+#     Ferocity, Thick Hide 15 to 17, Furor 2, Feral Charge 20, Lacerate 25, Leader of the Pack
+#     30, Natural Reaction 35 to 39, Primal Bite 40, then Restoration
+#     https://wowcarry.com/blog/wow-forever/classes/druid-guide
+#   Leprestore, Graham Smith, updated 2026-12-05: a hybrid order by level, 0 / 46 / 5: Ferocity,
+#     Furor, Feral Swiftness, Feral Instinct 22 to 24, Leader of the Pack 30, Lacerate 31,
+#     Shifting Power 40, Primal Bite 41, Heart of the Wild 42 to 46, Rend and Tear and Natural
+#     Reaction in the fifties
+#     https://leprestore.com/guides/world-of-warcraft-forever/wow-forever-feral-druid-guide-best-builds-rotation-tanking-race-professions/
+#   wowforever.gg, no author shown (talent data credited to Chris Baldwin, talentsforever.com),
+#     2026-11-13: points held every ten levels; Lacerate at 29, Shifting Power 40, Primal Bite 41
+#     https://wowforever.gg/en/builds/druid-feral-leveling/
+#   Guided.news, Sascha Asendorf, 2026-11-16, and games.gg, Larc, 2026-11-25: the cat order,
+#     naming Feral Instinct, Natural Reaction and Primal Bite as the swaps for regular tanking
+#     (no levels given)
+#     https://guided.news/en/guides/wow-forever-druid-leveling-1-60-forms-weapons-talents/
+#     https://games.gg/world-of-warcraft/guides/wow-forever-druid-leveling-guide/
+#   Timesaver, Sam Okonkwo, updated 2026-12-05: the cat order (Feral Instinct 17 to 19); its
+#     tank set at 60 adds Thick Hide, Feral Instinct, Lacerate and Primal Bite
+#     https://timesaver.gg/guides/wow-forever/druid/feral
+#   Level 60 tank builds, used as leads for the final set: Conquest Capped, Sibop, updated
+#     2026-12-05 (9 / 32 / 10); Method, Perseis, 2026-12-01 (prose only; advises against Natural
+#     Reaction and calls Furor weak at 60); RankedBoost, no author named, 2026-11-28 (0 / 41 / 10)
+#     https://conquestcapped.com/guides/wow-forever/wow-forever-feral-tank-druid-talents/
+#     https://www.method.gg/wow-forever/class-guides/feral-tank-druid/talents
+#     https://rankedboost.com/world-of-warcraft/forever/build/druid/feral-combat-tank/
+# Read, with no levelling order in text: Method levelling guide (BirraGzeeZ), Warcraft Tavern
+# (Luxrah), Kami Labs tank page. Not readable (refuse the fetch): Mobalytics, Icy Veins, Wowhead.
+#
+# Where the sources differ:
+#   Second row: Conquest Capped and Leprestore take Feral Swiftness and Feral Instinct;
+#     wowcarry takes Thick Hide first and no Feral Swiftness. The pair leads here (the run speed
+#     also helps questing), with Thick Hide in the thirties as Conquest Capped has it.
+#   Furor: five points by 24 in Conquest Capped and Leprestore, two in wowcarry. Five here, the
+#     larger group; Timesaver credits it with the rage a fresh Bear Form starts on.
+#   Lacerate: wowcarry at 25, wowforever.gg at 29, Leprestore at 31, Conquest Capped 31 to 39.
+#     It is taken at 31, straight after Leader of the Pack.
+#   Level 40: Conquest Capped and wowcarry take Primal Bite; Leprestore and wowforever.gg take
+#     Shifting Power at 40 and Primal Bite at 41. Primal Bite alone here: the second capstone
+#     costs Predatory Discipline as well, and this is the tank order.
+#   After 40: Rend and Tear (Conquest Capped, Leprestore, both level 60 tank builds) or Natural
+#     Reaction (wowcarry, Leprestore, the Guided.news variant; Method advises against it). Rend
+#     and Tear leads because it also adds damage. The last three points are Conquest Capped's
+#     and wowcarry's Natural Shapeshifter; the level 60 builds put points in Balance instead.
+
+Ferocity 5
+Feral Swiftness 2
+Feral Instinct 3
+Feral Charge 1
+Furor 5
+Sharpened Claws 2
+Savage Fury 2
+Leader of the Pack 1
+Lacerate 1
+Predatory Strikes 3
+Thick Hide 3
+Blood Frenzy 2
+Primal Bite 1
+Heart of the Wild 5
+Natural Instinct 2
+Rend and Tear 5 | Natural Reaction
+Naturalist 5
+? Natural Shapeshifter 3 | Genesis
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Stamina

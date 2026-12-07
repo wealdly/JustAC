@@ -2317,17 +2317,15 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
     if not addon or not addon.defensiveIcons then return end
 
     local icons = addon.defensiveIcons
-    local anyVisible = false
 
     -- When at least one defensive is suggested, pad the remaining positions with empty
     -- placeholder slots (up to maxIcons) so the cluster keeps a consistent width like the
     -- DPS queue, instead of collapsing. When nothing is suggested, hide the slots entirely
     -- (the whole cluster fades out below).
-    local hasReal = #queue > 0
-    -- A detached cluster can be placed in Edit Mode, so it shows there even when empty.
-    local editing = addon.defensiveFrame and EditingPanel() or false
-    if editing then hasReal, anyVisible = true, true end
-
+    -- "Suggested" means drawn: an entry whose icon the client has not loaded yet draws nothing
+    -- (ShowDefensiveIcon bails out and retries), and a row of placeholders around nothing is an
+    -- empty bar. So the entries render first and the placeholders follow what they drew.
+    local drawn = 0
     for i, icon in ipairs(icons) do
         local entry = queue[i]
         if entry and entry.spellID then
@@ -2335,8 +2333,18 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
             -- held, cooling down, or not needed now).
             local showGlow = (i == 1) and entry.called ~= false
             UIRenderer.ShowDefensiveIcon(addon, entry.spellID, entry.isItem, icon, showGlow, nil, entry.waiting, entry.precombat)
-            anyVisible = true
-        else
+            if icon.currentID then drawn = drawn + 1 end
+        end
+    end
+    local hasReal = drawn > 0
+    -- A detached cluster can be placed in Edit Mode, so it shows there even when empty.
+    local editing = addon.defensiveFrame and EditingPanel() or false
+    if editing then hasReal = true end
+    local anyVisible = hasReal
+
+    for i, icon in ipairs(icons) do
+        local entry = queue[i]
+        if not (entry and entry.spellID and icon.currentID) then
             UIRenderer.HideDefensiveIcon(icon, hasReal)
         end
     end
@@ -2356,6 +2364,7 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
     -- Re-seat the out-of-combat click layers over any inserted pre-combat buff icons.
     local PrecombatOverlay = LibStub("JustAC-PrecombatOverlay", true)
     if PrecombatOverlay and PrecombatOverlay.Refresh then PrecombatOverlay.Refresh() end
+    return drawn
 end
 
 function UIRenderer.HideDefensiveIcons(addon)

@@ -459,6 +459,7 @@ RotationImport.RegisterForever({
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
+        {id=24275,gates={{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=679,gates={}},  -- Holy Strike
         {id=879,gates={}},  -- Exorcism
         {id=1311606,gates={}},  -- Holy Shock
@@ -469,6 +470,7 @@ RotationImport.RegisterForever({
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20271,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
+        {id=24275,gates={{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=679,gates={}},  -- Holy Strike
         {id=879,gates={}},  -- Exorcism
         {id=1311606,gates={}},  -- Holy Shock

@@ -396,6 +396,17 @@ local COVERAGE_TEXT = {
 }
 local COVERAGE_KIND = { dot = "DoT", debuff = "debuff", hot = "HoT" }
 
+--- Forever: every gate between the Highlight Next Talent option and the glow (TalentGuide.lua).
+function DebugCommands.TalentGuideDiagnostics(addon)
+    local TalentGuide = LibStub("JustAC-TalentGuide", true)
+    if not (TalentGuide and TalentGuide.Describe) then
+        addon:Print("Talent guide not running (WoW Forever only)")
+        return
+    end
+    addon:Print("=== Highlight Next Talent ===")
+    for _, line in ipairs(TalentGuide.Describe()) do addon:Print(line) end
+end
+
 --- Each periodic spell the character knows and how the Cooldown Manager covers it. A tracked
 --- one is read exactly in combat; every other one runs on cast timing.
 function DebugCommands.CdmCoverage(addon)

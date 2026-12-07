@@ -4394,8 +4394,149 @@ def test_start_attack_conflicts():
     print("Start attack conflicts: ranged macros with /startattack listed; melee, plain and buttons not")
 
 
+def test_hidden_spells_sample():
+    text = SOURCES[RESEARCH_ROOT / "Signals.lua"]
+    block = text[text.index("local lastHiddenSignature"):text.index("function DebugCommands.ForeverProbe(")]
+    lua = runtime()
+    lua.execute("""
+        Enum = { SpellBookSpellBank = { Player = 0 },
+                 SpellBookItemType = { Spell = 1, FutureSpell = 2, Flyout = 4 },
+                 TraitNodeType = { Single = 0, SubTreeSelection = 3 } }
+        C_Spell = { GetSpellName = function(id) return 'S' .. id end }
+        local items = {
+            [1] = { actionID = 100, spellID = 100, itemType = 1, isPassive = false },
+            [2] = { actionID = 101, spellID = 201, itemType = 1, isPassive = false },
+            [3] = { actionID = 102, spellID = 102, itemType = 1, isPassive = true },
+            [4] = { actionID = 7, itemType = 4, isPassive = false },
+            [5] = { actionID = 103, spellID = 103, itemType = 1, isPassive = false },
+        }
+        C_SpellBook = {
+            GetNumSpellBookSkillLines = function() return 2 end,
+            GetSpellBookSkillLineInfo = function(line)
+                if line == 1 then return { name = 'Class', itemIndexOffset = 0, numSpellBookItems = 4, shouldHide = false } end
+                return { name = 'Secret', itemIndexOffset = 4, numSpellBookItems = 1, shouldHide = true }
+            end,
+            GetSpellBookItemInfo = function(idx) return items[idx] end,
+            IsSpellBookItemLowRank = function(idx) return idx == 3 end,
+            IsSpellBookItemLooseFlyoutMember = function() return false end,
+            FindSpellBookSlotForSpell = function(id, includeHidden)
+                if id == 101 and not includeHidden then return nil end
+                for idx, item in pairs(items) do if item.actionID == id then return idx end end
+            end,
+        }
+        function GetFlyoutInfo() return 'Portals', '', 2, true end
+        function GetFlyoutSlotInfo(_, slot)
+            if slot == 1 then return 300, 300, true end
+            return 301, 301, false
+        end
+        C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+                                 GetSpecializationInfo = function() return 1482 end }
+        C_ClassTalents = { GetActiveConfigID = function() return 9 end,
+                           GetTraitTreeForSpec = function() return 50 end }
+        local nodes = {
+            [1] = { isVisible = true, type = 0, entryIDs = { 11 }, ranksPurchased = 1, maxRanks = 1, activeRank = 1 },
+            [2] = { isVisible = false, type = 0, entryIDs = { 12 }, ranksPurchased = 1, maxRanks = 1, activeRank = 1 },
+            [3] = { isVisible = true, type = 3, entryIDs = { 13 }, ranksPurchased = 0, maxRanks = 1, activeRank = 0 },
+            [4] = { isVisible = true, type = 0, subTreeID = 5, subTreeActive = false, entryIDs = { 14 },
+                    ranksPurchased = 0, maxRanks = 2, activeRank = 0 },
+        }
+        C_Traits = {
+            GetTreeNodes = function() return { 1, 2, 3, 4 } end,
+            GetNodeInfo = function(_, id) return nodes[id] end,
+            GetEntryInfo = function(_, id) return { definitionID = id + 1000 } end,
+            GetDefinitionInfo = function(id) return { spellID = id } end,
+        }
+    """)
+    lua.execute(block)
+    dc = lua.globals().DebugCommands
+    dc.HiddenSpellsSample(lua.globals().addon)
+    out = lines(lua)
+    assert "spellbook items=5 passive=1 listed=5" in out, out
+    assert "slot 2 101:S101: overriddenBy=201:S201 lookupHidden(shownSlot=nil)" in out, out
+    assert "slot 3 102:S102: lowRank" in out, out
+    assert "slot 1 " not in out, "a plain shown spell is not listed"
+    assert "flyout 7 Portals: 300:S300, 301:S301(unknown)" in out, out
+    assert "skill line 2 Secret: shouldHide (1 items, no tab)" in out, out
+    assert "slot 5 103:S103: hiddenLine" in out, out
+    assert "talents: tree=50 config=9 nodes=4 hidden=3" in out, out
+    assert out.index("flyout 7") < out.index("talents: tree=") < out.index("node 2:"), "summary heads the talent rows"
+    assert "node 2: notVisible ranks=1/1 active=1 entries: 12=1012:S1012" in out, out
+    assert "node 3: subTreeSelection" in out and "node 4: inactiveSubTree=5" in out, out
+    assert "node 1:" not in out
+    lua.execute("output = {}")
+    dc.HiddenSpellsSample(lua.globals().addon)
+    out = lines(lua)
+    assert "unchanged since the last snapshot" in out and "node 2:" not in out, out
+    # Secret or failing reads stay unknown rather than erroring.
+    lua.execute("output = {}; C_Traits.GetTreeNodes = function() error('denied') end")
+    dc.HiddenSpellsSample(lua.globals().addon)
+    assert "talents: unreadable (config=9 tree=50)" in lines(lua)
+    print("Hidden spells sample: lookup-hidden, override, low rank, hidden line, flyout and hidden talent nodes listed; repeat collapses")
+
+
+def test_hidden_commands_sample():
+    text = SOURCES[RESEARCH_ROOT / "Signals.lua"]
+    block = text[text.index("local lastHiddenSignature"):text.index("function DebugCommands.ForeverProbe(")]
+    lua = runtime()
+    lua.execute("""
+        Enum = { ConsoleCommandType = { Cvar = 0, Command = 1, Macro = 2, Script = 3 } }
+        -- combat is false now; indoors is true; "dead" raises; the rest read false both ways.
+        function SecureCmdOptionParse(text)
+            local cond = text:match('^%[(%a+)%]')
+            if cond == 'dead' or cond == 'nodead' then error('bad conditional') end
+            if cond == 'nocombat' or cond == 'indoors' then return 'y' end
+            if cond == 'combat' or cond == 'noindoors' then return 'n' end
+            return 'n'
+        end
+        SLASH_CAST1, SLASH_CAST2 = '/cast', '/spell'
+        SLASH_JAC1 = '/jac'
+        SLASH_SAY1 = '/s'
+        SLASH_TEXELVIS1 = '/texelvis'
+        SlashCmdList = { JAC = function() end }
+        ChatTypeInfo = { SAY = {} }
+        function IsSecureCmd(text) return text == '/cast' end
+        C_GameRules = { GetActiveGameMode = function() return 0 end }
+        function ConsoleGetAllCommands()
+            return {
+                { command = 'zebraCvar', commandType = 0, category = 4 },
+                { command = 'alphaCvar', commandType = 0, category = 4 },
+                { command = 'gxRestart', commandType = 1, category = 1 },
+            }
+        end
+    """)
+    lua.execute(block)
+    dc = lua.globals().DebugCommands
+    dc.HiddenCommandsSample(lua.globals().addon)
+    out = lines(lua)
+    assert "conditional n/y: combat" in out, out
+    assert "conditional y/n: indoors" in out, out
+    assert "conditional error/error: dead" in out, out
+    assert "conditional n/n: actionbar " in out and "zzjacbogus" not in text, out
+    assert "slash commands: gameMode=0 open=1 secure=1 chat=1 noHandler=1" in out, out
+    assert "TEXELVIS" not in out, "names live in the documentation, only counts are recorded"
+    assert "console: total=3 cvar=2 command=1 macro=0 script=0" in out, out
+    assert "console groups: command1/cat1=1 cvar/cat4=2" in out, out
+    assert "zebraCvar" not in out and "cvar flags" not in out, out
+    lua.execute("output = {}")
+    dc.HiddenCommandsSample(lua.globals().addon)
+    assert "unchanged since the last snapshot" in lines(lua) and "console groups" not in lines(lua)
+    # The slash and console scan runs once a login; conditionals are read every time.
+    lua.execute("output = {}; ConsoleGetAllCommands = nil; SecureCmdOptionParse = nil")
+    dc.HiddenCommandsSample(lua.globals().addon)
+    out = lines(lua)
+    assert "conditionals: unavailable:API" in out and "console: total=3" in out, out
+    fresh = runtime()
+    fresh.execute("Enum = { ConsoleCommandType = { Cvar = 0 } }")
+    fresh.execute(block)
+    fresh.globals().DebugCommands.HiddenCommandsSample(fresh.globals().addon)
+    assert "console: unreadable" in lines(fresh) and "conditionals: unavailable:API" in lines(fresh), lines(fresh)
+    print("Hidden commands sample: recognized conditionals by answer, handler-less slash and console counts; repeat collapses")
+
+
 def main():
     tests = (
+        test_hidden_commands_sample,
+        test_hidden_spells_sample,
         test_rotation_target_enemy_context, test_eligibility_evidence_capture,
         test_registry, test_loaded_modules, test_one_capture_switch, test_focused_session_and_marks, test_combat_edges_stay_quiet, test_validate_canaries, test_standard_canary_cells, test_session_error_cell, test_log_capacity, test_loaded_recovery_mana, test_shared_health_fallback, test_low_health_heal_glow, test_critical_preparation_glow, test_shared_session, test_threshold_verdicts, test_aura_denial, test_census_count, test_buff_unknown_and_preferences,
         test_session_steppers, test_system_reads, test_battery_failures, test_scheduler, test_plate_scan,
@@ -4409,6 +4550,7 @@ def main():
         test_mob_profile_kill_record,
     )
     research_tests = {
+        test_hidden_spells_sample, test_hidden_commands_sample,
         test_mob_profile_kill_record,
         test_eligibility_evidence_capture,
         test_shared_session, test_census_count,

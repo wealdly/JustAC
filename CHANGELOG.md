@@ -3,6 +3,26 @@
 
 ## [Unreleased]
 
+## [6.14.0] - 2026-12-07
+
+### Defensives and Preparation
+
+- Potions, food, drink, bandages and other items you cannot use right now, such as one above your level or one limited to another zone, are no longer suggested. The emergency potion falls back to the best one you can use, and the stronger one returns as soon as you can use it.
+
+### WoW Forever
+
+- New: Highlight Next Talent (General > Blizzard UI). With a talent point to spend, the next talent to take glows in the talent window and its tooltip names any alternative. On by default for a character that starts below level 10, off for others.
+  - It follows a leveling build suited to both questing and dungeons, adapts to the talents you have already taken, and never spends a point for you.
+  - Every class starts on a build for its usual leveling tree. Leveling Build, in the options and at the bottom left of the talent window, offers the others with a short note on how each plays: tank builds (warrior, paladin, druid), healer builds (paladin, druid, priest, shaman) and a second damage build (Fury, Balance, Elemental, Marksmanship, Demonology, Fire, and Assassination with daggers).
+  - The build never changes on its own, so choose early: resetting talents costs gold.
+  - While the highlight is on, the character sheet numbers the primary attributes your build wants most, such as Agility (1) and Strength (2), so quest rewards are easier to judge.
+- Holy paladins dealing damage are now offered Hammer of Wrath to finish a target that is nearly dead, as Retribution and Protection already were.
+
+### Display
+
+- The defensive row no longer shows as a line of empty slots under the health bars when its suggestion is not ready to draw yet, such as right after logging in.
+- Docked to the target frame, the Main Queue keeps a clearer gap from it, so it no longer looks attached to a unit-frame addon's target frame.
+
 ## [6.13.0] - 2026-12-05
 
 ### Panel and menus
