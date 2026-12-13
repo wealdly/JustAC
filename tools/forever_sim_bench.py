@@ -1936,6 +1936,29 @@ GEAR_SETUPS = {
 }
 
 
+# A WoW Forever caster weapon grants spell power, or healing with a third as much spell damage, from
+# its item level alone, and deals a reduced share of its damage table. Neither is a stat line, so the
+# item tables above carry neither. Sources: Blizzard's hotfix notes of 2026-11-17 (Whiteout Staff and
+# Crackling Staff have spell power from weapon damage); the public Forever simulator
+# (github.com/wowsims/forever, MIT License), rulings R-0029 and R-0030 and evidence EV-0112, where
+# 150 weapons match their in-game tooltips. budget is RandPropPoints column 0 for the item's level
+# and quality; the flags are ItemSparse Flags_4.
+CASTER_REDUCED_DPS, CASTER_SPELL_POWER, CASTER_HEALING_POWER = 0x100, 0x200, 0x400
+
+
+def caster_weapon_bonus(flags4, budget, two_hand):
+    """(spell power, healing, spell damage, share of the damage table the weapon deals)."""
+    share = 1.0
+    if flags4 & CASTER_REDUCED_DPS:
+        share = 29.0 / 39.0 if two_hand else 2.0 / 3.0
+    if flags4 & CASTER_HEALING_POWER:
+        healing = int(37600 * budget / 10000)
+        return 0, healing, healing // 3, share
+    if flags4 & CASTER_SPELL_POWER:
+        return int(20000 * budget / 10000), 0, 0, share
+    return 0, 0, 0, share
+
+
 RETIRED_ITEM = re.compile(r"^(Deprecated|DEPRECATED|Monster - |TEST|Test |OLD |\[PH\])|\((old|OLD|test|TEST|DEPRECATED)\)")
 
 
@@ -1952,7 +1975,7 @@ class ItemPool:
         if not files:
             raise SystemExit("ItemSparse CSV not found under Documentation/wow_spell_csv_forever")
         self.client_file = os.path.basename(files[-1])
-        self.meta = {}
+        self.meta, self.flags4 = {}, {}
         with open(files[-1], encoding="utf-8", newline="") as handle:
             reader = csv.reader(handle)
             head = next(reader)
@@ -1961,6 +1984,8 @@ class ItemPool:
             for row in reader:
                 self.meta[row[col["ID"]]] = (row[col["Display_lang"]], int(row[col["AllowableClass"]]),
                                              int(row[col["RequiredLevel"]]), int(row[col["OverallQualityID"]]))
+                if "Flags_4" in head:
+                    self.flags4[row[col["ID"]]] = int(row[head.index("Flags_4")])
         known = json.load(open(os.path.join(sim, "assets", "database", "db.json"), encoding="utf-8"))["items"]
         self.sim_db = dict((it["id"], it) for it in known)
         self.class_bit = 1 << (self.cfg["class_id"] - 1)
@@ -2135,6 +2160,17 @@ class ItemPool:
         w = rec.get("w") or rec.get("r")
         if w and len(w) == 3:
             item["weaponDamageMin"], item["weaponDamageMax"], item["weaponSpeed"] = w
+        if rec["c"] == 2 and rec.get("w") and self.flags4.get(str(iid)):
+            # A custom item is built from client stat lines, which never state this; the simulator's own
+            # item (used as it is above) carries it through its forever_caster_weapons.json.
+            quality = {2: "Good", 3: "Superior", 4: "Epic"}.get((self.info(iid) or ("", -1, 0, 0, True))[3])
+            budget = (self.rand_prop.get(str(rec.get("il", 0))) or {}).get(quality, [0])[0]
+            power, healing, damage, share = caster_weapon_bonus(self.flags4[str(iid)], budget, rec["inv"] == 17)
+            stats[5] += power
+            stats[41] += healing
+            stats[42] += damage
+            item["weaponDamageMin"] = int(math.floor(item["weaponDamageMin"] * share + 0.5))
+            item["weaponDamageMax"] = int(math.floor(item["weaponDamageMax"] * share + 0.5))
         if iid in self.sim_db:
             item["id"] = 1700000000 + iid   # keep the simulator's own item; this copy adds the suffix stats
         return {"id": item["id"]}, item
