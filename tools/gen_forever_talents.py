@@ -56,9 +56,12 @@ def load(table):
         return list(csv.DictReader(f))
 
 
-# Tree positions run to about 13000 across and 5730 down. A talent the client replaced keeps its
-# old node, moved ten times further out (Priest Holy Specialization, Hunter Lightning Reflexes in
-# build 1.60.1.71309); such a node is not on the tree a player sees. Inferred from the tables.
+# Tree positions run to about 13000 across and 5730 down. A talent the client no longer offers
+# keeps its node, moved ten times further out: in build 1.60.1.71309, Priest Holy Specialization
+# and Hunter Lightning Reflexes (each replaced by a node of the same name) and Hunter Improved
+# Serpent Sting. Such a node is not on the tree a player sees and no order may name it. Inferred
+# from the tables; it matches the 2026-12-07 hotfix, which refunded early Priest and Hunter
+# talents that had been reachable by mistake.
 OFF_GRID = 20000
 
 # The primary attributes a 'stats:' line may rank, as the character sheet's rows name them.

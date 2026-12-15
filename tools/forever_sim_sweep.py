@@ -236,7 +236,7 @@ def client_damage():
 # every rank. The simulator applies the same values (tools/forever-sim-patches/README.md). Delete a
 # line once a client build carries it.
 SERVER_HOTFIX_SCALE = {
-    "Arcane Shot": 0.70,  # 2026-12-04: damage on all ranks reduced by approximately 30%.
+    # Arcane Shot's 0.70 of 2026-12-04 is in client 1.60.1.71346, so it is no longer scaled here.
 }
 
 

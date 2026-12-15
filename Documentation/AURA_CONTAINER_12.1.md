@@ -148,7 +148,7 @@ the real aura - including the calls we are forbidden to make ourselves:
 | `SetDurationCooldown(cooldown)` | `SetCooldownFromDurationObject(auraDuration, false)` | Cooldown, Shown |
 | `SetDurationText(fs, opts)` | a formatted countdown; `opts.textColor.curve` tints it | Text, Alpha, VertexColor |
 | `SetDurationBar(bar, opts)` | `SetTimerDuration` on a StatusBar | BarValue |
-| `SetApplicationCount(fs, opts)` | the stack count, blank below 2 unless you pass a formatter | Text, Shown |
+| `SetApplicationCount(fs, opts)` | the stack count, blank below 2; never pass a formatter: a secret count throws in the update and stops the container for the session (`UI/UIMaintenanceAura.lua`) | Text, Shown |
 | `SetApplicationBar(bar, opts)` | stacks as a filled bar, `opts.maxApplications` | BarValue |
 | `SetSpellName(fs)` | the aura's name | Text, Shown |
 | `AddPandemicRegion(region)` | `SetShown` while inside the refresh-carryover window | Shown |
@@ -269,4 +269,5 @@ In the mirror (`<sources>\wow-ui-source\Interface\AddOns\Blizzard_AuraContainer`
 | `Blizzard_AuraContainerShared.lua` | `CustomAuraContainerConstants` |
 
 Ours: `UI/UISootheCue.lua` (the cue), `UIAnimations.CreateUndrivenProcGlow` (the glow),
-`DebugCommands.EnrageProbe` (`/jac inspect enrage`).
+`DebugCommands.EnrageProbe` in `Debug/Research/Auras.lua` (`/jac inspect enrage`; it and
+`auracontainer` load only with the local `JustAC_Research` companion).

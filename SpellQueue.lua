@@ -862,6 +862,22 @@ function SpellQueue._CooldownEndsByNextPress(spellID, now)
     if gcd and ends == true then pressReady[spellID] = true end
     return ends
 end
+
+--- Is spellID ready for the player's next press? The one readiness answer every part of the
+--- queue shares, so a spell never reads ready in one place and on cooldown in another: the
+--- GCD look-ahead of BlizzardAPI.IsSpellReady and, with no game pick (WoW Forever), a cooldown
+--- that ends by the next press (a cast or shot in progress). true / false, or nil unknown.
+function SpellQueue._ReadyByNextPress(spellID, now)
+    local ready, why = BlizzardAPI.IsSpellReady(spellID)
+    -- IsSpellReady answers true when it cannot read the cooldown at all; that is no evidence
+    -- the cooldown is over, so the caller's own cooldown read stands.
+    if why == "no cooldown API" or why == "cooldown query failed (fail-open)" then return nil end
+    if ready == false and not BlizzardAPI.HasGamePick() and BlizzardAPI.CooldownEndsWithin
+       and SpellQueue._CooldownEndsByNextPress(spellID, now) == true then
+        ready = true
+    end
+    return ready
+end
 -- When the fight against the current target began (the first in-combat build since the
 -- target was chosen); a fight this long is worth a long cooldown or a slow payoff.
 local targetFightStartedAt
@@ -1781,6 +1797,10 @@ local function GateVerdict(g, ctx)
         -- Forever ranks: the gate names rank 1; ask the rank the player has.
         local id = (RotationImport and RotationImport.HighestKnownRank(g.id)) or g.id
         local onCd = BlizzardAPI.IsSpellOnCooldown(id) and true or false
+        -- A cooldown that is over by the next press reads as over, as the spell itself does
+        -- in the queue: otherwise "X while Y is on cooldown" still held X for the rest of the
+        -- GCD in which Y was already offered as ready.
+        if onCd and SpellQueue._ReadyByNextPress(id) == true then onCd = false end
         -- Forever: a spell not learned yet is as unavailable as one on cooldown. "Serpent Sting
         -- while Aimed Shot is on cooldown" must hold for a hunter who has no Aimed Shot - read
         -- as "ready", it kept the opener off the queue entirely while levelling.
@@ -2305,9 +2325,23 @@ local function HoldAutomaticBurst(spellID, b)
         end
         local lasting = b.ctxTargetWorthwhile
         -- Damage that lands a minute from now (Bane of Doom) needs a target that will outlast
-        -- it. How long this one has already lasted says nothing about that.
+        -- it: a boss, or an elite fought alone. A regular target one to three levels above died
+        -- in 30 to 34 s and an elite in a group in 17 s, where Doom did nothing and kept Bane of
+        -- Agony off (2026-12-08 simulation at 60: 10 to 21% faster kills without it; a solo
+        -- elite 4% and a dungeon boss 5% slower). How long the target has lasted says nothing.
         if SpellDB.IsTargetDot and SpellDB.IsTargetDot(spellID) then
-            lasting = IsWorthwhileFight(b, true, true)
+            lasting = false
+            if IsLiveAttackableTarget() then
+                local ok, boss = pcall(BlizzardAPI.IsTargetBoss)
+                if ok and not BlizzardAPI.IsSecretValue(boss) and boss == true then
+                    lasting = true
+                elseif BlizzardAPI.IsGrouped() == false then
+                    local classOk, classification = pcall(UnitClassification, "target")
+                    lasting = classOk and not BlizzardAPI.IsSecretValue(classification)
+                        and (classification == "elite" or classification == "rareelite"
+                             or classification == "worldboss")
+                end
+            end
         elseif lasting == nil then
             lasting = IsWorthwhileFight(b, true)
         end
@@ -2678,6 +2712,8 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     -- flat cooldown IsSpellReady reads the authoritative isActive, so a real
                     -- proc-driven CD *reset* reports ready and keeps its proc slot. Charge
                     -- refunds too: isActive is false the moment any charge is banked.
+                    -- SpellQueue._ReadyByNextPress, inlined: test harnesses load this function
+                    -- on its own.
                     local ready = BlizzardAPI.IsSpellReady(displayID)
                     if ready == false and not BlizzardAPI.HasGamePick() and BlizzardAPI.CooldownEndsWithin
                        and SpellQueue._CooldownEndsByNextPress(displayID, b.now) == true then
@@ -3654,7 +3690,10 @@ function SpellQueue._StageBurstCue(b)
                 -- switched-off cooldown was re-inserted the moment it came ready.
                 if not SpellQueue.IsSpellBlacklisted(tid, blacklist)
                    and BlizzardAPI.IsSpellAvailable(display)
-                   and not BlizzardAPI.IsSpellOnCooldown(display)
+                   -- Off cooldown by the next press, as the queue reads readiness: a cue
+                   -- for a cooldown ending during this GCD lands with the GCD, not mid-way.
+                   and (not BlizzardAPI.IsSpellOnCooldown(display)
+                        or SpellQueue._ReadyByNextPress(display) == true)
                    -- The game's own verdict on form / stealth / cast conditions. "Off
                    -- cooldown" is not "castable": Shadow Dance cannot be used from
                    -- stealth, and the cue was seating it anyway (at slot 1 with My List

@@ -23,7 +23,7 @@ module versions, constants, exports and cache invalidation live in code.
 | Forever rotation guides (launch summaries per tree) | [forever-guides/README.md](forever-guides/README.md) |
 | Every settings control: where it sits, what it saves, defaults per client (generated: `python tools/gen_options_map.py`) | [OPTIONS_MAP.md](OPTIONS_MAP.md) |
 | Lua patterns, modules, options and compile limits | [STYLE_GUIDE_JUSTAC.md](STYLE_GUIDE_JUSTAC.md#module-system-libstub); read only the needed section |
-| Secrecy and combat signals | Use the relevant topic below; [12.0 signal notes](12.0_COMPATIBILITY.md#combat-safe-signal-reference) are historical and must be reverified |
+| Secrecy and combat signals | [Current combat-signal reference](FOREVER_COMBAT_SIGNALS_REFERENCE.md) first, then the relevant topic below; [12.0 signal notes](12.0_COMPATIBILITY.md#combat-safe-signal-reference) are historical and must be reverified |
 | Aura call denial and engine-driven display | [AURA_CONTAINER_12.1.md](AURA_CONTAINER_12.1.md) |
 | Specific aura identity and measured dead ends | [AURA_IDENTITY_12.0.md](AURA_IDENTITY_12.0.md) |
 | Duration readiness | [SECRET_VALUE_READINESS_PROBE.md](SECRET_VALUE_READINESS_PROBE.md) |
@@ -38,9 +38,10 @@ update the owning reference when a measurement changes a conclusion.
 
 ## Active research, not verified behavior
 
-[FOREVER_COMBAT_SIGNALS.md](FOREVER_COMBAT_SIGNALS.md) is the entry point for the
-temporary shared capture and current interrupt/CC review. It separates existing
-consumers from candidates. The numeric-selector boolean bridge and other new
+[FOREVER_COMBAT_SIGNALS.md](FOREVER_COMBAT_SIGNALS.md) is the research log: the temporary
+shared capture, dated measurements, open experiments and the interrupt/CC review. Current
+consumers, fallbacks and closed routes are in the
+[current reference](FOREVER_COMBAT_SIGNALS_REFERENCE.md). The numeric-selector boolean bridge and other new
 candidates still require in-game controls on each client.
 
 Do not promote a candidate because a mock passes, an API is callable, or a single
@@ -51,7 +52,8 @@ liveness, correct subject and explicit unknown/error handling.
 
 Open these only for a named question, prior decision or contradictory evidence.
 They are not task queues or current implementation inventories. They are kept
-local only (listed in [.gitignore](../.gitignore)), so a fresh clone does not have them.
+local only (listed in [.gitignore](../.gitignore)), so a fresh clone does not have them,
+except the tracked FOREVER_CONSOLE_COMMANDS, INSIGNIFICANT_TARGET_PLAN and UI_REPLACEMENT_COMPAT_PLAN.
 
 | Document | Scope / caution |
 |---|---|
@@ -64,9 +66,10 @@ local only (listed in [.gitignore](../.gitignore)), so a fresh clone does not ha
 | [FOREVER_CONSOLE_COMMANDS.md](FOREVER_CONSOLE_COMMANDS.md) | Macro conditionals, handler-less slash commands and console names the Forever client reports; untested leads |
 | [PRIORITY_AUDIT_2026-07-19.md](PRIORITY_AUDIT_2026-07-19.md) | Single-pass audit with unverified findings; leads only, not current task guidance |
 | [HEAL_MODE_PLAN.md](HEAL_MODE_PLAN.md) | Design proposal, not proof that listed features are absent or implemented |
-| [KILL_TIME_ESTIMATE_PLAN.md](KILL_TIME_ESTIMATE_PLAN.md) | Design proposal (2026-11-26): graded expected kill time and one damage-over-time payback rule; not implemented |
-| [INSIGNIFICANT_TARGET_PLAN.md](INSIGNIFICANT_TARGET_PLAN.md) | Design proposal (2026-12-01): no setup presses on a mob that dies in a quarter of an even kill; needs the kill-time estimate; not implemented |
+| [KILL_TIME_ESTIMATE_PLAN.md](KILL_TIME_ESTIMATE_PLAN.md) | Design proposal (2026-11-26): graded expected kill time and one damage-over-time payback rule; the estimate is built display only ([KillTime.lua](../KillTime.lua), shown in `/jac why`), no queue rule reads it |
+| [INSIGNIFICANT_TARGET_PLAN.md](INSIGNIFICANT_TARGET_PLAN.md) | Design proposal (2026-12-01): no setup presses on a mob that dies in a quarter of an even kill; the band is computed display only; nothing skips or gates on it |
 | [SAFE_LEAD_PLAN.md](SAFE_LEAD_PLAN.md) | Ordering rationale; verify actual queue behavior in code |
+| [UI_REPLACEMENT_COMPAT_PLAN.md](UI_REPLACEMENT_COMPAT_PLAN.md) | Compatibility plan for a full UI-replacement suite (2026-09); Phase 1 implemented, nothing exercised in game; verify in code |
 | [ASSISTED_COMBAT_DATA_PLAN.md](ASSISTED_COMBAT_DATA_PLAN.md) | Data-audit history; read tools for current output and flags |
 
 ## Maintenance

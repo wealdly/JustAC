@@ -5,8 +5,8 @@
 # class-tuning patch or new season/tier (wait ~1-2 weeks post-tier for the
 # theorycraft to settle).
 #
-# Mirror: 00-SOURCE/simc (sparse checkout of ActionPriorityLists, branch
-# `midnight`), refreshed by 00-SOURCE/update-sources.ps1. Upstream files in
+# Mirror: reference/simc (sparse checkout of ActionPriorityLists, branch
+# `midnight`), refreshed by reference/update-sources.ps1. Upstream files in
 # ActionPriorityLists/default/ overwrite the pinned copies byte-for-byte;
 # local-only files are KEPT unless --prune, because deleting a spec's APL
 # silently drops it back to AC ordering - make that a choice, not a side
@@ -22,20 +22,20 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 APL_DIR = REPO / "tools" / "simc-apl"
-# JustAC lives at <root>/Interface/AddOns/JustAC; the mirrors at <root>/00-SOURCE.
-DEFAULT_MIRROR = REPO.parents[2] / "00-SOURCE" / "simc"
+# JustAC lives at <root>/addons/JustAC; the mirrors at <root>/reference.
+DEFAULT_MIRROR = REPO.parents[1] / "reference" / "simc"
 
 
 def main():
     ap = argparse.ArgumentParser(description="Sync pinned SimC APLs from the sparse mirror and regenerate")
-    ap.add_argument("--mirror", type=Path, default=DEFAULT_MIRROR, help="simc mirror checkout (default: 00-SOURCE/simc)")
+    ap.add_argument("--mirror", type=Path, default=DEFAULT_MIRROR, help="simc mirror checkout (default: reference/simc)")
     ap.add_argument("--prune", action="store_true", help="delete pinned APLs upstream no longer ships")
     ap.add_argument("--skip-gen", action="store_true", help="sync only; don't run gen_simc_rotations.py")
     args = ap.parse_args()
 
     src = args.mirror / "ActionPriorityLists" / "default"
     if not src.is_dir():
-        sys.exit(f"mirror APL dir not found: {src}\n(run 00-SOURCE/update-sources.ps1 first)")
+        sys.exit(f"mirror APL dir not found: {src}\n(run reference/update-sources.ps1 first)")
 
     head = subprocess.run(
         ["git", "-C", str(args.mirror), "log", "-1", "--format=%h %cs"],

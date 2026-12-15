@@ -2,11 +2,15 @@
 
 **Last Updated:** 2025-11-18
 
-> **Drift warning:** this document was written against MacroParser v11 and predates the
-> Midnight (12.0) launch. MacroParser has moved on considerably since. The conditional
-> grammar it describes is still accurate, but treat any claim about JustAC's internals,
-> API availability, or secret-value behaviour as unverified - check `MacroParser.lua` and
-> `12.0_COMPATIBILITY.md` first.
+> **Drift warning:** written before the Midnight (12.0) launch. The WoW macro syntax it
+> describes is still accurate; treat claims about JustAC internals, API availability or
+> secret values as history and check `MacroParser.lua` and `12.0_COMPATIBILITY.md` first.
+> Known superseded: every bracket group is evaluated as an OR cascade (`ParseMacroForSpell`);
+> `/castsequence reset=` is stripped and `/castrandom`, `/userandom` and `/stopmacro` are
+> handled; `[stance]`, `[known]`, `[equipped]`/`[worn]` and `[nomod]` are read, while
+> `[mounted]`, `[outdoors]`, target and combat conditions are ignored when picking a key
+> (`EvaluateConditions`); the Ravage/Ferocious Bite hardcode is gone and
+> `GetSpellAndOverride` adds the base spell instead.
 
 ---
 
@@ -631,26 +635,13 @@ elseif trimmed == "harm" then
 
 ### Priority 3: Nice-to-Have (Lower Frequency)
 
-1. **Parse all bracket groups, not just first:**
-   ```lua
-   -- Replace:
-   local firstCondition = conditionPart:match("^%[([^%]]*)%]")
-   
-   -- With:
-   local allConditions = {}
-   for bracketGroup in conditionPart:gmatch("%[([^%]]*)%]") do
-       table.insert(allConditions, bracketGroup)
-   end
-   -- Evaluate as OR logic (cascade until one succeeds)
-   ```
-
-2. **Add spec to cache key:**
+1. **Add spec to cache key:**
    ```lua
    local currentSpec = GetSpecialization() or 0
    local cacheKey = slot .. "_" .. targetSpellID .. "_" .. currentForm .. "_" .. currentSpec
    ```
 
-3. **Fix condition counting in quality score:**
+2. **Fix condition counting in quality score:**
    ```lua
    -- Only count conditions that are part of target spell's clause
    -- Need to track which semicolon clause the spell is in
@@ -658,14 +649,14 @@ elseif trimmed == "harm" then
 
 ### Priority 2: Feature Additions
 
-4. **Support /castsequence reset:**
+3. **Support /castsequence reset:**
    ```lua
    if command:match("^reset=") then
        command = command:gsub("^reset=%S+%s*", "")
    end
    ```
 
-5. **Handle item slots:**
+4. **Handle item slots:**
    ```lua
    -- If spellPart is pure number, skip (it's a slot)
    if tonumber(spellPart) then
@@ -673,7 +664,7 @@ elseif trimmed == "harm" then
    end
    ```
 
-6. **Add combat condition support:**
+5. **Add combat condition support:**
    ```lua
    elseif trimmed == "combat" then
        if not UnitAffectingCombat("player") then 
@@ -683,7 +674,7 @@ elseif trimmed == "harm" then
 
 ### Priority 3: Quality of Life
 
-7. **Add debug output for macro parse failures:**
+6. **Add debug output for macro parse failures:**
    ```lua
    if debugMode and not found then
        print("|JAC| Failed to find " .. targetSpellName .. " in macro:")
@@ -691,14 +682,14 @@ elseif trimmed == "harm" then
    end
    ```
 
-8. **Track and report cache hit rate:**
+7. **Track and report cache hit rate:**
    ```lua
    local cacheHits, cacheMisses = 0, 0
    -- Increment in GetMacroSpellInfo()
    -- Report with /jac macrostats
    ```
 
-9. **Spell relationship auto-detection:**
+8. **Spell relationship auto-detection:**
    ```lua
    -- Instead of hardcoding Ravage/FB:
    -- Check if C_Spell.GetSpellLink() differs based on form

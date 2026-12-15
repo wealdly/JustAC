@@ -276,7 +276,16 @@ def main():
     assert bench.RuntimeRules(data, "warrior", "fury", 2, False, False, 2).hold(reck)[0] is None
     doom = {"id": 603, "gates": []}
     assert bench.RuntimeRules(data, "warlock", "affliction", 0, False, False).hold(doom)[0] == {"const": {"val": "false"}}
-    assert bench.RuntimeRules(data, "warlock", "affliction", 1, False, False).hold(doom)[0] is None
+    held = {"const": {"val": "false"}}
+    assert bench.RuntimeRules(data, "warlock", "affliction", 3, False, False).hold(doom)[0] == held
+    assert bench.RuntimeRules(data, "warlock", "affliction", 0, True, False).hold(doom)[0] is None
+    assert bench.RuntimeRules(data, "warlock", "affliction", 0, False, False, boss=True).hold(doom)[0] is None
+    bench.GROUPED["on"] = True
+    try:
+        assert bench.RuntimeRules(data, "warlock", "affliction", 1, True, False).hold(doom)[0] == held
+        assert bench.RuntimeRules(data, "warlock", "affliction", 0, True, False, boss=True).hold(doom)[0] is None
+    finally:
+        bench.GROUPED["on"] = False
 
     class Conv:
         health_fraction = staticmethod(lambda op, pct: ("health", op, pct))

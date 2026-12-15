@@ -666,11 +666,13 @@ def check_burst_queue_placement():
     stage_end = source.index("\nend", stage_start) + len("\nend")
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute("""
-        SpellQueue = {IsSpellBlacklisted=function() return false end}
+        onCooldown, readyNext = false, nil
+        SpellQueue = {IsSpellBlacklisted=function() return false end,
+                      _ReadyByNextPress=function() return readyNext end}
         BlizzardAPI = {
             GetDisplaySpellID=function(id) if id == 400 then return 401 end return id end,
             IsSpellAvailable=function() return true end,
-            IsSpellOnCooldown=function() return false end,
+            IsSpellOnCooldown=function() return onCooldown end,
         }
         RotationImport = {GetEntry=function() return nil end}
         sunkSet, burstCueSpells, cachedBurstSource = {}, {}, "custom"
@@ -695,8 +697,21 @@ def check_burst_queue_placement():
         check({111}, 1, 3, {111,401}, 401, true)
         check({111}, 1, 1, {111}, 401, true)
         check({}, 0, 3, {401}, 401, true)
+        -- On cooldown but over by the next press: cued now, with the GCD, as the queue reads it.
+        onCooldown, readyNext = true, true
+        check({111,222,400}, 3, 3, {111,400,222}, 400, false)
+        -- Still running after the next press, or the look-ahead unknown: no cue yet.
+        for _, r in ipairs({false, "unknown"}) do
+            readyNext = (r ~= "unknown") and r or nil
+            burstCueSpells = {}
+            local queue = {111,222,400}
+            local b = {inCombat=true, profile={burstCueGlow=true}, blacklist={},
+                recommendedSpells=queue, addedSpellIDs={}, spellCount=3, maxIcons=3}
+            SpellQueue._StageBurstCue(b)
+            assert(queue[2] == 222 and queue[3] == 400 and next(burstCueSpells) == nil)
+        end
     """)
-    print("Burst cue placement preserves existing ids, insertion and queue bounds")
+    print("Burst cue placement preserves existing ids, insertion and queue bounds; a cooldown ending by the next press is cued")
 
 
 def check_shaman_priorities():
@@ -903,6 +918,8 @@ def main():
             return (stackCounts[unit][id] or 0) >= n
         end
         BlizzardAPI.IsSpellOnCooldown = function(id) return cooldown[id] == true end
+        -- The shared next-press look-ahead: unknown here, so the literal cooldown read stands.
+        SpellQueue._ReadyByNextPress = function() return nil end
         BlizzardAPI.IsTotemSlotOccupied = function() return false end
         BlizzardAPI.GetSwingRemaining = function() return nil end
         function Defaults(cls, tree, context)

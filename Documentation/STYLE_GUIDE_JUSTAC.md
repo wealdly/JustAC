@@ -245,6 +245,13 @@ the control just greys itself forever:
 In raw entries, capture the addon from the enclosing scope
 (`function() return helper(addon) end`), never the callback argument.
 
+## Interface look and wording
+
+JustAC should feel like part of the game. Before inventing a look, word, gesture or panel,
+check how Blizzard's current UI does it (action buttons, Cooldown Manager, Edit Mode,
+Settings, tooltips) and reuse its art, colours, wording and behaviour. A custom look needs a
+reason, and simplicity still leads.
+
 ## Lua 5.1 Compile Limits (silent file killers)
 
 WoW runs Lua 5.1, which enforces per-function limits AT COMPILE TIME. Exceeding
@@ -434,13 +441,6 @@ end
 
 ## Comments
 
-### Style
-```lua
--- MUST: Space after --
--- Good comment
---Bad comment (no space)
-```
-
 ### Purpose
 ```
 SHOULD: Comment WHY, not WHAT
@@ -565,47 +565,6 @@ end
   end
 ```
 
-### DON'T: Process Assistant Button
-```lua
--- BAD: Tries to get hotkey for dynamic button
-❌ local actionType, id = GetActionInfo(slot)
-   if actionType == "spell" then
-       return GetHotkeyForSpell(id)
-   end
-
--- GOOD: The shared helper returns nil for the assistant slot
-✓ local actionType, id = BlizzardAPI.GetActionInfo(slot)
-  if actionType == "spell" then
-      return GetHotkeyForSpell(id)
-  end
-```
-
-### DON'T: Deep Nesting
-```lua
--- BAD: 4+ levels of nesting
-❌ function process(data)
-    if data then
-        if data.spellID then
-            if data.spellID > 0 then
-                if IsSpellKnown(data.spellID) then
-                    return true
-                end
-            end
-        end
-    end
-    return false
-end
-
--- GOOD: Early returns
-✓ function process(data)
-    if not data then return false end
-    if not data.spellID then return false end
-    if data.spellID <= 0 then return false end
-    if not IsSpellKnown(data.spellID) then return false end
-    return true
-end
-```
-
 ### DON'T: Unbounded Cache Growth
 ```lua
 -- BAD: Cache grows forever
@@ -665,7 +624,6 @@ end
 ## Testing Patterns
 
 ### Debug Mode Check
-```lua
 Use the shared cached flag; `BlizzardAPI.RefreshDebugMode()` updates it on toggle and
 profile change.
 ```lua
@@ -760,12 +718,6 @@ and the public/private function pattern in [Module System](#module-system-libstu
 
 ---
 
-Secret values are not covered here: see [AGENTS.md Lua safety](../AGENTS.md#lua-safety)
-and the [working references](README.md#working-references).
-
----
-
-Use the matching client's generated API docs and caller code to establish API
-contracts. Use saved in-game evidence for behavior the sources do not establish.
-`/script` probes are for specific runtime questions, not a required step for
-every change; record the client, build and context for any result.
+API evidence rules: [AGENTS.md Cross-client correctness](../AGENTS.md#cross-client-correctness).
+`/script` probes answer specific runtime questions and are not required for every change;
+record the client, build and context for any result.

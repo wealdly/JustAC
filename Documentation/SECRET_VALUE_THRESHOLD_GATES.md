@@ -61,7 +61,7 @@ ask the zero-gate whether the result is zero. No secret is ever compared in Lua 
 engine does the comparing.
 
 ```lua
--- BlizzardAPI/StateHelpers.lua : BuildThresholdCurve  (Linear, never Step)
+-- BlizzardAPI/StateHelpers.lua : BuildStepCurve  (Linear, never Step)
 c:AddPoint(0, 100)  c:AddPoint(t - 0.001, 100)
 c:AddPoint(t + 0.001, 0)  c:AddPoint(1, 0)
 -- then: UnitHealthPercent(unit, false, curve) -> IsSecretZero(result) -> not zero = below
@@ -181,6 +181,11 @@ instead of per-question.
 /jac inspect perf                 -- gate cost + which health-band source answered
 ```
 
+`textlaunder` and `durcurve` load only with the local `JustAC_Research` companion; without it,
+`/jac inspect validate` covers the curve and gate canaries (`tech.curveShape`, `tech.zeroGate*`,
+`tech.thresholdGate`) but `tech.durationEval` only checks that the duration methods exist;
+a live duration verdict and the value-leak checks still need the companion.
+
 Run these after every patch. Closure looks like:
 
 - **zero-gate**: `textlaunder` reports the empty readback as secret, or `GetText()`
@@ -249,7 +254,7 @@ carries predicates that may be **simpler than any of the above**:
 |---|---|---|
 | `HasSecretValues()` | **`ReturnsNeverSecret = true`** | ask an object whether it holds secrets instead of inferring from a trial read. This one is a stated contract, not a guess. |
 | `IsActive()` | no `SecretReturns` | would **supersede the scratch-Cooldown readiness probe entirely** - same answer, one call, no widget round-trip |
-| `HasExpired()` / `HasStarted()` / `IsZero()` | no `SecretReturns` | same class |
+| `HasExpired()` / `HasStarted()` / `IsZero()` | no `SecretReturns` | same class; `IsZero()` measured secret in combat 2026-02-25 ([signal matrix](12.0_COMPATIBILITY.md)) |
 | `GetRemainingDuration()` / `GetTotalDuration()` | no `SecretReturns` | raw numbers; expect secret wherever the reveal ramp is |
 
 **Deliberately not adopted on the annotation alone.** These docs already under-describe
@@ -278,5 +283,4 @@ have to be built, so this only saves construction for identity/scaling ramps.
 | `DotTracker` | DoT inside its pandemic window - **fixes rollover drift the projection could not express** |
 | `MaintenanceTracker` | tank mitigation buff inside its refresh window |
 | `SpellQueue` SimC gates | power / execute / health / aura-stack conditions from the APLs |
-| `BlizzardAPI.ShouldInterruptNow` | cast total length + remaining - kick late in a long cast |
-| `BlizzardAPI.IsCrowdControlExpiring` | is the CC about to break |
+| `BlizzardAPI.IsSpellOnCooldown`, `CooldownEndsWithin`, GCD look-ahead | cooldown or GCD below N seconds (`IsDurationBelowSeconds`) |

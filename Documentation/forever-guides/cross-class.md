@@ -265,10 +265,7 @@ potions under [consumables](#consumables).
 
 Caveats: MythicSim sims level 60 vs a level-63 boss with BlizzCon-demo-era data; talents and
 racials partly unverified; its displayed talent splits (e.g. 18/31/28) don't sum to 51;
-treat as provisional. The presets remain level-60 oriented and do not target the level-30
-beta cap. JustAC imports only the class/tree lists selected in
-`tools/gen_forever_rotations.py`; unrepresentable source conditions remain delegated and
-local healer damage-filler pins remain hand-authored.
+treat as provisional. How JustAC uses the presets: [priority-list sources](README.md#priority-list-sources).
 
 ## Builds that exist at the beta cap
 

@@ -42,7 +42,7 @@ plain widget boolean - *not* a secret value. So we recover a branchable
 "active / not active" without ever touching the secret number.
 
 ```lua
--- BlizzardAPI/CooldownTracking.lua : DurationObjectActive
+-- BlizzardAPI/CooldownTracking.lua : WidgetShown (called by DurationObjectActive)
 scratchCooldown:SetCooldownFromDurationObject(durObj)   -- engine drives shown state
 local active = scratchCooldown:IsShown()                -- plain boolean
 scratchCooldown:SetCooldown(0, 0)                        -- reset for reuse
@@ -69,10 +69,11 @@ sets -> reads -> resets, so the read always reflects the duration object just fe
 - **cd gate** - `BlizzardAPI.IsSpellOnCooldown(id)` via
   `GetSpellCooldownDuration(id, true)` (the `true` excludes the GCD, so "on a real
   cooldown" is distinguished from "just the GCD").
-- **buff-window gate** - `BlizzardAPI.IsBuffWindowActive(id)` via
-  `GetPlayerAuraBySpellID(id).auraInstanceID` -> `GetAuraDuration("player", instId)`.
-  This replaced a shipped duration DB + local cast-time bookkeeping.
-- **dot gate** - same pattern against the target aura instance.
+- **totem slots and the GCD** - `IsTotemSlotOccupied` (`GetTotemDuration`) and the GCD
+  readers in `BlizzardAPI/CooldownTracking.lua`.
+- No longer used for buff windows or DoTs: `GetAuraDuration` is denied while auras are secret (12.1.0), so
+  `IsBuffWindowActive` reads form, the Cooldown Manager, swing haste, aura presence, then the
+  cast window, and `DotTracker` uses the [threshold gates](SECRET_VALUE_THRESHOLD_GATES.md).
 
 ## Verifying it (and detecting closure)
 
@@ -100,7 +101,7 @@ Self-buffs present (aura duration object -> IsShown):
 1. **`C_Spell.GetSpellCooldown(id).isActive`** - a separate boolean that is
    **NeverSecret** (readable in combat, validated 2026-07-07). Cheapest cd-ready
    signal, but it does not distinguish a real cooldown from the GCD, so it is coarser
-   than the ignore-GCD probe. Good first fallback for the cd gate.
+   than the ignore-GCD probe. In use on Retail since 12.1.7, with `isOnGCD` (see the note at the top).
 2. **`C_Secrets.GetSpellCooldownSecrecy(id)` / power-secrecy predicates** - ask the
    engine up front which inputs are secret this combat and take the readable path
    where one exists (not every spell/spec is secret).

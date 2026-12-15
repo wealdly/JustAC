@@ -20,7 +20,7 @@ The capture also includes bounded per-entry/nested-condition `PRIORITY` records;
 see [coverage and controls](FOREVER_COMBAT_SIGNALS.md#priority-condition-coverage).
 On Forever, it temporarily records per-entry next-swing queue eligibility and
 restores the queue probe state on stop. Research-only direct swing-range reads
-are skipped during combat; no queue behavior or player settings change.
+are skipped during combat.
 For a static, report-only inventory use
 `python tools\gen_forever_rotations.py --coverage`; no generated Lua is written.
 
@@ -107,10 +107,8 @@ new table, download it once by hand from
 **one build**; generators join across tables. Full flag list: the header of
 `tools/update_data.py`.
 
-For Forever pass the discovered `wowf` build explicitly with the appropriate
-`--dir` and `--skip-gen`; do not rely on undocumented product auto-detection.
-`--dir` does not retarget the generators. Run the Forever generators explicitly
-after accepting the staged snapshot. `gen_cc_breakers.py` needs both clients' CSVs.
+Forever has no build auto-detection, and `--dir` does not retarget the generators; use
+`stage_csv_update.py` (steps 4 and 5 below).
 
 ### Two-client update-check and refresh
 
@@ -136,17 +134,12 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    `--accept` keeps the old folder as `<folder>.previous`, moves staging live and runs that
    client's generators; `--discard` drops staging. Never generate from a failed/mixed
    download or use `--keep-old` in a generator input folder.
-5. Forever download form: `python tools\update_data.py <wowf-build> --dir <staging-folder> --skip-gen`.
-   After accepting it into the Forever CSV folder, run:
-   ```
-   python tools\gen_forever_rotations.py
-   python tools\gen_forever_defaults.py
-   python tools\gen_forever_consumables.py
-   python tools\gen_forever_killtime.py
-   ```
-   Review generator headers for required inputs. Run `gen_cc_breakers.py`
-   and `gen_form_breaks.py` only with both complete client snapshots. The updater's default generator sweep
-   is not a client-specific refresh.
+5. `stage_csv_update.py forever --accept` runs `audit_forever_talents.py`, then
+   `gen_forever_rotations.py`, `gen_forever_defaults.py`, `gen_forever_consumables.py`,
+   `gen_cc_breakers.py`, `gen_form_breaks.py` and `gen_forever_talents.py`. It does not run
+   `gen_forever_killtime.py`; run that by hand. Accept only with both complete client snapshots,
+   since `gen_cc_breakers.py` and `gen_form_breaks.py` read both. The updater's default generator
+   sweep is not a client-specific refresh.
 6. Rotation freshness is separate: refresh Retail pins with
    `tools\update_simc_apl.py`; review Forever vendored inputs and local pins via
    [rotation source review](CLIENT_COMPAT.md#forever-rotation-source-review) and the
@@ -168,6 +161,11 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    report-only: candidates require judgment, not automatic curated-list changes.
    After validated runtime changes, sync and verify both test copies as described below.
    Do not reconcile old branches as part of an update check.
+9. A clean source or API-doc diff does not clear secret-value reads: Retail 12.1.7 closed the
+   scratch Cooldown's shown-state read with no doc change. After a client patch, read the client
+   error log (`WTF\SavedVariables\Blizzard_Console.lua`, "Lua Error") and run
+   `/jac inspect validate` and `/jac inspect durprobe` in combat before calling the build
+   compatible.
 
 ### Auditing Forever immunity observations
 
@@ -202,6 +200,16 @@ It checks `CLASS_DEFENSIVE_DEFAULTS` and `DEFENSE_TIER` for the failure mode wit
 in-game symptom: an entry the player can never press. `IsSpellAvailable` hides it
 forever, so it quietly consumes a queue slot and nothing says why.
 
+There are two distinct ways to land there and they need different tests; the trap is
+that a **passive talent node** looks identical to the castable button it grants. The
+rule is `castable = reachable AND NOT SPELL_ATTR0_PASSIVE (0x40)`. Both are explained
+with worked examples in the script's own header: `python tools/audit_defensives.py --help`.
+
+Note this check does **not** transfer to `Data/SimcRotations.lua`. Unobtainable ids
+are correct there: SimC names the button you actually press, so override forms
+(`death_sweep`, `swipe_cat`, `templar_slash`) are what match Assisted Combat's live
+pick. Rewriting those to base ids would break the matching.
+
 For Forever's aura reads, also run `python tools/audit_forever_auras.py` (`--all` lists every
 side). It maps each class ability to the aura it applies, directly or through a triggered spell,
 and flags list conditions on an aura id that never appears and generated aura tables keyed by
@@ -214,16 +222,6 @@ read-only: each spell's post-combat meter damage per cast beside the generated e
 fight length, damage share and measured auto-attack DPS. Listed damage assumes no spell power,
 talents, crits or misses and every tick landing. Compare several classes and levels before
 changing how the queue prices a spell.
-
-There are two distinct ways to land there and they need different tests; the trap is
-that a **passive talent node** looks identical to the castable button it grants. The
-rule is `castable = reachable AND NOT SPELL_ATTR0_PASSIVE (0x40)`. Both are explained
-with worked examples in the script's own header: `python tools/audit_defensives.py --help`.
-
-Note this check does **not** transfer to `Data/SimcRotations.lua`. Unobtainable ids
-are correct there: SimC names the button you actually press, so override forms
-(`death_sweep`, `swipe_cat`, `templar_slash`) are what match Assisted Combat's live
-pick. Rewriting those to base ids would break the matching.
 
 ### Auditing against Blizzard's own rotation data
 
@@ -263,7 +261,7 @@ or stacking DoTs excluded on purpose.
 pick" ordering. A spell's rank is its LAST step, its unconditional position: first-step order put
 situational multi-target steps at the very top. `update_data.py` regenerates it with the rest.
 
-**The pick recorder** is a diagnostic, not a feature: the addon detects that state directly rather than reading it from the pick. The standard capture records the game's
+**The pick recorder** is a diagnostic, not a feature. The standard capture records the game's
 pick next to the facts the addon can read (enemy count, resource points, power and target-health
 bands); `/reload` flushes it; `--decode` joins it to the rules offline and reports how often a
 pick pins down one step, plus which facts held each time a numeric condition fired. No rule data
@@ -390,7 +388,7 @@ can still name it.
 
 ### Comparing a Forever list offline at levelling levels
 
-`--placement queue|glow|list` decides where entries the Forever queue cannot time go:
+In `tools/forever_sim_bench.py` (below), `--placement queue|glow|list` decides where entries the Forever queue cannot time go:
 delegated entries and entries waiting on a proc window the list never casts. The default `queue`
 puts them behind every timeable entry, as the queue does with no button glow (`SpellQueue`
 `leadBarred`); `glow` lets proc entries lead while the proc is up; `list` runs the list as
@@ -408,7 +406,7 @@ which listed long cooldowns the live client calls pure self-buffs, the set the q
 `--blocked-thresholds open|closed|full|manarage` replays the lists as if health and
 power reads were blocked (`manarage` is the shipped fallback rule), and `--blocked-auras
 open|absent` as if buffs the list never casts (procs) could not be read (see
-[fragile signals](FOREVER_COMBAT_SIGNALS.md#fragile-signals-what-happens-if-they-are-blocked-2026-11-27)).
+[fragile signals](FOREVER_COMBAT_SIGNALS_REFERENCE.md#fragile-signals-what-happens-if-they-are-blocked-2026-11-27)).
 
 `python tools/forever_sim_bench.py --sim <simulator checkout>` (the simulator's command-line
 tool is built into that checkout as `wowsimcli.exe`; `--cli` names another) converts a
@@ -648,11 +646,11 @@ do not substitute Retail SimC lists.
 
 ```
 # an API method or return field
-grep -ri "GetSpellCooldown" 00-SOURCE/wow-ui-source/Interface/AddOns/Blizzard_APIDocumentationGenerated
+grep -ri "GetSpellCooldown" reference/wow-ui-source/Interface/AddOns/Blizzard_APIDocumentationGenerated
 # secret-value predicates (Should*BeSecret, etc.)
-grep -ri "ShouldUnitHealth" 00-SOURCE/wow-ui-source/Interface/AddOns/Blizzard_APIDocumentationGenerated
+grep -ri "ShouldUnitHealth" reference/wow-ui-source/Interface/AddOns/Blizzard_APIDocumentationGenerated
 # an enum's numeric values
-grep -ri "PowerType" 00-SOURCE/WowPacketParser/WowPacketParser/Enums
+grep -ri "PowerType" reference/WowPacketParser/WowPacketParser/Enums
 ```
 
 ## Reading in-game captures
@@ -763,7 +761,7 @@ the probe's own cost per minute: average and peak ms, the slowest keys, `demandM
 (what every read would cost on time; above the budget, reads run late), `maxLateSec`,
 deferrals and throttled ticks. At stop, a `DIAGNOSTICS COSTS` row lists the costliest
 keys (total ms, runs, interval) and the event handler's cost per event, the data for
-sizing intervals. The rolling log keeps at most 40,000 rows or 4 MB. When a running
+sizing intervals. Log limits are in [keeping captures](#keeping-captures). When a running
 session loses old rows, it writes a `CHECKPOINT` of its current values at the next
 out-of-combat tick.
 
@@ -815,6 +813,10 @@ BASELINE sample, is refused. The replaced baseline is kept as `<client>.prev.jso
 baselines still load as open-world contexts. Other options: `--details` (every control and
 check), `--all`, `--session <id>`, `--question <id>` and `--json`.
 
+A read shown plain in one context is unproven in the others (a dungeon, raid, encounter or PvP
+match can restrict what the open world allows) until a capture in that context shows it, also
+when deciding whether `/jac inspect validate` covers a technique.
+
 Research questions in `Debug\Research\Questions.lua` give the fingerprint its
 consistency checks. Each lists the keys it needs, the in-combat controls that must
 occur, and checks that can contradict a signal without reconstructing a hidden
@@ -844,6 +846,12 @@ checks answer it, for scoring; it is not needed to record them. `start <question
 narrows a capture to that question's rows. There are no other modes: `start full` is the
 same session, and `/jac inspect stop clear` empties the capture log once the session has
 stopped.
+
+Keep cheap context reads in the standard capture even when no current question uses them. When
+a plan rests on an assumption (a call is blocked or secret in combat), record a read that tests
+it every session, observing production's own call where possible so the Research companion never
+makes a blocked call itself. Score a question from rows the capture already records before
+asking for marks or a narrowed `start <question>` session.
 
 ### Keeping captures
 
@@ -917,8 +925,8 @@ mirrors relative to it.
 | Purpose | Location |
 |---|---|
 | Git checkout, development tools/docs and ignored Research sources | `<sources>\JustAC` |
-| Shared core runtime | `<sources>\JustAC-runtime\JustAC` |
-| Separate local Research companion runtime | `<sources>\JustAC-runtime\JustAC_Research` |
+| Shared core runtime | `D:\.src\WOW\runtime\JustAC\JustAC` |
+| Separate local Research companion runtime | `D:\.src\WOW\runtime\JustAC\JustAC_Research` |
 | Pre-migration snapshots and hash manifest | `<sources>\JustAC-local-backups\20261113-1134` |
 
 Both clients' `Interface\AddOns\JustAC` directories are junctions to the shared
@@ -950,12 +958,9 @@ SavedVariables and addon enablement remain client-specific in each client's
   never deletes, reports runtime-only files, verifies every compared runtime file against the
   checkout by SHA-256, checks that each client path is a junction to that runtime, and
   refreshes and verifies the Research companion in both clients. Investigate any reported problem rather than forcing it.
-- Verify junction type/target and the complete runtime inventory and SHA-256
-  contents against the validated checkout, then verify both client paths. Comparing
-  the two junctions alone cannot detect a stale shared target. Resolve active TOC
-  entries and XML Include/Script dependencies on both, ignoring commented-out
-  entries. Version labels alone are insufficient. On Windows, inspect `LinkType`
-  and `Target` with `Get-Item -Force -LiteralPath`; `Resolve-Path` can return the
+- When checking by hand, compare the runtime with the checkout, not the two junctions with
+  each other (that cannot detect a stale shared target) or version labels. On Windows, inspect
+  `LinkType` and `Target` with `Get-Item -Force -LiteralPath`; `Resolve-Path` can return the
   junction path itself rather than its target.
 - With local `Debug\Research\` sources, `deploy_runtime.py --apply` also runs
   `tools\install_research.ps1` against the shared runtime root and verifies the

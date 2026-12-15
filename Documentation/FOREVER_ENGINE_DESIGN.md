@@ -98,7 +98,7 @@ single-repo build can put retail's pick engine and this engine behind the same s
   `4bf15417001a5e86ebc99cae159a09f91ff0be4b`. The engine repository is MIT-licensed; its
   `LICENSE` and `NOTICE.md` are vendored with the presets.
   The generator selects damage lists by tree; Holy Paladin and Restoration Druid/Shaman retain
-  local healer damage-filler pins. The retired ElliotWood source snapshot has been replaced.
+  local healer damage-filler pins, and Feral a caster-form pin for levels 10 to 19. The retired ElliotWood source snapshot has been replaced.
   Source APLs use level-60 spell ids and structured conditions. Their condition vocabulary
   maps onto our gates almost one to one: `auraIsActive` -> `buff`,
   `auraNumStacks` -> `stack` (own auras) or `delegated` (target debuffs), `dotIsActive` ->
@@ -109,7 +109,7 @@ single-repo build can put retail's pick engine and this engine behind the same s
   through the existing secret-safe gates and local leveling additions:
   `tools/forever-apl-src/` contains the exact mirror and notices, with the engine pin in
   `UPSTREAM_COMMIT`; `tools/test_forever_rotations.py` covers converter rules. The generator writes
-  `Data/Forever/Rotations.lua`: 28 trees across all 9 classes. The full MIT notice is embedded
+  `Data/Forever/Rotations.lua`: every tree of all 9 classes, plus Feral's bear and caster-form lists. The full MIT notice is embedded
   because `tools/` is not packaged. Fight-length conditions fold under a "fight goes on"
   assumption; `TREES` records each selected preset and the retained local pins. The
   independently published `wowsims/forever` APL tree was reviewed but not used: it did not
@@ -157,7 +157,7 @@ single-repo build can put retail's pick engine and this engine behind the same s
   generated data. Target-count tiers still depend on the engaged-enemy count, which is the
   main open gap: see [FOREVER_COMBAT_SIGNALS.md](FOREVER_COMBAT_SIGNALS.md#enemy-context-membership-is-not-tanking-or-proximity).
 - Mixed builds: Forever has one class spec key, not separate specializations for each tree.
-  `RotationImport.PickTree` currently installs only the list for the tree with the most points;
+  `PickTree` in `RotationImport.lua` installs one tree's list, normally the one with the most points;
   hybrid allocations therefore use their dominant-tree list. A better extension may be a small
   catalog of curated archetype builds, with each user's allocation matched to the closest
   archetype by a similarity score over selected talents and points spent. That is a profile
@@ -167,17 +167,16 @@ single-repo build can put retail's pick engine and this engine behind the same s
   still need live confirmation with `/jac inspect forever`; do not implement matching until the
   signal is confirmed and the archetype references and tie-break behavior are defined. The
   guide evidence and extraction workflow is in [forever-guides/README.md](forever-guides/README.md#guide-to-archetype-workflow).
-- Fallback: `tools/simc-apl-forever/<class>_<tree>.simc`, SimC syntax, hand-authored from the
-  public guides (`Documentation/forever-guides/`), for what the sim lists do not cover: the
-  beta's level range and each class's `<class>_default` list for characters with no talent
-  points. The sim lists are written for level 60; below that, entries the character does not
+- Hand pins: `tools/simc-apl-forever/<class>_<tree>.simc`, SimC syntax, hand-authored from the
+  public guides (`Documentation/forever-guides/`), for trees the presets do not serve (`pin:`
+  in `TREES`). With no talent points the class plays the default tree named in `TREES`. The sim lists are written for level 60; below that, entries the character does not
   know drop at runtime, which is what makes them usable while leveling at all.
 - Checked by `tools/gen_forever_rotations.py`, using the learnability rules in
   `tools/check_forever_apl.py` (every token must be learnable by the class on
   Forever; exit 1 otherwise).
 - Generated into `Data/Forever/Rotations.lua`, registered through
   `RotationImport.RegisterForever`, keyed `<CLASS>_F` with one list per tree:
-  `["WARRIOR_F"] = { default = {st=...}, arms = {st=..., aoe=...}, fury = ..., protection = ... }`.
+  `["WARRIOR_F"] = { default = "arms", arms = {st=..., aoe=...}, fury = ..., protection = ... }`.
 
 ### Generator
 
@@ -243,10 +242,9 @@ Shield Slam's shield. An unreadable item rules nothing out. Gear changes re-pick
 only; a swap during a fight waits for its end, so the list never changes under the player.
 The Feral cat or bear choice by form is the same idea and predates it. A tree whose list leads
 with keeping a combat form up (the generator marks such an entry `form=true`; today only Feral's
-Cat Form) is skipped the same way while that form is not learned (2026-11-22): every levelling
-Feral build spends its points from 10 but Cat Form comes at 20, so in caster form the druid
-follows the class default (Balance: Wrath opener, Moonfire, Wrath) and in Bear Form its bear
-list. The Play Style read-out names the reason ("form"); a chosen tree is kept. With no points and
+Cat Form) is skipped the same way while that form is not learned (2026-11-22). Feral is kept
+once Bear Form is learned (2026-12-02): from 10 until Cat Form at 20 it follows its caster-form
+pin (`feral_caster`: Wrath, Moonfire, then Bear Form) and in Bear Form its bear list. The Play Style read-out names the reason ("form"); a chosen tree is kept. With no points and
 the class default unplayable too (a druid under 10: the Feral default needs Cat Form), the pick
 falls back to the first playable tree by name (Balance), never a form's own sub-list. In Bear
 Form the bear list is installed whatever the tree, and an unlisted class ability whose form mask
@@ -266,7 +264,10 @@ The queue is a damage queue whatever role the player plays, so a class has sever
 for its talent STYLES: each tree's list is that style's damage order. Tank lists drop threat
 and mitigation presses (`TANK_ONLY` in the generator); healer pins are the guides' levelling
 damage. Tank and healer play belongs to the defensive queue and preparation, which read the
-same installed tree (Righteous Fury, a Protection seal). No group role or size is read.
+same installed tree (Righteous Fury, a Protection seal). Tree choice reads no group role or
+size, except that Feral's bear list needs a strong tank signal; the defensive queue and the
+tank threat ranking also read the assigned role (`SpellDB.IsPlayerTank`,
+`SpellDB.HasStrongTankSignal`).
 
 ### Damage-only queue
 

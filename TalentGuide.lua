@@ -25,7 +25,7 @@ end
 --- The step to take next, or nil when there is none (or a read failed: unknown stays unknown).
 ---   order       the tree's steps: { node, ranks, opt = bool, alt = { nodes } }
 ---   read(node)  -> ranks the player has in it, whether the game lets them buy one now;
----               nil ranks when the node cannot be read
+---               nil ranks when the node cannot be read, false when the game no longer has it
 ---   spentTotal  every talent point the player has spent, in any tree
 --- Returns node, step, others: the talent to highlight, the step it belongs to, and the step's
 --- other talents that can be bought instead (empty once the step is started: one or the other,
@@ -34,12 +34,18 @@ end
 --- The order is a checklist. Each step takes its ranks from what the player holds in its talent
 --- or in one of its alternatives, so a step is done whichever of them was taken. Points the
 --- order never asked for are the player's own: they come out of the optional steps, last first.
---- The answer is the first open step with a talent the game says can be bought.
+--- The answer is the first open step with a talent the game says can be bought. A talent the
+--- game no longer has (a hotfix can remove one before the client's tables say so) drops out of
+--- its step, and a step left with none is passed over; the rest of the order still stands.
 function TalentGuide.NextPick(order, read, spentTotal)
     local left, canBuy = {}, {}
     local function Left(node)
         if left[node] == nil then
             local ranks, buy = read(node)
+            if ranks == false then
+                left[node] = false
+                return false
+            end
             if type(ranks) ~= "number" then return nil end
             left[node], canBuy[node] = ranks, buy == true
         end
@@ -49,18 +55,24 @@ function TalentGuide.NextPick(order, read, spentTotal)
     local open, used = {}, 0
     for _, step in ipairs(order) do
         local need = step[2]
-        local options = StepOptions(step)
+        local options = {}
+        for _, node in ipairs(StepOptions(step)) do
+            local have = Left(node)
+            if have == nil then return nil end
+            if have then options[#options + 1] = node end
+        end
         local taken, started, most = nil, nil, 0
         for _, node in ipairs(options) do
-            local have = Left(node)
-            if not have then return nil end
+            local have = left[node]
             if have >= need then
                 taken = node
                 break
             end
             if have > most then started, most = node, have end
         end
-        if taken then
+        if #options == 0 then
+            -- every talent of the step is gone: nothing to take, nothing counted
+        elseif taken then
             left[taken] = left[taken] - need
             used = used + need
         else
@@ -114,6 +126,7 @@ local pickOthers = {}   -- the talents outlined now
 local refreshQueued = false
 local hooked = false   -- the talent window's signals are registered
 local nodeRanks, nodeCanBuy = {}, {}   -- the viewed talents, refilled by ReadNodes
+local nodeListed, nodeHidden = {}, {}  -- talents the trees list; those of them the game hides
 local buildMenu        -- our Leveling Build dropdown in the talent window's footer
 -- Where it sits: its label's left edge from the window's bottom left corner, level with the
 -- Apply Changes button (22 tall, 8 above the bottom).
@@ -295,6 +308,8 @@ end
 local function ReadNodes(configID)
     wipe(nodeRanks)
     wipe(nodeCanBuy)
+    wipe(nodeListed)
+    wipe(nodeHidden)
     local okInfo, info = pcall(C_Traits.GetConfigInfo, configID)
     if not okInfo or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return nil end
     local total = 0
@@ -303,7 +318,10 @@ local function ReadNodes(configID)
         if not okNodes or type(nodeIDs) ~= "table" then return nil end
         for _, nodeID in ipairs(nodeIDs) do
             local okNode, node = pcall(C_Traits.GetNodeInfo, configID, nodeID)
-            if okNode and type(node) == "table" and type(node.ranksPurchased) == "number" then
+            nodeListed[nodeID] = true
+            if okNode and type(node) == "table" and node.isVisible == false then
+                nodeHidden[nodeID] = true
+            elseif okNode and type(node) == "table" and type(node.ranksPurchased) == "number" then
                 nodeRanks[nodeID] = node.ranksPurchased
                 nodeCanBuy[nodeID] = node.canPurchaseRank == true
                 total = total + node.ranksPurchased
@@ -313,9 +331,14 @@ local function ReadNodes(configID)
     return total
 end
 
+--- For NextPick: a talent's ranks and whether one can be bought now; false for one the game no
+--- longer has (its trees do not list it, or list it as not visible); nil for one that is listed
+--- but could not be read. Only after ReadNodes read every tree.
 local function ReadNode(nodeID)
+    if nodeHidden[nodeID] or not nodeListed[nodeID] then return false end
     return nodeRanks[nodeID], nodeCanBuy[nodeID]
 end
+TalentGuide._ReadNodes, TalentGuide._ReadNode = ReadNodes, ReadNode   -- tests
 
 --- The Leveling Build menu: one entry per build, its tooltip saying how the build plays.
 local function BuildMenuEntries(_, root)

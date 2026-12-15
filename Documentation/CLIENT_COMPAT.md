@@ -26,11 +26,16 @@ not the plan.
 6. **Every leak is a test.** `tools/test_forever_defaults.py` loads the real SpellDB,
    RotationImport, Forever lists and Forever defaults as retail and asserts nothing Forever
    registers there. `tools/test_forever_dots.py` checks the DoT tracker on both clients.
+7. **Pick a signal by whether it reads, not by client.** Use each client's reads while they
+   work, but give every one a fallback that answers unknown, never a wrong verdict, when it
+   closes. A read Retail loses is expected to close on Forever too: test the Forever path with
+   it closed in the same change (example: [threshold fallbacks](SECRET_VALUE_THRESHOLD_GATES.md#if-blizzard-closes-it---fallbacks-in-order)).
 
 ## Current workflow
 
-- Combat-signal research: [Forever combat signals](FOREVER_COMBAT_SIGNALS.md)
-  records existing high-value bridges and unverified next experiments. Source
+- Combat signals: the [current reference](FOREVER_COMBAT_SIGNALS_REFERENCE.md) lists
+  existing bridges; the [research log](FOREVER_COMBAT_SIGNALS.md) holds unverified next
+  experiments. Source
   annotations alone are not combat validation.
   The [2026-11-18 mob-profile capture](FOREVER_COMBAT_SIGNALS.md#6-target-profile-and-kill-time-probe-2026-11-18)
   recorded plain GUIDs in and out of combat on two Forever NPC types; maximum
@@ -42,7 +47,6 @@ not the plan.
   capability module or client-specific TOC split.
 - Use the [two-client refresh workflow](DEV_TOOLING.md#two-client-update-check-and-refresh)
   for source/data checks and authorized deployment verification.
-- One shared `main` branch supports both clients.
 
 ## Forever rotation source review
 

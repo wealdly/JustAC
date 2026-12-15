@@ -218,6 +218,9 @@ Answer in order; stop at the first "no".
 9. Is it at least as good on every reference target, and better on average?
 10. Do the gains clear the margins of every complication it adds, together?
 11. Is it one general rule rather than a special case?
+12. If a capture showed the defect on one spell or class, does the fix target the mechanism
+    behind it, and does the proposal name the other spells and classes it changes (or say why
+    only a narrower fix is sound)?
 
 ## 1. Who the lists are for
 
@@ -277,12 +280,8 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   ramps lose value as fights shorten. The runtime already refuses a new damage over time on
   a dying regular target (not an elite or a boss). One application of an armour debuff can pay where five do not;
   the reverse holds on an elite.
-- Relative target level is a narrow signal for slow target-only payoffs: a regular target at
-  least one level below is not assumed to live long enough; one or more levels above is.
-  This does not suppress ordinary damaging DoTs or a spell because of its own long-lived
-  damage rider. Those are damage sources, including the primary output of DoT-focused
-  builds, not setup debuffs. Unknown, equal-level and skull-level reads do not invent a
-  fight-length verdict.
+- Relative target level qualifies only slow target-only payoffs, never ordinary DoTs or a
+  spell's own damage rider: see [gates](FOREVER_ENGINE_DESIGN.md#7-gates).
 - Level and kind also time ordinary DoTs, without removing them (decided 2026-11-18). One
   regular enemy at or below the player's level, fought solo, is a fast fight: there the first
   application of a damage over time starts only early in the target's health, and only a spell
@@ -316,6 +315,9 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   the Forever queue never leads with (it waits behind every timed entry), so the price in the
   first slot is lower; and every simulated fight starts with every cooldown ready, so the
   gains and prices are per fight when ready, an upper bound on chained or dungeon pulls.
+- **Grouped, the goal shifts in part to the group's damage.** A shared damage debuff, a group
+  buff or a tank doing its job can be worth more than the player's own damage. The bench
+  fights alone, so it cannot measure that value; say so when judging a grouped rule.
 - **The tank's threat feeds the group's damage** (decided 2026-11-24). With a strong tank
   signal (grouped, and the assigned role is Tank, or no role and a tank aura is up), a list entry
   with bonus threat in the client data (Sunder Armor) ranks just ahead of the list's filler: the
@@ -353,8 +355,8 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   Captures showing a DoT delivering 34 to 59 percent of its listed damage do not change this:
   a partial DoT still beats the direct damage or wand shots that would replace it. The bench
   does not run the queue's own wand comparison, so the Shadow Bolt and
-  wand-only fillers bracket real play. Priest and hunter are untested: the bench supports
-  warrior and warlock only.
+  wand-only fillers bracket real play. Priest and hunter were untested: the bench then
+  supported warrior and warlock only.
 - **Model.** Level gaps (2026-11-19). The target's level and kind read plain in combat
   (`BlizzardAPI.GetTargetLevelDelta`), so the gap is a usable signal. Its expected effect comes
   from the client's creature table and the simulator's Forever combat rules: creature health
@@ -381,8 +383,8 @@ All are **model** findings unless marked; each is a question to ask of a line, n
   average and a lucky gear point before trusting it.
 - **Each class meets a target differently**: in front and being hit from the first second,
   at range with the target arriving late, kiting, or behind a pet. Rage from damage taken,
-  pushback and time on target all follow from that. The comparison tool models only the
-  melee case today.
+  pushback and time on target all follow from that. The comparison tool models melee, caster
+  and ranged engagements (`ENGAGEMENTS` in `tools/forever_sim_bench.py`).
 
 ## 5. Evidence, strongest first
 

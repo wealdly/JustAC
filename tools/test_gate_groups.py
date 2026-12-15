@@ -189,9 +189,16 @@ def check_automatic_burst():
         # Damage a minute away (Bane of Doom): time already spent on the target proves nothing.
         ("delayed=true;targetDot=true;selfBuff=false;b.now=100;targetFightStartedAt=40", True),
         ("delayed=true;targetDot=true;selfBuff=false;b.ctxTargetWorthwhile=true", True),
+        # Only a boss, or an elite fought alone, outlasts it; a higher level or a group elite does not.
         ("delayed=true;targetDot=true;selfBuff=false;classification='elite'", False),
-        ("delayed=true;targetDot=true;selfBuff=false;levelDelta=1", False),
+        ("delayed=true;targetDot=true;selfBuff=false;classification='elite';grouped=true", True),
+        ("delayed=true;targetDot=true;selfBuff=false;classification='elite';grouped=nil", True),
+        ("delayed=true;targetDot=true;selfBuff=false;levelDelta=1", True),
+        ("delayed=true;targetDot=true;selfBuff=false;levelDelta=5", True),
+        ("delayed=true;targetDot=true;selfBuff=false;b.ctxEnemies=3", True),
         ("delayed=true;targetDot=true;selfBuff=false;boss=true", False),
+        ("delayed=true;targetDot=true;selfBuff=false;boss=true;grouped=true", False),
+        ("delayed=true;targetDot=true;selfBuff=false;boss=true;target=false", True),
         # Time spent on an ordinary target does not release a long cooldown; a cached verdict
         # that counted that time does not either.
         ("seconds=180;b.now=100;targetFightStartedAt=60", True),
@@ -387,6 +394,41 @@ def check_coverage():
     if missing:
         print("  FAIL gate types in the data with no evaluator: %s" % ", ".join(missing))
     return 1 if missing else 0
+
+
+def check_ready_by_next_press():
+    """The shared readiness helper itself, not a stub: the look-ahead rescues only a confirmed
+    'not ready', on Forever only, and an unreadable cooldown is no answer."""
+    text = SRC.read_text(encoding="utf-8")
+    start = text.index("function SpellQueue._ReadyByNextPress(")
+    end = text.index("\nend\n", start) + len("\nend\n")
+    bad = 0
+    cases = [
+        # (IsSpellReady, its reason, game pick, ends by next press) -> answer
+        ((True, "isOnGCD (GCD only)", False, None), True),
+        ((False, "isOnGCD flag (real cooldown)", False, True), True),
+        ((False, "isOnGCD flag (real cooldown)", False, None), False),
+        ((False, "isOnGCD flag (real cooldown)", False, False), False),
+        ((False, "isOnGCD flag (real cooldown)", True, True), False),   # Retail: no rescue
+        ((True, "cooldown query failed (fail-open)", False, None), None),
+        ((True, "no cooldown API", False, None), None),
+    ]
+    for (ready, why, pick, ends), want in cases:
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute("SpellQueue = {}; BlizzardAPI = { CooldownEndsWithin = function() end }")
+        g = lua.globals()
+        g.readyV, g.whyV, g.pickV, g.endsV = ready, why, pick, ends
+        lua.execute("""
+            function BlizzardAPI.IsSpellReady() return readyV, whyV end
+            function BlizzardAPI.HasGamePick() return pickV end
+            function SpellQueue._CooldownEndsByNextPress() return endsV end
+        """)
+        lua.execute(text[start:end])
+        got = lua.eval("SpellQueue._ReadyByNextPress(1)")
+        if got != want:
+            bad += 1
+            print("  FAIL ready-by-next-press %r got %s, want %s" % ((ready, why, pick, ends), got, want))
+    return bad
 
 
 def main():
@@ -970,17 +1012,33 @@ end
             print("  FAIL starved: a second gate in the same build scanned the list again  (%s)" % why)
     # The cd leaf on Forever: a spell not learned yet reads as unavailable (on cooldown), so
     # "Serpent Sting while Aimed Shot is on cooldown" holds for a hunter without Aimed Shot.
-    lua.execute("onCd = {}; BlizzardAPI.IsSpellOnCooldown = function(id) return onCd[id] == true end")
+    # readyNext = the queue's shared "ready for the next press" answer (GCD look-ahead): a
+    # cooldown that ends by then reads as over in the gate too, as the spell reads in the queue.
+    lua.execute("""
+        onCd, readyNext = {}, {}
+        BlizzardAPI.IsSpellOnCooldown = function(id) return onCd[id] == true end
+        SpellQueue._ReadyByNextPress = function(id) return readyNext[id] end
+    """)
     cd = [
-        # pick, known, on cd, gate, expected
-        ("false", "{}", "{}", '{t="cd",id=19434,neg=true}', True, "Forever, Aimed Shot not learned: counts as on cooldown"),
-        ("false", "{[19434]=true}", "{}", '{t="cd",id=19434,neg=true}', False, "learned and ready: not on cooldown"),
-        ("false", "{[19434]=true}", "{[19434]=true}", '{t="cd",id=19434,neg=true}', True, "learned and on cooldown"),
-        ("false", "{}", "{}", '{t="cd",id=19434}', False, "not learned: never 'ready'"),
-        ("true", "{}", "{}", '{t="cd",id=19434,neg=true}', False, "retail (game pick): unchanged"),
+        # pick, known, on cd, ready by next press, gate, expected
+        ("false", "{}", "{}", "{}", '{t="cd",id=19434,neg=true}', True, "Forever, Aimed Shot not learned: counts as on cooldown"),
+        ("false", "{[19434]=true}", "{}", "{}", '{t="cd",id=19434,neg=true}', False, "learned and ready: not on cooldown"),
+        ("false", "{[19434]=true}", "{[19434]=true}", "{}", '{t="cd",id=19434,neg=true}', True, "learned and on cooldown"),
+        ("false", "{}", "{}", "{}", '{t="cd",id=19434}', False, "not learned: never 'ready'"),
+        ("true", "{}", "{}", "{}", '{t="cd",id=19434,neg=true}', False, "retail (game pick): unchanged"),
+        ("false", "{[19434]=true}", "{[19434]=true}", "{[19434]=true}", '{t="cd",id=19434,neg=true}', False,
+         "Forever, cooldown ends by the next press: over, as the queue reads it"),
+        ("false", "{[19434]=true}", "{[19434]=true}", "{[19434]=true}", '{t="cd",id=19434}', True,
+         "Forever, ends by the next press: the 'ready' side holds too"),
+        ("true", "{}", "{[19434]=true}", "{[19434]=true}", '{t="cd",id=19434,neg=true}', False,
+         "retail, ends within the GCD: over"),
+        ("true", "{}", "{[19434]=true}", "{[19434]=false}", '{t="cd",id=19434,neg=true}', True,
+         "retail, still running after the GCD: on cooldown"),
+        ("true", "{}", "{[19434]=true}", "{}", '{t="cd",id=19434,neg=true}', True,
+         "retail, unknown look-ahead: the literal read stands"),
     ]
-    for pick, known, oncd, gate, want, why in cd:
-        lua.execute("hasPick = %s; known = %s; onCd = %s" % (pick, known, oncd))
+    for pick, known, oncd, ready, gate, want, why in cd:
+        lua.execute("hasPick = %s; known = %s; onCd = %s; readyNext = %s" % (pick, known, oncd, ready))
         got = run("return GateVerdict(%s, ctx)" % gate)
         if got != want:
             bad += 1
@@ -1035,6 +1093,7 @@ end
     bad += check_dying_long_casts()
     bad += check_forever_lockout_readiness()
     bad += check_tank_lift()
+    bad += check_ready_by_next_press()
     print("gate groups: %d case(s), %d failure(s)" % (len(cases) + 2 + len(swing) + len(buff) + len(dot) + len(starved) + len(cd) + len(threshold), bad))
     return 1 if bad else 0
 

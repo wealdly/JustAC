@@ -28,7 +28,7 @@ A World of Warcraft addon that shows what to press next, with your keybinds, so 
 - **Gap-Closers:** melee get an azure movement cue when the target is out of reach.
 - **On the Move:** while you keep moving, attacks you can cast on the move go ahead of spells that need you to stand still. On by default for ranged and healers, and for every class on WoW Forever.
 - **Mana Conservation:** against a single enemy, a free attack can lead ahead of a mana-costing one when your mana is running low. Off by default on Retail, Solo Only on WoW Forever.
-- **Prioritize Your Own Targets** (off by default): on an enemy that is not fighting you, long cooldowns and burst wait for one you get credit for. Openers are never held.
+- **Prioritize Your Own Targets** (off by default): enemies other players tagged that are not fighting you stop counting as extra targets. On WoW Forever, long cooldowns and burst also wait for an enemy you get credit for, and damage over time is held on enemies others tagged. Openers are never held.
 - A suggested spell that is on none of your action bars dims and reads "drag": drag its icon onto a bar to place it (out of combat, panel unlocked), or right-click it to stop the reminder.
 - A dot marks abilities you can cast while moving, and optionally abilities that do not trigger the global cooldown. Spells, trinkets and on-use items are all supported. While you cast, every icon but the first greys out; a channel greys them all.
 
@@ -61,7 +61,7 @@ The slot before the damage queue, for anything that stops what the enemy is doin
 - **Sustain slot**, for what keeps you contributing:
   - **Tank Mitigation Buff** (Retail): your mitigation buff (Ignore Pain, Shield of the Righteous, Ironfur, Demon Spikes, Bone Shield) with its time left and a warning before it drops. Keep Blizzard's Cooldown Manager on with its Tracked Bars visible in Edit Mode for exact timing. Brewmaster is not covered yet.
   - **Crowd Control Escape** (experimental, opt-in): while you are stunned, rooted or feared, the button that breaks it, if you have one ready.
-  - **Pet Heal Reminder** (Hunters and Warlocks): your pet heal when your pet is badly hurt, in combat too.
+  - **Pet Heal Reminder** (Hunters, and Warlocks on WoW Forever): your pet heal when your pet is badly hurt, in combat too.
 - A caution triangle marks a defensive or heal that would take you out of your form, such as Regrowth in Bear Form.
 
 ### Healers

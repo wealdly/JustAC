@@ -38,8 +38,8 @@ import re
 import sys
 from pathlib import Path
 
-# The source mirrors sit beside the checkout (Documentation/DEV_TOOLING.md#source-and-enum-mirrors).
-DEFAULT_DOCS = (Path(__file__).resolve().parents[2] / "wow-ui-source" / "Interface" / "AddOns"
+# The source mirrors are in <root>/reference (Documentation/DEV_TOOLING.md#source-and-enum-mirrors).
+DEFAULT_DOCS = (Path(__file__).resolve().parents[3] / "reference" / "wow-ui-source" / "Interface" / "AddOns"
                 / "Blizzard_APIDocumentationGenerated")
 
 # One entry per `{ Name = "X", Type = "Function", ... }` block. The docs are generated and

@@ -1,5 +1,943 @@
+diff --git a/assets/db_inputs/forever_caster_weapons.json b/assets/db_inputs/forever_caster_weapons.json
+new file mode 100644
+index 0000000..e5c43c8
+--- /dev/null
++++ b/assets/db_inputs/forever_caster_weapons.json
+@@ -0,0 +1,468 @@
++{
++ "source": {
++  "formula": "wowsims/forever R-0029, R-0030, EV-0112; Blizzard hotfix notes 2026-11-17 (staffs gain spell power from weapon damage; summary, figure not read from the note)",
++  "itemSparse": "ItemSparse.1.60.1.71346.csv",
++  "publicProject": "https://github.com/wowsims/forever (MIT License, Copyright (c) 2022 wowsims team)",
++  "publicRevision": "31e3d70469e269f6ae768b8704c2f3ae2f8d212b",
++  "basis": {
++   "client flags": "ItemSparse Flags_4 of the named client build",
++   "public item row": "the public simulator's item row, kept only where it equals the formula for this level and quality"
++  }
++ },
++ "rows": [
++  {
++   "id": 1155,
++   "name": "Rod of the Sleepwalker",
++   "ilvl": 29,
++   "quality": 3,
++   "budget": 16.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 32,
++   "spellDamage": 32,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 2169,
++   "name": "Buzzer Blade",
++   "ilvl": 21,
++   "quality": 3,
++   "budget": 11.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 22,
++   "spellDamage": 22,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 2280,
++   "name": "Kam's Walking Stick",
++   "ilvl": 29,
++   "quality": 3,
++   "budget": 16.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 32,
++   "spellDamage": 32,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 3851,
++   "name": "Solid Iron Maul",
++   "ilvl": 31,
++   "quality": 2,
++   "budget": 12.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 24,
++   "spellDamage": 24,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 5194,
++   "name": "Taskmaster Axe",
++   "ilvl": 23,
++   "quality": 3,
++   "budget": 12.0,
++   "basis": "public item row",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 45,
++   "spellDamage": 15,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 5201,
++   "name": "Emberstone Staff",
++   "ilvl": 22,
++   "quality": 3,
++   "budget": 12.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 24,
++   "spellDamage": 24,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 6318,
++   "name": "Odo's Ley Staff",
++   "ilvl": 26,
++   "quality": 3,
++   "budget": 14.0,
++   "basis": "public item row",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 52,
++   "spellDamage": 17,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 6631,
++   "name": "Living Root",
++   "ilvl": 23,
++   "quality": 3,
++   "budget": 12.0,
++   "basis": "public item row",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 45,
++   "spellDamage": 15,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 6691,
++   "name": "Swinetusk Shank",
++   "ilvl": 35,
++   "quality": 3,
++   "budget": 20.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 40,
++   "spellDamage": 40,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 7713,
++   "name": "Illusionary Rod",
++   "ilvl": 39,
++   "quality": 3,
++   "budget": 22.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 44,
++   "spellDamage": 44,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 7714,
++   "name": "Hypnotic Blade",
++   "ilvl": 39,
++   "quality": 3,
++   "budget": 22.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 44,
++   "spellDamage": 44,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 7721,
++   "name": "Hand of Righteousness",
++   "ilvl": 44,
++   "quality": 3,
++   "budget": 25.0,
++   "basis": "public item row",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 94,
++   "spellDamage": 31,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 9452,
++   "name": "Hydrocane",
++   "ilvl": 32,
++   "quality": 3,
++   "budget": 18.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 36,
++   "spellDamage": 36,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 10844,
++   "name": "Spire of Hakkar",
++   "ilvl": 54,
++   "quality": 3,
++   "budget": 31.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 62,
++   "spellDamage": 62,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 11750,
++   "name": "Kindling Stave",
++   "ilvl": 53,
++   "quality": 3,
++   "budget": 30.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 60,
++   "spellDamage": 60,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 12260,
++   "name": "Searing Golden Blade",
++   "ilvl": 39,
++   "quality": 2,
++   "budget": 16.0,
++   "basis": "client flags",
++   "flags": 256,
++   "kind": "none",
++   "healing": 0,
++   "spellDamage": 0,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 17710,
++   "name": "Charstone Dirk",
++   "ilvl": 54,
++   "quality": 3,
++   "budget": 31.0,
++   "basis": "public item row",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 116,
++   "spellDamage": 38,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 17719,
++   "name": "Inventor's Focal Sword",
++   "ilvl": 53,
++   "quality": 3,
++   "budget": 30.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 60,
++   "spellDamage": 60,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 17743,
++   "name": "Resurgence Rod",
++   "ilvl": 53,
++   "quality": 3,
++   "budget": 30.0,
++   "basis": "public item row",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 112,
++   "spellDamage": 37,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 18082,
++   "name": "Zum'rah's Vexing Cane",
++   "ilvl": 48,
++   "quality": 3,
++   "budget": 27.0,
++   "basis": "public item row",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 54,
++   "spellDamage": 54,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 20069,
++   "name": "Ironbark Staff",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 20070,
++   "name": "Sageclaw",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 20214,
++   "name": "Mindfang",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 20220,
++   "name": "Ironbark Staff",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 22383,
++   "name": "Sageblade",
++   "ilvl": 64,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 249392,
++   "name": "Glimmering Staff",
++   "ilvl": 30,
++   "quality": 3,
++   "budget": 17.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 34,
++   "spellDamage": 34,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 249393,
++   "name": "Soulstaff",
++   "ilvl": 30,
++   "quality": 3,
++   "budget": 17.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 34,
++   "spellDamage": 34,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 249453,
++   "name": "Radiant Staff",
++   "ilvl": 50,
++   "quality": 3,
++   "budget": 28.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 56,
++   "spellDamage": 56,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 249454,
++   "name": "Dreamstaff",
++   "ilvl": 50,
++   "quality": 3,
++   "budget": 28.0,
++   "basis": "client flags",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 105,
++   "spellDamage": 35,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 272603,
++   "name": "Premier High Warlord's War Staff",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.74359
++  },
++  {
++   "id": 272681,
++   "name": "Premier High Warlord's Battle Mace",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 1280,
++   "kind": "healing",
++   "healing": 176,
++   "spellDamage": 58,
++   "dpsShare": 0.666667
++  },
++  {
++   "id": 272683,
++   "name": "Premier High Warlord's Spellblade",
++   "ilvl": 65,
++   "quality": 4,
++   "budget": 47.0,
++   "basis": "client flags",
++   "flags": 768,
++   "kind": "spell_power",
++   "healing": 94,
++   "spellDamage": 94,
++   "dpsShare": 0.666667
++  }
++ ],
++ "unresolved": [
++  {
++   "id": 1484,
++   "name": "Witching Stave",
++   "ilvl": 22,
++   "quality": 3,
++   "budget": 12.0,
++   "localDps": 19.17,
++   "publicDps": 14.21
++  },
++  {
++   "id": 2816,
++   "name": "Death Speaker Scepter",
++   "ilvl": 33,
++   "quality": 3,
++   "budget": 18.0,
++   "localDps": 21.43,
++   "publicDps": 14.29
++  },
++  {
++   "id": 7757,
++   "name": "Windweaver Staff",
++   "ilvl": 37,
++   "quality": 3,
++   "budget": 21.0,
++   "localDps": 32.42,
++   "publicDps": 24.22
++  },
++  {
++   "id": 9527,
++   "name": "Spellshifter Rod",
++   "ilvl": 48,
++   "quality": 3,
++   "budget": 27.0,
++   "localDps": 41.85,
++   "publicDps": 27.76
++  }
++ ]
++}
+diff --git a/sim/common/item_effects.go b/sim/common/item_effects.go
+index 0250830..88e0e8d 100644
+--- a/sim/common/item_effects.go
++++ b/sim/common/item_effects.go
+@@ -556,7 +556,7 @@ func init() {
+ 			Outcome:           core.OutcomeLanded,
+ 			ProcMask:          core.ProcMaskMelee,
+ 			SpellFlagsExclude: core.SpellFlagSuppressWeaponProcs,
+-			PPM:               1,
++			PPM:               itemhelpers.CharacterWeaponPPM(character, BlackbladeOfShahram, 1),
+ 			Handler: func(sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+ 				spellIdx := int32(sim.Roll(0, 6))
+ 				castableSpells[spellIdx].Cast(sim, result.Target)
+@@ -808,7 +808,7 @@ func init() {
+ 			Outcome:           core.OutcomeLanded,
+ 			ProcMask:          procMask,
+ 			SpellFlagsExclude: core.SpellFlagSuppressEquipProcs,
+-			PPM:               1.0, // Reported by armaments discord
++			PPM:               itemhelpers.CharacterWeaponPPM(character, DragonsCall, 1.0), // Reported by armaments discord
+ 			//ICD:               time.Minute * 1,  Removed ICD due to comments on multiple from Classic but am not implementing multiple pets
+ 			Handler: func(sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+ 				for _, petAgent := range character.PetAgents {
+@@ -951,7 +951,7 @@ func init() {
+ 			Outcome:           core.OutcomeLanded,
+ 			ProcMask:          procMask,
+ 			SpellFlagsExclude: core.SpellFlagSuppressWeaponProcs,
+-			PPM:               1,
++			PPM:               itemhelpers.CharacterWeaponPPM(character, FangOfTheCrystalSpider, 1),
+ 			Handler: func(sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+ 				debuffAuras.Get(result.Target).Activate(sim)
+ 			},
+@@ -971,7 +971,7 @@ func init() {
+ 			Outcome:           core.OutcomeLanded,
+ 			ProcMask:          procMask,
+ 			SpellFlagsExclude: core.SpellFlagSuppressWeaponProcs,
+-			PPM:               1,
++			PPM:               itemhelpers.CharacterWeaponPPM(character, Felstriker, 1),
+ 			Handler: func(sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+ 				effectAura.Activate(sim)
+ 			},
+diff --git a/sim/common/itemhelpers/forever_weapon_ppm.go b/sim/common/itemhelpers/forever_weapon_ppm.go
+new file mode 100644
+index 0000000..52acef7
+--- /dev/null
++++ b/sim/common/itemhelpers/forever_weapon_ppm.go
+@@ -0,0 +1,67 @@
++package itemhelpers
++
++import (
++	_ "embed"
++	"encoding/json"
++
++	"github.com/wowsims/classic/sim/core"
++)
++
++// Weapon procs per minute on WoW Forever, from combat logs. The game files carry no rate for a
++// chance-on-hit weapon, and the rates in item_effects.go are Classic's, which the logs contradict
++// for most weapons. forever_weapon_ppm.json is written by tools/database/import_forever_weapon_ppm.py
++// from the public Forever simulator's table (github.com/wowsims/forever, MIT License); each row
++// names the evidence file of that project that lists the Warcraft Logs reports behind it.
++//
++// A "measured" row is a published measurement. An "observed" row is a fit to logs that project has
++// not validated yet: it still replaces the Classic rate, which nothing measured on Forever, and
++// keeps its status so a reader can tell the two apart. A weapon with no row keeps its Classic rate,
++// which is then an unverified carry-over.
++
++//go:embed forever_weapon_ppm.json
++var foreverWeaponPPMJSON []byte
++
++type ForeverPPM struct {
++	Item     int32    `json:"item"`
++	Spell    int32    `json:"spell"`
++	PPM      float64  `json:"ppm"`
++	Status   string   `json:"status"` // "measured" or "observed"
++	Evidence []string `json:"evidence"`
++	Name     string   `json:"name"`
++}
++
++var foreverWeaponPPM = func() map[int32]ForeverPPM {
++	var file struct {
++		Rows []ForeverPPM `json:"rows"`
++	}
++	if err := json.Unmarshal(foreverWeaponPPMJSON, &file); err != nil {
++		panic("forever_weapon_ppm.json: " + err.Error())
++	}
++	rates := make(map[int32]ForeverPPM, len(file.Rows))
++	for _, row := range file.Rows {
++		rates[row.Item] = row
++	}
++	return rates
++}()
++
++// The rate measured or observed on Forever logs for a weapon, if any.
++func ForeverWeaponPPM(itemID int32) (ForeverPPM, bool) {
++	rate, ok := foreverWeaponPPM[itemID]
++	return rate, ok
++}
++
++// The procs per minute a weapon uses: on Forever the logged rate where one exists, otherwise the
++// rate given.
++func WeaponPPM(forever bool, itemID int32, ppm float64) float64 {
++	if forever {
++		if rate, ok := foreverWeaponPPM[itemID]; ok {
++			return rate.PPM
++		}
++	}
++	return ppm
++}
++
++// WeaponPPM for a character's ruleset.
++func CharacterWeaponPPM(character *core.Character, itemID int32, ppm float64) float64 {
++	return WeaponPPM(character.Env != nil && character.Env.IsForever(), itemID, ppm)
++}
+diff --git a/sim/common/itemhelpers/forever_weapon_ppm.json b/sim/common/itemhelpers/forever_weapon_ppm.json
+new file mode 100644
+index 0000000..b4faf3d
+--- /dev/null
++++ b/sim/common/itemhelpers/forever_weapon_ppm.json
+@@ -0,0 +1,223 @@
++{
++  "source": {
++    "project": "https://github.com/wowsims/forever",
++    "file": "tools/database/overrides/weapon_procs.go",
++    "revision": "31e3d70469e269f6ae768b8704c2f3ae2f8d212b",
++    "sha256": "fc594e161b2433f044f4aee20ea7fd4fd0ab67d0ead5de4656b3f24335100e07",
++    "license": "MIT License, Copyright (c) 2022 wowsims team",
++    "evidence": "docs/evidence/<id>-*.md in that project names the Warcraft Logs reports behind each id",
++    "status": {
++      "measured": "the row's source is an evidence file: a rate measured on WoW Forever logs",
++      "observed": "a fit to WoW Forever logs that the source project has not validated yet"
++    }
++  },
++  "rows": [
++    {"item": 647, "spell": 17152, "ppm": 1.05, "status": "observed", "evidence": ["EV-0132"], "name": "Destiny"},
++    {"item": 754, "spell": 13519, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Shortsword of Vengeance"},
++    {"item": 809, "spell": 17504, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Bloodrazor"},
++    {"item": 810, "spell": 13439, "ppm": 4.6, "status": "observed", "evidence": ["EV-0136"], "name": "Hammer of the Northern Wind"},
++    {"item": 811, "spell": 18104, "ppm": 1.9, "status": "measured", "evidence": ["EV-0146"], "name": "Axe of the Deep Woods"},
++    {"item": 869, "spell": 13752, "ppm": 2.75, "status": "measured", "evidence": ["EV-0136"], "name": "Dazzling Longsword"},
++    {"item": 870, "spell": 18796, "ppm": 0.95, "status": "measured", "evidence": ["EV-0136"], "name": "Fiery War Axe"},
++    {"item": 871, "spell": 18797, "ppm": 1.75, "status": "observed", "evidence": ["EV-0120"], "name": "Flurry Axe"},
++    {"item": 899, "spell": 18077, "ppm": 1.1, "status": "observed", "evidence": ["EV-0183"], "name": "Venom Web Fang"},
++    {"item": 934, "spell": 13524, "ppm": 1.25, "status": "measured", "evidence": ["EV-0136"], "name": "Stalvan's Reaper"},
++    {"item": 937, "spell": 18138, "ppm": 1.05, "status": "measured", "evidence": ["EV-0136"], "name": "Black Duskwood Staff"},
++    {"item": 1263, "spell": 17148, "ppm": 0.95, "status": "measured", "evidence": ["EV-0132"], "name": "Brain Hacker"},
++    {"item": 1265, "spell": 18208, "ppm": 0.95, "status": "measured", "evidence": ["EV-0136"], "name": "Scorpion Sting"},
++    {"item": 1318, "spell": 13480, "ppm": 1.7, "status": "observed", "evidence": ["EV-0136"], "name": "Night Reaver"},
++    {"item": 1481, "spell": 1292158, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Grimclaw"},
++    {"item": 1482, "spell": 1292158, "ppm": 1.95, "status": "observed", "evidence": ["EV-0247"], "name": "Shadowfang"},
++    {"item": 1726, "spell": 16401, "ppm": 0.85, "status": "observed", "evidence": ["EV-0136"], "name": "Poison-tipped Bone Spear"},
++    {"item": 1727, "spell": 13528, "ppm": 1.05, "status": "measured", "evidence": ["EV-0136"], "name": "Sword of Decay"},
++    {"item": 1982, "spell": 18211, "ppm": 1.95, "status": "observed", "evidence": ["EV-0136"], "name": "Nightblade"},
++    {"item": 2000, "spell": 18091, "ppm": 0.95, "status": "observed", "evidence": ["EV-0153"], "name": "Archeus"},
++    {"item": 2099, "spell": 29639, "ppm": 4.0, "status": "observed", "evidence": ["EV-0136"], "name": "Dwarven Hand Cannon"},
++    {"item": 2163, "spell": 18138, "ppm": 1.0, "status": "observed", "evidence": ["EV-0136"], "name": "Shadowblade"},
++    {"item": 2164, "spell": 18107, "ppm": 1.5, "status": "measured", "evidence": ["EV-0136"], "name": "Gut Ripper"},
++    {"item": 2243, "spell": 18803, "ppm": 1.15, "status": "observed", "evidence": ["EV-0234"], "name": "Hand of Edward the Odd"},
++    {"item": 2256, "spell": 13440, "ppm": 0.95, "status": "observed", "evidence": ["EV-0136"], "name": "Skeletal Club"},
++    {"item": 2291, "spell": 17153, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Kang the Decapitator"},
++    {"item": 2299, "spell": 18199, "ppm": 0.95, "status": "measured", "evidence": ["EV-0136"], "name": "Burning War Axe"},
++    {"item": 2825, "spell": 29638, "ppm": 4.9, "status": "measured", "evidence": ["EV-0136"], "name": "Bow of Searing Arrows"},
++    {"item": 2912, "spell": 16409, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Claw of the Shadowmancer"},
++    {"item": 2915, "spell": 16415, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Taran Icebreaker"},
++    {"item": 2942, "spell": 13491, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "Iron Knuckles"},
++    {"item": 3078, "spell": 1292647, "ppm": 2.1, "status": "observed", "evidence": ["EV-0136"], "name": "Naga Heartpiercer"},
++    {"item": 3194, "spell": 1292155, "ppm": 1.95, "status": "observed", "evidence": ["EV-0136"], "name": "Black Malice"},
++    {"item": 3336, "spell": 18078, "ppm": 0.95, "status": "observed", "evidence": ["EV-0183"], "name": "Flesh Piercer"},
++    {"item": 3822, "spell": 16409, "ppm": 2.0, "status": "observed", "evidence": ["EV-0183"], "name": "Runic Darkblade"},
++    {"item": 4090, "spell": 13496, "ppm": 2.15, "status": "measured", "evidence": ["EV-0183"], "name": "Mug O' Hurt"},
++    {"item": 4446, "spell": 13518, "ppm": 3.9, "status": "observed", "evidence": ["EV-0157"], "name": "Blackvenom Blade"},
++    {"item": 4449, "spell": 16400, "ppm": 2.1, "status": "observed", "evidence": ["EV-0183"], "name": "Naraxis' Fang"},
++    {"item": 5197, "spell": 1292008, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "Cookie's Tenderizer"},
++    {"item": 5243, "spell": 1291686, "ppm": 4.05, "status": "measured", "evidence": ["EV-0136"], "name": "Firebelcher"},
++    {"item": 5752, "spell": 16400, "ppm": 2.1, "status": "observed", "evidence": ["EV-0153"], "name": "Wyvern Tailspike"},
++    {"item": 5756, "spell": 1293653, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Sliverblade"},
++    {"item": 6220, "spell": 1292152, "ppm": 1.55, "status": "measured", "evidence": ["EV-0119"], "name": "Meteor Shard"},
++    {"item": 6469, "spell": 29653, "ppm": 1.85, "status": "observed", "evidence": ["EV-0136"], "name": "Venomstrike"},
++    {"item": 6472, "spell": 1291663, "ppm": 1.75, "status": "measured", "evidence": ["EV-0119"], "name": "Stinging Viper"},
++    {"item": 6622, "spell": 8191, "ppm": 2.0, "status": "measured", "evidence": ["EV-0175"], "name": "Sword of Zeal"},
++    {"item": 6660, "spell": 8348, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Julie's Dagger"},
++    {"item": 6681, "spell": 1293183, "ppm": 3.1, "status": "observed", "evidence": ["EV-0136"], "name": "Thornspike"},
++    {"item": 6738, "spell": 16403, "ppm": 1.0, "status": "observed", "evidence": ["EV-0153"], "name": "Bleeding Crescent"},
++    {"item": 6831, "spell": 1293407, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Black Menace"},
++    {"item": 6904, "spell": 8313, "ppm": 1.45, "status": "measured", "evidence": ["EV-0119"], "name": "Bite of Serra'kis"},
++    {"item": 6909, "spell": 1292657, "ppm": 2.0, "status": "observed", "evidence": ["EV-0136"], "name": "Strike of the Hydra"},
++    {"item": 6953, "spell": 1322218, "ppm": 2.2, "status": "measured", "evidence": ["EV-0136"], "name": "Verigan's Fist"},
++    {"item": 7710, "spell": 1293482, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Loksey's Training Stick"},
++    {"item": 7717, "spell": 9632, "ppm": 1.0, "status": "measured", "evidence": ["EV-0119"], "name": "Ravager"},
++    {"item": 7730, "spell": 18204, "ppm": 2.1, "status": "observed", "evidence": ["EV-0136"], "name": "Cobalt Crusher"},
++    {"item": 7753, "spell": 18200, "ppm": 0.9, "status": "measured", "evidence": ["EV-0136"], "name": "Bloodspiller"},
++    {"item": 7959, "spell": 9796, "ppm": 0.95, "status": "observed", "evidence": ["EV-0234"], "name": "Blight"},
++    {"item": 7961, "spell": 9806, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Phantom Blade"},
++    {"item": 8006, "spell": 13482, "ppm": 3.55, "status": "measured", "evidence": ["EV-0136"], "name": "The Ziggler"},
++    {"item": 8190, "spell": 16405, "ppm": 1.0, "status": "observed", "evidence": ["EV-0136"], "name": "Hanzo Sword"},
++    {"item": 8223, "spell": 10351, "ppm": 1.05, "status": "observed", "evidence": ["EV-0153"], "name": "Blade of the Basilisk"},
++    {"item": 8225, "spell": 13530, "ppm": 2.05, "status": "measured", "evidence": ["EV-0136"], "name": "Tainted Pierce"},
++    {"item": 8708, "spell": 1317432, "ppm": 1.85, "status": "observed", "evidence": ["EV-0136"], "name": "Hammer of Expertise"},
++    {"item": 9372, "spell": 1294430, "ppm": 1.45, "status": "measured", "evidence": ["EV-0136"], "name": "Sul'thraze the Lasher"},
++    {"item": 9379, "spell": 1294243, "ppm": 2.05, "status": "measured", "evidence": ["EV-0136"], "name": "Sang'thraze the Deflector"},
++    {"item": 9412, "spell": 29644, "ppm": 4.0, "status": "observed", "evidence": ["EV-0136"], "name": "Galgann's Fireblaster"},
++    {"item": 9418, "spell": 12731, "ppm": 1.95, "status": "measured", "evidence": ["EV-0003"], "name": "Stoneslayer"},
++    {"item": 9425, "spell": 10373, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Pendulum of Doom"},
++    {"item": 9446, "spell": 1292851, "ppm": 3.95, "status": "measured", "evidence": ["EV-0136"], "name": "Electrocutioner Leg"},
++    {"item": 9453, "spell": 11790, "ppm": 1.8, "status": "measured", "evidence": ["EV-0119"], "name": "Toxic Revenger"},
++    {"item": 9467, "spell": 3742, "ppm": 2.05, "status": "measured", "evidence": ["EV-0136"], "name": "Gahz'rilla Fang"},
++    {"item": 9475, "spell": 18206, "ppm": 1.85, "status": "measured", "evidence": ["EV-0153"], "name": "Diabolic Skiver"},
++    {"item": 9477, "spell": 1294339, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "The Chief's Enforcer"},
++    {"item": 9478, "spell": 1292573, "ppm": 2.0, "status": "measured", "evidence": ["EV-0022"], "name": "Ripsaw"},
++    {"item": 9485, "spell": 1293005, "ppm": 0.95, "status": "observed", "evidence": ["EV-0136"], "name": "Vibroblade"},
++    {"item": 9486, "spell": 13527, "ppm": 2.1, "status": "measured", "evidence": ["EV-0136"], "name": "Supercharger Battle Axe"},
++    {"item": 9639, "spell": 13532, "ppm": 2.0, "status": "measured", "evidence": ["EV-0022"], "name": "The Hand of Antu'sul"},
++    {"item": 9651, "spell": 18081, "ppm": 1.9, "status": "measured", "evidence": ["EV-0136"], "name": "Gryphon Rider's Stormhammer"},
++    {"item": 10567, "spell": 29646, "ppm": 2.85, "status": "observed", "evidence": ["EV-0136"], "name": "Quillshooter"},
++    {"item": 10623, "spell": 13439, "ppm": 3.0, "status": "measured", "evidence": ["EV-0186"], "name": "Winter's Bite"},
++    {"item": 10626, "spell": 12686, "ppm": 2.0, "status": "observed", "evidence": ["EV-0186"], "name": "Ragehammer"},
++    {"item": 10627, "spell": 1300209, "ppm": 2.95, "status": "observed", "evidence": ["EV-0234"], "name": "Bludgeon of the Grinning Dog"},
++    {"item": 10628, "spell": 1300185, "ppm": 1.95, "status": "measured", "evidence": ["EV-0285"], "name": "Deathblow"},
++    {"item": 10750, "spell": 1300356, "ppm": 1.5, "status": "measured", "evidence": ["EV-0003"], "name": "Lifeforce Dirk"},
++    {"item": 10758, "spell": 1293787, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "X'caliboar"},
++    {"item": 10761, "spell": 1293790, "ppm": 2.95, "status": "measured", "evidence": ["EV-0136"], "name": "Coldrage Dagger"},
++    {"item": 10772, "spell": 18075, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Glutton's Cleaver"},
++    {"item": 10797, "spell": 16413, "ppm": 2.05, "status": "measured", "evidence": ["EV-0136"], "name": "Firebreather"},
++    {"item": 10803, "spell": 18088, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Blade of the Wretched"},
++    {"item": 10804, "spell": 18084, "ppm": 3.05, "status": "measured", "evidence": ["EV-0136"], "name": "Fist of the Damned"},
++    {"item": 10805, "spell": 1299869, "ppm": 1.8, "status": "measured", "evidence": ["EV-0136"], "name": "Eater of the Dead"},
++    {"item": 10847, "spell": 13049, "ppm": 4.5, "status": "measured", "evidence": ["EV-0021"], "name": "Dragon's Call"},
++    {"item": 11086, "spell": 11657, "ppm": 2.9, "status": "measured", "evidence": ["EV-0022"], "name": "Jang'thraze the Protector"},
++    {"item": 11121, "spell": 16408, "ppm": 2.95, "status": "measured", "evidence": ["EV-0136"], "name": "Darkwater Talwar"},
++    {"item": 11635, "spell": 13526, "ppm": 1.95, "status": "observed", "evidence": ["EV-0177"], "name": "Hookfang Shanker"},
++    {"item": 11744, "spell": 16433, "ppm": 3.2, "status": "measured", "evidence": ["EV-0003"], "name": "Bloodfist"},
++    {"item": 11803, "spell": 18086, "ppm": 2.0, "status": "measured", "evidence": ["EV-0003"], "name": "Force of Magma"},
++    {"item": 11809, "spell": 16559, "ppm": 1.9, "status": "measured", "evidence": ["EV-0136"], "name": "Flame Wrath"},
++    {"item": 11816, "spell": 1300783, "ppm": 2.0, "status": "measured", "evidence": ["EV-0153"], "name": "Angerforge's Battle Axe"},
++    {"item": 11817, "spell": 15602, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Lord General's Sword"},
++    {"item": 11902, "spell": 18089, "ppm": 1.95, "status": "observed", "evidence": ["EV-0136"], "name": "Linken's Sword of Mastery"},
++    {"item": 11920, "spell": 16414, "ppm": 3.8, "status": "measured", "evidence": ["EV-0153"], "name": "Wraith Scythe"},
++    {"item": 12463, "spell": 14118, "ppm": 1.5, "status": "measured", "evidence": ["EV-0003"], "name": "Drakefang Butcher"},
++    {"item": 12469, "spell": 10370, "ppm": 4.8, "status": "measured", "evidence": ["EV-0145"], "name": "Mutilator"},
++    {"item": 12528, "spell": 56, "ppm": 1.05, "status": "observed", "evidence": ["EV-0221"], "name": "The Judge's Gavel"},
++    {"item": 12531, "spell": 16454, "ppm": 2.8, "status": "observed", "evidence": ["EV-0183"], "name": "Searing Needle"},
++    {"item": 12582, "spell": 16528, "ppm": 1.7, "status": "measured", "evidence": ["EV-0003"], "name": "Keris of Zul'Serak"},
++    {"item": 12583, "spell": 16549, "ppm": 1.0, "status": "measured", "evidence": ["EV-0178"], "name": "Blackhand Doomsaw"},
++    {"item": 12590, "spell": 16551, "ppm": 0.5, "status": "measured", "evidence": ["EV-0136"], "name": "Felstriker"},
++    {"item": 12592, "spell": 16602, "ppm": 1.0, "status": "measured", "evidence": ["EV-0125"], "name": "Blackblade of Shahram"},
++    {"item": 12621, "spell": 16603, "ppm": 3.25, "status": "observed", "evidence": ["EV-0228"], "name": "Demonfork"},
++    {"item": 12791, "spell": 1300787, "ppm": 1.95, "status": "observed", "evidence": ["EV-0146"], "name": "Barman Shanker"},
++    {"item": 12792, "spell": 18082, "ppm": 0.5, "status": "observed", "evidence": ["EV-0295"], "name": "Volcanic Hammer"},
++    {"item": 12794, "spell": 16921, "ppm": 0.9, "status": "observed", "evidence": ["EV-0184"], "name": "Masterwork Stormhammer"},
++    {"item": 12969, "spell": 17196, "ppm": 2.1, "status": "observed", "evidence": ["EV-0003"], "name": "Seeping Willow"},
++    {"item": 12974, "spell": 14106, "ppm": 0.6, "status": "measured", "evidence": ["EV-0119"], "name": "The Black Knight"},
++    {"item": 12992, "spell": 1299850, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Searing Blade"},
++    {"item": 13016, "spell": 13318, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Killmaim"},
++    {"item": 13032, "spell": 17510, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Sword of Corruption"},
++    {"item": 13035, "spell": 17511, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Serpent Slicer"},
++    {"item": 13040, "spell": 29626, "ppm": 2.7, "status": "measured", "evidence": ["EV-0119"], "name": "Heartseeking Crossbow"},
++    {"item": 13051, "spell": 18214, "ppm": 1.0, "status": "observed", "evidence": ["EV-0136"], "name": "Witchfury"},
++    {"item": 13054, "spell": 14126, "ppm": 0.9, "status": "observed", "evidence": ["EV-0136"], "name": "Grim Reaper"},
++    {"item": 13057, "spell": 18202, "ppm": 0.9, "status": "observed", "evidence": ["EV-0183"], "name": "Bloodpike"},
++    {"item": 13060, "spell": 16405, "ppm": 2.6, "status": "observed", "evidence": ["EV-0278"], "name": "The Needler"},
++    {"item": 13146, "spell": 29647, "ppm": 3.75, "status": "observed", "evidence": ["EV-0209"], "name": "Shell Launcher Shotgun"},
++    {"item": 13183, "spell": 18203, "ppm": 1.7, "status": "measured", "evidence": ["EV-0003"], "name": "Venomspitter"},
++    {"item": 13198, "spell": 17308, "ppm": 2.0, "status": "measured", "evidence": ["EV-0177"], "name": "Hurd Smasher"},
++    {"item": 13204, "spell": 17315, "ppm": 3.0, "status": "observed", "evidence": ["EV-0136"], "name": "Bashguuder"},
++    {"item": 13218, "spell": 17331, "ppm": 1.05, "status": "observed", "evidence": ["EV-0136"], "name": "Fang of the Crystal Spider"},
++    {"item": 13246, "spell": 17352, "ppm": 1.05, "status": "measured", "evidence": ["EV-0126"], "name": "Argent Avenger"},
++    {"item": 13285, "spell": 17407, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "The Blackrock Slicer"},
++    {"item": 13286, "spell": 17315, "ppm": 1.95, "status": "observed", "evidence": ["EV-0136"], "name": "Rivenspike"},
++    {"item": 13348, "spell": 17483, "ppm": 1.1, "status": "measured", "evidence": ["EV-0003"], "name": "Demonshear"},
++    {"item": 13361, "spell": 17484, "ppm": 1.9, "status": "measured", "evidence": ["EV-0121"], "name": "Skullforge Reaver"},
++    {"item": 13393, "spell": 17500, "ppm": 2.0, "status": "measured", "evidence": ["EV-0150"], "name": "Malown's Slam"},
++    {"item": 13399, "spell": 1320824, "ppm": 2.05, "status": "observed", "evidence": ["EV-0183"], "name": "Gargoyle Shredder Talons"},
++    {"item": 13401, "spell": 17505, "ppm": 2.05, "status": "measured", "evidence": ["EV-0136"], "name": "The Cruel Hand of Timmy"},
++    {"item": 13408, "spell": 17506, "ppm": 1.85, "status": "observed", "evidence": ["EV-0234"], "name": "Soul Breaker"},
++    {"item": 13952, "spell": 1298416, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Iceblade Hacker"},
++    {"item": 13953, "spell": 1293654, "ppm": 1.45, "status": "observed", "evidence": ["EV-0153"], "name": "Silent Fang"},
++    {"item": 13983, "spell": 18289, "ppm": 1.9, "status": "measured", "evidence": ["EV-0003"], "name": "Gravestone War Axe"},
++    {"item": 13984, "spell": 18276, "ppm": 2.0, "status": "observed", "evidence": ["EV-0136"], "name": "Darrowspike"},
++    {"item": 14024, "spell": 19755, "ppm": 2.0, "status": "observed", "evidence": ["EV-0136"], "name": "Frightalon"},
++    {"item": 14145, "spell": 18381, "ppm": 2.05, "status": "measured", "evidence": ["EV-0136"], "name": "Cursed Felblade"},
++    {"item": 14487, "spell": 18276, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "Bonechill Hammer"},
++    {"item": 14531, "spell": 18633, "ppm": 3.0, "status": "observed", "evidence": ["EV-0183"], "name": "Frightskull Shaft"},
++    {"item": 14541, "spell": 18652, "ppm": 1.9, "status": "measured", "evidence": ["EV-0179"], "name": "Barovian Family Sword"},
++    {"item": 14555, "spell": 18833, "ppm": 1.95, "status": "measured", "evidence": ["EV-0221"], "name": "Alcor's Sunrazor"},
++    {"item": 14576, "spell": 18656, "ppm": 1.95, "status": "measured", "evidence": ["EV-0234"], "name": "Ebon Hilt of Marduk"},
++    {"item": 15418, "spell": 19874, "ppm": 2.0, "status": "observed", "evidence": ["EV-0177"], "name": "Shimmering Platinum Warhammer"},
++    {"item": 15814, "spell": 16406, "ppm": 1.05, "status": "observed", "evidence": ["EV-0136"], "name": "Hameya's Slayer"},
++    {"item": 17068, "spell": 1305398, "ppm": 2.0, "status": "observed", "evidence": ["EV-0292"], "name": "Deathbringer"},
++    {"item": 17075, "spell": 1305394, "ppm": 0.95, "status": "measured", "evidence": ["EV-0293"], "name": "Vis'kag the Bloodletter"},
++    {"item": 17705, "spell": 21919, "ppm": 1.0, "status": "measured", "evidence": ["EV-0022"], "name": "Thrash Blade"},
++    {"item": 17730, "spell": 21949, "ppm": 1.2, "status": "measured", "evidence": ["EV-0003"], "name": "Gatorbite Axe"},
++    {"item": 17738, "spell": 21952, "ppm": 2.05, "status": "observed", "evidence": ["EV-0136"], "name": "Claw of Celebras"},
++    {"item": 17752, "spell": 1292155, "ppm": 1.95, "status": "observed", "evidence": ["EV-0136"], "name": "Satyr's Lash"},
++    {"item": 17753, "spell": 29655, "ppm": 3.5, "status": "measured", "evidence": ["EV-0003"], "name": "Verdant Keeper's Aim"},
++    {"item": 17766, "spell": 21961, "ppm": 1.8, "status": "measured", "evidence": ["EV-0003"], "name": "Princess Theradras' Scepter"},
++    {"item": 17943, "spell": 1294794, "ppm": 3.2, "status": "measured", "evidence": ["EV-0003"], "name": "Fist of Stone"},
++    {"item": 18202, "spell": 22639, "ppm": 2.1, "status": "observed", "evidence": ["EV-0293"], "name": "Eskhandar's Left Claw"},
++    {"item": 18203, "spell": 22640, "ppm": 1.5, "status": "observed", "evidence": ["EV-0293"], "name": "Eskhandar's Right Claw"},
++    {"item": 18324, "spell": 1302166, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "Waveslicer"},
++    {"item": 18388, "spell": 1302279, "ppm": 1.7, "status": "measured", "evidence": ["EV-0003"], "name": "Stoneshatter"},
++    {"item": 18483, "spell": 1302348, "ppm": 4.15, "status": "measured", "evidence": ["EV-0136"], "name": "Mana Channeling Wand"},
++    {"item": 18498, "spell": 1302344, "ppm": 1.95, "status": "observed", "evidence": ["EV-0183"], "name": "Hedgecutter"},
++    {"item": 18538, "spell": 1302354, "ppm": 1.8, "status": "observed", "evidence": ["EV-0271"], "name": "Treant's Bane"},
++    {"item": 19099, "spell": 18398, "ppm": 1.35, "status": "measured", "evidence": ["EV-0183"], "name": "Glacial Blade"},
++    {"item": 19100, "spell": 23592, "ppm": 1.35, "status": "observed", "evidence": ["EV-0183"], "name": "Electrified Dagger"},
++    {"item": 19323, "spell": 23454, "ppm": 1.05, "status": "observed", "evidence": ["EV-0183"], "name": "The Unstoppable Force"},
++    {"item": 19324, "spell": 1290950, "ppm": 0.5, "status": "measured", "evidence": ["EV-0177"], "name": "The Lobotomizer"},
++    {"item": 267369, "spell": 1282503, "ppm": 2.25, "status": "measured", "evidence": ["EV-0136"], "name": "Wolfsbane"},
++    {"item": 272999, "spell": 1291551, "ppm": 3.05, "status": "measured", "evidence": ["EV-0136"], "name": "Barbaric Crossbow"},
++    {"item": 273819, "spell": 1292573, "ppm": 3.05, "status": "measured", "evidence": ["EV-0136"], "name": "Boneslicer"},
++    {"item": 273841, "spell": 1292679, "ppm": 1.9, "status": "observed", "evidence": ["EV-0136"], "name": "Twilight Maul"},
++    {"item": 274265, "spell": 1293518, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Brush Cutter"},
++    {"item": 274270, "spell": 1293568, "ppm": 1.1, "status": "measured", "evidence": ["EV-0003"], "name": "Weed Whacker"},
++    {"item": 274271, "spell": 1293518, "ppm": 1.9, "status": "observed", "evidence": ["EV-0136"], "name": "Deadhead Blade"},
++    {"item": 274293, "spell": 1293714, "ppm": 1.0, "status": "measured", "evidence": ["EV-0136"], "name": "Spellsever Crossbow"},
++    {"item": 274425, "spell": 1294055, "ppm": 3.75, "status": "measured", "evidence": ["EV-0119"], "name": "White Obsidian Wand"},
++    {"item": 274484, "spell": 1294226, "ppm": 2.1, "status": "measured", "evidence": ["EV-0136"], "name": "Axe of Inevitable Ruin"},
++    {"item": 274952, "spell": 1295736, "ppm": 1.85, "status": "observed", "evidence": ["EV-0136"], "name": "Jom-jom's Gabbar"},
++    {"item": 274963, "spell": 1295744, "ppm": 1.45, "status": "measured", "evidence": ["EV-0122"], "name": "Rot-Covered Harpoon"},
++    {"item": 275439, "spell": 1296730, "ppm": 1.95, "status": "observed", "evidence": ["EV-0146"], "name": "Blunderflame Bone Bow"},
++    {"item": 275441, "spell": 1297921, "ppm": 2.3, "status": "measured", "evidence": ["EV-0003"], "name": "Cremation Longbow"},
++    {"item": 276419, "spell": 1299631, "ppm": 3.6, "status": "measured", "evidence": ["EV-0003"], "name": "Lightcrest Hammer"},
++    {"item": 278217, "spell": 1306622, "ppm": 2.0, "status": "measured", "evidence": ["EV-0293"], "name": "Wyr'raendor, the Rotcleaver"},
++    {"item": 278219, "spell": 1306765, "ppm": 1.95, "status": "observed", "evidence": ["EV-0289"], "name": "Featherstorm Longbow"},
++    {"item": 278224, "spell": 1306933, "ppm": 2.05, "status": "observed", "evidence": ["EV-0293"], "name": "Yjn'raathma, Sword of the Still Wind"},
++    {"item": 278461, "spell": 1307696, "ppm": 3.1, "status": "observed", "evidence": ["EV-0293"], "name": "Secare'alas, Edge of Shattering Skies"},
++    {"item": 278661, "spell": 1308843, "ppm": 1.95, "status": "observed", "evidence": ["EV-0293"], "name": "Hexcalibur"},
++    {"item": 279480, "spell": 1306816, "ppm": 1.5, "status": "measured", "evidence": ["EV-0022"], "name": "Bigger Rock on Bigger Stick"},
++    {"item": 279852, "spell": 1309967, "ppm": 1.85, "status": "measured", "evidence": ["EV-0050"], "name": "Rock on Stick"},
++    {"item": 279876, "spell": 1309315, "ppm": 2.0, "status": "measured", "evidence": ["EV-0153"], "name": "Plaguefang"},
++    {"item": 279895, "spell": 1322295, "ppm": 2.95, "status": "observed", "evidence": ["EV-0136"], "name": "Ironforge Greathammer"},
++    {"item": 280206, "spell": 1307940, "ppm": 1.5, "status": "measured", "evidence": ["EV-0286"], "name": "Abysswalker Greathammer"},
++    {"item": 281665, "spell": 1312176, "ppm": 2.95, "status": "measured", "evidence": ["EV-0136"], "name": "Twilight Forgehammer"},
++    {"item": 282561, "spell": 1314040, "ppm": 5.25, "status": "observed", "evidence": ["EV-0177"], "name": "Siegebreaker's Blaster"},
++    {"item": 282703, "spell": 1314305, "ppm": 4.0, "status": "observed", "evidence": ["EV-0183"], "name": "Needletooth's Needletooth"},
++    {"item": 284386, "spell": 1316039, "ppm": 0.85, "status": "observed", "evidence": ["EV-0186"], "name": "Whipfang's Skinsearer"},
++    {"item": 285102, "spell": 1317583, "ppm": 3.65, "status": "observed", "evidence": ["EV-0183"], "name": "Darkmist Dirk"},
++    {"item": 285332, "spell": 1318250, "ppm": 2.45, "status": "observed", "evidence": ["EV-0136"], "name": "Puncturing Spear"},
++    {"item": 286430, "spell": 1320269, "ppm": 2.0, "status": "measured", "evidence": ["EV-0136"], "name": "Toofbreaker"},
++    {"item": 286650, "spell": 1320925, "ppm": 1.95, "status": "measured", "evidence": ["EV-0136"], "name": "Pyromancer's Baton"},
++    {"item": 287005, "spell": 1324687, "ppm": 0.6, "status": "measured", "evidence": ["EV-0024"], "name": "Sword of Dismemberment"}
++  ]
++}
+diff --git a/sim/common/itemhelpers/forever_weapon_ppm_test.go b/sim/common/itemhelpers/forever_weapon_ppm_test.go
+new file mode 100644
+index 0000000..39aacd5
+--- /dev/null
++++ b/sim/common/itemhelpers/forever_weapon_ppm_test.go
+@@ -0,0 +1,60 @@
++package itemhelpers
++
++import (
++	"regexp"
++	"testing"
++)
++
++func TestForeverWeaponPPMUsesTheRateMeasuredOnLogs(t *testing.T) {
++	for _, tc := range []struct {
++		name    string
++		item    int32
++		classic float64
++		forever float64
++	}{
++		{"Bloodfist, EV-0003", 11744, 4.0, 3.2},
++		{"Gravestone War Axe, EV-0003", 13983, 0.5, 1.9},
++		{"Felstriker, EV-0136", 12590, 1.0, 0.5},
++		{"Dragon's Call, EV-0021", 10847, 1.0, 4.5},
++	} {
++		if got := WeaponPPM(true, tc.item, tc.classic); got != tc.forever {
++			t.Errorf("%s: Forever rate %g, want %g", tc.name, got, tc.forever)
++		}
++		if got := WeaponPPM(false, tc.item, tc.classic); got != tc.classic {
++			t.Errorf("%s: Classic rate %g, want the unchanged %g", tc.name, got, tc.classic)
++		}
++	}
++}
++
++func TestForeverWeaponPPMKeepsTheGivenRateForAnUnmeasuredWeapon(t *testing.T) {
++	// Sulfuras has no row: nothing measured it on Forever, so the Classic rate stays.
++	if got := WeaponPPM(true, 17182, 1.0); got != 1.0 {
++		t.Errorf("unmeasured weapon rate %g, want 1", got)
++	}
++	if _, ok := ForeverWeaponPPM(17182); ok {
++		t.Error("an unmeasured weapon reports a measured rate")
++	}
++}
++
++func TestEveryForeverWeaponRateNamesItsEvidence(t *testing.T) {
++	if len(foreverWeaponPPM) < 150 {
++		t.Fatalf("%d rates loaded, want the imported table", len(foreverWeaponPPM))
++	}
++	evidence := regexp.MustCompile(`^EV-\d{4}$`)
++	for item, rate := range foreverWeaponPPM {
++		if rate.PPM <= 0 {
++			t.Errorf("item %d: rate %g", item, rate.PPM)
++		}
++		if rate.Status != "measured" && rate.Status != "observed" {
++			t.Errorf("item %d: status %q", item, rate.Status)
++		}
++		if len(rate.Evidence) == 0 {
++			t.Errorf("item %d: no evidence id", item)
++		}
++		for _, id := range rate.Evidence {
++			if !evidence.MatchString(id) {
++				t.Errorf("item %d: evidence %q", item, id)
++			}
++		}
++	}
++}
+diff --git a/sim/common/itemhelpers/weaponprocs.go b/sim/common/itemhelpers/weaponprocs.go
+index 6bcad5f..dc90d03 100644
+--- a/sim/common/itemhelpers/weaponprocs.go
++++ b/sim/common/itemhelpers/weaponprocs.go
+@@ -56,7 +56,7 @@ func CreateWeaponProcDamage(itemId int32, itemName string, ppm float64, spellId
+ 
+ 		procSpell := character.RegisterSpell(sc)
+ 		procMask := character.GetProcMaskForItem(itemId)
+-		ppmm := character.AutoAttacks.NewPPMManager(ppm, procMask)
++		ppmm := character.AutoAttacks.NewPPMManager(CharacterWeaponPPM(character, itemId, ppm), procMask)
+ 
+ 		character.GetOrRegisterAura(core.Aura{
+ 			Label:    fmt.Sprintf("%s Proc Aura", itemName),
+@@ -68,6 +68,9 @@ func CreateWeaponProcDamage(itemId int32, itemName string, ppm float64, spellId
+ 				if spell.Flags.Matches(spellFlagExclude) { // This check is needed because it doesn't use aura_helpers ApplyProcTriggerCallback
+ 					return
+ 				}
++				if spellFlagExclude.Matches(core.SpellFlagSuppressWeaponProcs) && !character.RollsWeaponChanceOnHit(spell) {
++					return
++				}
+ 				if result.Landed() && ppmm.Proc(sim, spell.ProcMask, aura.Label) {
+ 					procSpell.Cast(sim, result.Target)
+ 				}
+@@ -99,13 +102,13 @@ func CreateWeaponProcSpell(itemId int32, itemName string, ppm float64, procSpell
+ 		procSpell.Flags |= core.SpellFlagNoOnCastComplete | core.SpellFlagPassiveSpell
+ 
+ 		procMask := character.GetProcMaskForItem(itemId)
+-		ppmm := character.AutoAttacks.NewPPMManager(ppm, procMask)
++		ppmm := character.AutoAttacks.NewPPMManager(CharacterWeaponPPM(character, itemId, ppm), procMask)
+ 		procLabel := itemName + " Proc"
+ 
+ 		core.MakePermanent(character.GetOrRegisterAura(core.Aura{
+ 			Label: itemName + " Proc Aura",
+ 			OnSpellHitDealt: func(aura *core.Aura, sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+-				if spell.Flags.Matches(core.SpellFlagSuppressWeaponProcs) {
++				if spell.Flags.Matches(core.SpellFlagSuppressWeaponProcs) || !character.RollsWeaponChanceOnHit(spell) {
+ 					return
+ 				}
+ 				if result.Landed() && ppmm.Proc(sim, spell.ProcMask, procLabel) {
+@@ -124,14 +127,14 @@ func CreateWeaponProcAura(itemId int32, itemName string, ppm float64, procAuraGe
+ 		procAura := procAuraGenerator(character)
+ 
+ 		procMask := character.GetProcMaskForItem(itemId)
+-		ppmm := character.AutoAttacks.NewPPMManager(ppm, procMask)
++		ppmm := character.AutoAttacks.NewPPMManager(CharacterWeaponPPM(character, itemId, ppm), procMask)
+ 		procLabel := itemName + " Proc"
+ 
+ 		core.MakePermanent(character.GetOrRegisterAura(core.Aura{
+ 			Label:    itemName + " Proc Aura",
+ 			Duration: core.NeverExpires,
+ 			OnSpellHitDealt: func(aura *core.Aura, sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+-				if spell.Flags.Matches(core.SpellFlagSuppressWeaponProcs) {
++				if spell.Flags.Matches(core.SpellFlagSuppressWeaponProcs) || !character.RollsWeaponChanceOnHit(spell) {
+ 					return
+ 				}
+ 				if result.Landed() && ppmm.Proc(sim, spell.ProcMask, procLabel) {
 diff --git a/sim/core/attack.go b/sim/core/attack.go
-index 8b0a9ef..a79c212 100644
+index 8b0a9ef..3c3eb09 100644
 --- a/sim/core/attack.go
 +++ b/sim/core/attack.go
 @@ -462,6 +462,16 @@ type AutoAttacks struct {
@@ -58,6 +996,50 @@ index 8b0a9ef..a79c212 100644
  		aa.ranged.swingAt = max(aa.ranged.swingAt, sim.CurrentTime, 0)
  		aa.ranged.addWeaponAttack(sim, aa.ranged.unit.RangedSwingSpeed())
  	}
+@@ -996,8 +1011,9 @@ type PPMManager struct {
+ 	procMasks   []ProcMask
+ 	procChances []float64
+ 
+-	// For feral druids, certain PPM effects use their equipped weapon speed
+-	// instead of their paw attack speed.
++	// Classic only: a feral druid's special attacks roll PPM effects on the equipped weapon's
++	// speed instead of the paw's (ProcWithWeaponSpecials). On Forever every roll uses the form's
++	// speed (ppmProc in aura_helpers.go).
+ 	mhSpecialProcChance float64
+ 	ohSpecialProcChance float64
+ }
+diff --git a/sim/core/aura_helpers.go b/sim/core/aura_helpers.go
+index ec6a711..bb44581 100644
+--- a/sim/core/aura_helpers.go
++++ b/sim/core/aura_helpers.go
+@@ -56,6 +56,16 @@ func ppmProc(sim *Simulation, ppmm *PPMManager, procMask ProcMask, label string)
+ 	return ppmm.ProcWithWeaponSpecials(sim, procMask, label)
+ }
+ 
++// Whether a landed hit of spell rolls the unit's chance-on-hit weapon procs. Every melee hit does,
++// except where the unit's WeaponChanceOnHitWhiteOnly rule holds.
++func (unit *Unit) RollsWeaponChanceOnHit(spell *Spell) bool {
++	if unit.WeaponChanceOnHitWhiteOnly == nil || !unit.WeaponChanceOnHitWhiteOnly() {
++		return true
++	}
++	// Maul and other next-swing attacks carry the white-swing bit beside the special one: they are specials.
++	return spell.ProcMask.Matches(ProcMaskWhiteHit) && !spell.ProcMask.Matches(ProcMaskMeleeSpecial|ProcMaskRangedSpecial)
++}
++
+ func ApplyProcTriggerCallback(unit *Unit, aura *Aura, config ProcTrigger) {
+ 	var icd Cooldown
+ 	if config.ICD != 0 {
+@@ -79,6 +89,10 @@ func ApplyProcTriggerCallback(unit *Unit, aura *Aura, config ProcTrigger) {
+ 		if config.SpellFlagsExclude != SpellFlagNone && spell.Flags.Matches(config.SpellFlagsExclude) {
+ 			return
+ 		}
++		// A trigger that excludes SpellFlagSuppressWeaponProcs is a chance-on-hit weapon.
++		if config.SpellFlagsExclude.Matches(SpellFlagSuppressWeaponProcs) && !unit.RollsWeaponChanceOnHit(spell) {
++			return
++		}
+ 		if config.ProcMask != ProcMaskUnknown && !spell.ProcMask.Matches(config.ProcMask) {
+ 			return
+ 		}
 diff --git a/sim/core/cast.go b/sim/core/cast.go
 index def017d..4903617 100644
 --- a/sim/core/cast.go
@@ -80,7 +1062,7 @@ index def017d..4903617 100644
  				spell.Unit.Log(sim, "Casting %s (Cost = %0.03f, Cast Time = %s, Effective Time = %s)",
  					spell.ActionID, max(0, spell.CurCast.Cost), spell.CurCast.CastTime, spell.CurCast.EffectiveTime())
 diff --git a/sim/core/character.go b/sim/core/character.go
-index 768a460..ee3fccd 100644
+index 768a460..a13e225 100644
 --- a/sim/core/character.go
 +++ b/sim/core/character.go
 @@ -42,6 +42,8 @@ type Character struct {
@@ -92,7 +1074,32 @@ index 768a460..ee3fccd 100644
  	// Explicit provisional model; no implicit Revelation proc chance.
  	ForeverRevelationModel *proto.ForeverRevelationModel
  	// Optional explicit scenario assumption. Nil keeps the provisional rank convention.
-@@ -500,12 +502,7 @@ func (character *Character) initialize(agent Agent) {
+@@ -335,6 +337,24 @@ func (character *Character) addUniversalStatDependencies() {
+ 	character.AddStat(stats.Block, 5*BlockRatingPerBlockChance)
+ }
+ 
++// Health per Stamina point past the first 20 on Forever. Blizzard hotfix notes, 2026-12-01: "Stamina
++// now provides 15 health per point (was 10 health per point) of Stamina above 20 points of Stamina";
++// logs agree (wowsims/forever EV-0245: 199 of 302 level 60 players at exactly 15 after the change,
++// none at 10; pets unchanged).
++const ForeverHealthPerStamina = 15
++
++// Stat dependencies that differ by ruleset. NewCharacter runs before the environment exists, so
++// addUniversalStatDependencies sets Classic's 10 health a point and this adds the difference once
++// the ruleset is known. The first 20 Stamina points still give 1 health each.
++func (character *Character) applyRulesetStatDependencies() {
++	if character.Env == nil || !character.Env.IsForever() {
++		return
++	}
++	extra := float64(ForeverHealthPerStamina - 10)
++	character.AddStat(stats.Health, -extra*20)
++	character.AddStatDependency(stats.Stamina, stats.Health, extra)
++}
++
+ func (character *Character) applyWeaponSkills() {
+ 	for _, item := range character.Equipment {
+ 		character.PseudoStats.AxesSkill += item.WeaponSkills[int32(proto.WeaponSkill_WeaponSkillAxes)]
+@@ -500,12 +520,7 @@ func (character *Character) initialize(agent Agent) {
  	character.gcdAction = &PendingAction{
  		Priority: ActionPriorityGCD,
  		OnAction: func(sim *Simulation) {
@@ -106,11 +1113,45 @@ index 768a460..ee3fccd 100644
  
  			if sim.CurrentTime < 0 {
  				return
+diff --git a/sim/core/crit_levels_local.go b/sim/core/crit_levels_local.go
+new file mode 100644
+index 0000000..94bffe1
+--- /dev/null
++++ b/sim/core/crit_levels_local.go
+@@ -0,0 +1,16 @@
++package core
++
++import "github.com/wowsims/classic/sim/core/proto"
++
++// LOCAL ADDITION (2026-11-23), beside CritPerAgiForLevel in base_stats.go.
++//
++// CritPerIntForLevel is spell crit (percent) per Intellect at a level, from the client's
++// PlayerExpectedStat (spellCritPerIntByLevel). Every class read the level-cap constant
++// CritPerIntAtLevel at every level, which understates a low-level caster's crit from
++// intellect several times over (priest: 0.1273 per point at level 10 against the cap's value).
++func CritPerIntForLevel(c proto.Class, level int32) float64 {
++	if table, ok := spellCritPerIntByLevel[c]; ok && level >= 1 && level < CharacterMaxLevel && table[level] > 0 {
++		return table[level]
++	}
++	return CritPerIntAtLevel[c]
++}
 diff --git a/sim/core/environment.go b/sim/core/environment.go
-index 54424e0..dae5f3f 100644
+index 54424e0..1c22459 100644
 --- a/sim/core/environment.go
 +++ b/sim/core/environment.go
-@@ -287,6 +287,8 @@ func (env *Environment) reset(sim *Simulation) {
+@@ -94,6 +94,11 @@ func (env *Environment) construct(raidProto *proto.Raid, encounterProto *proto.E
+ 		unit.Env = env
+ 		unit.UnitIndex = int32(unitIndex)
+ 	}
++	for _, party := range env.Raid.Parties {
++		for _, player := range party.Players {
++			player.GetCharacter().applyRulesetStatDependencies()
++		}
++	}
+ 
+ 	for _, unit := range env.Raid.AllUnits {
+ 		unit.CurrentTarget = env.Encounter.TargetUnits[0]
+@@ -287,6 +292,8 @@ func (env *Environment) reset(sim *Simulation) {
  	env.resetting = true
  	// Reset primary targets damage taken for tracking health fights.
  	env.Encounter.DamageTaken = 0
@@ -119,6 +1160,51 @@ index 54424e0..dae5f3f 100644
  
  	// Targets need to be reset before the raid, so that players can check for
  	// the presence of permanent target auras in their Reset handlers.
+diff --git a/sim/core/forever_stamina_health_test.go b/sim/core/forever_stamina_health_test.go
+new file mode 100644
+index 0000000..c7c221d
+--- /dev/null
++++ b/sim/core/forever_stamina_health_test.go
+@@ -0,0 +1,39 @@
++package core
++
++import (
++	"testing"
++
++	"github.com/wowsims/classic/sim/core/proto"
++	"github.com/wowsims/classic/sim/core/stats"
++)
++
++// Health a character has at a Stamina total, with the class base health taken off.
++func staminaHealth(t *testing.T, ruleset proto.Ruleset, stamina float64) float64 {
++	t.Helper()
++	character := NewCharacter(&Party{}, 0, october9Player(nil, nil))
++	character.Env = &Environment{Ruleset: ruleset}
++	character.applyRulesetStatDependencies()
++	base := character.baseStats[stats.Health]
++	character.stats[stats.Stamina] = stamina
++	return character.SortAndApplyStatDependencies(character.stats)[stats.Health] - base
++}
++
++func TestForeverStaminaGivesFifteenHealthAPointPastTwenty(t *testing.T) {
++	// Blizzard hotfix notes, 2026-12-01: "Stamina now provides 15 health per point (was 10 health per
++	// point) of Stamina above 20 points of Stamina".
++	// Logs (wowsims/forever EV-0245): 199 of 302 level 60 players at exactly 15 after the change,
++	// none at 10, and the first 20 points give 1 each.
++	for _, tc := range []struct{ stamina, health float64 }{
++		{20, 20}, {21, 35}, {91, 20 + 15*71}, {480, 20 + 15*460},
++	} {
++		if got := staminaHealth(t, proto.Ruleset_RulesetForever, tc.stamina); got != tc.health {
++			t.Errorf("Forever, %g Stamina: %g health, want %g", tc.stamina, got, tc.health)
++		}
++	}
++}
++
++func TestClassicStaminaStillGivesTenHealthAPoint(t *testing.T) {
++	if got := staminaHealth(t, proto.Ruleset_RulesetClassic, 120); got != 20+10*100 {
++		t.Errorf("Classic, 120 Stamina: %g health, want 1020", got)
++	}
++}
 diff --git a/sim/core/gcd.go b/sim/core/gcd.go
 index 25413eb..c2cfe55 100644
 --- a/sim/core/gcd.go
@@ -159,6 +1245,46 @@ index 25413eb..c2cfe55 100644
  			},
  		}
  		unit.hardcastAction = pa
+diff --git a/sim/core/mana.go b/sim/core/mana.go
+index b9d98b2..57d8cc7 100644
+--- a/sim/core/mana.go
++++ b/sim/core/mana.go
+@@ -164,6 +164,11 @@ func (unit *Unit) SpiritManaRegenPerSecondDefault() float64 {
+ 		// Hunter/Paladin beta measurements support the Mage/Priest formula.
+ 		// Common-player and level-60 coverage remain a qualified working model;
+ 		// this does not change pet formulas, MP5 or explicit class overrides.
++		// Up to 50 Spirit the rate is Spirit/4 (wowsims/forever EV-0253: Blizzard Profile API
++		// mana_regen of seven characters at 29 to 45 Spirit, six classes); both lines give 12.5 at 50.
++		if spirit := unit.stats[stats.Spirit]; spirit < 50 {
++			return spirit / 4
++		}
+ 		return 6.25 + unit.stats[stats.Spirit]/8
+ 	}
+ 	// Classic and default pet behavior: 15 + Spirit/5 every 2s tick.
+diff --git a/sim/core/mana_regen_test.go b/sim/core/mana_regen_test.go
+index ef746c5..688f84f 100644
+--- a/sim/core/mana_regen_test.go
++++ b/sim/core/mana_regen_test.go
+@@ -128,3 +128,19 @@ func TestInnervateManaAttribution(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestForeverSpiritRegenBelowFiftySpirit(t *testing.T) {
++	// wowsims/forever EV-0253, Blizzard Profile API mana_regen of twelve characters with no MP5 gear:
++	// Spirit/4 a second up to 50 Spirit, 6.25 + Spirit/8 above; both give 12.5 at 50.
++	unit := &Unit{Type: PlayerUnit, Env: &Environment{Ruleset: proto.Ruleset_RulesetForever}, PseudoStats: stats.NewPseudoStats()}
++	for _, sample := range []struct{ spirit, per5 float64 }{
++		{37, 46.25}, {36, 45}, {30, 37.5}, {29, 36.25}, {45, 56.25}, {44, 55}, // below 50
++		{50, 62.5},
++		{54, 65}, {99, 93.125}, {136, 116.25}, {164, 133.75}, {211, 163.125}, // above 50
++	} {
++		unit.stats[stats.Spirit] = sample.spirit
++		if got := 5 * unit.SpiritManaRegenPerSecondDefault(); math.Abs(got-sample.per5) > 1e-8 {
++			t.Errorf("Spirit %v: %v mana per 5 s, want %v", sample.spirit, got, sample.per5)
++		}
++	}
++}
 diff --git a/sim/core/pet.go b/sim/core/pet.go
 index 71feea0..51f346c 100644
 --- a/sim/core/pet.go
@@ -185,6 +1311,128 @@ index 71feea0..51f346c 100644
  			OnAction: func(sim *Simulation) {
  				pet.prepullAutoSwing = nil
  				pet.AutoAttacks.EnableAutoSwing(sim)
+diff --git a/sim/core/pull_model_local.go b/sim/core/pull_model_local.go
+new file mode 100644
+index 0000000..f8b9029
+--- /dev/null
++++ b/sim/core/pull_model_local.go
+@@ -0,0 +1,116 @@
++package core
++
++import (
++	"os"
++	"time"
++)
++
++// Pull model for a solo fight sized by health.
++//
++// LOCAL ADDITION for levelling analysis (2026-11-23); not upstream. Off unless the environment
++// variable WOWSIM_PULL_MODEL is "1", so every other use of the simulator is unchanged.
++//
++// A simulated fight started at time zero with the target already swinging at the player. A real
++// solo pull starts when the player's first attack lands: a caster's opening cast is finished
++// before the fight begins, and the target then has to reach the caster before it can swing. Kills
++// recorded in game (JustAC's mob profile, a priest at levels 9 to 14) were a median 0.78 of the
++// simulated time, about 0.7 at levels 13 and 14, and the opening cast was most of the gap.
++//
++// With the model on:
++//   - the target does not swing until the player (or a pet) first lands anything on it;
++//   - it then needs distance / PullApproachYardsPerSecond seconds to arrive before its first
++//     swing (nothing for a player in melee range);
++//   - a pet sent from range needs the same time to reach the target before it does anything;
++//   - the fight's reported length runs from that first landing to the kill, as a kill timed in
++//     game does.
++//
++// ASSUMED: the approach speed (a creature's ordinary run speed), and that the target is pulled
++// from the player's standing distance.
++//
++// Fight clock (LOCAL ADDITION 2026-11-27): with WOWSIM_PULL_CLOCK set to "cast" the reported
++// length starts when the first harmful hard cast a player or pet aims at an enemy BEGINS, not when
++// the first effect lands. The default ("land", or unset) keeps the clock above. Under the default a
++// 2.5 to 3.5 s cast opener costs nothing on the clock while an instant opener gains nothing; the
++// cast clock charges the opener's cast time to the fight. Only the clock moves: the target still
++// starts its approach when the first effect lands. A cast started before time zero (a pre-pull
++// cast) does not start the clock.
++var pullModelOn = os.Getenv("WOWSIM_PULL_MODEL") == "1"
++var pullClockAtCast = os.Getenv("WOWSIM_PULL_CLOCK") == "cast"
++
++const PullApproachYardsPerSecond = 7.0
++
++// pullHoldsTarget: does the target wait for the pull before it attacks?
++func (sim *Simulation) pullHoldsTarget(unit *Unit) bool {
++	return pullModelOn && unit.Type == EnemyUnit && sim.Encounter.EndFightAtHealth > 0 && !sim.Encounter.pullEngaged
++}
++
++// pullPetTravel is how long a pet needs to reach the target after it is sent at the pull: its
++// owner's distance at the approach speed, nothing for an owner in melee range. Until then it
++// neither swings nor uses an ability. Six level 15 hunter fights logged in game (2026-11-23, a
++// boar, target one level below) had the simulator's damage split (hunter 251 a fight against
++// 237 to 258, pet 105 against 105 to 126) but ran 11 to 15 s against the simulator's 10 to 11:
++// the pet dealt its damage in about 4 s less than the fight lasted.
++func (sim *Simulation) pullPetTravel(owner *Character) time.Duration {
++	if !pullModelOn || owner == nil || sim.Encounter.EndFightAtHealth <= 0 {
++		return 0
++	}
++	distance := owner.StartDistanceFromTarget
++	if distance <= MaxMeleeAttackDistance {
++		return 0
++	}
++	return time.Duration(distance / PullApproachYardsPerSecond * float64(time.Second))
++}
++
++// pullLanded is called when a spell's effects are applied: the first one a player or pet lands
++// on an enemy once the fight has started is the pull.
++func (sim *Simulation) pullLanded(spell *Spell, target *Unit) {
++	if !pullModelOn || sim == nil {
++		return
++	}
++	enc := &sim.Encounter
++	if enc.pullEngaged || enc.EndFightAtHealth <= 0 || sim.CurrentTime < 0 ||
++		target == nil || target.Type != EnemyUnit || spell.Unit.Type == EnemyUnit || spell.Flags.Matches(SpellFlagHelpful) {
++		return
++	}
++	enc.pullEngaged = true
++	enc.PullEngagedAt = sim.CurrentTime
++	if pullClockAtCast && enc.pullCastStarted && enc.pullCastStartAt < enc.PullEngagedAt {
++		enc.PullEngagedAt = enc.pullCastStartAt
++	}
++	arrive := sim.CurrentTime
++	if owner := spell.Unit; owner.Type == PlayerUnit && owner.DistanceFromTarget > MaxMeleeAttackDistance {
++		arrive += time.Duration(owner.DistanceFromTarget / PullApproachYardsPerSecond * float64(time.Second))
++	}
++	for _, enemy := range enc.TargetUnits {
++		enemy := enemy
++		StartDelayedAction(sim, DelayedActionOptions{
++			DoAt:     arrive,
++			OnAction: func(sim *Simulation) { enemy.AutoAttacks.startPull(sim) },
++		})
++	}
++}
++
++// pullCastStarting is called when a hard cast begins: under the cast clock, the first harmful one a
++// player or pet aims at an enemy before the pull marks the fight's start.
++func (sim *Simulation) pullCastStarting(spell *Spell, target *Unit) {
++	if !pullModelOn || !pullClockAtCast || sim == nil {
++		return
++	}
++	enc := &sim.Encounter
++	if enc.pullEngaged || enc.pullCastStarted || enc.EndFightAtHealth <= 0 ||
++		sim.CurrentTime < 0 || target == nil || target.Type != EnemyUnit || spell.Unit.Type == EnemyUnit ||
++		spell.Flags.Matches(SpellFlagHelpful) {
++		return
++	}
++	enc.pullCastStarted = true
++	enc.pullCastStartAt = sim.CurrentTime
++}
++
++// pullFightLength is the fight's length for a health-sized fight: from the pull to the kill with
++// the model on, the whole iteration otherwise.
++func (sim *Simulation) pullFightLength() time.Duration {
++	if pullModelOn && sim.Encounter.pullEngaged {
++		return sim.CurrentTime - sim.Encounter.PullEngagedAt
++	}
++	return sim.CurrentTime
++}
 diff --git a/sim/core/sim.go b/sim/core/sim.go
 index 0f32069..daf5027 100644
 --- a/sim/core/sim.go
@@ -239,6 +1487,93 @@ index 5d5b839..ca5c30b 100644
  	spell.ApplyEffects(sim, target, spell)
  }
  
+diff --git a/sim/core/spell_rank.go b/sim/core/spell_rank.go
+new file mode 100644
+index 0000000..c726ef5
+--- /dev/null
++++ b/sim/core/spell_rank.go
+@@ -0,0 +1,81 @@
++package core
++
++// Per-level spell ranks.
++//
++// LOCAL ADDITION for levelling analysis (2026-11-23); not upstream. Several classes defined
++// their abilities only at levels 25, 40, 50 and 60, so a character of any other level had
++// nothing to press. Each class now carries every rank of every learnable ability from the
++// client spell tables (sim/<class>/level_ranks_generated.go, written by JustAC's
++// tools/forever-sim-patches/gen_class_ranks.py), and picks the rank its level has.
++
++// RankEffect is one effect of a rank, as the client stores it.
++type RankEffect struct {
++	Effect      int32   // SpellEffect.Effect (2 school damage, 6 apply aura, ...)
++	Aura        int32   // SpellEffect.EffectAura (3 periodic damage, ...)
++	BasePoints  float64 // the effect's value (the tooltip's low end)
++	PerLevel    float64 // points gained per caster level above the rank's level
++	PerResource float64 // points per combo point
++	Coefficient float64 // spell power coefficient
++	Variance    float64 // spread of the roll, as a fraction of the base points
++	PeriodMs    int32   // aura period
++}
++
++// SpellRank is one rank of an ability.
++type SpellRank struct {
++	SpellID    int32
++	Level      int32 // level the rank is learned at
++	MaxLevel   int32 // level its per-level growth stops at (0: none recorded)
++	Cost       float64
++	CostPct    float64
++	PowerType  int32
++	CastMs     int32
++	DurationMs int32
++	CooldownMs int32
++	Effects    [3]RankEffect
++}
++
++// RankAtLevel returns the highest rank learned at or below level (ranks in learn order), or
++// nil when the character has none yet.
++func RankAtLevel(ranks []SpellRank, level int32) *SpellRank {
++	var best *SpellRank
++	for i := range ranks {
++		if ranks[i].Level <= level && (best == nil || ranks[i].Level >= best.Level) {
++			best = &ranks[i]
++		}
++	}
++	return best
++}
++
++// Points is the base points of effect i, or 0 for a nil rank.
++func (rank *SpellRank) Points(i int) float64 {
++	if rank == nil {
++		return 0
++	}
++	return rank.Effects[i].BasePoints
++}
++
++// DamageRange is the low and high roll of effect i for a caster of this level: the client's mean
++// (base points plus per-level growth, which stops at MaxLevel) spread by its variance.
++func (rank *SpellRank) DamageRange(i int, level int32) (float64, float64) {
++	if rank == nil {
++		return 0, 0
++	}
++	effect := rank.Effects[i]
++	grown := level
++	if rank.MaxLevel > 0 && grown > rank.MaxLevel {
++		grown = rank.MaxLevel
++	}
++	mean := effect.BasePoints
++	if grown > rank.Level {
++		mean += effect.PerLevel * float64(grown-rank.Level)
++	}
++	return mean * (1 - effect.Variance/2), mean * (1 + effect.Variance/2)
++}
++
++// ID is the rank's spell id, or 0 for a nil rank.
++func (rank *SpellRank) ID() int32 {
++	if rank == nil {
++		return 0
++	}
++	return rank.SpellID
++}
 diff --git a/sim/core/target.go b/sim/core/target.go
 index 04a91eb..6c4702e 100644
 --- a/sim/core/target.go
@@ -258,10 +1593,20 @@ index 04a91eb..6c4702e 100644
  	aoeCapMultiplier float64
  }
 diff --git a/sim/core/unit.go b/sim/core/unit.go
-index f053885..1058532 100644
+index f053885..beb002b 100644
 --- a/sim/core/unit.go
 +++ b/sim/core/unit.go
-@@ -62,6 +62,8 @@ type Unit struct {
+@@ -56,12 +56,18 @@ type Unit struct {
+ 	// Used by certain APL values and actions.
+ 	ReactionTime time.Duration
+ 
++	// When set and true, only white swings roll this unit's chance-on-hit weapon procs
++	// (a Forever druid in Cat or Bear Form). See RollsWeaponChanceOnHit.
++	WeaponChanceOnHitWhiteOnly func() bool
++
+ 	// Amount of time following a post-GCD channel tick, to when the next action can be performed.
+ 	ChannelClipDelay time.Duration
+ 
  	// How far this unit is from its target(s). Measured in yards, this is used
  	// for calculating spell travel time for certain spells.
  	StartDistanceFromTarget float64
@@ -270,7 +1615,7 @@ index f053885..1058532 100644
  	DistanceFromTarget      float64
  
  	MovementHandler *MovementHandler
-@@ -576,7 +578,11 @@ func (unit *Unit) reset(sim *Simulation, _ Agent) {
+@@ -576,7 +582,11 @@ func (unit *Unit) reset(sim *Simulation, _ Agent) {
  }
  
  func (unit *Unit) startPull(sim *Simulation) {
@@ -283,6 +1628,122 @@ index f053885..1058532 100644
  
  	if unit.Type == PlayerUnit {
  		unit.SetGCDTimer(sim, max(0, unit.GCD.ReadyAt()))
+diff --git a/sim/core/wand.go b/sim/core/wand.go
+new file mode 100644
+index 0000000..d5c44ca
+--- /dev/null
++++ b/sim/core/wand.go
+@@ -0,0 +1,110 @@
++package core
++
++import (
++	"time"
++
++	"github.com/wowsims/classic/sim/core/proto"
++)
++
++// Wand auto attack for casters.
++//
++// LOCAL ADDITION for levelling analysis (2026-11-18); not upstream. The engine had no wand:
++// caster classes never attacked, so a levelling caster's largest filler was missing.
++//
++// Model. With a wand equipped, the character shoots it whenever it is neither casting nor
++// inside a global cooldown, once per the wand's speed. A cast or a global cooldown stops the
++// shooting; it resumes WandRestartDelay after the character is free again.
++//
++// ASSUMPTIONS, none of them measured on WoW Forever:
++//   - Damage is the wand's own roll. No attack power, no spell power.
++//   - The shot uses the ranged hit and crit table and cannot be blocked.
++//   - The shot's school is Arcane for every wand: the item data used here carries no school,
++//     and Arcane keeps class school talents (Shadow Mastery) from applying to it. Resistance
++//     is taken against that school.
++//   - Wand Specialization adds 13% wand damage per rank, 2 ranks (Character.WandDamageBonus):
++//     the client's talent spell 6057 (mage) reads 13 and the levelling guides say 13% a rank for
++//     the priest too, whose spell 14524 reads 25.
++//   - The restart delay is 0.5s (a Blizzard post of 2026-09-23 says Auto Shot and wands are
++//     meant to have a 0.5s delay; it does not say how it applies after a cast).
++
++// From the 1.60.1.70938 client data for Shoot (5019): range 0 to 30 yards, missile speed 20.
++const WandRestartDelay = 500 * time.Millisecond
++const WandMaxRange = 30
++const WandMissileSpeed = 20
++
++// WandSpecializationBonus is the damage fraction for a Wand Specialization rank (see the
++// assumptions above).
++func WandSpecializationBonus(rank int32) float64 {
++	switch {
++	case rank <= 0:
++		return 0
++	default:
++		return 0.13 * float64(min(rank, 2))
++	}
++}
++
++// EnableWandAutoAttack gives the character a wand auto attack when a wand is equipped, and
++// reports whether it did. Call it once while the agent is constructed, and only for a class
++// that has no other auto attack: it replaces the unit's auto attack options.
++func (character *Character) EnableWandAutoAttack(agent Agent) bool {
++	item := character.GetRangedWeapon()
++	if item == nil || item.RangedWeaponType != proto.RangedWeaponType_RangedWeaponTypeWand || item.SwingSpeed <= 0 {
++		return false
++	}
++
++	weapon := newWeaponFromItem(item, 0)
++	weapon.SpellSchool = SpellSchoolArcane
++	character.EnableAutoAttacks(agent, AutoAttackOptions{
++		Ranged:          weapon,
++		AutoSwingRanged: true,
++	})
++
++	stopped := false
++	var resumeAt, gcdUntil time.Duration
++	character.RegisterResetEffect(func(_ *Simulation) {
++		stopped = false
++		resumeAt, gcdUntil = 0, 0
++	})
++
++	// The global cooldown of a real cast. The engine's own GCD timer cannot be asked: with
++	// nothing to cast, the rotation keeps pushing it forward as its way of waiting.
++	MakePermanent(character.RegisterAura(Aura{
++		Label: "Wand Stopped By Casts",
++		OnCastComplete: func(_ *Aura, sim *Simulation, spell *Spell) {
++			if spell == character.AutoAttacks.RangedAuto() || spell.CurCast.GCD <= 0 {
++				return
++			}
++			gcdUntil = max(gcdUntil, sim.CurrentTime-spell.CurCast.CastTime+spell.CurCast.GCD)
++		},
++	}))
++
++	character.AutoAttacks.rangedMinDistance = 0
++	character.AutoAttacks.rangedMaxDistance = WandMaxRange
++
++	config := character.AutoAttacks.RangedConfig()
++	config.MissileSpeed = WandMissileSpeed
++	// Caster classes get a single attack table, keyed as main hand (environment.go), so the
++	// shot is resolved against that one; there is no ranged table to use.
++	config.CastType = proto.CastType_CastTypeMainHand
++	config.ExtraCastCondition = func(sim *Simulation, _ *Unit) bool {
++		// A channel stops the wand as a cast does (2026-11-23: it was left out, so the wand
++		// resumed within 100 ms of a channel's end instead of after the restart delay).
++		if character.IsCasting(sim) || character.IsChanneling(sim) || sim.CurrentTime < gcdUntil {
++			stopped = true
++			return false
++		}
++		if stopped {
++			stopped = false
++			resumeAt = sim.CurrentTime + WandRestartDelay
++		}
++		return sim.CurrentTime >= resumeAt
++	}
++	config.ApplyEffects = func(sim *Simulation, target *Unit, spell *Spell) {
++		baseDamage := spell.Unit.AutoAttacks.Ranged().BaseDamage(sim) * (1 + character.WandDamageBonus)
++		result := spell.CalcDamage(sim, target, baseDamage, spell.OutcomeRangedHitAndCritNoBlock)
++		spell.WaitTravelTime(sim, func(sim *Simulation) {
++			spell.DealDamage(sim, result)
++		})
++	}
++	return true
++}
 diff --git a/sim/druid/claw.go b/sim/druid/claw.go
 index e081f68..79a04a0 100644
 --- a/sim/druid/claw.go
@@ -358,10 +1819,29 @@ index a7f09f7..86b03b8 100644
  		RageCost: core.RageCostOptions{
  			Cost: 10,
 diff --git a/sim/druid/druid.go b/sim/druid/druid.go
-index 92bba35..46f3d3b 100644
+index 92bba35..10d7e40 100644
 --- a/sim/druid/druid.go
 +++ b/sim/druid/druid.go
-@@ -268,8 +268,8 @@ func New(character *core.Character, form DruidForm, selfBuffs SelfBuffs, talents
+@@ -178,7 +178,18 @@ func (druid *Druid) RegisterSpell(formMask DruidForm, config core.SpellConfig) *
+ 	return ds
+ }
+ 
++// In a form, only the white swing rolls a chance-on-hit weapon on Forever: logs show one roll per
++// white swing and none on Maul, Swipe, Claw or Lacerate (wowsims/forever EV-0155, EV-0022). That
++// project's owner calls it a game bug that may be fixed (its ruling R-0056, one source); drop this
++// rule if a later log shows form specials rolling.
++func (druid *Druid) registerFormWeaponProcRule() {
++	druid.WeaponChanceOnHitWhiteOnly = func() bool {
++		return druid.Env != nil && druid.Env.IsForever() && druid.InForm(Cat|Bear)
++	}
++}
++
+ func (druid *Druid) Initialize() {
++	druid.registerFormWeaponProcRule()
+ 	if druid.Env.IsForever() {
+ 		druid.MainHandWeaponOverride = func(equipped core.Weapon) core.Weapon {
+ 			switch druid.form {
+@@ -268,8 +279,8 @@ func New(character *core.Character, form DruidForm, selfBuffs SelfBuffs, talents
  		Character:         *character,
  		SelfBuffs:         selfBuffs,
  		Talents:           &proto.DruidTalents{},
@@ -372,7 +1852,7 @@ index 92bba35..46f3d3b 100644
  		lastCatFormExitAt: core.NeverExpires,
  		furorBearSince:    core.NeverExpires,
  	}
-@@ -277,9 +277,9 @@ func New(character *core.Character, form DruidForm, selfBuffs SelfBuffs, talents
+@@ -277,9 +288,9 @@ func New(character *core.Character, form DruidForm, selfBuffs SelfBuffs, talents
  	druid.EnableManaBar()
  
  	druid.AddStatDependency(stats.Strength, stats.AttackPower, core.APPerStrength[character.Class])
@@ -657,7 +2137,7 @@ index 738f987..51b54cf 100644
  	})
  
 diff --git a/sim/druid/forms_test.go b/sim/druid/forms_test.go
-index 888d148..470e08b 100644
+index 888d148..afef523 100644
 --- a/sim/druid/forms_test.go
 +++ b/sim/druid/forms_test.go
 @@ -10,6 +10,7 @@ import (
@@ -668,6 +2148,48 @@ index 888d148..470e08b 100644
  	d.Env = &core.Environment{Ruleset: proto.Ruleset_RulesetClassic}
  	d.Equipment[proto.ItemSlot_ItemSlotMainHand] = core.Item{ID: 1, WeaponType: proto.WeaponType_WeaponTypeStaff, SwingSpeed: 3, WeaponDamageMin: 120, WeaponDamageMax: 180}
  	cat, bear := d.GetCatWeapon(), d.GetBearWeapon()
+@@ -76,3 +77,41 @@ func TestFurorExitTimesAndIterationReset(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// wowsims/forever EV-0155 (Warcraft Logs, 2,670 wearer runs): a druid in a form rolls a
++// chance-on-hit weapon once on each white swing (8,018 procs on 70,330 swings, ratio 1.00) and
++// never on a form special (Maul 0 of 7,193 hits, Swipe 2 of 28,568). EV-0022 counts the same on
++// Claw and Lacerate.
++func TestForeverFormSpecialsRollNoWeaponChanceOnHit(t *testing.T) {
++	white := &core.Spell{ProcMask: core.ProcMaskMeleeMHAuto}
++	special := &core.Spell{ProcMask: core.ProcMaskMeleeMHSpecial}
++	maul := &core.Spell{ProcMask: core.ProcMaskMeleeMHSpecial | core.ProcMaskMeleeMHAuto} // as sim/druid/maul.go
++	for _, tc := range []struct {
++		name        string
++		ruleset     proto.Ruleset
++		form        DruidForm
++		specialRoll bool
++	}{
++		{"Forever cat", proto.Ruleset_RulesetForever, Cat, false},
++		{"Forever bear", proto.Ruleset_RulesetForever, Bear, false},
++		{"Forever caster form", proto.Ruleset_RulesetForever, Humanoid, true},
++		{"Classic cat", proto.Ruleset_RulesetClassic, Cat, true},
++	} {
++		d := &Druid{form: tc.form}
++		d.Env = &core.Environment{Ruleset: tc.ruleset}
++		d.registerFormWeaponProcRule()
++		if !d.RollsWeaponChanceOnHit(white) {
++			t.Errorf("%s: a white swing rolls no weapon proc", tc.name)
++		}
++		if got := d.RollsWeaponChanceOnHit(maul); got != tc.specialRoll {
++			t.Errorf("%s: Maul rolls weapon proc = %t, want %t", tc.name, got, tc.specialRoll)
++		}
++		if got := d.RollsWeaponChanceOnHit(special); got != tc.specialRoll {
++			t.Errorf("%s: special attack rolls weapon proc = %t, want %t", tc.name, got, tc.specialRoll)
++		}
++	}
++	// Any other unit rolls on every hit, as before.
++	if unit := (&core.Unit{}); !unit.RollsWeaponChanceOnHit(special) {
++		t.Error("a unit with no rule lost its special-attack rolls")
++	}
++}
 diff --git a/sim/druid/frenzied_regeneration.go b/sim/druid/frenzied_regeneration.go
 index 1f6356c..5b90b74 100644
 --- a/sim/druid/frenzied_regeneration.go
@@ -786,6 +2308,53 @@ index 3943f21..41cfc9a 100644
  
  		Dot: core.DotConfig{
  			Aura: core.Aura{
+diff --git a/sim/druid/level_ranks.go b/sim/druid/level_ranks.go
+new file mode 100644
+index 0000000..8968ff3
+--- /dev/null
++++ b/sim/druid/level_ranks.go
+@@ -0,0 +1,41 @@
++package druid
++
++import "github.com/wowsims/classic/sim/core"
++
++// LOCAL ADDITION for levelling analysis: abilities take the rank the character's level has
++// learned (level_ranks_generated.go, from the client spell tables) instead of a table that
++// only knew levels 25, 40, 50 and 60.
++
++// Levels the forms are learned at (client SpellLevels: Bear Form 5487, Cat Form 768, Dire Bear Form 9634).
++const (
++	BearFormLevel     int32 = 10
++	CatFormLevel      int32 = 20
++	DireBearFormLevel int32 = 40
++)
++
++// learnedRank returns the rank of an ability the druid's level has learned and its 1-based
++// rank number, or nil and 0 before the first rank.
++func (druid *Druid) learnedRank(slug string) (*core.SpellRank, int) {
++	rank := rankFor(slug, druid.Level)
++	if rank == nil {
++		return nil, 0
++	}
++	number := 0
++	for _, candidate := range levelRanks[slug] {
++		if candidate.Level <= druid.Level {
++			number++
++		}
++	}
++	return rank, number
++}
++
++// learnedForm drops a starting form the level has not learned: such a druid fights in caster form.
++func learnedForm(form DruidForm, level int32) DruidForm {
++	if form.Matches(Cat) && level < CatFormLevel {
++		return Humanoid
++	}
++	if form.Matches(Bear) && level < BearFormLevel {
++		return Humanoid
++	}
++	return form
++}
 diff --git a/sim/druid/mangle.go b/sim/druid/mangle.go
 index ce4eb3f..645eee5 100644
 --- a/sim/druid/mangle.go
@@ -1184,6 +2753,59 @@ index 50b0441..fa72f76 100644
  	config.ExtraCastCondition = func(sim *core.Simulation, _ *core.Unit) bool {
  		hawk.updateTarget()
  		return hawk.IsEnabled() && sim.CurrentTime < hawk.expiresAt && hawkTargetActive(hawk.CurrentTarget)
+diff --git a/sim/hunter/hotfixes_local.go b/sim/hunter/hotfixes_local.go
+new file mode 100644
+index 0000000..81b8205
+--- /dev/null
++++ b/sim/hunter/hotfixes_local.go
+@@ -0,0 +1,47 @@
++package hunter
++
++import (
++	"time"
++
++	"github.com/wowsims/classic/sim/core"
++)
++
++// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, Arcane Shot and Summon Hawk cost 11% of base
++// mana at every rank in Forever (client 1.60.1.71309 SpellPower PowerCostPct 11 on every rank).
++func foreverPctManaCost(hunter *Hunter, flat float64) core.ManaCostOptions {
++	if hunter.Env.IsForever() {
++		return core.ManaCostOptions{BaseCost: 0.11}
++	}
++	return core.ManaCostOptions{FlatCost: flat}
++}
++
++// foreverHawkCritFix is the hawk crit the 2026-11-25 hotfix restored (Forever only).
++func (hunter *Hunter) foreverHawkCritFix() float64 {
++	if !hunter.Env.IsForever() {
++		return 0
++	}
++	return foreverHotfixHawkCrit * core.CritRatingPerCritChance
++}
++
++// foreverVolleyTimer is Volley's cooldown timer in Forever (none elsewhere).
++func (hunter *Hunter) foreverVolleyTimer() *core.Timer {
++	if !hunter.Env.IsForever() {
++		return nil
++	}
++	return hunter.NewTimer()
++}
++
++// LOCAL CHANGE (2026-12-06): WoW: Forever server hotfixes for Hunter (2026-11-10 to 2026-12-04), which are not in
++// the client spell tables of build 1.60.1.71309. Values as the hotfix notes state them; "approximately"
++// percentages are taken as written, and lower ranks are scaled by the same ratio as the top rank
++// ("lower ranks reduced proportionately"). Delete a line here once a client build carries it.
++const (
++	foreverHotfixArcaneShot   = 0.70             // Arcane Shot: damage on all ranks reduced by approximately 30%.
++	foreverHotfixHuntersMark  = 90.0 / 143.0     // Hunter's Mark: 90 ranged attack power at max rank (was 143).
++	foreverHotfixLoneWolf     = 1.15             // Lone Wolf: 15% more damage with no pet (was 20%).
++	foreverHotfixVolleyCD     = 30 * time.Second // Volley: now has a 30 second cooldown.
++	foreverHotfixHawkDamage   = 0.75             // Summon Hawk: damage reduced by approximately 25%.
++	foreverHotfixHawkBuff     = 1.80             // 2026-11-10: hawk melee damage increased by about 80%.
++	foreverHotfixHawkCrit     = 5.0              // 2026-11-25: hawks had about 5% less crit than intended.
++	foreverStriderKickSharedCD = 6 * time.Second // Strider Kick shares Aimed Shot and Multi-Shot's 6 s cooldown.
++)
 diff --git a/sim/hunter/hunter.go b/sim/hunter/hunter.go
 index 0dd6c1e..3237a8d 100644
 --- a/sim/hunter/hunter.go
@@ -1249,6 +2871,89 @@ index 60d0bc8..58035f5 100644
  		return
  	}
  
+diff --git a/sim/hunter/level_ranks.go b/sim/hunter/level_ranks.go
+new file mode 100644
+index 0000000..b67da33
+--- /dev/null
++++ b/sim/hunter/level_ranks.go
+@@ -0,0 +1,77 @@
++package hunter
++
++import (
++	"math"
++
++	"github.com/wowsims/classic/sim/core"
++)
++
++// LOCAL ADDITION for levelling analysis; not upstream. Helpers over level_ranks_generated.go.
++
++// rankNumber is the 1-based number of a rank within its ability, or 0 when it is not one of them.
++func rankNumber(slug string, rank *core.SpellRank) int {
++	if rank == nil {
++		return 0
++	}
++	for i := range levelRanks[slug] {
++		if levelRanks[slug][i].SpellID == rank.SpellID {
++			return i + 1
++		}
++	}
++	return 0
++}
++
++// Pet abilities. The generated table lists a pet ability under the hunter's teaching spell (effect
++// "learn spell", no numbers), so it only gives the pet level each rank needs. The spell the pet
++// casts is the one the teaching spell triggers; its id and effect are copied here from the same
++// client tables (SpellEffect.EffectTriggerSpell of the teaching rank, then that spell's row).
++// Level is the PET level required, the same as the teaching rank's; a pet has its owner's level.
++// Effect 0 is the hit (base points and variance); Scorpid Poison's damage per tick is effect 1.
++var petAbilityRanks = map[string][]core.SpellRank{
++	"bite": {
++		{SpellID: 17253, Level: 1, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 8, Variance: 0.25, Coefficient: 1}}},
++		{SpellID: 17255, Level: 8, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 17, Variance: 0.11764705926, Coefficient: 1}}},
++		{SpellID: 17256, Level: 16, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 26, Variance: 0.15384615958, Coefficient: 1}}},
++		{SpellID: 17257, Level: 24, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 34, Variance: 0.17647059262, Coefficient: 1}}},
++		{SpellID: 17258, Level: 32, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 44, Variance: 0.18181818724, Coefficient: 1}}},
++		{SpellID: 17259, Level: 40, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 54, Variance: 0.18518517911, Coefficient: 1}}},
++		{SpellID: 17260, Level: 48, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 73, Variance: 0.19178082049, Coefficient: 1}}},
++		{SpellID: 17261, Level: 56, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 90, Variance: 0.20000000298, Coefficient: 1}}},
++	},
++	"claw": {
++		{SpellID: 16827, Level: 1, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 5, Variance: 0.40000000596, Coefficient: 1}}},
++		{SpellID: 16828, Level: 8, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 10, Variance: 0.40000000596, Coefficient: 1}}},
++		{SpellID: 16829, Level: 16, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 14, Variance: 0.28571429849, Coefficient: 1}}},
++		{SpellID: 16830, Level: 24, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 19, Variance: 0.31578946114, Coefficient: 1}}},
++		{SpellID: 16831, Level: 32, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 25, Variance: 0.31999999285, Coefficient: 1}}},
++		{SpellID: 16832, Level: 40, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 31, Variance: 0.32258063555, Coefficient: 1}}},
++		{SpellID: 3010, Level: 48, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 42, Variance: 0.33333334327, Coefficient: 1}}},
++		{SpellID: 3009, Level: 56, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 51, Variance: 0.3137255013, Coefficient: 1}}},
++	},
++	"lightning_breath": {
++		{SpellID: 24844, Level: 1, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 9, Variance: 0.16666667163}}},
++		{SpellID: 25008, Level: 12, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 21, Variance: 0.09090909362}}},
++		{SpellID: 25009, Level: 24, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 34, Variance: 0.10526315868}}},
++		{SpellID: 25010, Level: 36, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 50, Variance: 0.14545454085}}},
++		{SpellID: 25011, Level: 48, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 76, Variance: 0.14285714924}}},
++		{SpellID: 25012, Level: 60, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 92, Variance: 0.13207547367}}},
++	},
++	"scorpid_poison": {
++		{SpellID: 24640, Level: 8, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 1, PeriodMs: 2000}}},
++		{SpellID: 24583, Level: 24, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 2, PeriodMs: 2000}}},
++		{SpellID: 24586, Level: 40, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 4, PeriodMs: 2000}}},
++		{SpellID: 24587, Level: 56, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 5, PeriodMs: 2000}}},
++	},
++}
++
++// petRankFor is the rank of a pet ability a pet of this level can have, or nil before its first.
++func petRankFor(slug string, petLevel int32) *core.SpellRank {
++	return core.RankAtLevel(petAbilityRanks[slug], petLevel)
++}
++
++// petRankRoll is the low and high roll of a pet ability's hit: the client stores the mean and the
++// spread, and the tooltip rounds both ends (rank 8 Bite: 90 and 0.2, so 81 to 99).
++func petRankRoll(rank *core.SpellRank) (float64, float64) {
++	effect := rank.Effects[0]
++	return math.Round(effect.BasePoints * (1 - effect.Variance/2)), math.Round(effect.BasePoints * (1 + effect.Variance/2))
++}
 diff --git a/sim/hunter/mongoose_bite.go b/sim/hunter/mongoose_bite.go
 index 799f728..b2cc617 100644
 --- a/sim/hunter/mongoose_bite.go
@@ -1808,7 +3513,7 @@ index 2cb0eda..6dd4d76 100644
  	mage.IceLance = mage.RegisterSpell(core.SpellConfig{
  		SpellCode:    SpellCode_MageIceLance,
 diff --git a/sim/mage/mage.go b/sim/mage/mage.go
-index 2d4282e..76471bc 100644
+index 2d4282e..84539b8 100644
 --- a/sim/mage/mage.go
 +++ b/sim/mage/mage.go
 @@ -171,6 +171,8 @@ func (mage *Mage) ResolveTalentTree() {
@@ -1829,8 +3534,15 @@ index 2d4282e..76471bc 100644
  
  	switch mage.Options.Armor {
  	case proto.Mage_Options_NoArmor:
-@@ -205,6 +207,8 @@ func NewMage(character *core.Character, options *proto.Player) *Mage {
+@@ -199,12 +201,23 @@ func NewMage(character *core.Character, options *proto.Player) *Mage {
+ 		panic("unsupported Mage armor selection; choose No Armor, Ice Armor, or Mage Armor")
  	}
+ 
+-	// Set mana regen to 12.5 + Spirit/4 each 2s tick
+-	mage.SpiritManaRegenPerSecond = func() float64 {
+-		return 6.25 + mage.GetStat(stats.Spirit)/8
+-	}
++	mage.registerSpiritRegen()
  
  	guardians.ConstructGuardians(&mage.Character)
 +	// Local addition: shoot an equipped wand between casts (sim/core/wand.go).
@@ -1838,6 +3550,129 @@ index 2d4282e..76471bc 100644
  
  	return mage
  }
++
++// Classic: 12.5 + Spirit/4 each 2 s tick. Forever uses the common player formula, which differs
++// below 50 Spirit (core's SpiritManaRegenPerSecondDefault). The ruleset is not known when the
++// class is built, so the choice is made at each read.
++func (mage *Mage) registerSpiritRegen() {
++	mage.SpiritManaRegenPerSecond = func() float64 {
++		if mage.Env != nil && mage.Env.IsForever() {
++			return mage.SpiritManaRegenPerSecondDefault()
++		}
++		return 6.25 + mage.GetStat(stats.Spirit)/8
++	}
++}
+diff --git a/sim/mage/spirit_regen_test.go b/sim/mage/spirit_regen_test.go
+new file mode 100644
+index 0000000..64b922a
+--- /dev/null
++++ b/sim/mage/spirit_regen_test.go
+@@ -0,0 +1,34 @@
++package mage
++
++import (
++	"testing"
++
++	"github.com/wowsims/classic/sim/core"
++	"github.com/wowsims/classic/sim/core/proto"
++	"github.com/wowsims/classic/sim/core/stats"
++)
++
++// wowsims/forever EV-0253 reads Spirit/4 a second below 50 Spirit on this class too; the class's
++// own Classic formula must not hide the Forever one.
++func TestForeverSpiritRegenBelowFiftySpirit(t *testing.T) {
++	for _, tc := range []struct {
++		ruleset proto.Ruleset
++		spirit  float64
++		want    float64
++	}{
++		{proto.Ruleset_RulesetForever, 36, 9},
++		{proto.Ruleset_RulesetForever, 45, 11.25},
++		{proto.Ruleset_RulesetForever, 136, 23.25},
++		{proto.Ruleset_RulesetClassic, 36, 10.75},
++	} {
++		unit := &Mage{}
++		unit.Type = core.PlayerUnit
++		unit.PseudoStats = stats.NewPseudoStats()
++		unit.Env = &core.Environment{Ruleset: tc.ruleset}
++		unit.AddStat(stats.Spirit, tc.spirit)
++		unit.registerSpiritRegen()
++		if got := unit.SpiritManaRegenPerSecond(); got != tc.want {
++			t.Errorf("%v, %g Spirit: %g mana a second, want %g", tc.ruleset, tc.spirit, got, tc.want)
++		}
++	}
++}
+diff --git a/sim/paladin/hammer_of_the_righteous.go b/sim/paladin/hammer_of_the_righteous.go
+new file mode 100644
+index 0000000..3ba9071
+--- /dev/null
++++ b/sim/paladin/hammer_of_the_righteous.go
+@@ -0,0 +1,65 @@
++package paladin
++
++import (
++	"time"
++
++	"github.com/wowsims/classic/sim/core"
++)
++
++// Hammer of the Righteous is a Forever paladin ability from level 40 (client 1.60.1.71037,
++// spell 407632, taught by the class's skill line). It strikes the target and up to three more
++// nearby enemies (effect 1 chain targets 4) for Holy damage equal to three times (effect 3) the
++// main-hand weapon's damage per second, costs 6% of base mana and has a 6 second category
++// cooldown. The tooltip names a cooldown shared with Crusader Strike, which Forever has no
++// ability for, so it has a timer of its own here. Melee hit table, as Holy Strike.
++// ASSUMED (local change): weapon damage per second includes attack power the way the white
++// swing does, and threat is the damage's (effect 2's 120 is not read).
++func (paladin *Paladin) registerHammerOfTheRighteous() {
++	if !paladin.Env.IsForever() || paladin.Level < 40 {
++		return
++	}
++	const weaponMultiplier = 3.0
++	numTargets := min(4, int(paladin.Env.GetNumTargets()))
++	results := make([]*core.SpellResult, numTargets)
++
++	paladin.RegisterSpell(core.SpellConfig{
++		ActionID:    core.ActionID{SpellID: 407632},
++		SpellSchool: core.SpellSchoolHoly,
++		DefenseType: core.DefenseTypeMelee,
++		ProcMask:    core.ProcMaskMeleeMHSpecial,
++		Flags:       core.SpellFlagMeleeMetrics | core.SpellFlagAPL,
++
++		RequiredLevel: 40,
++
++		ManaCost: core.ManaCostOptions{
++			BaseCost:   0.06,
++			Multiplier: paladin.benediction(),
++		},
++		Cast: core.CastConfig{
++			DefaultCast: core.Cast{
++				GCD: core.GCDDefault,
++			},
++			IgnoreHaste: true,
++			CD: core.Cooldown{
++				Timer:    paladin.NewTimer(),
++				Duration: time.Second * 6,
++			},
++		},
++
++		DamageMultiplier: paladin.spellWeaponSpecializationModifier(),
++		ThreatMultiplier: 1,
++
++		ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
++			weapon := paladin.AutoAttacks.MH()
++			baseDamage := weapon.CalculateAverageWeaponDamage(spell.MeleeAttackPower(target)) /
++				weapon.SwingSpeed * weaponMultiplier
++			for idx := range results {
++				results[idx] = spell.CalcDamage(sim, target, baseDamage, spell.OutcomeMeleeSpecialHitAndCrit)
++				target = sim.Environment.NextTargetUnit(target)
++			}
++			for _, result := range results {
++				spell.DealDamage(sim, result)
++			}
++		},
++	})
++}
 diff --git a/sim/paladin/holy_shield.go b/sim/paladin/holy_shield.go
 index df6aaf8..3aee29d 100644
 --- a/sim/paladin/holy_shield.go
@@ -2252,7 +4087,7 @@ index 3e95d26..0409c6d 100644
 +	priest.PowerWordShield = []*core.Spell{spell}
 +}
 diff --git a/sim/priest/priest.go b/sim/priest/priest.go
-index 3ca2afc..4e0d1df 100644
+index 3ca2afc..8f45e80 100644
 --- a/sim/priest/priest.go
 +++ b/sim/priest/priest.go
 @@ -124,6 +124,8 @@ func (priest *Priest) Initialize() {
@@ -2264,7 +4099,7 @@ index 3ca2afc..4e0d1df 100644
  
  	priest.registerPowerInfusionCD()
  }
-@@ -142,11 +144,13 @@ func New(character *core.Character, talents string) *Priest {
+@@ -142,16 +144,15 @@ func New(character *core.Character, talents string) *Priest {
  		Talents:   &proto.PriestTalents{},
  	}
  	core.FillTalentsProto(priest.Talents.ProtoReflect(), talents, TalentTreeSizes)
@@ -2277,8 +4112,30 @@ index 3ca2afc..4e0d1df 100644
 -	priest.AddStatDependency(stats.Intellect, stats.SpellCrit, core.CritPerIntAtLevel[priest.Class]*core.SpellCritRatingPerCritChance)
 +	priest.AddStatDependency(stats.Intellect, stats.SpellCrit, core.CritPerIntForLevel(priest.Class, priest.Level)*core.SpellCritRatingPerCritChance)
  
- 	// Set mana regen to 12.5 + Spirit/4 each 2s tick
- 	priest.SpiritManaRegenPerSecond = func() float64 {
+-	// Set mana regen to 12.5 + Spirit/4 each 2s tick
+-	priest.SpiritManaRegenPerSecond = func() float64 {
+-		return 6.25 + priest.GetStat(stats.Spirit)/8
+-	}
++	priest.registerSpiritRegen()
+ 
+ 	return priest
+ }
+@@ -160,3 +161,15 @@ func New(character *core.Character, talents string) *Priest {
+ type PriestAgent interface {
+ 	GetPriest() *Priest
+ }
++
++// Classic: 12.5 + Spirit/4 each 2 s tick. Forever uses the common player formula, which differs
++// below 50 Spirit (core's SpiritManaRegenPerSecondDefault). The ruleset is not known when the
++// class is built, so the choice is made at each read.
++func (priest *Priest) registerSpiritRegen() {
++	priest.SpiritManaRegenPerSecond = func() float64 {
++		if priest.Env != nil && priest.Env.IsForever() {
++			return priest.SpiritManaRegenPerSecondDefault()
++		}
++		return 6.25 + priest.GetStat(stats.Spirit)/8
++	}
++}
 diff --git a/sim/priest/shadow/shadow_priest.go b/sim/priest/shadow/shadow_priest.go
 index 1868b56..6b8c4d9 100644
 --- a/sim/priest/shadow/shadow_priest.go
@@ -2311,6 +4168,46 @@ index a25bb29..27549f3 100644
  }
  
  type SmitePriest struct {
+diff --git a/sim/priest/spirit_regen_test.go b/sim/priest/spirit_regen_test.go
+new file mode 100644
+index 0000000..e3c1601
+--- /dev/null
++++ b/sim/priest/spirit_regen_test.go
+@@ -0,0 +1,34 @@
++package priest
++
++import (
++	"testing"
++
++	"github.com/wowsims/classic/sim/core"
++	"github.com/wowsims/classic/sim/core/proto"
++	"github.com/wowsims/classic/sim/core/stats"
++)
++
++// wowsims/forever EV-0253 reads Spirit/4 a second below 50 Spirit on this class too; the class's
++// own Classic formula must not hide the Forever one.
++func TestForeverSpiritRegenBelowFiftySpirit(t *testing.T) {
++	for _, tc := range []struct {
++		ruleset proto.Ruleset
++		spirit  float64
++		want    float64
++	}{
++		{proto.Ruleset_RulesetForever, 36, 9},
++		{proto.Ruleset_RulesetForever, 45, 11.25},
++		{proto.Ruleset_RulesetForever, 136, 23.25},
++		{proto.Ruleset_RulesetClassic, 36, 10.75},
++	} {
++		unit := &Priest{}
++		unit.Type = core.PlayerUnit
++		unit.PseudoStats = stats.NewPseudoStats()
++		unit.Env = &core.Environment{Ruleset: tc.ruleset}
++		unit.AddStat(stats.Spirit, tc.spirit)
++		unit.registerSpiritRegen()
++		if got := unit.SpiritManaRegenPerSecond(); got != tc.want {
++			t.Errorf("%v, %g Spirit: %g mana a second, want %g", tc.ruleset, tc.spirit, got, tc.want)
++		}
++	}
++}
 diff --git a/sim/priest/talents.go b/sim/priest/talents.go
 index b8843c8..31bad01 100644
 --- a/sim/priest/talents.go
@@ -2614,6 +4511,71 @@ index d811d0f..47540b4 100644
  				},
  			})
  		},
+diff --git a/sim/rogue/level_rank.go b/sim/rogue/level_rank.go
+new file mode 100644
+index 0000000..bf5a9b6
+--- /dev/null
++++ b/sim/rogue/level_rank.go
+@@ -0,0 +1,59 @@
++package rogue
++
++import (
++	"math"
++
++	"github.com/wowsims/classic/sim/core"
++)
++
++// LOCAL ADDITION for levelling analysis: abilities take the rank the character's level has
++// learned (level_ranks_generated.go) instead of a table keyed on levels 25, 40, 50 and 60.
++
++// Ranks taught by Ahn'Qiraj books, learnable at 60 only when core.IncludeAQ is set.
++var aqBookRanks = map[int32]bool{
++	31016: true, // Eviscerate rank 9
++	25300: true, // Backstab rank 9
++}
++
++// learnedRank is the highest rank of an ability the rogue's level has learned, or nil before
++// the first rank.
++func (rogue *Rogue) learnedRank(slug string) *core.SpellRank {
++	if core.IncludeAQ {
++		return rankFor(slug, rogue.Level)
++	}
++	var best *core.SpellRank
++	ranks := levelRanks[slug]
++	for i := range ranks {
++		if aqBookRanks[ranks[i].SpellID] || ranks[i].Level > rogue.Level {
++			continue
++		}
++		if best == nil || ranks[i].Level >= best.Level {
++			best = &ranks[i]
++		}
++	}
++	return best
++}
++
++// rollRange turns a client effect (mean base points and a spread given as a fraction of
++// them) into the low end and width of the roll.
++func rollRange(effect core.RankEffect) (float64, float64) {
++	width := math.Round(effect.BasePoints * effect.Variance)
++	return effect.BasePoints - width/2, width
++}
++
++// poisonBracket is the level whose poison values apply. The proc spells of the poisons are
++// not in the rank data, so they stay on the four bracket rows: a level uses the highest row
++// at or below it, and levels 20 to 24 use the level 25 row. Poisons are learned at 20.
++func (rogue *Rogue) poisonBracket() int32 {
++	switch {
++	case rogue.Level >= 60:
++		return 60
++	case rogue.Level >= 50:
++		return 50
++	case rogue.Level >= 40:
++		return 40
++	case rogue.Level >= 20:
++		return 25
++	}
++	return 0
++}
 diff --git a/sim/rogue/mutilate.go b/sim/rogue/mutilate.go
 index a721fa9..9e381c6 100644
 --- a/sim/rogue/mutilate.go
@@ -2982,6 +4944,58 @@ index b14ffb7..2cf645d 100644
  			sndTimeRemaining := rogue.SliceAndDiceAura.RemainingDuration(sim)
  			return sndTimeRemaining >= time.Second
  		},
+diff --git a/sim/rogue/tuning_local.go b/sim/rogue/tuning_local.go
+new file mode 100644
+index 0000000..0ff716f
+--- /dev/null
++++ b/sim/rogue/tuning_local.go
+@@ -0,0 +1,46 @@
++package rogue
++
++// LOCAL CHANGE (2026-12-06): WoW: Forever class tuning of 2026-12-04 and 2026-12-07 for Rogue, which
++// is not in the client spell tables of build 1.60.1.71309. Values as Blizzard's tuning post states
++// them. Delete a line here once a client build carries it.
++// NOT modelled: Boot Knife's 10 Energy off the next finisher and Death Mark's higher cap (the
++// simulator has neither talent).
++const (
++	foreverTuneEviscerate       = 1.11 // Eviscerate damage increased by 11%.
++	foreverTuneDeadlyPoison     = 1.35 // Deadly Poison damage increased by 35%.
++	foreverTuneInstantPoison    = 1.20 // Instant Poison damage increased by 20%.
++	foreverTuneGarrote          = 1.18 // Garrote damage increased by 18%.
++	foreverTuneRupture          = 1.18 // Rupture damage increased by 18%.
++	foreverTuneMutilate         = 1.00 // Mutilate: 100% weapon damage (was 90%).
++	foreverTuneMutilatePoison   = 1.50 // Mutilate: 50% more damage to Poisoned targets (was 20%).
++	foreverTuneHemorrhage       = 1.45 // Hemorrhage: 145% weapon damage (was 100%).
++	foreverTuneHemorrhageDagger = 2.10 // Hemorrhage with a dagger: 210% (was 145%).
++	foreverTuneHemorrhageBleeds = 1.40 // Hemorrhage: Rupture and Garrote deal 40% more (was 15%).
++)
++
++// foreverTune is a tuning multiplier in Forever and 1 elsewhere.
++func (rogue *Rogue) foreverTune(multiplier float64) float64 {
++	if rogue.Env.IsForever() {
++		return multiplier
++	}
++	return 1
++}
++
++// aggressionBonus is Aggression's bonus to Eviscerate and Sinister Strike: 10/20/30% in Forever
++// after the tuning (the post gives 5/10/15% as the old value; the client row and the simulator
++// had 2% a point). ASSUMED: Backstab keeps the simulator's 2% a point, the post does not name it.
++func (rogue *Rogue) aggressionBonus() float64 {
++	if rogue.Env.IsForever() {
++		return []float64{0, 0.10, 0.20, 0.30}[rogue.Talents.Aggression]
++	}
++	return []float64{0, 0.02, 0.04, 0.06}[rogue.Talents.Aggression]
++}
++
++// hemorrhageBleedMultiplier is what Hemorrhage on the target does to the rogue's own Rupture
++// and, in Forever, Garrote.
++func (rogue *Rogue) hemorrhageBleedMultiplier() float64 {
++	if rogue.Env.IsForever() {
++		return foreverTuneHemorrhageBleeds
++	}
++	return HemorrhageRuptureMultiplier
++}
 diff --git a/sim/rogue/vanish.go b/sim/rogue/vanish.go
 index 04dd2e5..0e455bc 100644
 --- a/sim/rogue/vanish.go
@@ -3071,6 +5085,47 @@ index 4bf42b6..c00c782 100644
  	manaCost := FrostShockManaCost[rank]
  	level := FrostShockLevel[rank]
  
+diff --git a/sim/shaman/level_ranks.go b/sim/shaman/level_ranks.go
+new file mode 100644
+index 0000000..3f851ae
+--- /dev/null
++++ b/sim/shaman/level_ranks.go
+@@ -0,0 +1,35 @@
++package shaman
++
++// LOCAL ADDITION for levelling analysis; not upstream. Helper over level_ranks_generated.go.
++
++// clientDamage is the current client's damage range and spell power coefficient of the rank with
++// this spell id (its first effect), for a caster of this level; ok is false when the generated
++// table does not have it. The hand-written tables came from earlier clients: by client 71037
++// Chain Lightning rank 1 was 215 (85 to 97 here, 2026-11-24) and Lightning Bolt rank 3 was 52.
++func clientDamage(slug string, spellID int32, level int32) (low, high, coefficient float64, ok bool) {
++	for i := range levelRanks[slug] {
++		rank := &levelRanks[slug][i]
++		if rank.SpellID == spellID && rank.Effects[0].Effect == 2 {
++			low, high = rank.DamageRange(0, level)
++			return low, high, rank.Effects[0].Coefficient, true
++		}
++	}
++	return 0, 0, 0, false
++}
++
++// clientTick is the current client's damage per tick of the rank with this spell id (its periodic
++// damage effect); ok is false when the generated table does not have it.
++func clientTick(slug string, spellID int32) (perTick float64, ok bool) {
++	for i := range levelRanks[slug] {
++		rank := &levelRanks[slug][i]
++		if rank.SpellID != spellID {
++			continue
++		}
++		for j := range rank.Effects {
++			if rank.Effects[j].Effect == 6 && rank.Effects[j].Aura == 3 {
++				return rank.Effects[j].BasePoints, true
++			}
++		}
++	}
++	return 0, false
++}
 diff --git a/sim/shaman/lightning_bolt.go b/sim/shaman/lightning_bolt.go
 index 21a7c73..44066d2 100644
 --- a/sim/shaman/lightning_bolt.go
@@ -3769,6 +5824,30 @@ index 2f3ee68..94d8c6a 100644
  		Rank:          rank,
  		MissileSpeed:  20,
  
+diff --git a/sim/warlock/level_ranks.go b/sim/warlock/level_ranks.go
+new file mode 100644
+index 0000000..77f24f7
+--- /dev/null
++++ b/sim/warlock/level_ranks.go
+@@ -0,0 +1,18 @@
++package warlock
++
++import "github.com/wowsims/classic/sim/core"
++
++// LOCAL ADDITION for levelling analysis; not upstream. Helper over level_ranks_generated.go.
++
++// rankNumber is the 1-based number of a rank within its ability, or 0 when it is not one of them.
++func rankNumber(slug string, rank *core.SpellRank) int {
++	if rank == nil {
++		return 0
++	}
++	for i := range levelRanks[slug] {
++		if levelRanks[slug][i].SpellID == rank.SpellID {
++			return i + 1
++		}
++	}
++	return 0
++}
 diff --git a/sim/warlock/pet.go b/sim/warlock/pet.go
 index 69e8418..626be39 100644
 --- a/sim/warlock/pet.go
@@ -4437,6 +6516,19 @@ index a3e38b7..28cbc5a 100644
 +		}
 +	}
 +}
+diff --git a/sim/warrior/dps_warrior/TestP1DPSWarrior.results b/sim/warrior/dps_warrior/TestP1DPSWarrior.results
+index 2a26a96..28989e1 100644
+--- a/sim/warrior/dps_warrior/TestP1DPSWarrior.results
++++ b/sim/warrior/dps_warrior/TestP1DPSWarrior.results
+@@ -35,7 +35,7 @@ character_stats_results: {
+   final_stats: 13.42
+   final_stats: 5
+   final_stats: 0
+-  final_stats: 6690
++  final_stats: 9180.5
+   final_stats: 27
+   final_stats: 60
+   final_stats: 60
 diff --git a/sim/warrior/heroic_strike_cleave.go b/sim/warrior/heroic_strike_cleave.go
 index d69ee12..310c46c 100644
 --- a/sim/warrior/heroic_strike_cleave.go
@@ -4478,6 +6570,19 @@ index b3cecd0..339aded 100644
  
  		RageCost: core.RageCostOptions{
  			Cost: 10,
+diff --git a/sim/warrior/tank_warrior/TestP1TankWarrior.results b/sim/warrior/tank_warrior/TestP1TankWarrior.results
+index 5c4ecc6..e00a803 100644
+--- a/sim/warrior/tank_warrior/TestP1TankWarrior.results
++++ b/sim/warrior/tank_warrior/TestP1TankWarrior.results
+@@ -35,7 +35,7 @@ character_stats_results: {
+   final_stats: 17.64
+   final_stats: 6.48
+   final_stats: 0
+-  final_stats: 8011
++  final_stats: 10562
+   final_stats: 32
+   final_stats: 65
+   final_stats: 65
 diff --git a/sim/warrior/tank_warrior/tank_warrior.go b/sim/warrior/tank_warrior/tank_warrior.go
 index 46a2b57..14331bc 100644
 --- a/sim/warrior/tank_warrior/tank_warrior.go
@@ -4521,786 +6626,751 @@ index 1f53804..c248703 100644
  
  	// Reset Stance
  	switch warrior.WarriorInputs.Stance {
-diff --git a/sim/core/crit_levels_local.go b/sim/core/crit_levels_local.go
+diff --git a/tools/database/compile_forever_equipment.py b/tools/database/compile_forever_equipment.py
+index 476592f..42d5459 100644
+--- a/tools/database/compile_forever_equipment.py
++++ b/tools/database/compile_forever_equipment.py
+@@ -70,7 +70,19 @@ def compile_stats(item: dict, rates: dict) -> tuple[list[float], list[float], fl
+     return stats, skills, physical_damage
+ 
+ 
+-def compile_item(item: dict, rates: dict, vendor: dict | None = None) -> dict:
++def apply_caster_weapon(out: dict, caster: dict) -> None:
++    """Add the spell power a caster weapon carries without a stat line and cut its weapon damage to the share
++    the game deals (assets/db_inputs/forever_caster_weapons.json names the source of each row)."""
++    if caster["kind"] == "spell_power":
++        out["stats"][STAT_INDEX["SpellPower"]] += caster["healing"]
++    elif caster["kind"] == "healing":
++        out["stats"][STAT_INDEX["HealingPower"]] += caster["healing"]
++        out["stats"][STAT_INDEX["SpellDamage"]] += caster["spellDamage"]
++    for key in ("weaponDamageMin", "weaponDamageMax"):
++        out[key] = round(out[key] * caster["dpsShare"])
++
++
++def compile_item(item: dict, rates: dict, vendor: dict | None = None, caster: dict | None = None) -> dict:
+     stats, skills, physical_damage = compile_stats(item, rates)
+     inv, cls, sub = item["inventoryType"], item["class"], item["subclass"]
+     out = {
+@@ -145,6 +157,9 @@ def compile_item(item: dict, rates: dict, vendor: dict | None = None) -> dict:
+         else:
+             raise ValueError(f"unsupported acquisition source {source['kind']}")
+     out["sources"] = sources
++    # A vendor export is the in-game tooltip, which already shows both; the catalog's planner rows show neither.
++    if caster is not None and vendor is None:
++        apply_caster_weapon(out, caster)
+     if vendor is not None:
+         out["stats"] = build_stats(item, vendor)
+         out["classAllowlist"] = class_allowlist(item, vendor)
+@@ -188,8 +203,12 @@ def main() -> None:
+     parser.add_argument("--hybrid-relics", type=Path,
+                         default=Path("assets/db_inputs/forever_hybrid_relics.json"))
+     parser.add_argument("--vendor-dir", type=Path, default=Path("assets/db_inputs/forever_vendor"))
++    parser.add_argument("--caster-weapons", type=Path, default=Path("assets/db_inputs/forever_caster_weapons.json"))
+     parser.add_argument("--out", type=Path, default=Path("assets/db_inputs/forever_equipment.json"))
+     args = parser.parse_args()
++    caster = {}
++    if args.caster_weapons.exists():
++        caster = {row["id"]: row for row in json.loads(args.caster_weapons.read_text())["rows"]}
+     catalog = json.loads(args.catalog.read_text())
+     if args.item_updates.exists():
+         catalog = apply_source_updates(catalog, json.loads(args.item_updates.read_text()))
+@@ -198,7 +217,7 @@ def main() -> None:
+     compiled = []
+     for item in catalog["items"]:
+         try:
+-            compiled.append(compile_item(item, rates, vendors.get(item["id"])))
++            compiled.append(compile_item(item, rates, vendors.get(item["id"]), caster.get(item["id"])))
+         except (ValueError, KeyError) as error:
+             print(f"Excluded {item['id']} {item['name']}: {error}")
+     for catalog_path in (args.synthetic_catalog, args.current_synthetic_catalog, args.hybrid_relics):
+diff --git a/tools/database/import_forever_caster_weapons.py b/tools/database/import_forever_caster_weapons.py
 new file mode 100644
-index 0000000..94bffe1
+index 0000000..4cab735
 --- /dev/null
-+++ b/sim/core/crit_levels_local.go
-@@ -0,0 +1,16 @@
-+package core
++++ b/tools/database/import_forever_caster_weapons.py
+@@ -0,0 +1,169 @@
++#!/usr/bin/env python3
++"""Work out the spell power caster weapons carry that no stat line states, and their reduced weapon damage.
 +
-+import "github.com/wowsims/classic/sim/core/proto"
++On WoW Forever a caster weapon grants spell power, or healing with a third as much spell damage, from its item
++level alone, and deals a reduced share of its damage table. Sources:
 +
-+// LOCAL ADDITION (2026-11-23), beside CritPerAgiForLevel in base_stats.go.
-+//
-+// CritPerIntForLevel is spell crit (percent) per Intellect at a level, from the client's
-+// PlayerExpectedStat (spellCritPerIntByLevel). Every class read the level-cap constant
-+// CritPerIntAtLevel at every level, which understates a low-level caster's crit from
-+// intellect several times over (priest: 0.1273 per point at level 10 against the cap's value).
-+func CritPerIntForLevel(c proto.Class, level int32) float64 {
-+	if table, ok := spellCritPerIntByLevel[c]; ok && level >= 1 && level < CharacterMaxLevel && table[level] > 0 {
-+		return table[level]
-+	}
-+	return CritPerIntAtLevel[c]
-+}
-diff --git a/sim/core/pull_model_local.go b/sim/core/pull_model_local.go
++- Blizzard, Deep Dive panel recap: "spellcaster-oriented weapons now grant spell damage and healing"; the hotfix
++  notes of 2026-11-17 give Whiteout Staff and Crackling Staff spell power from weapon damage (the figure was not
++  read from the note itself; the formula gives 74 for them).
++- The public Forever simulator (https://github.com/wowsims/forever, MIT License, Copyright (c) 2022 wowsims team),
++  rulings R-0029 and R-0030 and evidence EV-0112 (150 weapons checked against in-game tooltips):
++  ItemSparse Flags_4 0x200 gives spell power floor(2.0 x budget); 0x400 gives healing floor(3.76 x budget) and
++  spell damage floor(healing / 3); 0x100 cuts weapon damage to 2/3 (one hand) or 29/39 (two hand) of the table.
++  budget is RandPropPoints column 0 for the item's level and quality.
++
++A weapon is taken from the client flags where the ItemSparse export has its row ("basis": "client flags"). The
++export misses many old items, so the rest are read from that simulator's item rows and kept only when the row
++agrees with the formula for the weapon's own level and quality ("basis": "public item row"). Anything else is
++left alone and listed as unresolved.
++
++    python tools/database/import_forever_caster_weapons.py --item-sparse ItemSparse.<build>.csv \\
++        --public-db db.json --public-db leftover_db.json --public-revision <commit sha>
++"""
++
++from __future__ import annotations
++
++import argparse
++import csv
++import json
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++REDUCED_DPS, SPELL_POWER, HEALING_POWER = 0x100, 0x200, 0x400
++ONE_HAND_SHARE, TWO_HAND_SHARE = 2 / 3, 29 / 39
++BUDGET_COLUMN = {2: "GoodF_0", 3: "SuperiorF_0", 4: "EpicF_0"}
++# Public simulator stat indices (sim/core/stats/stats.go there): healing power, spell damage.
++PUBLIC_HEALING, PUBLIC_SPELL_DAMAGE = "4", "5"
++
++
++def budgets(rand_prop_points: list[dict]) -> dict:
++    return {(int(r["ID"]), quality): float(r[column]) for r in rand_prop_points for quality, column in BUDGET_COLUMN.items()}
++
++
++def implicit(flags: int, budget: float) -> dict:
++    """What the flags grant at a budget: {"healing", "spellDamage"} amounts; spell power counts as both."""
++    if flags & HEALING_POWER:
++        healing = int(37600 * budget / 10000)
++        return {"kind": "healing", "healing": healing, "spellDamage": healing // 3}
++    if flags & SPELL_POWER:
++        power = int(20000 * budget / 10000)
++        return {"kind": "spell_power", "healing": power, "spellDamage": power}
++    return {"kind": "none", "healing": 0, "spellDamage": 0}
++
++
++def share(two_hand: bool) -> float:
++    return TWO_HAND_SHARE if two_hand else ONE_HAND_SHARE
++
++
++def from_public_row(item: dict, explicit: tuple[float, float], budget: float, public: dict) -> dict | None:
++    """The flags a public item row implies, or None when the row does not match the formula exactly."""
++    option = (public.get("scalingOptions") or {}).get("0") or {}
++    if option.get("ilvl") != item["ilvl"] or public.get("quality") != item["quality"]:
++        return None
++    stats = option.get("stats") or {}
++    extra = (stats.get(PUBLIC_HEALING, 0) - explicit[0], stats.get(PUBLIC_SPELL_DAMAGE, 0) - explicit[1])
++    for flags in (SPELL_POWER, HEALING_POWER):
++        grant = implicit(flags, budget)
++        if extra == (grant["healing"], grant["spellDamage"]) and grant["healing"] > 0:
++            return {"flags": flags | REDUCED_DPS, **grant}
++    return None
++
++
++def build(weapons: list[dict], sparse: dict, budget_by: dict, public: dict) -> tuple[list[dict], list[dict]]:
++    """weapons: the simulator's own weapon rows {id, name, ilvl, quality, twoHand, healing, spellDamage, dps}."""
++    rows, unresolved = [], []
++    for item in sorted(weapons, key=lambda w: w["id"]):
++        budget = budget_by.get((item["ilvl"], item["quality"]))
++        if budget is None:
++            continue
++        entry = {"id": item["id"], "name": item["name"], "ilvl": item["ilvl"], "quality": item["quality"], "budget": budget}
++        if item["id"] in sparse:
++            flags = int(sparse[item["id"]]["Flags_4"]) & (REDUCED_DPS | SPELL_POWER | HEALING_POWER)
++            if not flags:
++                continue
++            entry.update(basis="client flags", flags=flags, **implicit(flags, budget))
++        else:
++            row = public.get(item["id"])
++            found = row and from_public_row(item, (item["healing"], item["spellDamage"]), budget, row)
++            if not found:
++                # A public row with far lower weapon damage and no formula match needs a look by hand.
++                option = ((row or {}).get("scalingOptions") or {}).get("0") or {}
++                if option.get("unroundedDps") and item["dps"] / option["unroundedDps"] > 1.2:
++                    unresolved.append({**entry, "localDps": round(item["dps"], 2), "publicDps": round(option["unroundedDps"], 2)})
++                continue
++            entry.update(basis="public item row", **found)
++        entry["dpsShare"] = round(share(item["twoHand"]), 6) if entry["flags"] & REDUCED_DPS else 1
++        rows.append(entry)
++    return rows, unresolved
++
++
++def catalog_weapons(catalog_path: Path, updates_path: Path, vendor_dir: Path) -> list[dict]:
++    """The weapons as the catalog states them, before any row of this file is applied. They are compiled here
++    and not read from forever_equipment.json, which already carries the rows of an earlier run."""
++    from compile_forever_equipment import apply_source_updates, compile_item, load_level_60_coefficients
++    from import_forever_vendor import read_vendor_exports
++    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
++    if updates_path.exists():
++        catalog = apply_source_updates(catalog, json.loads(updates_path.read_text(encoding="utf-8")))
++    vendors, _ = read_vendor_exports(vendor_dir)
++    rates = load_level_60_coefficients()
++    weapons = []
++    for source in catalog["items"]:
++        try:
++            item = compile_item(source, rates, vendors.get(source["id"]))
++        except (ValueError, KeyError):
++            continue        # compile_forever_equipment.py reports and excludes these
++        if item.get("type") != 13 or not item.get("weaponSpeed"):
++            continue
++        stats = item["stats"]
++        weapons.append({"id": item["id"], "name": item["name"], "ilvl": item["ilvl"], "quality": item["quality"],
++                        "twoHand": item.get("handType") == 4,
++                        "healing": stats[5] + stats[41], "spellDamage": stats[5] + stats[42],
++                        "dps": (item["weaponDamageMin"] + item["weaponDamageMax"]) / 2 / item["weaponSpeed"]})
++    return weapons
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    parser.add_argument("--item-sparse", type=Path, required=True)
++    parser.add_argument("--public-db", type=Path, action="append", default=[])
++    parser.add_argument("--public-revision", default="")
++    parser.add_argument("--catalog", type=Path, default=ROOT / "assets/db_inputs/forever_gear_catalog.json")
++    parser.add_argument("--item-updates", type=Path, default=ROOT / "assets/db_inputs/forever_item_updates_70291.json")
++    parser.add_argument("--vendor-dir", type=Path, default=ROOT / "assets/db_inputs/forever_vendor")
++    parser.add_argument("--rand-prop-points", type=Path,
++                        default=ROOT / "assets/db_inputs/forever_model_tables/RandPropPoints.csv")
++    parser.add_argument("--out", type=Path, default=ROOT / "assets/db_inputs/forever_caster_weapons.json")
++    args = parser.parse_args()
++    with args.item_sparse.open(encoding="utf-8", newline="") as handle:
++        sparse = {int(r["ID"]): r for r in csv.DictReader(handle)}
++    with args.rand_prop_points.open(encoding="utf-8", newline="") as handle:
++        budget_by = budgets(list(csv.DictReader(handle)))
++    public = {}
++    for path in args.public_db:
++        for row in json.loads(path.read_text(encoding="utf-8"))["items"]:
++            public.setdefault(row["id"], row)
++    weapons = catalog_weapons(args.catalog, args.item_updates, args.vendor_dir)
++    rows, unresolved = build(weapons, sparse, budget_by, public)
++    out = {
++        "source": {
++            "formula": "wowsims/forever R-0029, R-0030, EV-0112; Blizzard hotfix notes 2026-11-17 (staffs gain spell power from weapon damage; summary, figure not read from the note)",
++            "itemSparse": args.item_sparse.name,
++            "publicProject": "https://github.com/wowsims/forever (MIT License, Copyright (c) 2022 wowsims team)",
++            "publicRevision": args.public_revision,
++            "basis": {
++                "client flags": "ItemSparse Flags_4 of the named client build",
++                "public item row": "the public simulator's item row, kept only where it equals the formula for this level and quality",
++            },
++        },
++        "rows": rows,
++        "unresolved": unresolved,
++    }
++    args.out.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
++    kinds = {k: sum(r["basis"] == k for r in rows) for k in ("client flags", "public item row")}
++    print(f"Wrote {len(rows)} caster weapons to {args.out}: {kinds}; {len(unresolved)} unresolved")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/database/import_forever_weapon_ppm.py b/tools/database/import_forever_weapon_ppm.py
 new file mode 100644
-index 0000000..f8b9029
+index 0000000..174a9a1
 --- /dev/null
-+++ b/sim/core/pull_model_local.go
-@@ -0,0 +1,116 @@
-+package core
++++ b/tools/database/import_forever_weapon_ppm.py
+@@ -0,0 +1,100 @@
++#!/usr/bin/env python3
++"""Import weapon proc rates measured on WoW Forever combat logs.
 +
-+import (
-+	"os"
-+	"time"
-+)
++The rates come from the public Forever simulator's proc table
++(https://github.com/wowsims/forever, tools/database/overrides/weapon_procs.go, MIT License,
++Copyright (c) 2022 wowsims team). Each row there names its source:
 +
-+// Pull model for a solo fight sized by health.
-+//
-+// LOCAL ADDITION for levelling analysis (2026-11-23); not upstream. Off unless the environment
-+// variable WOWSIM_PULL_MODEL is "1", so every other use of the simulator is unchanged.
-+//
-+// A simulated fight started at time zero with the target already swinging at the player. A real
-+// solo pull starts when the player's first attack lands: a caster's opening cast is finished
-+// before the fight begins, and the target then has to reach the caster before it can swing. Kills
-+// recorded in game (JustAC's mob profile, a priest at levels 9 to 14) were a median 0.78 of the
-+// simulated time, about 0.7 at levels 13 and 14, and the opening cast was most of the gap.
-+//
-+// With the model on:
-+//   - the target does not swing until the player (or a pet) first lands anything on it;
-+//   - it then needs distance / PullApproachYardsPerSecond seconds to arrive before its first
-+//     swing (nothing for a player in melee range);
-+//   - a pet sent from range needs the same time to reach the target before it does anything;
-+//   - the fight's reported length runs from that first landing to the kill, as a kill timed in
-+//     game does.
-+//
-+// ASSUMED: the approach speed (a creature's ordinary run speed), and that the target is pulled
-+// from the player's standing distance.
-+//
-+// Fight clock (LOCAL ADDITION 2026-11-27): with WOWSIM_PULL_CLOCK set to "cast" the reported
-+// length starts when the first harmful hard cast a player or pet aims at an enemy BEGINS, not when
-+// the first effect lands. The default ("land", or unset) keeps the clock above. Under the default a
-+// 2.5 to 3.5 s cast opener costs nothing on the clock while an instant opener gains nothing; the
-+// cast clock charges the opener's cast time to the fight. Only the clock moves: the target still
-+// starts its approach when the first effect lands. A cast started before time zero (a pre-pull
-+// cast) does not start the clock.
-+var pullModelOn = os.Getenv("WOWSIM_PULL_MODEL") == "1"
-+var pullClockAtCast = os.Getenv("WOWSIM_PULL_CLOCK") == "cast"
++- "EV-<n>": a measurement on Warcraft Logs reports, written up in that project's docs/evidence/EV-<n>-*.md.
++  Imported as "measured".
++- "observed": a fit to logs that project has not validated yet. Imported as "observed" and kept apart, so a
++  consumer can tell it from a measurement.
++- "tbc-carryover", "vanilla-carryover": not measured on Forever. Not imported.
 +
-+const PullApproachYardsPerSecond = 7.0
++    python tools/database/import_forever_weapon_ppm.py weapon_procs.go --revision <commit sha>
 +
-+// pullHoldsTarget: does the target wait for the pull before it attacks?
-+func (sim *Simulation) pullHoldsTarget(unit *Unit) bool {
-+	return pullModelOn && unit.Type == EnemyUnit && sim.Encounter.EndFightAtHealth > 0 && !sim.Encounter.pullEngaged
-+}
++writes sim/common/itemhelpers/forever_weapon_ppm.json, which the engine embeds and
++tools/forever_weights/item_effects.py reads.
++"""
 +
-+// pullPetTravel is how long a pet needs to reach the target after it is sent at the pull: its
-+// owner's distance at the approach speed, nothing for an owner in melee range. Until then it
-+// neither swings nor uses an ability. Six level 15 hunter fights logged in game (2026-11-23, a
-+// boar, target one level below) had the simulator's damage split (hunter 251 a fight against
-+// 237 to 258, pet 105 against 105 to 126) but ran 11 to 15 s against the simulator's 10 to 11:
-+// the pet dealt its damage in about 4 s less than the fight lasted.
-+func (sim *Simulation) pullPetTravel(owner *Character) time.Duration {
-+	if !pullModelOn || owner == nil || sim.Encounter.EndFightAtHealth <= 0 {
-+		return 0
-+	}
-+	distance := owner.StartDistanceFromTarget
-+	if distance <= MaxMeleeAttackDistance {
-+		return 0
-+	}
-+	return time.Duration(distance / PullApproachYardsPerSecond * float64(time.Second))
-+}
++from __future__ import annotations
 +
-+// pullLanded is called when a spell's effects are applied: the first one a player or pet lands
-+// on an enemy once the fight has started is the pull.
-+func (sim *Simulation) pullLanded(spell *Spell, target *Unit) {
-+	if !pullModelOn || sim == nil {
-+		return
-+	}
-+	enc := &sim.Encounter
-+	if enc.pullEngaged || enc.EndFightAtHealth <= 0 || sim.CurrentTime < 0 ||
-+		target == nil || target.Type != EnemyUnit || spell.Unit.Type == EnemyUnit || spell.Flags.Matches(SpellFlagHelpful) {
-+		return
-+	}
-+	enc.pullEngaged = true
-+	enc.PullEngagedAt = sim.CurrentTime
-+	if pullClockAtCast && enc.pullCastStarted && enc.pullCastStartAt < enc.PullEngagedAt {
-+		enc.PullEngagedAt = enc.pullCastStartAt
-+	}
-+	arrive := sim.CurrentTime
-+	if owner := spell.Unit; owner.Type == PlayerUnit && owner.DistanceFromTarget > MaxMeleeAttackDistance {
-+		arrive += time.Duration(owner.DistanceFromTarget / PullApproachYardsPerSecond * float64(time.Second))
-+	}
-+	for _, enemy := range enc.TargetUnits {
-+		enemy := enemy
-+		StartDelayedAction(sim, DelayedActionOptions{
-+			DoAt:     arrive,
-+			OnAction: func(sim *Simulation) { enemy.AutoAttacks.startPull(sim) },
-+		})
-+	}
-+}
++import argparse
++import hashlib
++import json
++import re
++from pathlib import Path
 +
-+// pullCastStarting is called when a hard cast begins: under the cast clock, the first harmful one a
-+// player or pet aims at an enemy before the pull marks the fight's start.
-+func (sim *Simulation) pullCastStarting(spell *Spell, target *Unit) {
-+	if !pullModelOn || !pullClockAtCast || sim == nil {
-+		return
-+	}
-+	enc := &sim.Encounter
-+	if enc.pullEngaged || enc.pullCastStarted || enc.EndFightAtHealth <= 0 ||
-+		sim.CurrentTime < 0 || target == nil || target.Type != EnemyUnit || spell.Unit.Type == EnemyUnit ||
-+		spell.Flags.Matches(SpellFlagHelpful) {
-+		return
-+	}
-+	enc.pullCastStarted = true
-+	enc.pullCastStartAt = sim.CurrentTime
-+}
++ROOT = Path(__file__).resolve().parents[2]
++OUT = ROOT / "sim/common/itemhelpers/forever_weapon_ppm.json"
++ROW = re.compile(
++    r'\{\s*ItemID:\s*(\d+),\s*SpellID:\s*(\d+),\s*PPM:\s*([\d.]+),\s*'
++    r'Reason:\s*"((?:[^"\\]|\\.)*)",\s*Source:\s*"([^"]*)",\s*\}')
++EVIDENCE = re.compile(r"^EV-\d{4}$")
++# Evidence ids a row's own reason text names, for the rows whose Source is only "observed".
++NAMED = re.compile(r"EV-\d{4}")
++# A comment after a field (", // TODO: ..."); a "//" inside a quoted reason has a quote after it and is kept.
++TRAILING_COMMENT = re.compile(r'\s*//[^"]*$')
 +
-+// pullFightLength is the fight's length for a health-sized fight: from the pull to the kill with
-+// the model on, the whole iteration otherwise.
-+func (sim *Simulation) pullFightLength() time.Duration {
-+	if pullModelOn && sim.Encounter.pullEngaged {
-+		return sim.CurrentTime - sim.Encounter.PullEngagedAt
-+	}
-+	return sim.CurrentTime
-+}
-diff --git a/sim/core/spell_rank.go b/sim/core/spell_rank.go
++
++def parse(text: str) -> list[dict]:
++    """Rows of the uncommented table. A commented-out row (waiting for data) never matches: its lines start with //."""
++    live = "\n".join(TRAILING_COMMENT.sub("", line) for line in text.splitlines() if not line.lstrip().startswith("//"))
++    found = ROW.findall(live)
++    if len(found) != len(re.findall(r"\bItemID:", live)):
++        # A row in a layout this parser does not read would otherwise be dropped without a word.
++        raise ValueError(f"read {len(found)} of {len(re.findall(r'ItemID:', live))} rows: the table's layout changed")
++    rows = []
++    for item, spell, ppm, reason, source in found:
++        if EVIDENCE.match(source):
++            status, evidence = "measured", [source]
++        elif source == "observed":
++            status, evidence = "observed", sorted(set(NAMED.findall(reason)))
++        else:
++            continue
++        rate = float(ppm)
++        if rate <= 0:
++            raise ValueError(f"item {item}: rate {ppm}")
++        rows.append({"item": int(item), "spell": int(spell), "ppm": rate, "status": status,
++                     "evidence": evidence, "name": reason.split(":", 1)[0]})
++    ids = [row["item"] for row in rows]
++    if len(ids) != len(set(ids)):
++        raise ValueError("an item appears twice")
++    return sorted(rows, key=lambda row: row["item"])
++
++
++def build(text: str, revision: str) -> dict:
++    return {
++        "source": {
++            "project": "https://github.com/wowsims/forever",
++            "file": "tools/database/overrides/weapon_procs.go",
++            "revision": revision,
++            "sha256": hashlib.sha256(text.encode()).hexdigest(),
++            "license": "MIT License, Copyright (c) 2022 wowsims team",
++            "evidence": "docs/evidence/<id>-*.md in that project names the Warcraft Logs reports behind each id",
++            "status": {
++                "measured": "the row's source is an evidence file: a rate measured on WoW Forever logs",
++                "observed": "a fit to WoW Forever logs that the source project has not validated yet",
++            },
++        },
++        "rows": parse(text),
++    }
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("table", type=Path, help="a copy of weapon_procs.go")
++    parser.add_argument("--revision", required=True, help="the commit the copy was taken from")
++    parser.add_argument("--out", type=Path, default=OUT)
++    args = parser.parse_args()
++    data = build(args.table.read_text(encoding="utf-8"), args.revision)
++    lines = ["{", '  "source": ' + json.dumps(data["source"], indent=2).replace("\n", "\n  ") + ",", '  "rows": [']
++    lines += ["    " + json.dumps(row) + ("," if i < len(data["rows"]) - 1 else "") for i, row in enumerate(data["rows"])]
++    lines += ["  ]", "}"]
++    args.out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
++    counts = {s: sum(r["status"] == s for r in data["rows"]) for s in ("measured", "observed")}
++    print(f"Wrote {len(data['rows'])} rates to {args.out}: {counts}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/database/test_compile_forever_equipment.py b/tools/database/test_compile_forever_equipment.py
+index 50f9767..b38f2a1 100644
+--- a/tools/database/test_compile_forever_equipment.py
++++ b/tools/database/test_compile_forever_equipment.py
+@@ -116,5 +116,74 @@ class EquipmentTest(unittest.TestCase):
+             self.assertEqual(compile_item(self.items[item_id], self.rates)["setId"], 489)
+ 
+ 
++class CasterWeaponTest(unittest.TestCase):
++    """Caster weapons' unstated spell power and reduced damage (import_forever_caster_weapons.py)."""
++
++    @classmethod
++    def setUpClass(cls):
++        cls.items = {x["id"]: x for x in json.loads(
++            (ROOT / "assets/db_inputs/forever_gear_catalog.json").read_text())["items"]}
++        cls.rates = load_level_60_coefficients()
++        cls.caster = {row["id"]: row for row in json.loads(
++            (ROOT / "assets/db_inputs/forever_caster_weapons.json").read_text())["rows"]}
++
++    def test_formula_matches_blizzard_and_tooltips(self):
++        from import_forever_caster_weapons import HEALING_POWER, SPELL_POWER, implicit
++        # Level 65 rare budget is 37: Whiteout Staff and Crackling Staff get 74 (wowsims/forever EV-0112 tooltips).
++        self.assertEqual(implicit(SPELL_POWER, 37)["healing"], 74)
++        # Simone's Cultivating Hammer in game: healing 139, damage 46 (wowsims/forever EV-0112).
++        grant = implicit(HEALING_POWER, 37)
++        self.assertEqual((grant["healing"], grant["spellDamage"]), (139, 46))
++
++    def test_spell_power_staff_gains_power_and_loses_weapon_damage(self):
++        plain = compile_item(self.items[18082], self.rates)
++        cane = compile_item(self.items[18082], self.rates, caster=self.caster[18082])
++        self.assertEqual(plain["stats"][5], 0)
++        self.assertEqual(cane["stats"][5], 54)              # Zum'rah's Vexing Cane, level 48 rare: 2 x 27
++        self.assertEqual((plain["weaponDamageMin"], plain["weaponDamageMax"]), (90, 136))
++        self.assertEqual((cane["weaponDamageMin"], cane["weaponDamageMax"]), (67, 101))   # 29/39 of the table
++
++    def test_healing_weapon_gains_healing_and_a_third_as_damage(self):
++        axe = compile_item(self.items[5194], self.rates, caster=self.caster[5194])   # Taskmaster Axe
++        self.assertEqual((axe["stats"][41], axe["stats"][42], axe["stats"][5]), (45, 15, 0))
++
++    def test_in_game_export_already_carries_it_and_is_not_changed(self):
++        from import_forever_vendor import read_vendor_exports
++        vendors, _ = read_vendor_exports(ROOT / "assets/db_inputs/forever_vendor")
++        plain = compile_item(self.items[272603], self.rates, vendors[272603])
++        staff = compile_item(self.items[272603], self.rates, vendors[272603], caster=self.caster[272603])
++        self.assertEqual(staff, plain)
++        # The export is the in-game tooltip: it shows the formula's 94 (level 65 epic, 2 x 47).
++        self.assertEqual(staff["stats"][5], self.caster[272603]["healing"])
++        self.assertEqual(staff["stats"][5], 94)
++
++    def test_compiled_equipment_carries_every_row(self):
++        from import_forever_caster_weapons import catalog_weapons
++        db_inputs = ROOT / "assets/db_inputs"
++        plain = {w["id"]: w for w in catalog_weapons(
++            db_inputs / "forever_gear_catalog.json", db_inputs / "forever_item_updates_70291.json",
++            db_inputs / "forever_vendor")}
++        from import_forever_vendor import read_vendor_exports
++        vendors, _ = read_vendor_exports(db_inputs / "forever_vendor")
++        compiled = {x["id"]: x for x in json.loads(
++            (db_inputs / "forever_equipment.json").read_text(encoding="utf-8"))["items"]}
++        for row in self.caster.values():
++            stats = compiled[row["id"]]["stats"]
++            # Exactly once: the catalog's own amount plus the row (an in-game export already holds it).
++            extra = (0, 0) if row["id"] in vendors else (row["healing"], row["spellDamage"])
++            self.assertEqual(stats[5] + stats[41], plain[row["id"]]["healing"] + extra[0], row["name"])
++            self.assertEqual(stats[5] + stats[42], plain[row["id"]]["spellDamage"] + extra[1], row["name"])
++
++    def test_importer_reads_the_catalog_not_the_compiled_rows(self):
++        # A second run must see the weapon as the catalog states it, or it would drop or double its own rows.
++        from import_forever_caster_weapons import catalog_weapons
++        db_inputs = ROOT / "assets/db_inputs"
++        cane = next(w for w in catalog_weapons(
++            db_inputs / "forever_gear_catalog.json", db_inputs / "forever_item_updates_70291.json",
++            db_inputs / "forever_vendor") if w["id"] == 18082)
++        self.assertEqual((cane["healing"], cane["spellDamage"]), (0, 0))
++        self.assertAlmostEqual(cane["dps"], (90 + 136) / 2 / self.items[18082]["weapon"]["speed"], places=2)
++
++
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/tools/database/test_import_forever_weapon_ppm.py b/tools/database/test_import_forever_weapon_ppm.py
 new file mode 100644
-index 0000000..c726ef5
+index 0000000..f230a4f
 --- /dev/null
-+++ b/sim/core/spell_rank.go
-@@ -0,0 +1,81 @@
-+package core
++++ b/tools/database/test_import_forever_weapon_ppm.py
+@@ -0,0 +1,72 @@
++import json
++import unittest
++from pathlib import Path
 +
-+// Per-level spell ranks.
-+//
-+// LOCAL ADDITION for levelling analysis (2026-11-23); not upstream. Several classes defined
-+// their abilities only at levels 25, 40, 50 and 60, so a character of any other level had
-+// nothing to press. Each class now carries every rank of every learnable ability from the
-+// client spell tables (sim/<class>/level_ranks_generated.go, written by JustAC's
-+// tools/forever-sim-patches/gen_class_ranks.py), and picks the rank its level has.
++from import_forever_weapon_ppm import OUT, parse
 +
-+// RankEffect is one effect of a rank, as the client stores it.
-+type RankEffect struct {
-+	Effect      int32   // SpellEffect.Effect (2 school damage, 6 apply aura, ...)
-+	Aura        int32   // SpellEffect.EffectAura (3 periodic damage, ...)
-+	BasePoints  float64 // the effect's value (the tooltip's low end)
-+	PerLevel    float64 // points gained per caster level above the rank's level
-+	PerResource float64 // points per combo point
-+	Coefficient float64 // spell power coefficient
-+	Variance    float64 // spread of the roll, as a fraction of the base points
-+	PeriodMs    int32   // aura period
-+}
-+
-+// SpellRank is one rank of an ability.
-+type SpellRank struct {
-+	SpellID    int32
-+	Level      int32 // level the rank is learned at
-+	MaxLevel   int32 // level its per-level growth stops at (0: none recorded)
-+	Cost       float64
-+	CostPct    float64
-+	PowerType  int32
-+	CastMs     int32
-+	DurationMs int32
-+	CooldownMs int32
-+	Effects    [3]RankEffect
-+}
-+
-+// RankAtLevel returns the highest rank learned at or below level (ranks in learn order), or
-+// nil when the character has none yet.
-+func RankAtLevel(ranks []SpellRank, level int32) *SpellRank {
-+	var best *SpellRank
-+	for i := range ranks {
-+		if ranks[i].Level <= level && (best == nil || ranks[i].Level >= best.Level) {
-+			best = &ranks[i]
-+		}
-+	}
-+	return best
-+}
-+
-+// Points is the base points of effect i, or 0 for a nil rank.
-+func (rank *SpellRank) Points(i int) float64 {
-+	if rank == nil {
-+		return 0
-+	}
-+	return rank.Effects[i].BasePoints
-+}
-+
-+// DamageRange is the low and high roll of effect i for a caster of this level: the client's mean
-+// (base points plus per-level growth, which stops at MaxLevel) spread by its variance.
-+func (rank *SpellRank) DamageRange(i int, level int32) (float64, float64) {
-+	if rank == nil {
-+		return 0, 0
-+	}
-+	effect := rank.Effects[i]
-+	grown := level
-+	if rank.MaxLevel > 0 && grown > rank.MaxLevel {
-+		grown = rank.MaxLevel
-+	}
-+	mean := effect.BasePoints
-+	if grown > rank.Level {
-+		mean += effect.PerLevel * float64(grown-rank.Level)
-+	}
-+	return mean * (1 - effect.Variance/2), mean * (1 + effect.Variance/2)
-+}
-+
-+// ID is the rank's spell id, or 0 for a nil rank.
-+func (rank *SpellRank) ID() int32 {
-+	if rank == nil {
-+		return 0
-+	}
-+	return rank.SpellID
-+}
-diff --git a/sim/core/wand.go b/sim/core/wand.go
-new file mode 100644
-index 0000000..d5c44ca
---- /dev/null
-+++ b/sim/core/wand.go
-@@ -0,0 +1,110 @@
-+package core
-+
-+import (
-+	"time"
-+
-+	"github.com/wowsims/classic/sim/core/proto"
-+)
-+
-+// Wand auto attack for casters.
-+//
-+// LOCAL ADDITION for levelling analysis (2026-11-18); not upstream. The engine had no wand:
-+// caster classes never attacked, so a levelling caster's largest filler was missing.
-+//
-+// Model. With a wand equipped, the character shoots it whenever it is neither casting nor
-+// inside a global cooldown, once per the wand's speed. A cast or a global cooldown stops the
-+// shooting; it resumes WandRestartDelay after the character is free again.
-+//
-+// ASSUMPTIONS, none of them measured on WoW Forever:
-+//   - Damage is the wand's own roll. No attack power, no spell power.
-+//   - The shot uses the ranged hit and crit table and cannot be blocked.
-+//   - The shot's school is Arcane for every wand: the item data used here carries no school,
-+//     and Arcane keeps class school talents (Shadow Mastery) from applying to it. Resistance
-+//     is taken against that school.
-+//   - Wand Specialization adds 13% wand damage per rank, 2 ranks (Character.WandDamageBonus):
-+//     the client's talent spell 6057 (mage) reads 13 and the levelling guides say 13% a rank for
-+//     the priest too, whose spell 14524 reads 25.
-+//   - The restart delay is 0.5s (a Blizzard post of 2026-09-23 says Auto Shot and wands are
-+//     meant to have a 0.5s delay; it does not say how it applies after a cast).
-+
-+// From the 1.60.1.70938 client data for Shoot (5019): range 0 to 30 yards, missile speed 20.
-+const WandRestartDelay = 500 * time.Millisecond
-+const WandMaxRange = 30
-+const WandMissileSpeed = 20
-+
-+// WandSpecializationBonus is the damage fraction for a Wand Specialization rank (see the
-+// assumptions above).
-+func WandSpecializationBonus(rank int32) float64 {
-+	switch {
-+	case rank <= 0:
-+		return 0
-+	default:
-+		return 0.13 * float64(min(rank, 2))
-+	}
-+}
-+
-+// EnableWandAutoAttack gives the character a wand auto attack when a wand is equipped, and
-+// reports whether it did. Call it once while the agent is constructed, and only for a class
-+// that has no other auto attack: it replaces the unit's auto attack options.
-+func (character *Character) EnableWandAutoAttack(agent Agent) bool {
-+	item := character.GetRangedWeapon()
-+	if item == nil || item.RangedWeaponType != proto.RangedWeaponType_RangedWeaponTypeWand || item.SwingSpeed <= 0 {
-+		return false
-+	}
-+
-+	weapon := newWeaponFromItem(item, 0)
-+	weapon.SpellSchool = SpellSchoolArcane
-+	character.EnableAutoAttacks(agent, AutoAttackOptions{
-+		Ranged:          weapon,
-+		AutoSwingRanged: true,
-+	})
-+
-+	stopped := false
-+	var resumeAt, gcdUntil time.Duration
-+	character.RegisterResetEffect(func(_ *Simulation) {
-+		stopped = false
-+		resumeAt, gcdUntil = 0, 0
-+	})
-+
-+	// The global cooldown of a real cast. The engine's own GCD timer cannot be asked: with
-+	// nothing to cast, the rotation keeps pushing it forward as its way of waiting.
-+	MakePermanent(character.RegisterAura(Aura{
-+		Label: "Wand Stopped By Casts",
-+		OnCastComplete: func(_ *Aura, sim *Simulation, spell *Spell) {
-+			if spell == character.AutoAttacks.RangedAuto() || spell.CurCast.GCD <= 0 {
-+				return
-+			}
-+			gcdUntil = max(gcdUntil, sim.CurrentTime-spell.CurCast.CastTime+spell.CurCast.GCD)
-+		},
-+	}))
-+
-+	character.AutoAttacks.rangedMinDistance = 0
-+	character.AutoAttacks.rangedMaxDistance = WandMaxRange
-+
-+	config := character.AutoAttacks.RangedConfig()
-+	config.MissileSpeed = WandMissileSpeed
-+	// Caster classes get a single attack table, keyed as main hand (environment.go), so the
-+	// shot is resolved against that one; there is no ranged table to use.
-+	config.CastType = proto.CastType_CastTypeMainHand
-+	config.ExtraCastCondition = func(sim *Simulation, _ *Unit) bool {
-+		// A channel stops the wand as a cast does (2026-11-23: it was left out, so the wand
-+		// resumed within 100 ms of a channel's end instead of after the restart delay).
-+		if character.IsCasting(sim) || character.IsChanneling(sim) || sim.CurrentTime < gcdUntil {
-+			stopped = true
-+			return false
-+		}
-+		if stopped {
-+			stopped = false
-+			resumeAt = sim.CurrentTime + WandRestartDelay
-+		}
-+		return sim.CurrentTime >= resumeAt
-+	}
-+	config.ApplyEffects = func(sim *Simulation, target *Unit, spell *Spell) {
-+		baseDamage := spell.Unit.AutoAttacks.Ranged().BaseDamage(sim) * (1 + character.WandDamageBonus)
-+		result := spell.CalcDamage(sim, target, baseDamage, spell.OutcomeRangedHitAndCritNoBlock)
-+		spell.WaitTravelTime(sim, func(sim *Simulation) {
-+			spell.DealDamage(sim, result)
-+		})
-+	}
-+	return true
-+}
-diff --git a/sim/druid/level_ranks.go b/sim/druid/level_ranks.go
-new file mode 100644
-index 0000000..8968ff3
---- /dev/null
-+++ b/sim/druid/level_ranks.go
-@@ -0,0 +1,41 @@
-+package druid
-+
-+import "github.com/wowsims/classic/sim/core"
-+
-+// LOCAL ADDITION for levelling analysis: abilities take the rank the character's level has
-+// learned (level_ranks_generated.go, from the client spell tables) instead of a table that
-+// only knew levels 25, 40, 50 and 60.
-+
-+// Levels the forms are learned at (client SpellLevels: Bear Form 5487, Cat Form 768, Dire Bear Form 9634).
-+const (
-+	BearFormLevel     int32 = 10
-+	CatFormLevel      int32 = 20
-+	DireBearFormLevel int32 = 40
-+)
-+
-+// learnedRank returns the rank of an ability the druid's level has learned and its 1-based
-+// rank number, or nil and 0 before the first rank.
-+func (druid *Druid) learnedRank(slug string) (*core.SpellRank, int) {
-+	rank := rankFor(slug, druid.Level)
-+	if rank == nil {
-+		return nil, 0
-+	}
-+	number := 0
-+	for _, candidate := range levelRanks[slug] {
-+		if candidate.Level <= druid.Level {
-+			number++
-+		}
-+	}
-+	return rank, number
-+}
-+
-+// learnedForm drops a starting form the level has not learned: such a druid fights in caster form.
-+func learnedForm(form DruidForm, level int32) DruidForm {
-+	if form.Matches(Cat) && level < CatFormLevel {
-+		return Humanoid
-+	}
-+	if form.Matches(Bear) && level < BearFormLevel {
-+		return Humanoid
-+	}
-+	return form
-+}
-diff --git a/sim/hunter/hotfixes_local.go b/sim/hunter/hotfixes_local.go
-new file mode 100644
-index 0000000..81b8205
---- /dev/null
-+++ b/sim/hunter/hotfixes_local.go
-@@ -0,0 +1,47 @@
-+package hunter
-+
-+import (
-+	"time"
-+
-+	"github.com/wowsims/classic/sim/core"
-+)
-+
-+// LOCAL CHANGE (2026-12-06): hotfix of 2026-11-10, Arcane Shot and Summon Hawk cost 11% of base
-+// mana at every rank in Forever (client 1.60.1.71309 SpellPower PowerCostPct 11 on every rank).
-+func foreverPctManaCost(hunter *Hunter, flat float64) core.ManaCostOptions {
-+	if hunter.Env.IsForever() {
-+		return core.ManaCostOptions{BaseCost: 0.11}
-+	}
-+	return core.ManaCostOptions{FlatCost: flat}
-+}
-+
-+// foreverHawkCritFix is the hawk crit the 2026-11-25 hotfix restored (Forever only).
-+func (hunter *Hunter) foreverHawkCritFix() float64 {
-+	if !hunter.Env.IsForever() {
-+		return 0
-+	}
-+	return foreverHotfixHawkCrit * core.CritRatingPerCritChance
-+}
-+
-+// foreverVolleyTimer is Volley's cooldown timer in Forever (none elsewhere).
-+func (hunter *Hunter) foreverVolleyTimer() *core.Timer {
-+	if !hunter.Env.IsForever() {
-+		return nil
-+	}
-+	return hunter.NewTimer()
-+}
-+
-+// LOCAL CHANGE (2026-12-06): WoW: Forever server hotfixes for Hunter (2026-11-10 to 2026-12-04), which are not in
-+// the client spell tables of build 1.60.1.71309. Values as the hotfix notes state them; "approximately"
-+// percentages are taken as written, and lower ranks are scaled by the same ratio as the top rank
-+// ("lower ranks reduced proportionately"). Delete a line here once a client build carries it.
-+const (
-+	foreverHotfixArcaneShot   = 0.70             // Arcane Shot: damage on all ranks reduced by approximately 30%.
-+	foreverHotfixHuntersMark  = 90.0 / 143.0     // Hunter's Mark: 90 ranged attack power at max rank (was 143).
-+	foreverHotfixLoneWolf     = 1.15             // Lone Wolf: 15% more damage with no pet (was 20%).
-+	foreverHotfixVolleyCD     = 30 * time.Second // Volley: now has a 30 second cooldown.
-+	foreverHotfixHawkDamage   = 0.75             // Summon Hawk: damage reduced by approximately 25%.
-+	foreverHotfixHawkBuff     = 1.80             // 2026-11-10: hawk melee damage increased by about 80%.
-+	foreverHotfixHawkCrit     = 5.0              // 2026-11-25: hawks had about 5% less crit than intended.
-+	foreverStriderKickSharedCD = 6 * time.Second // Strider Kick shares Aimed Shot and Multi-Shot's 6 s cooldown.
-+)
-diff --git a/sim/hunter/level_ranks.go b/sim/hunter/level_ranks.go
-new file mode 100644
-index 0000000..b67da33
---- /dev/null
-+++ b/sim/hunter/level_ranks.go
-@@ -0,0 +1,77 @@
-+package hunter
-+
-+import (
-+	"math"
-+
-+	"github.com/wowsims/classic/sim/core"
-+)
-+
-+// LOCAL ADDITION for levelling analysis; not upstream. Helpers over level_ranks_generated.go.
-+
-+// rankNumber is the 1-based number of a rank within its ability, or 0 when it is not one of them.
-+func rankNumber(slug string, rank *core.SpellRank) int {
-+	if rank == nil {
-+		return 0
-+	}
-+	for i := range levelRanks[slug] {
-+		if levelRanks[slug][i].SpellID == rank.SpellID {
-+			return i + 1
-+		}
-+	}
-+	return 0
-+}
-+
-+// Pet abilities. The generated table lists a pet ability under the hunter's teaching spell (effect
-+// "learn spell", no numbers), so it only gives the pet level each rank needs. The spell the pet
-+// casts is the one the teaching spell triggers; its id and effect are copied here from the same
-+// client tables (SpellEffect.EffectTriggerSpell of the teaching rank, then that spell's row).
-+// Level is the PET level required, the same as the teaching rank's; a pet has its owner's level.
-+// Effect 0 is the hit (base points and variance); Scorpid Poison's damage per tick is effect 1.
-+var petAbilityRanks = map[string][]core.SpellRank{
-+	"bite": {
-+		{SpellID: 17253, Level: 1, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 8, Variance: 0.25, Coefficient: 1}}},
-+		{SpellID: 17255, Level: 8, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 17, Variance: 0.11764705926, Coefficient: 1}}},
-+		{SpellID: 17256, Level: 16, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 26, Variance: 0.15384615958, Coefficient: 1}}},
-+		{SpellID: 17257, Level: 24, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 34, Variance: 0.17647059262, Coefficient: 1}}},
-+		{SpellID: 17258, Level: 32, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 44, Variance: 0.18181818724, Coefficient: 1}}},
-+		{SpellID: 17259, Level: 40, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 54, Variance: 0.18518517911, Coefficient: 1}}},
-+		{SpellID: 17260, Level: 48, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 73, Variance: 0.19178082049, Coefficient: 1}}},
-+		{SpellID: 17261, Level: 56, Cost: 35, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 90, Variance: 0.20000000298, Coefficient: 1}}},
++SAMPLE = '''
++var WeaponProcs = []WeaponProc{
++	// PPM measurement in EV-0003.
++	{
++		ItemID:  11744,
++		SpellID: 16433,
++		PPM:     3.2,
++		Reason:  "Bloodfist: no proc row",
++		Source:  "EV-0003",
 +	},
-+	"claw": {
-+		{SpellID: 16827, Level: 1, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 5, Variance: 0.40000000596, Coefficient: 1}}},
-+		{SpellID: 16828, Level: 8, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 10, Variance: 0.40000000596, Coefficient: 1}}},
-+		{SpellID: 16829, Level: 16, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 14, Variance: 0.28571429849, Coefficient: 1}}},
-+		{SpellID: 16830, Level: 24, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 19, Variance: 0.31578946114, Coefficient: 1}}},
-+		{SpellID: 16831, Level: 32, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 25, Variance: 0.31999999285, Coefficient: 1}}},
-+		{SpellID: 16832, Level: 40, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 31, Variance: 0.32258063555, Coefficient: 1}}},
-+		{SpellID: 3010, Level: 48, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 42, Variance: 0.33333334327, Coefficient: 1}}},
-+		{SpellID: 3009, Level: 56, Cost: 25, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 51, Variance: 0.3137255013, Coefficient: 1}}},
++	{
++		ItemID:  647,
++		SpellID: 17152,
++		PPM:     1.05,
++		Reason:  "Destiny: no proc row; a log fit not yet validated (EV-0132)",
++		Source:  "observed",
 +	},
-+	"lightning_breath": {
-+		{SpellID: 24844, Level: 1, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 9, Variance: 0.16666667163}}},
-+		{SpellID: 25008, Level: 12, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 21, Variance: 0.09090909362}}},
-+		{SpellID: 25009, Level: 24, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 34, Variance: 0.10526315868}}},
-+		{SpellID: 25010, Level: 36, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 50, Variance: 0.14545454085}}},
-+		{SpellID: 25011, Level: 48, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 76, Variance: 0.14285714924}}},
-+		{SpellID: 25012, Level: 60, Cost: 50, Effects: [3]core.RankEffect{{Effect: 2, BasePoints: 92, Variance: 0.13207547367}}},
++	{
++		ItemID:  19287,
++		SpellID: 23684,
++		PPM:     2,
++		Reason:  "Darkmoon Card: Heroism",
++		Source:  "vanilla-carryover",
 +	},
-+	"scorpid_poison": {
-+		{SpellID: 24640, Level: 8, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 1, PeriodMs: 2000}}},
-+		{SpellID: 24583, Level: 24, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 2, PeriodMs: 2000}}},
-+		{SpellID: 24586, Level: 40, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 4, PeriodMs: 2000}}},
-+		{SpellID: 24587, Level: 56, Cost: 30, Effects: [3]core.RankEffect{{Effect: 63, BasePoints: 5}, {Effect: 6, Aura: 3, BasePoints: 5, PeriodMs: 2000}}},
-+	},
++	// {
++	// 	ItemID:  1986,
++	// 	SpellID: 18090,
++	// 	PPM:     0, // TODO: waiting for PPM data
++	// 	Reason:  "Gutrender: column reads 101",
++	// 	Source:  "vanilla-carryover",
++	// },
++}
++'''
++
++
++class WeaponPPMImportTest(unittest.TestCase):
++    def test_a_comment_after_a_field_does_not_hide_the_row(self):
++        row = '{ItemID: 1, SpellID: 2, PPM: 1.5, // TODO: check\nReason: "Blade: see https://example.test/x", Source: "EV-0003",}'
++        self.assertEqual([(r["item"], r["ppm"]) for r in parse(row)], [(1, 1.5)])
++
++    def test_a_row_in_an_unknown_layout_is_an_error_not_a_silent_drop(self):
++        with self.assertRaises(ValueError):
++            parse('{SpellID: 2, ItemID: 1, PPM: 1.5, Reason: "Blade", Source: "EV-0003",}')
++
++    def test_measured_and_observed_rows_are_kept_apart_and_carry_overs_dropped(self):
++        rows = parse(SAMPLE)
++        self.assertEqual([row["item"] for row in rows], [647, 11744])
++        self.assertEqual(rows[0], {"item": 647, "spell": 17152, "ppm": 1.05, "status": "observed",
++                                   "evidence": ["EV-0132"], "name": "Destiny"})
++        self.assertEqual(rows[1]["status"], "measured")
++        self.assertEqual(rows[1]["evidence"], ["EV-0003"])
++
++    def test_imported_file_names_a_source_for_every_rate(self):
++        data = json.loads(Path(OUT).read_text(encoding="utf-8"))
++        self.assertRegex(data["source"]["revision"], r"^[0-9a-f]{40}$")
++        self.assertIn("MIT", data["source"]["license"])
++        self.assertGreater(len(data["rows"]), 150)
++        for row in data["rows"]:
++            self.assertGreater(row["ppm"], 0, row)
++            self.assertIn(row["status"], ("measured", "observed"), row)
++            if row["status"] == "measured":
++                self.assertTrue(row["evidence"], row)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/forever_tanks/itemfx.go b/tools/forever_tanks/itemfx.go
+index 854895c..b9592c5 100644
+--- a/tools/forever_tanks/itemfx.go
++++ b/tools/forever_tanks/itemfx.go
+@@ -66,6 +66,20 @@ func registerItemFx(path string) {
+ 	}
+ }
+ 
++// Procs per minute assumed for an effect whose spec states neither a rate nor a chance. The median
++// of the 207 weapon rates logged on Forever is 1.95 (sim/common/itemhelpers/forever_weapon_ppm.json);
++// tools/forever_weights/item_effects.py assumes the same. An assumption, not a measurement.
++const assumedProcsPerMinute = 2.0
++
++// The rate a spec procs at. A spec with neither a rate nor a chance used to proc on every hit; the
++// client's 100% is a placeholder for a rate it does not state, so such a spec gets the assumed rate.
++func fxProcRate(spec fxSpec) (ppm float64, chance float64) {
++	if spec.PPM == 0 && spec.Chance == 0 {
++		return assumedProcsPerMinute, 0
++	}
++	return spec.PPM, spec.Chance
 +}
 +
-+// petRankFor is the rank of a pet ability a pet of this level can have, or nil before its first.
-+func petRankFor(slug string, petLevel int32) *core.SpellRank {
-+	return core.RankAtLevel(petAbilityRanks[slug], petLevel)
-+}
-+
-+// petRankRoll is the low and high roll of a pet ability's hit: the client stores the mean and the
-+// spread, and the tooltip rounds both ends (rank 8 Bite: 90 and 0.2, so 81 to 99).
-+func petRankRoll(rank *core.SpellRank) (float64, float64) {
-+	effect := rank.Effects[0]
-+	return math.Round(effect.BasePoints * (1 - effect.Variance/2)), math.Round(effect.BasePoints * (1 + effect.Variance/2))
-+}
-diff --git a/sim/paladin/hammer_of_the_righteous.go b/sim/paladin/hammer_of_the_righteous.go
+ type fxAction func(sim *core.Simulation, target *core.Unit, trigger *core.Spell)
+ 
+ func applyItemFx(character *core.Character, spec fxSpec) {
+@@ -98,10 +112,9 @@ func applyItemFx(character *core.Character, spec fxSpec) {
+ 		ActionID:   core.ActionID{ItemID: spec.Item},
+ 		Callback:   core.CallbackOnSpellHitDealt,
+ 		Outcome:    core.OutcomeLanded,
+-		PPM:        spec.PPM,
+-		ProcChance: spec.Chance,
+ 		ICD:        ms(spec.ICDMs),
+ 	}
++	trigger.PPM, trigger.ProcChance = fxProcRate(spec)
+ 	switch spec.Trigger {
+ 	case "coh":
+ 		trigger.ProcMask = character.GetProcMaskForItem(spec.Item)
+@@ -120,9 +133,6 @@ func applyItemFx(character *core.Character, spec fxSpec) {
+ 	default:
+ 		panic("unknown item effect trigger " + spec.Trigger)
+ 	}
+-	if trigger.PPM == 0 && trigger.ProcChance == 0 {
+-		trigger.ProcChance = 1
+-	}
+ 	trigger.Handler = func(sim *core.Simulation, spell *core.Spell, result *core.SpellResult) {
+ 		target := result.Target
+ 		if spec.Trigger == "struck" {
+diff --git a/tools/forever_tanks/itemfx_test.go b/tools/forever_tanks/itemfx_test.go
 new file mode 100644
-index 0000000..3ba9071
+index 0000000..2ef2e6b
 --- /dev/null
-+++ b/sim/paladin/hammer_of_the_righteous.go
-@@ -0,0 +1,65 @@
-+package paladin
++++ b/tools/forever_tanks/itemfx_test.go
+@@ -0,0 +1,32 @@
++//go:build with_db
 +
-+import (
-+	"time"
++package main
 +
-+	"github.com/wowsims/classic/sim/core"
-+)
++import "testing"
 +
-+// Hammer of the Righteous is a Forever paladin ability from level 40 (client 1.60.1.71037,
-+// spell 407632, taught by the class's skill line). It strikes the target and up to three more
-+// nearby enemies (effect 1 chain targets 4) for Holy damage equal to three times (effect 3) the
-+// main-hand weapon's damage per second, costs 6% of base mana and has a 6 second category
-+// cooldown. The tooltip names a cooldown shared with Crusader Strike, which Forever has no
-+// ability for, so it has a timer of its own here. Melee hit table, as Holy Strike.
-+// ASSUMED (local change): weapon damage per second includes attack power the way the white
-+// swing does, and threat is the damage's (effect 2's 120 is not read).
-+func (paladin *Paladin) registerHammerOfTheRighteous() {
-+	if !paladin.Env.IsForever() || paladin.Level < 40 {
-+		return
++func TestItemFxWithNoRateGetsTheAssumedRateNotEveryHit(t *testing.T) {
++	// The client's ProcChance of 100 (or 101, or no proc row) is a placeholder, not a rate:
++	// logged weapons with that placeholder proc 0.5 to 5.25 times a minute (forever_weapon_ppm.json).
++	for _, trigger := range []string{"coh", "melee_hit", "ranged_hit", "spell_hit", "struck"} {
++		ppm, chance := fxProcRate(fxSpec{Trigger: trigger})
++		if ppm != assumedProcsPerMinute || chance != 0 {
++			t.Errorf("%s with no rate: ppm %g chance %g, want ppm %g and no chance", trigger, ppm, chance, assumedProcsPerMinute)
++		}
 +	}
-+	const weaponMultiplier = 3.0
-+	numTargets := min(4, int(paladin.Env.GetNumTargets()))
-+	results := make([]*core.SpellResult, numTargets)
-+
-+	paladin.RegisterSpell(core.SpellConfig{
-+		ActionID:    core.ActionID{SpellID: 407632},
-+		SpellSchool: core.SpellSchoolHoly,
-+		DefenseType: core.DefenseTypeMelee,
-+		ProcMask:    core.ProcMaskMeleeMHSpecial,
-+		Flags:       core.SpellFlagMeleeMetrics | core.SpellFlagAPL,
-+
-+		RequiredLevel: 40,
-+
-+		ManaCost: core.ManaCostOptions{
-+			BaseCost:   0.06,
-+			Multiplier: paladin.benediction(),
-+		},
-+		Cast: core.CastConfig{
-+			DefaultCast: core.Cast{
-+				GCD: core.GCDDefault,
-+			},
-+			IgnoreHaste: true,
-+			CD: core.Cooldown{
-+				Timer:    paladin.NewTimer(),
-+				Duration: time.Second * 6,
-+			},
-+		},
-+
-+		DamageMultiplier: paladin.spellWeaponSpecializationModifier(),
-+		ThreatMultiplier: 1,
-+
-+		ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
-+			weapon := paladin.AutoAttacks.MH()
-+			baseDamage := weapon.CalculateAverageWeaponDamage(spell.MeleeAttackPower(target)) /
-+				weapon.SwingSpeed * weaponMultiplier
-+			for idx := range results {
-+				results[idx] = spell.CalcDamage(sim, target, baseDamage, spell.OutcomeMeleeSpecialHitAndCrit)
-+				target = sim.Environment.NextTargetUnit(target)
-+			}
-+			for _, result := range results {
-+				spell.DealDamage(sim, result)
-+			}
-+		},
-+	})
++	if assumedProcsPerMinute != 2 {
++		t.Errorf("assumed rate %g, want 2 (the logged median is 1.95)", assumedProcsPerMinute)
++	}
 +}
-diff --git a/sim/rogue/level_rank.go b/sim/rogue/level_rank.go
++
++func TestItemFxKeepsAStatedRate(t *testing.T) {
++	if ppm, chance := fxProcRate(fxSpec{Trigger: "coh", PPM: 3.2}); ppm != 3.2 || chance != 0 {
++		t.Errorf("stated ppm: got ppm %g chance %g", ppm, chance)
++	}
++	if ppm, chance := fxProcRate(fxSpec{Trigger: "melee_hit", Chance: 0.03}); ppm != 0 || chance != 0.03 {
++		t.Errorf("stated chance: got ppm %g chance %g", ppm, chance)
++	}
++	// A damage shield states 100% and means it.
++	if ppm, chance := fxProcRate(fxSpec{Trigger: "struck", Chance: 1}); ppm != 0 || chance != 1 {
++		t.Errorf("stated 100%%: got ppm %g chance %g", ppm, chance)
++	}
++}
+diff --git a/tools/forever_weights/README.md b/tools/forever_weights/README.md
+index 4e58fe2..859358b 100644
+--- a/tools/forever_weights/README.md
++++ b/tools/forever_weights/README.md
+@@ -41,7 +41,9 @@ python3 tools/forever_weights/generate.py --item-effects items.json   # also val
+   the score with an identical item without it (same seed, 10,000 iterations); both items carry no stats. Simulator
+   implementations are used where they exist; otherwise `item_effects.py` builds a generic effect from the client spell
+   tables (damage, damage over time, stat/attack power/spell damage/haste/crit buffs, extra attacks, armor reduction) that
+-  the tool binary registers with `-itemfx`. Procs without a client rate are assumed at 1 proc per minute. Tank values of
++  the tool binary registers with `-itemfx`. Procs without a client rate use the rate logged on Forever where
++  `sim/common/itemhelpers/forever_weapon_ppm.json` has one for the item (the note says measured or observed), and are
++  otherwise assumed at 2 procs per minute, the median of the logged rates. Tank values of
+   purely offensive effects use the threat term only. `--enchant-effects` values enchants the same way, toggling the
+   enchant on the profile's own item.
+ - **Weapon speed:** a grid of speeds × weapon DPS (60/100/140%) × attack power (+0/+600; ranged attack power for the ranged
+diff --git a/tools/forever_weights/item_effects.py b/tools/forever_weights/item_effects.py
+index 1136210..cc59b17 100644
+--- a/tools/forever_weights/item_effects.py
++++ b/tools/forever_weights/item_effects.py
+@@ -21,7 +21,15 @@ import spell_client  # noqa: E402
+ SCHOOL_BITS = [(1, "physical"), (2, "holy"), (4, "fire"), (8, "nature"), (16, "frost"), (32, "shadow"), (64, "arcane")]
+ STAT_FROM_MISC = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4}              # MOD_STAT misc value -> sim stat index
+ SCHOOL_DAMAGE_STAT = {2: 9, 4: 7, 8: 10, 16: 8, 32: 11, 64: 6}  # MOD_DAMAGE_DONE school -> <school>_damage stat
+-ASSUMED_COH_PPM = 1.0
++# Rate assumed for a proc the client gives no rate for and no log has measured. The median of the 207
++# weapon rates logged on Forever is 1.95 (a quarter are 1.1 or lower, a quarter 2.1 or higher), so 2 is the
++# best single guess; Classic's customary 1 undervalued most procs by half. Still an assumption.
++ASSUMED_COH_PPM = 2.0
++ASSUMED_NOTE = f"{ASSUMED_COH_PPM} procs per minute"
++# Rates from Forever combat logs, by item: written by tools/database/import_forever_weapon_ppm.py from the
++# public Forever simulator's table (MIT License); the file names its source and each row its evidence.
++LOGGED_PPM = {row["item"]: row for row in json.load(open(os.path.join(
++    HERE, "..", "..", "sim", "common", "itemhelpers", "forever_weapon_ppm.json"), encoding="utf-8"))["rows"]}
+ PHYSICAL = ("dw", "2h", "shield", "feral")
+ TRINKET_SLOT, MH, OH, RANGED = 12, 14, 15, 16
+ # Proc flags (SpellAuraOptions.ProcTypeMask_0).
+@@ -118,6 +126,17 @@ def spell_effects(T, sid, depth=0):
+     return out, why
+ 
+ 
++def proc_rate(item, sid):
++    """Spec fields for a proc the client states no rate for: the logged rate of this item where one exists,
++    otherwise the assumed rate, each labelled."""
++    row = LOGGED_PPM.get(item["id"])
++    procs = [ie for ie in item["item_effects"] if ie["trigger"] in (1, 2)]
++    if row and (row["spell"] == sid or len(procs) == 1):
++        label = "measured on logs" if row["status"] == "measured" else "observed on logs, not validated"
++        return {"ppm": row["ppm"], "rate_source": f"{label} ({', '.join(row['evidence'])})"}
++    return {"ppm": ASSUMED_COH_PPM, "assumed": ASSUMED_NOTE}
++
++
+ def classify(item, T):
+     """Generic spec(s) for an item, or reasons it is not modelled."""
+     specs, why = [], []
+@@ -129,8 +148,7 @@ def classify(item, T):
+             eff, w = spell_effects(T, sid)
+             why += w
+             if eff:
+-                specs.append({**base, "trigger": "coh" if weapon else "melee_hit", "ppm": ASSUMED_COH_PPM, "effects": eff,
+-                              "assumed": f"{ASSUMED_COH_PPM} proc per minute"})
++                specs.append({**base, "trigger": "coh" if weapon else "melee_hit", "effects": eff, **proc_rate(item, sid)})
+         elif trig == 1:
+             proc = [e for e in T.effects(sid) if int(e["EffectAura"]) == 42 and int(num(e["EffectTriggerSpell"]))]
+             shield = [e for e in T.effects(sid) if int(e["EffectAura"]) in (15, 43)]     # damage shield, damage on hit taken
+@@ -151,8 +169,8 @@ def classify(item, T):
+                         spec["ppm"] = ppm
+                     elif 0 < chance < 100:
+                         spec["chance"] = chance / 100
+-                    else:                                     # 0, or 100% with no rate: the server's rate is unknown
+-                        spec["ppm"], spec["assumed"] = ASSUMED_COH_PPM, f"{ASSUMED_COH_PPM} proc per minute"
++                    else:                                     # 0, or 100% and up with no rate: a placeholder, the rate is unknown
++                        spec.update(proc_rate(item, sid))
+                     specs.append(spec)
+             elif shield:
+                 bp, var = num(shield[0]["EffectBasePointsF"]), num(shield[0]["Variance"])
+@@ -284,6 +302,7 @@ class Plan:
+                 s = []
+             if not sim:
+                 notes += sorted({x["assumed"] for x in s if x.get("assumed")})
++                notes += sorted({"proc rate " + x["rate_source"] for x in s if x.get("rate_source")})
+                 specs += s
+             if method != "simulated" and why:
+                 notes.append("not modelled: " + "; ".join(sorted(set(why)))[:300])
+@@ -308,7 +327,7 @@ class Plan:
+                         if pts > 0:
+                             spec["chance"] = pts / 100
+                         else:
+-                            spec["ppm"], spec["assumed"] = ASSUMED_COH_PPM, f"{ASSUMED_COH_PPM} proc per minute"
++                            spec["ppm"], spec["assumed"] = ASSUMED_COH_PPM, ASSUMED_NOTE
+                         s.append(spec)
+                 elif kind == 3 and arg:
+                     o, w = classify({"id": synth, "name": e["name"], "class": 4, "item_effects": [{"trigger": 1, "spell": arg}]}, T)
+diff --git a/tools/forever_weights/test_item_effects.py b/tools/forever_weights/test_item_effects.py
 new file mode 100644
-index 0000000..bf5a9b6
+index 0000000..7fc15f3
 --- /dev/null
-+++ b/sim/rogue/level_rank.go
-@@ -0,0 +1,59 @@
-+package rogue
++++ b/tools/forever_weights/test_item_effects.py
+@@ -0,0 +1,70 @@
++import unittest
 +
-+import (
-+	"math"
++import item_effects
 +
-+	"github.com/wowsims/classic/sim/core"
-+)
 +
-+// LOCAL ADDITION for levelling analysis: abilities take the rank the character's level has
-+// learned (level_ranks_generated.go) instead of a table keyed on levels 25, 40, 50 and 60.
++class FakeTables:
++    """One chance-on-hit damage spell (100) and one equip aura (200) that triggers it."""
 +
-+// Ranks taught by Ahn'Qiraj books, learnable at 60 only when core.IncludeAQ is set.
-+var aqBookRanks = map[int32]bool{
-+	31016: true, // Eviscerate rank 9
-+	25300: true, // Backstab rank 9
-+}
++    def __init__(self, proc_chance="100", ppm_id="0"):
++        self.name = {100: "Strike", 200: "Proc Aura"}
++        self.misc = {100: {"SchoolMask": "4", "DurationIndex": "0"}, 200: {"SchoolMask": "1", "DurationIndex": "0"}}
++        self.dur, self.ppm = {}, {7: 3.0}
++        self.opt = {200: {"ProcTypeMask_0": str(0x4 | 0x10), "ProcChance": proc_chance, "ProcCategoryRecovery": "0",
++                          "SpellProcsPerMinuteID": ppm_id}}
++        damage = {"SpellID": "100", "EffectIndex": "0", "Effect": "2", "EffectAura": "0", "EffectBasePointsF": "50",
++                  "Variance": "0", "EffectMiscValue_0": "0", "EffectAuraPeriod": "0", "EffectTriggerSpell": "0",
++                  "ImplicitTarget_0": "6"}
++        aura = dict(damage, SpellID="200", Effect="6", EffectAura="42", EffectBasePointsF="0", EffectTriggerSpell="100")
++        self._eff = {100: [damage], 200: [aura]}
 +
-+// learnedRank is the highest rank of an ability the rogue's level has learned, or nil before
-+// the first rank.
-+func (rogue *Rogue) learnedRank(slug string) *core.SpellRank {
-+	if core.IncludeAQ {
-+		return rankFor(slug, rogue.Level)
-+	}
-+	var best *core.SpellRank
-+	ranks := levelRanks[slug]
-+	for i := range ranks {
-+		if aqBookRanks[ranks[i].SpellID] || ranks[i].Level > rogue.Level {
-+			continue
-+		}
-+		if best == nil || ranks[i].Level >= best.Level {
-+			best = &ranks[i]
-+		}
-+	}
-+	return best
-+}
++    def duration(self, sid):
++        return 0
 +
-+// rollRange turns a client effect (mean base points and a spread given as a fraction of
-+// them) into the low end and width of the roll.
-+func rollRange(effect core.RankEffect) (float64, float64) {
-+	width := math.Round(effect.BasePoints * effect.Variance)
-+	return effect.BasePoints - width/2, width
-+}
++    def school(self, sid):
++        return "fire"
 +
-+// poisonBracket is the level whose poison values apply. The proc spells of the poisons are
-+// not in the rank data, so they stay on the four bracket rows: a level uses the highest row
-+// at or below it, and levels 20 to 24 use the level 25 row. Poisons are learned at 20.
-+func (rogue *Rogue) poisonBracket() int32 {
-+	switch {
-+	case rogue.Level >= 60:
-+		return 60
-+	case rogue.Level >= 50:
-+		return 50
-+	case rogue.Level >= 40:
-+		return 40
-+	case rogue.Level >= 20:
-+		return 25
-+	}
-+	return 0
-+}
-diff --git a/sim/rogue/tuning_local.go b/sim/rogue/tuning_local.go
-new file mode 100644
-index 0000000..0ff716f
---- /dev/null
-+++ b/sim/rogue/tuning_local.go
-@@ -0,0 +1,46 @@
-+package rogue
++    def effects(self, sid):
++        return self._eff.get(sid, [])
 +
-+// LOCAL CHANGE (2026-12-06): WoW: Forever class tuning of 2026-12-04 and 2026-12-07 for Rogue, which
-+// is not in the client spell tables of build 1.60.1.71309. Values as Blizzard's tuning post states
-+// them. Delete a line here once a client build carries it.
-+// NOT modelled: Boot Knife's 10 Energy off the next finisher and Death Mark's higher cap (the
-+// simulator has neither talent).
-+const (
-+	foreverTuneEviscerate       = 1.11 // Eviscerate damage increased by 11%.
-+	foreverTuneDeadlyPoison     = 1.35 // Deadly Poison damage increased by 35%.
-+	foreverTuneInstantPoison    = 1.20 // Instant Poison damage increased by 20%.
-+	foreverTuneGarrote          = 1.18 // Garrote damage increased by 18%.
-+	foreverTuneRupture          = 1.18 // Rupture damage increased by 18%.
-+	foreverTuneMutilate         = 1.00 // Mutilate: 100% weapon damage (was 90%).
-+	foreverTuneMutilatePoison   = 1.50 // Mutilate: 50% more damage to Poisoned targets (was 20%).
-+	foreverTuneHemorrhage       = 1.45 // Hemorrhage: 145% weapon damage (was 100%).
-+	foreverTuneHemorrhageDagger = 2.10 // Hemorrhage with a dagger: 210% (was 145%).
-+	foreverTuneHemorrhageBleeds = 1.40 // Hemorrhage: Rupture and Garrote deal 40% more (was 15%).
-+)
 +
-+// foreverTune is a tuning multiplier in Forever and 1 elsewhere.
-+func (rogue *Rogue) foreverTune(multiplier float64) float64 {
-+	if rogue.Env.IsForever() {
-+		return multiplier
-+	}
-+	return 1
-+}
++def weapon(item_id, trigger=2, spell=100):
++    return {"id": item_id, "name": "Test Weapon", "class": 2, "item_effects": [{"trigger": trigger, "spell": spell}]}
 +
-+// aggressionBonus is Aggression's bonus to Eviscerate and Sinister Strike: 10/20/30% in Forever
-+// after the tuning (the post gives 5/10/15% as the old value; the client row and the simulator
-+// had 2% a point). ASSUMED: Backstab keeps the simulator's 2% a point, the post does not name it.
-+func (rogue *Rogue) aggressionBonus() float64 {
-+	if rogue.Env.IsForever() {
-+		return []float64{0, 0.10, 0.20, 0.30}[rogue.Talents.Aggression]
-+	}
-+	return []float64{0, 0.02, 0.04, 0.06}[rogue.Talents.Aggression]
-+}
 +
-+// hemorrhageBleedMultiplier is what Hemorrhage on the target does to the rogue's own Rupture
-+// and, in Forever, Garrote.
-+func (rogue *Rogue) hemorrhageBleedMultiplier() float64 {
-+	if rogue.Env.IsForever() {
-+		return foreverTuneHemorrhageBleeds
-+	}
-+	return HemorrhageRuptureMultiplier
-+}
-diff --git a/sim/shaman/level_ranks.go b/sim/shaman/level_ranks.go
-new file mode 100644
-index 0000000..3f851ae
---- /dev/null
-+++ b/sim/shaman/level_ranks.go
-@@ -0,0 +1,35 @@
-+package shaman
++class ProcRateTest(unittest.TestCase):
++    def test_default_rate_is_the_logged_median_not_one(self):
++        # Median of the 207 rates logged on Forever (forever_weapon_ppm.json): 1.95.
++        self.assertEqual(item_effects.ASSUMED_COH_PPM, 2.0)
++        specs, _ = item_effects.classify(weapon(999999999), FakeTables())
++        self.assertEqual(specs[0]["ppm"], 2.0)
++        self.assertEqual(specs[0]["assumed"], "2.0 procs per minute")
 +
-+// LOCAL ADDITION for levelling analysis; not upstream. Helper over level_ranks_generated.go.
++    def test_logged_weapon_uses_its_logged_rate_and_says_so(self):
++        # Bloodfist 11744: 3.2 a minute, measured (wowsims/forever EV-0003).
++        specs, _ = item_effects.classify(weapon(11744), FakeTables())
++        self.assertEqual(specs[0]["ppm"], 3.2)
++        self.assertNotIn("assumed", specs[0])
++        self.assertEqual(specs[0]["rate_source"], "measured on logs (EV-0003)")
 +
-+// clientDamage is the current client's damage range and spell power coefficient of the rank with
-+// this spell id (its first effect), for a caster of this level; ok is false when the generated
-+// table does not have it. The hand-written tables came from earlier clients: by client 71037
-+// Chain Lightning rank 1 was 215 (85 to 97 here, 2026-11-24) and Lightning Bolt rank 3 was 52.
-+func clientDamage(slug string, spellID int32, level int32) (low, high, coefficient float64, ok bool) {
-+	for i := range levelRanks[slug] {
-+		rank := &levelRanks[slug][i]
-+		if rank.SpellID == spellID && rank.Effects[0].Effect == 2 {
-+			low, high = rank.DamageRange(0, level)
-+			return low, high, rank.Effects[0].Coefficient, true
-+		}
-+	}
-+	return 0, 0, 0, false
-+}
++    def test_observed_rate_is_labelled_as_not_validated(self):
++        # Destiny 647: 1.05 a minute, a log fit the source has not validated.
++        specs, _ = item_effects.classify(weapon(647), FakeTables())
++        self.assertEqual(specs[0]["ppm"], 1.05)
++        self.assertEqual(specs[0]["rate_source"], "observed on logs, not validated (EV-0132)")
 +
-+// clientTick is the current client's damage per tick of the rank with this spell id (its periodic
-+// damage effect); ok is false when the generated table does not have it.
-+func clientTick(slug string, spellID int32) (perTick float64, ok bool) {
-+	for i := range levelRanks[slug] {
-+		rank := &levelRanks[slug][i]
-+		if rank.SpellID != spellID {
-+			continue
-+		}
-+		for j := range rank.Effects {
-+			if rank.Effects[j].Effect == 6 && rank.Effects[j].Aura == 3 {
-+				return rank.Effects[j].BasePoints, true
-+			}
-+		}
-+	}
-+	return 0, false
-+}
-diff --git a/sim/warlock/level_ranks.go b/sim/warlock/level_ranks.go
-new file mode 100644
-index 0000000..77f24f7
---- /dev/null
-+++ b/sim/warlock/level_ranks.go
-@@ -0,0 +1,18 @@
-+package warlock
++    def test_client_placeholder_chance_is_not_a_rate(self):
++        for placeholder in ("100", "101", "0"):
++            specs, _ = item_effects.classify(weapon(999999999, trigger=1, spell=200), FakeTables(proc_chance=placeholder))
++            self.assertNotIn("chance", specs[0], placeholder)
++            self.assertEqual(specs[0]["ppm"], 2.0, placeholder)
 +
-+import "github.com/wowsims/classic/sim/core"
++    def test_client_rate_and_real_chance_are_kept(self):
++        specs, _ = item_effects.classify(weapon(999999999, trigger=1, spell=200), FakeTables(ppm_id="7"))
++        self.assertEqual(specs[0]["ppm"], 3.0)
++        specs, _ = item_effects.classify(weapon(999999999, trigger=1, spell=200), FakeTables(proc_chance="5"))
++        self.assertEqual(specs[0]["chance"], 0.05)
 +
-+// LOCAL ADDITION for levelling analysis; not upstream. Helper over level_ranks_generated.go.
 +
-+// rankNumber is the 1-based number of a rank within its ability, or 0 when it is not one of them.
-+func rankNumber(slug string, rank *core.SpellRank) int {
-+	if rank == nil {
-+		return 0
-+	}
-+	for i := range levelRanks[slug] {
-+		if levelRanks[slug][i].SpellID == rank.SpellID {
-+			return i + 1
-+		}
-+	}
-+	return 0
-+}
++if __name__ == "__main__":
++    unittest.main()

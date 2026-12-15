@@ -204,18 +204,15 @@ local actionType, actionID = GetActionInfo(slot)
 - Cannot use for hotkey detection
 - Must filter from action bar scans
 
-### GetActionInfo Filtering (BlizzardAPI.lua)
+### GetActionInfo Filtering (BlizzardAPI/SpellQuery.lua)
 
-> **⚠ IMPORTANT:** Blizzard's source (12.0) checks `subType ~= "assistedcombat"`, not the `id` field.
-> JustAC currently filters on `id == "assistedcombat"`. Both checks should stay until verified in-game.
+Blizzard's source (12.0) checks `subType ~= "assistedcombat"`, not the `id` field. JustAC checks both.
 
 ```lua
 function BlizzardAPI.GetActionInfo(slot)
     local actionType, id, subType, spell_id_from_macro = GetActionInfo(slot)
     
-    -- Blizzard (12.0) checks subType, not id:
-    --   elseif type == "spell" and subType ~= "assistedcombat" then
-    -- JustAC currently filters id. Keep both until verified:
+    -- Blizzard (12.0) checks subType, not id; JustAC checks both:
     if actionType == "spell" and (
         (type(id) == "string" and id == "assistedcombat") or
         (subType == "assistedcombat")
@@ -321,7 +318,7 @@ end
 
 ### 2. Action Bar Scanning
 
-**Critical Filter (ActionBarScanner.lua line ~250):**
+**Critical Filter (ActionBarScanner.lua):**
 ```lua
 local actionType, id = BlizzardAPI.GetActionInfo(slot)
 
@@ -535,55 +532,14 @@ function OnUpdate(elapsed)
 end
 ```
 
-**JustAC Implementation (SpellQueue.lua):**
-```lua
-local function GetQueueThrottleInterval()
-    local inCombat = UnitAffectingCombat("player")
-    return inCombat and 0.03 or 0.08
-end
-
-function GetCurrentSpellQueue()
-    local now = GetTime()
-    if now - lastQueueUpdate < GetQueueThrottleInterval() then
-        return lastSpellIDs  -- Cached
-    end
-    lastQueueUpdate = now
-    -- Fetch fresh data
-end
-```
-
-**Comparison:**
-| System | Combat Interval | OOC Interval | CVar Respect |
-|--------|----------------|--------------|--------------|
-| Blizzard | CVar (0-1s) | CVar (0-1s) | Yes (required) |
-| JustAC | 0.03s (30fps) | 0.08s (12.5fps) | Parallel system |
-
-**Recommendation:** Add option to sync with Blizzard's update rate for consistency.
+**JustAC Implementation:** the main loop in JustAC.lua reads `assistedCombatIconUpdateRate` and clamps the in-combat rate to 0.03-0.05s, so a slower Blizzard default cannot make the queue lag. Out of combat it ticks slowly unless a queue is dirty or a hostile target needs range
+polling; each idle wake still rebuilds a visible queue. `GetCurrentSpellQueue` (SpellQueue.lua) keeps its own 0.03s combat / 0.05s safety throttle.
 
 ### API Call Frequency
 
 **GetRotationSpells() Calls:**
 - Blizzard: Only on `SPELLS_CHANGED` (spec/talent/equipment changes)
-- JustAC: Every throttle interval (30-100 calls/second in combat!)
-
-**Optimization Opportunity:**
-```lua
--- Cache rotation spells like Blizzard does
-local cachedRotationSpells = {}
-local rotationSpellsValid = false
-
-function OnSpellsChanged()
-    rotationSpellsValid = false
-end
-
-function GetCurrentSpellQueue()
-    if not rotationSpellsValid then
-        cachedRotationSpells = C_AssistedCombat.GetRotationSpells()
-        rotationSpellsValid = true
-    end
-    -- Use cachedRotationSpells
-end
-```
+- JustAC: cached in `cachedRotationList` (SpellQueue.lua) and refetched after `SpellQueue.InvalidateRotationCache` (RotationSpellsUpdated, SPELLS_CHANGED, options changes, target swaps)
 
 ---
 
@@ -719,7 +675,7 @@ end
 
 **Key Insight:** Stance buttons are deprioritized vs normal action bars.
 
-**JustAC Behavior:** Matches via `useBlizzardPriority` setting in ActionBarScanner.
+**JustAC Behavior:** No equivalent setting; ActionBarScanner walks every bar page and the stance bar (`ALL_ACTION_SLOTS`).
 
 ---
 
@@ -729,6 +685,11 @@ end
 
 > All items below were validated against Blizzard source (`AssistedCombatManager.lua`,
 > `AssistedCombatDocumentation.lua`, `ActionButton.lua`) on 2025-07-11.
+>
+> **Status:** BUG-1, BUG-2, PERF-1 and PERF-2 are resolved in current code: `TestProcAccess`
+> reads `spells[1]` as a number (`BlizzardAPI/SecretValues.lua`), `GetActionInfo` filters
+> `subType` and `id` (`BlizzardAPI/SpellQuery.lua`), the rotation list is cached
+> (`SpellQueue.lua`), and `GetBypassFlags` no longer exists. File and line references below are historical.
 
 #### BUG-1: `TestCooldownAccess()` / `TestProcAccess()` - Dead Code *(Critical)*
 
@@ -815,14 +776,9 @@ end
    - May have different behavior (untested)
    - Verify difference with `/script` tests
 
-2. **Add CVar sync option**
-   - Let users match Blizzard's update rate via `assistedCombatIconUpdateRate`
-   - Current hardcoded 0.03/0.08 may feel different from native
+2. **CVar sync** *(Done)*: JustAC.lua reads `assistedCombatIconUpdateRate` and clamps the in-combat rate to 0.03-0.05s.
 
-3. **EventRegistry integration** *(Already Implemented)*
-   - ✅ JustAC.lua lines 269–277 already registers 3 EventRegistry callbacks:
-     `OnAssistedHighlightSpellChange`, `RotationSpellsUpdated`, `OnSetActionSpell`
-   - No further action needed
+3. **EventRegistry integration** *(Done)*: JustAC.lua registers `OnAssistedHighlightSpellChange`, `RotationSpellsUpdated` and `OnSetActionSpell`.
 
 4. **Verify spell override handling**
    - Test if `GetRotationSpells()` returns base or override IDs

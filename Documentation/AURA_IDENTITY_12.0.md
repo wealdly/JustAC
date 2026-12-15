@@ -1,8 +1,8 @@
 # Identifying a specific aura in 12.0 combat
 
 **Status: CONDITIONAL.** Exact identity IS obtainable in combat, by two routes - but neither
-covers a `ContextuallySecret` aura in the default UI configuration, which is why the tank
-maintenance slot shows no stack count. Settled from the client source mirror plus in-game
+covers a `ContextuallySecret` aura in the default UI configuration. The maintenance slot's
+stack count is now drawn by an AuraContainer instead ([AURA_CONTAINER_12.1.md](AURA_CONTAINER_12.1.md)). Settled from the client source mirror plus in-game
 measurement (`/jac inspect maintenance`).
 
 > An earlier revision of this document declared the problem CLOSED and stated that the
@@ -15,7 +15,7 @@ measurement (`/jac inspect maintenance`).
 **Route 1 - Cooldown Manager join.** Works. Requires the viewer to be laid out.
 **Route 2 - per-instance secrecy.** Works. Requires the aura not to be secret.
 
-Neither covers Ironfur/Bone Shield by default, so the maintenance slot renders no count.
+Neither covers Ironfur/Bone Shield by default.
 
 ## The question
 
@@ -61,7 +61,7 @@ privilege, not a leak - which is why it is the only route of its kind.
 
 **The combat log is hard-blocked**, not merely secret - accessors live only in
 `C_CombatLogSecure` (`Environment = "SecureOnly"`). That was the only route to exact stack
-counts. See the do-not-re-add note in `DebugCommands.lua`.
+counts. See the do-not-re-add note in `Debug/Validation.lua`.
 
 **`.applications` is display-only, permanently.** A correct instance id would not make the
 stack count readable. It is secret; `GetAuraApplicationDisplayCount` returns a secret string.
@@ -177,8 +177,10 @@ Identity comes from `child.cooldownInfo` - `spellID` / `overrideSpellID` /
 `child.auraInstanceID` and `child.auraDataUnit` are read as plain fields. Never call
 `item:GetSpellID()`: it returns the secret `auraSpellID`.
 
-Not implemented here: JustAC would have to require the player to configure a Blizzard UI it
-otherwise has nothing to do with. Revisit if the maintenance slot's stack count is wanted back.
+Implemented since in `MaintenanceTracker.lua` (`FindInstanceViaCooldownManager`): it answers
+when the player keeps a viewer tracking the buff shown, which the `hideCdm*` options can hold
+at alpha 0; otherwise it returns nil, the direct spell-ID lookup is tried, and the cast bridge below is
+the last fallback.
 
 Measured on a Guardian Druid, in combat, Ironfur active:
 
@@ -213,5 +215,7 @@ ambiguous. Failing to nil is correct; failing to a wrong aura is not.
 
 Rendering the count was *safe* (pass-through: the engine drew a number we never read) but not
 *correct* - on a mis-bind it drew another aura's count as your mitigation stacks, which for a
-tank is actionable misinformation. It was removed. The swipe and glow still carry "up /
-refresh it". Do not re-add without an identity-exact bind.
+tank is actionable misinformation. It was removed. The count is now drawn by an AuraContainer slot that names the spell id and
+needs no bind (`UI/UIMaintenanceAura.lua`,
+[naming the spell](AURA_CONTAINER_12.1.md#slots-groups-and-naming-the-spell)). Do not draw a
+count from a bound instance without an identity-exact bind.

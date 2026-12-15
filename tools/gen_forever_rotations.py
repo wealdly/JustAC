@@ -584,9 +584,10 @@ def regate(cls, tree, entries, chains):
 #      sink never moves it; an unproven distance still never blocks.
 #   6. A spell the game restricts to targets below 20% health (Execute, Hammer of Wrath)
 #      carries the execute gate, so it ranks with the other execute-range spells.
-#   7. A stack requirement on a buff whose every effect only shortens cast time or cost
-#      (Maelstrom Weapon) is marked castOnly: before a pull a cast cannot be pushed back, so
-#      the runtime may open with the spell without those stacks.
+#   7. A stack requirement on a buff whose every effect shortens cast time or cost or raises the
+#      spell's damage, at least one shortening cast time (Maelstrom Weapon; its damage effect is
+#      new in 1.60.1.71346), is marked castOnly: before a pull a cast cannot be pushed back and
+#      no stacks can be had, so the runtime may open with the spell without them.
 #   8. A damage over time with no hit of its own and no condition on its own debuff (Bane of Doom,
 #      Devouring Plague) gets the keep-it-up condition, so the dying-target rules reach it too.
 #      Not one that stacks (Lacerate): a recast while it runs adds a stack.
@@ -597,8 +598,8 @@ def regate(cls, tree, entries, chains):
 #      Bolt), may also be met by the spell's live cast time reading 0. Player stacks do not read
 #      in combat on Forever, but cast time does (GetSpellInfo, plain), and the game rule links
 #      the two. Another effect that makes the spell instant (Nature's Swiftness) meets it too:
-#      the stacks matter only because they make the cast instant, so an instant cast is the
-#      same press whatever made it so. An entry may name a spell (`until_known`) whose absence
+#      an instant cast is a press that loses no time, whatever made it so (it lacks only the
+#      stacks' bonus damage, where the buff has one). An entry may name a spell (`until_known`) whose absence
 #      also meets it: Enhancement Lightning Bolt before Earth Shock (4) has nothing else to cast,
 #      and no talent yet that could give the stacks.
 #  11. Every level has a press (early_level_fallback). The lists are closed, so a class spell a
@@ -634,7 +635,7 @@ ENEMY_CONE = 24               # ImplicitTarget: enemies in a cone in front of th
 AURA_STATE_HEALTH_BELOW_20 = 2  # SpellAuraRestrictions.TargetAuraState (Execute)
 EXECUTE_PCT = 20
 SPELL_MODIFIER_AURAS = {107, 108}  # flat / percent spell modifier
-MOD_CAST_TIME, MOD_COST = 10, 14
+MOD_DAMAGE, MOD_CAST_TIME, MOD_COST = 0, 10, 14
 RANGED_TREES = {"hunter": {"beast_mastery", "marksmanship"}}
 TANK_TREES = {cls: set(trees) for cls, trees in gfd.TANK_TREES.items()}
 
@@ -890,7 +891,7 @@ def early_level_fallback(cls, entries, chains):
 def is_cast_only_aura(aid):
     effects = effects_of(aid)
     return bool(effects) and all(
-        eff == APPLY_AURA and aura in SPELL_MODIFIER_AURAS and misc in (MOD_CAST_TIME, MOD_COST)
+        eff == APPLY_AURA and aura in SPELL_MODIFIER_AURAS and misc in (MOD_CAST_TIME, MOD_COST, MOD_DAMAGE)
         for eff, aura, _, _, misc in effects) and any(e[4] == MOD_CAST_TIME for e in effects)
 
 

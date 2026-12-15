@@ -6,7 +6,9 @@ version, dependencies and load order; do not duplicate changing inventories here
 
 ## Workflow
 
-- Propose changes before implementing; obtain approval for behavior/scope changes.
+- State a short plan (goal, files, verification) before building. Queue, rotation
+  and other player-visible behavior changes, scope changes and new defaults always
+  wait for approval, even when the choice looks easy to undo.
 - Preserve unrelated work. Do not build, commit, push, tag or publish
   without authorization. Never bump the addon version unless explicitly requested.
 - Edit and test in the development checkout, not through a client addon junction.
@@ -24,6 +26,8 @@ version, dependencies and load order; do not duplicate changing inventories here
 - No AI attribution, acknowledgments or co-author trailers in project files or
   commits. Preserve required upstream source/license credits.
 - No em dashes in project files.
+- Name other addons only in required credits, license notices and exact identifiers
+  (TOC `OptionalDeps`); elsewhere write the generic kind, such as "your unit-frame addon".
 
 ## Rotation and queue principles
 
@@ -123,7 +127,12 @@ and build as it is actually played. Good enough in most fights beats perfect in 
   shell heredoc; quotes and backslashes in Lua/Markdown text break heredocs on Windows.
 - For changed Lua run `.\tools\check.ps1 <changed files>` before commit/reload.
   It prefers luacheck and falls back to syntax-only luaparser; add no errors or
-  new warnings. Run the smallest relevant existing regression tests.
+  new warnings. Offline [regression tests](Documentation/DEV_TOOLING.md#regression-tests)
+  live in `tools/test_*.py`: for a bug in logic they can reach, add the failing
+  test first, then run the smallest relevant set.
+- Agents cannot drive the game client, so in-game behavior stays unverified until
+  the player checks it. After deploying, say so and name the `/jac` commands or
+  capture that would confirm the change; never report an in-game flow as seen.
 - For in-game regressions start with `/jac inspect validate`, then
   `/jac inspect errors` and `/jac inspect secrecy`; use `/jac inspect modules`
   for loading and `/jac why <spell>` for queue decisions.
@@ -144,18 +153,12 @@ findings as build/client/context-specific; distinguish measured results,
 source-backed candidates and untested ideas. Do not rerun settled dead ends
 without a concrete new API, composition or contradictory measurement.
 
-| Task | Primary reference |
-|---|---|
-| Client behavior and compatibility | [CLIENT_COMPAT.md](Documentation/CLIENT_COMPAT.md#rules) |
-| Code patterns and options | [STYLE_GUIDE_JUSTAC.md](Documentation/STYLE_GUIDE_JUSTAC.md#module-system-libstub); read the specific pattern section needed |
-| Secrecy and combat signals | Relevant topic in the [documentation index](Documentation/README.md#working-references); [12.0 signal notes](Documentation/12.0_COMPATIBILITY.md#combat-safe-signal-reference) are historical and must be reverified |
-| Lua checks | [DEV_TOOLING.md](Documentation/DEV_TOOLING.md#lua-static-analysis) |
-| Runtime test sync | [DEV_TOOLING.md](Documentation/DEV_TOOLING.md#runtime-test-sync) |
-| Data refresh | [DEV_TOOLING.md](Documentation/DEV_TOOLING.md#two-client-update-check-and-refresh) |
-| Rotation principles; refining a Forever list (start here) | [FOREVER_DPS_PRINCIPLES.md](Documentation/FOREVER_DPS_PRINCIPLES.md) |
-| Forever priority lists and interrupt tables | [DEV_TOOLING.md](Documentation/DEV_TOOLING.md#changing-a-forever-priority-list) |
-| Captures and release | Relevant section in [DEV_TOOLING.md](Documentation/DEV_TOOLING.md) |
-| Player behavior, configuration, source credits | [README.md](README.md) |
+`Documentation/` is this project's wiki and [its README](Documentation/README.md)
+is the index; do not create `docs/wiki/`. Record a non-obvious finding in the
+reference that owns the topic, or add a page and an index row when none does.
+
+Per-task references are in the [working references](Documentation/README.md#working-references);
+captures and release are in [DEV_TOOLING.md](Documentation/DEV_TOOLING.md).
 
 Data updates must cover both clients, use one complete build per CSV folder and
 stage downloads before generation. Never hand-edit generated output or regenerate

@@ -53,9 +53,10 @@ local order = {
     { 7, 1 },
 }
 -- have: node -> ranks; buyable: node -> true; unreadable: node -> true
-function pick(have, buyable, spent, unreadable)
+function pick(have, buyable, spent, unreadable, gone)
     local node, step = TG.NextPick(order, function(n)
         if unreadable[n] then return nil end
+        if gone and gone[n] then return false end
         return have[n] or 0, buyable[n] == true
     end, spent)
     return node, step and step.opt == true
@@ -101,15 +102,20 @@ def main():
     lua.execute(HARNESS)
     pick = lua.globals().pick
 
-    def run(have, buyable, unreadable=()):
+    def run(have, buyable, unreadable=(), gone=()):
         return pick(lua.table_from(have), lua.table_from({n: True for n in buyable}),
-                    sum(have.values()), lua.table_from({n: True for n in unreadable}))
+                    sum(have.values()), lua.table_from({n: True for n in unreadable}),
+                    lua.table_from({n: True for n in gone}))
 
     check("fresh character: the first step", run({}, [A, B, OWN])[0], A)
     check("alternative started: finish it", run({B: 3}, [A, B, OWN])[0], B)
     check("alternative taken: the step is done", run({B: 5}, [A, C])[0], C)
     check("nothing can be bought: no highlight", run({A: 5}, [])[0], None)
     check("a read failed: no highlight", run({A: 5}, [C], unreadable=[G])[0], None)
+    # A talent the game removed drops out; the rest of the order still stands.
+    check("a later talent is gone: the order still stands", run({A: 5}, [C], gone=[G])[0], C)
+    check("a step's talent is gone: its alternative leads", run({}, [B, OWN], gone=[A])[0], B)
+    check("a whole step is gone: the next step", run({}, [C, OWN], gone=[A, B])[0], C)
 
     upto = {A: 5, C: 3}
     later = [D, E, F, G]
@@ -165,6 +171,30 @@ def main():
     check("ticked on an older character: on", on(), True)
     fv.execute("class = 'MAGE'")
     check("mage: default first", builds(), ("MAGE", "frost,fire", "frost"))
+
+    # Reading the talents: hidden or unlisted reads as gone (false); listed but unreadable stays
+    # unknown (nil), so the guide stops rather than skipping a step it cannot see.
+    fv.execute("""
+        C_Traits = {
+            GetConfigInfo = function() return { treeIDs = { 10 } } end,
+            GetTreeNodes = function() return { 1, 2, 3, 4 } end,
+            GetNodeInfo = function(_, n)
+                if n == 1 then return { isVisible = true, ranksPurchased = 2, canPurchaseRank = true } end
+                if n == 2 then return { isVisible = false, ranksPurchased = 0 } end
+                if n == 3 then error("unreadable") end
+                return { isVisible = true }
+            end,
+        }
+        local TG = LibStub("JustAC-TalentGuide")
+        spentRead = TG._ReadNodes(1)
+        function readNode(n) local r, c = TG._ReadNode(n); return tostring(r) .. "/" .. tostring(c) end
+    """)
+    check("read: spent", fv.eval("spentRead"), 2)
+    check("read: listed", fv.eval("readNode(1)"), "2/true")
+    check("read: hidden is gone", fv.eval("readNode(2)"), "false/nil")
+    check("read: failed read stays unknown", fv.eval("readNode(3)"), "nil/nil")
+    check("read: no ranks stays unknown", fv.eval("readNode(4)"), "nil/nil")
+    check("read: unlisted is gone", fv.eval("readNode(99)"), "false/nil")
 
     if failures:
         print("FAIL")
