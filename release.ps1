@@ -30,6 +30,8 @@ if (-not ($toc -match '^##\s*Version:')) {
     exit 1
 }
 $toc = $toc -replace '^(##\s*Version:\s*).*', "`${1}$Version"
+# The colored version in the title (shown in the AddOns list) follows the Version line.
+$toc = $toc -replace '^(##\s*Title:.*\|cff[0-9A-Fa-f]{6}v)[^|]*(\|r)', "`${1}$Version`${2}"
 Set-Content "JustAC.toc" $toc
 
 # 3. Insert "## [Version] - date" + body into CHANGELOG.md, right after "## [Unreleased]".
