@@ -36,6 +36,10 @@ check: [core principles](Documentation/FOREVER_DPS_PRINCIPLES.md#core-principles
 
 **Goal:** high, reliable damage that an ordinary player can follow without effort, for each class
 and build as it is actually played. Good enough in most fights beats perfect in a few.
+Dungeons, raids, elites and bosses may min/max damage. Every other fight, and tank and healer
+trees anywhere, put fun first: a smooth rhythm, a pace the player can keep up pull after
+pull, and the build's signature moments, over the most damage per second. One list per tree,
+tuned for those fights ([goal by context](Documentation/FOREVER_DPS_PRINCIPLES.md#goal-by-context)).
 
 - **Simplicity leads every decision**, in design and in the player's choices. Start from the
   simplest option. Complexity compounds: judge each step against the build's simplest play, not

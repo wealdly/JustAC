@@ -397,9 +397,22 @@ combat on Forever (no opinion; a required one not met). `--clock cast` starts th
 the first harmful cast instead of the first landed effect. `starved` is mana below 6% of the bar.
 `--no-dot-floor` removes only the dying-target and fast-fight floors; `--no-runtime-rules`
 removes every runtime rule, the floor included. Every row assumes full mana and ready
-cooldowns at the pull; the report says so, prints damage per mana, and adds a sustained time
-per kill (kill time plus the drinking that wins back the mana spent, at the best drink of the
-level from the client's item data). Under the pull model `hit` and `near` hold from the target's
+cooldowns at the pull; the report says so and prints damage per mana. Three columns are the
+proxies for the [fun-first fights](FOREVER_DPS_PRINCIPLES.md#goal-by-context):
+**pull cycle** (kill time plus the rest that wins back the mana spent and the health lost, at
+the best drink and food of the level from the client's item data; eating and drinking overlap,
+so the longer counts; no out-of-combat regeneration, and rage carried to the next pull is not
+modelled), **idle %** (the share of the fight with no spell or ability in progress: the
+simulator's cast time per press already holds the global cooldown, while auto attacks, wand
+shots and procs are idle) and **setup presses** per fight (presses of a spell none of whose
+parts deals damage: form and stance changes, shouts, armor debuffs; their global cooldown and
+mana already show in the other two). Known biases: idle % reads low for a list that opens with
+a hard cast or presses something before the pull, because the kill clock starts at the first
+landed effect while that busy time is still counted (`--clock cast` removes the opener's share,
+not the pre-pull presses), so compare idle only between lists with the same opener; and a
+press whose damage the simulator logs under another spell (Searing and Magma Totem, pet
+summons) counts as a setup press. None of them measures how evenly presses are spread inside a
+fight; the results are per-fight means. Under the pull model `hit` and `near` hold from the target's
 arrival, not from the first second. The standard capture's `spells.longSelfBuffs` read shows
 which listed long cooldowns the live client calls pure self-buffs, the set the queue holds.
 

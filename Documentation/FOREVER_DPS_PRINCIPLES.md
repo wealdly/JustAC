@@ -15,7 +15,45 @@ are for the build and character they name.
 
 ## Core principles
 
-**Goal.** High, reliable damage that an ordinary player can follow without effort.
+**Goal.** A queue an ordinary player follows without effort and enjoys: reliable peak damage
+where the fight calls for it, fun everywhere else (see [goal by context](#goal-by-context)).
+
+### Goal by context
+
+What leads depends on the fight and the tree (rule, decided 2026-12-16):
+
+| Context | What leads | Tie-breaker |
+|---|---|---|
+| Dungeons, raids, and elites and bosses anywhere, in a damage tree | Peak damage, kept reliable | Smoothness |
+| Every other fight: questing, levelling, the open world, solo or in a small group | Fun | Damage |
+| Tank and healer trees, in any content | Fun; the damage list supports their main job, which stays the player's | Damage |
+
+**What fun means for a list.** Only the parts a list can shape; the rest is the player's.
+
+- **Smooth rhythm.** Presses come at an even pace, without long idle waits or bursts of cramming.
+- **Sustainable pace.** Resources are spent about as fast as they come in: no drought in the
+  middle of a fight, and no dump at its end that leaves the next pull short. Little downtime
+  between pulls.
+- **Signature play.** The build's defining moments (its procs and big hits, such as Stormstrike,
+  Pyroblast at three Heating Up, Overpower) are offered promptly, even at a small damage cost.
+- **Followable and low friction.** [Stable output](#stable-followable-output) and
+  [simplicity](#simplicity-leads) already cover these.
+
+Where fun leads, of two orders the more fun one wins unless the other is clearly faster on the
+reference targets; a small loss in kill speed is an acceptable price.
+
+**One list per tree, tuned for the fun-first fights.** There is no separate instance mode. The
+peak-damage contexts are served by rules keyed on what the client confirms (an elite or boss,
+a group), and an instance-only change is made only where it clears its
+[simplicity margin](#simplicity-margins).
+
+**How each is judged.** Peak damage: kill time in the model, as in [section 5](#5-evidence-strongest-first).
+Fun: the model's idle share, pull cycle (kill plus eating and drinking) and setup presses per
+fight are proxies for rhythm, pace and friction
+([bench columns](DEV_TOOLING.md#comparing-a-forever-list-offline-at-levelling-levels)). A
+class's own friction, such as a druid's form changes, shows through them (each change is a
+setup press with a global cooldown and mana), not through a class rule. Signature play and
+fun itself are judged by the player in game, which is the final evidence.
 
 These apply to every queue in both clients wherever JustAC decides the order. On Retail the
 first slot stays the game's recommendation; the principles govern the rest.
