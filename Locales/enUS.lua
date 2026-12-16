@@ -329,7 +329,7 @@ L["No matches"] = "No matches - try a different search"
 L["Select Spell..."] = "Select Spell/Item..."
 -- Minimap button
 L["Show Minimap Button"] = "Show Minimap Button"
-L["Show Minimap Button desc"] = "Show JustAC's minimap button. Left-click opens options; right-click locks the panel, pauses the queue or recenters it. Type /jac reset to bring the button back."
+L["Show Minimap Button desc"] = "Show JustAC's minimap button. Left-click opens options; right-click locks the panel, pauses the queue or resets its position. Type /jac reset to bring the button back."
 L["Show Advanced Settings"] = "Show Advanced Settings"
 L["Show Advanced Settings desc"] = "Show every setting, including fine tuning. Settings you have changed keep working either way. Applies to your whole account."
 L["Minimap Tip Left"] = "Left-click: open options"

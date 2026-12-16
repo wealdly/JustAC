@@ -22,7 +22,7 @@ local math_max = math.max
 -- Default position, matching the profile defaults in JustAC.lua. framePosition can be
 -- absent on a fresh or reset profile, and every restore path below would otherwise index
 -- straight through it.
-local DEFAULT_POINT, DEFAULT_X, DEFAULT_Y = "CENTER", 0, -150
+local DEFAULT_POINT, DEFAULT_X, DEFAULT_Y = "BOTTOM", 416, 356
 -- Space between the docked queue and the target frame. A unit-frame addon's frame ends right at
 -- its art, so the old 2px read as touching; this keeps a clear gap on Blizzard's frame too.
 local DOCK_GAP = 6
@@ -42,7 +42,7 @@ local function RestoreSavedPosition(addon, profile)
 end
 
 -- Lightweight bounds check: if the saved position puts the frame entirely
--- off-screen (resolution change, UI scale change, etc.), reset to center.
+-- off-screen (resolution change, UI scale change, etc.), reset to the default position.
 -- Only touches framePosition in the profile; does NOT fight with target
 -- frame anchoring (that runs immediately after).
 function TFA.ClampFrameToScreen(addon)
@@ -81,11 +81,11 @@ function TFA.ClampFrameToScreen(addon)
         -- Off-screen: reset to default
         local pos = profile.framePosition
         -- relativePoint with the rest: leaving the old one behind would have the next
-        -- restore anchor CENTER-to-something-else and land nowhere near the centre.
+        -- restore anchor CENTER-to-something-else and land nowhere near the default.
         pos.point, pos.relativePoint, pos.x, pos.y = DEFAULT_POINT, DEFAULT_POINT, DEFAULT_X, DEFAULT_Y
         addon.mainFrame:ClearAllPoints()
         addon.mainFrame:SetPoint(DEFAULT_POINT, UIParent, DEFAULT_POINT, DEFAULT_X, DEFAULT_Y)
-        addon:DebugPrint("Frame was off-screen - reset to center")
+        addon:DebugPrint("Frame was off-screen - reset to default position")
     end
 end
 

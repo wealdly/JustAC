@@ -1684,9 +1684,9 @@ end
 function UIFrameFactory.ApplySavedPosition(addon, profile)
     if not addon.mainFrame then return end
     local pos = profile and profile.framePosition
-    local point = pos and pos.point or "CENTER"
+    local point = pos and pos.point or "BOTTOM"
     addon.mainFrame:SetPoint(point, UIParent, pos and pos.relativePoint or point,
-        pos and pos.x or 0, pos and pos.y or -150)
+        pos and pos.x or 416, pos and pos.y or 356)
 end
 local ApplySavedPosition = UIFrameFactory.ApplySavedPosition
 
@@ -2161,8 +2161,8 @@ function UIFrameFactory.SavePosition(addon)
     profile.framePosition = {
         point = point,
         relativePoint = relativePoint or point,
-        x = x or 0,
-        y = y or -150,
+        x = x or 416,
+        y = y or 356,
     }
 end
 

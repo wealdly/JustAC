@@ -70,10 +70,13 @@ end
 
 local defaults = {
     profile = {
+        -- Fallback when there is no target frame to dock to: just above where the Modern Edit
+        -- Mode layout puts the target frame (its bottom-left 300 right of and 250 above the
+        -- screen's bottom centre, 232 x 100), so the queue stays near the action either way.
         framePosition = {
-            point = "CENTER",
-            x = 0,
-            y = -150,
+            point = "BOTTOM",
+            x = 416,
+            y = 356,
         },
         maxIcons = 4,
         iconSize = 42,
@@ -103,7 +106,7 @@ local defaults = {
         panelInteraction = "unlocked",    -- "unlocked", "locked", "clickthrough"
         clickToCastOOC = true,            -- Left-click defensive-queue icons out of combat to cast/use them
         queueOrientation = "LEFT",        -- Queue growth direction: LEFT, RIGHT, UP, DOWN
-        targetFrameAnchor = "DISABLED",     -- Anchor to target frame: DISABLED, TOP, BOTTOM, LEFT, RIGHT
+        targetFrameAnchor = "TOP",          -- Anchor to target frame: DISABLED, TOP, BOTTOM, LEFT, RIGHT
         -- Queue-ordering settings: apply to positions 2+ of both the custom list and
         -- Blizzard's default rotation. All smart ordering off = exact source order.
         orderProcsFirst = true,           -- Surface procced abilities ahead of source order
@@ -255,6 +258,31 @@ end
 -- Each function is a no-op when nothing to migrate.
 -- Entry point: NormalizeSavedData() below.  Addon startup: OnInitialize() below.
 -------------------------------------------------------------------------------
+--- Profiles saved before the queue docked to the target frame by default keep the old default:
+--- not docked, screen centre 150 below. Runs once per account on the raw saved variables, before
+--- AceDB fills in the new defaults, so every profile is covered and a profile made afterwards
+--- gets the new ones. AceDB saved only the fields that differed from the old defaults, so the
+--- missing ones are the old values.
+local function KeepPreDockPosition(savedDB, global)
+    if global.positionDefaults then return end
+    global.positionDefaults = 2
+    local profiles = savedDB and savedDB.profiles
+    if type(profiles) ~= "table" then return end
+    for _, profile in pairs(profiles) do
+        if type(profile) == "table" then
+            if profile.targetFrameAnchor == nil then profile.targetFrameAnchor = "DISABLED" end
+            local pos = profile.framePosition
+            if type(pos) ~= "table" then
+                pos = {}
+                profile.framePosition = pos
+            end
+            if pos.point == nil then pos.point = "CENTER" end
+            if pos.x == nil then pos.x = 0 end
+            if pos.y == nil then pos.y = -150 end
+        end
+    end
+end
+
 local function MigrateBlacklist(profile, charData)
     if not profile.blacklistedSpells then profile.blacklistedSpells = {} end
 
@@ -642,6 +670,8 @@ function JustAC:NormalizeSavedData()
 end
 
 function JustAC:OnInitialize()
+    if not _G.JustACGlobal then _G.JustACGlobal = {} end
+    KeepPreDockPosition(_G.JustACDB, _G.JustACGlobal)
     self.db = AceDB:New("JustACDB", defaults, JustACGlobal and JustACGlobal.useDefaultProfile or nil)
 
     -- Initialize binding globals before combat (prevents taint)

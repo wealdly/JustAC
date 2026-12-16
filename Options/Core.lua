@@ -449,9 +449,10 @@ local function HandleSlashCommand(addon, input)
         -- The last way back when the panel can't be reached with the mouse, so it has to
         -- undo everything that strands it, not just the position. Moving it alone was not
         -- enough: a locked panel still refuses to drag once it arrives, click-through mode
-        -- stops it taking mouse input at all, and target-frame docking used to re-anchor it
+        -- stops it taking mouse input at all, and target-frame docking would re-anchor it
         -- away again on the very next line - which also meant SavePosition declined to
-        -- record the rescue, since it refuses to save while docked.
+        -- record the rescue, since it refuses to save while docked. So the rescue undocks
+        -- even though the default docks, and lands on the default's fallback spot.
         local p = addon.db and addon.db.profile
         if not p then return end
         p.panelInteraction  = "unlocked"
@@ -462,7 +463,7 @@ local function HandleSlashCommand(addon, input)
         p.minimap.hide = false
         local DBIcon = LibStub("LibDBIcon-1.0", true)
         if DBIcon then DBIcon:Show("JustAssistedCombat") end
-        p.framePosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = -150 }
+        p.framePosition = { point = "BOTTOM", relativePoint = "BOTTOM", x = 416, y = 356 }
         if p.defensives then
             p.defensives.detachedPosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 100 }
         end
@@ -486,9 +487,9 @@ local function HandleSlashCommand(addon, input)
         local AceConfigRegistry = LibStub("AceConfigRegistry-3.0", true)
         if AceConfigRegistry then AceConfigRegistry:NotifyChange("JustAssistedCombat") end
         if p.defensives and p.defensives.detached then
-            addon:Print("Panel unlocked, undocked and moved back to the centre of the screen - the detached defensive frame too.")
+            addon:Print("Panel unlocked, undocked and moved back to its default spot - the detached defensive frame too.")
         else
-            addon:Print("Panel unlocked, undocked and moved back to the centre of the screen.")
+            addon:Print("Panel unlocked, undocked and moved back to its default spot.")
         end
 
     elseif command == "hud" then
