@@ -244,6 +244,26 @@ def main():
           "mana slider uses 10% selections and refreshes the queue")
     check("pb.recoveryManaThreshold = 80" in options, "reset restores 80% mana")
 
+    # Food and drink amounts follow the client's own tooltip: the regeneration auras' base points
+    # are per 5 seconds ("Restores $/5;s1 health per second"), so one use restores base / 5 x the
+    # duration (Refreshing Spring Water at launch: 42 -> 151 mana over 18 s).
+    import csv
+    import glob
+    import re
+    csv_dir = ROOT / "Documentation" / "wow_spell_csv_forever"
+    def rows(table):
+        return csv.DictReader(open(glob.glob(str(csv_dir / (table + ".*.csv")))[0], encoding="utf-8"))
+    base = {r["SpellID"]: float(r["EffectBasePointsF"]) for r in rows("SpellEffect")
+            if r["SpellID"] in ("433", "430") and r["EffectAura"] in ("84", "85")}
+    index = {r["SpellID"]: r["DurationIndex"] for r in rows("SpellMisc") if r["SpellID"] in base}
+    seconds = {r["ID"]: float(r["Duration"]) / 1000 for r in rows("SpellDuration")}
+    data = (ROOT / "Data" / "Forever" / "Consumables.lua").read_text(encoding="utf-8")
+    for item, spell in ((117, "433"), (159, "430")):   # Tough Jerky, Refreshing Spring Water
+        m = re.search(r"\{ id = %d, amount = ([0-9.]+)" % item, data)
+        want = base[spell] / 5 * seconds[index[spell]]
+        check(m is not None and abs(float(m.group(1)) - want) < 0.05,
+              "item %d restores %.1f per use, not %s" % (item, want, m and m.group(1)))
+
     for why in bad:
         print("  FAIL", why)
     print("forever consumables: %d failure(s)" % len(bad))

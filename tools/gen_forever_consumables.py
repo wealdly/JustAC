@@ -82,6 +82,12 @@ def main():
             dur = (du.get(mi.get(s)) or 0) / 1000
             for e in full.get(s, []):
                 if e["Effect"] == "6" and e["EffectAura"] == aura:
+                    if aura in (HEALTH_REGEN, MANA_REGEN):
+                        # Regeneration auras carry no period: their base points are per 5
+                        # seconds, as the client's tooltip says ("Restores $/5;s1 health per second").
+                        per_second = num(e["EffectBasePointsF"]) / 5
+                        best = max(best, per_second * dur if dur else num(e["EffectBasePointsF"]))
+                        continue
                     period = num(e["EffectAuraPeriod"]) / 1000 or 1
                     best = max(best, num(e["EffectBasePointsF"]) * (dur / period if dur else 1))
         return best
