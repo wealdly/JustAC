@@ -72,6 +72,43 @@ def main():
         got = bench.summarize(dict(result, avgIterationDuration=nominal), 2.0)
         assert abs(got["kill"] - 19.0) < 1e-9 and got["clock"] == "target swings", (nominal, got)
 
+    # Fun-first proxies. Idle share: the part of the fight with no spell or ability in progress.
+    # The simulator's cast time per press already holds the global cooldown (1.5 s for an instant,
+    # 0 off it); auto attacks, wand shots and passive procs are idle. A press that deals no damage
+    # of its own (a form or stance change, a shout, a totem) is a setup press, on or off the GCD.
+    smooth = {"iterationsDone": 10, "avgIterationDuration": 20.0,
+              "raidMetrics": {"parties": [{"players": [{"actions": [
+                  {"id": {"spellId": 1}, "targets": [{"casts": 50, "damage": 5000.0, "castTimeMs": 75000}]},
+                  {"id": {"spellId": 2}, "targets": [{"casts": 10, "damage": 0.0, "castTimeMs": 15000}]},
+                  {"id": {"spellId": 3}, "isPassive": True, "targets": [{"casts": 40, "damage": 900.0}]},
+                  {"id": {"spellId": 4}, "targets": [{"casts": 10, "damage": 0.0, "castTimeMs": 0}]},
+                  {"id": {"spellId": 5}, "targets": [{"casts": 30, "damage": 2000.0}]},
+                  {"id": {"spellId": 5, "tag": 1}, "targets": [{"casts": 40, "damage": 0.0}]},
+                  {"id": {"otherId": "OtherActionAttack"}, "targets": [{"casts": 90, "damage": 3000.0}]},
+                  {"id": {"otherId": "OtherActionShoot"}, "targets": [{"casts": 10, "damage": 0.0}]}],
+                  "resources": []}]}]},
+              "encounterMetrics": {"targets": []}}
+    got = bench.summarize(smooth, 2.0)
+    assert abs(got["idle"] - 0.55) < 1e-9, got        # 9 s busy of a 20 s fight
+    assert abs(got["setup"] - 2.0) < 1e-9, got        # spells 2 and 4, once each per fight
+    # No kill time (no target swings, a nominal duration): the row prints as unknown, not a crash.
+    got = bench.summarize(dict(smooth, avgIterationDuration=600.0), 2.0)
+    assert got["kill"] != got["kill"] and got["idle"] != got["idle"], got
+    # (spell 5's zero-damage part, Heroic Strike's queued half, belongs to a damaging spell)
+    # Pull cycle: the kill plus the rest that wins back what it cost. Eating and drinking run
+    # together, so the longer of the two counts; a cost with no known way back gives no answer.
+    saved = bench.drink_mana_per_second, bench.food_health_per_second
+    try:
+        bench.drink_mana_per_second = lambda: {1: 10.0}
+        bench.food_health_per_second = lambda: {1: 20.0}
+        assert bench.pull_cycle_seconds(20.0, 100.0, 400.0, 30) == 40.0, "eating 20 s outlasts drinking 10 s"
+        assert bench.pull_cycle_seconds(20.0, 300.0, 400.0, 30) == 50.0, "drinking 30 s outlasts eating 20 s"
+        assert bench.pull_cycle_seconds(20.0, 0.0, 0.0, 30) == 20.0, "nothing spent: the kill alone"
+        bench.food_health_per_second = lambda: {}
+        assert bench.pull_cycle_seconds(20.0, 0.0, 400.0, 30) is None, "no food known at this level"
+    finally:
+        bench.drink_mana_per_second, bench.food_health_per_second = saved
+
     # Levelling builds take Wand Specialization first; it adds 13% wand damage a rank.
     shadow = bench.CLASSES["priest"]["trees"]["shadow"]
     sim = os.path.join(os.path.dirname(bench.ROOT), "wow-forever-sim")

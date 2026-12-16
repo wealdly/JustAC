@@ -2573,15 +2573,25 @@ def long_self_buffs(defaults_text):
     return out
 
 
-@functools.lru_cache(maxsize=None)
 def drink_mana_per_second():
     """Required level -> the best drink's mana per second at or below it, from the client data:
     an item whose use spell is named Drink carries a power-regeneration aura (85) whose base points
     are mana per 5 seconds (Refreshing Spring Water: 42, which is 151 mana over 18 s)."""
+    return _recovery_per_second("Drink", "85")
+
+
+def food_health_per_second():
+    """Required level -> the best food's health per second at or below it: the use spell is named
+    Food and carries a health-regeneration aura (84), base points per 5 seconds like a drink's."""
+    return _recovery_per_second("Food", "84")
+
+
+@functools.lru_cache(maxsize=None)
+def _recovery_per_second(spell_name, aura):
     names = {r["ID"]: r["Name_lang"] for r in client_rows("SpellName")}
     regen = {}
     for r in client_rows("SpellEffect"):
-        if names.get(r["SpellID"]) == "Drink" and r.get("EffectAura") == "85":
+        if names.get(r["SpellID"]) == spell_name and r.get("EffectAura") == aura:
             regen[r["SpellID"]] = max(regen.get(r["SpellID"], 0.0), float(r.get("EffectBasePoints") or r.get("EffectBasePointsF") or 0) / 5)
     effect_spell = {r["ID"]: r["SpellID"] for r in client_rows("ItemEffect")}
     # A drink is usable from its required level, or from its item level less ten where the client
@@ -2597,15 +2607,21 @@ def drink_mana_per_second():
     return best
 
 
-def sustained_seconds(kill, mana, level):
-    """Kill time plus the drinking it takes to win back the mana spent, at the best drink a
-    player of this level can use; None when no mana was spent or no drink is known."""
-    if not mana:
-        return None
-    rates = [mps for req, mps in drink_mana_per_second().items() if req <= level]
-    if not rates:
-        return None
-    return kill + mana / max(rates)
+def pull_cycle_seconds(kill, mana, taken, level):
+    """One pull to the next: the kill plus the rest that wins back the mana spent and the health
+    lost, at the best drink and food a player of this level can use. Eating and drinking run
+    together, so the longer counts. None when a cost has no known way back. Out-of-combat
+    regeneration is not counted, so the rest is an upper bound; rage carried into the next pull
+    is not modelled (every fight starts at 0)."""
+    rest = 0.0
+    for spent, table in ((mana, drink_mana_per_second), (taken, food_health_per_second)):
+        if not spent:
+            continue
+        rates = [per_second for req, per_second in table().items() if req <= level]
+        if not rates:
+            return None
+        rest = max(rest, spent / max(rates))
+    return kill + rest
 
 
 def once_per_run_ids():
@@ -2824,7 +2840,8 @@ def summarize(result, swing_speed, approach=0.0):
     large hits; compare kill times."""
     player = result["raidMetrics"]["parties"][0]["players"][0]
     n = result.get("iterationsDone") or player["dps"]["aggregatorData"]["n"]
-    casts, damage, threat = {}, 0.0, 0.0
+    casts, damage, threat, busy = {}, 0.0, 0.0, 0.0
+    by_spell = {}   # spell id -> [damage over all its parts, presses]
     for action in player.get("actions", []):
         ident = action.get("id", {})
         key = "%s%s" % (ident.get("spellId") or ident.get("otherId") or ident.get("itemId") or "?",
@@ -2834,6 +2851,17 @@ def summarize(result, swing_speed, approach=0.0):
         damage += dmg
         threat += sum(t.get("threat", 0.0) for t in action.get("targets", []))
         casts[key] = (tot / n, dmg / n)
+        # Fun-first proxies. The simulator's cast time per press already holds the global cooldown
+        # (an instant counts 1.5 s, or 1 s for energy users; off-GCD presses 0). Auto attacks, wand
+        # shots (other actions) and procs (passive) are not presses.
+        if ident.get("spellId") and not action.get("isPassive"):
+            busy += sum(t.get("castTimeMs", 0.0) for t in action.get("targets", [])) / 1000.0
+            # A spell may come in parts (Heroic Strike's queued half is a tagged action with no
+            # damage): it is a setup press only when no part deals damage, and its presses are
+            # those of its busiest part.
+            part = by_spell.setdefault(ident["spellId"], [0.0, 0])
+            part[0] += dmg
+            part[1] = max(part[1], tot)
     mana = -sum(r.get("gain", 0.0) for r in player.get("resources", [])
                 if r.get("type") == "ResourceTypeMana" and r.get("gain", 0.0) < 0) / n
     # Damage taken comes from the targets' own actions: the player's damage-taken rate is divided
@@ -2844,7 +2872,8 @@ def summarize(result, swing_speed, approach=0.0):
             taken += sum(t.get("damage", 0.0) for t in action.get("targets", []))
             if action.get("id", {}).get("otherId") == "OtherActionAttack":
                 swings += sum(t.get("casts", 0) for t in action.get("targets", []))
-    out = {"n": n, "damage": damage / n, "taken": taken / n, "casts": casts, "mana": mana}
+    out = {"n": n, "damage": damage / n, "taken": taken / n, "casts": casts, "mana": mana,
+           "busy": busy / n, "setup": sum(p for d, p in by_spell.values() if d <= 0) / n}
     if PULL["mobs"] > 1:
         out.update(kill=float("nan"), dps=damage / n / PULL["seconds"], tps=threat / n / PULL["seconds"])
         return out
@@ -2855,9 +2884,10 @@ def summarize(result, swing_speed, approach=0.0):
     if exact and 0 < exact < EXACT_CLOCK_BELOW:
         kill, clock = exact, "simulator"   # also a target killed before its first swing
     if kill != kill:
-        out.update(kill=float("nan"), dps=float("nan"))
+        out.update(kill=float("nan"), dps=float("nan"), idle=float("nan"))
         return out
-    out.update(kill=kill, dps=damage / n / kill, clock=clock, swing_kill=swing_kill, tps=threat / n / kill)
+    out.update(kill=kill, dps=damage / n / kill, clock=clock, swing_kill=swing_kill, tps=threat / n / kill,
+               idle=max(0.0, 1.0 - busy / n / kill))
     return out
 
 
@@ -3403,8 +3433,8 @@ def main():
                 % ("; ".join(rule_notes) or "every weighed cast beats the wand"))
         say("")
         say("| Gear | Scenario | Target health | Arm | Kill time s (95% CI) | DPS (95% CI) | Damage taken per fight | "
-            "vs sim preset, % (95% CI) | Threat per second | Sustained s (kill + drinking) |")
-        say("|---|---|---|---|---|---|---|---|---|---|")
+            "vs sim preset, % (95% CI) | Threat per second | Pull cycle s (kill + rest) | Idle % | Setup presses |")
+        say("|---|---|---|---|---|---|---|---|---|---|---|---|")
         cast_tables, clocks, drift = [], set(), []
         speed = ASSUMPTIONS["target_swing_speed"]
         health_mults = [float(x) for x in args.health_mults.split(",")] if args.health_mults else None
@@ -3473,16 +3503,18 @@ def main():
                     pairs = [100 * (a[measure] - b[measure]) / b[measure] for a, b in zip(got[name], got["sim"])]
                     rel = "%+.1f [%+.1f, %+.1f]" % mean_ci(pairs)
                 tps = sum(r.get("tps", float("nan")) for r in got[name]) / len(got[name])
-                # F6 (2026-11-27 review): every fight starts at full mana, so charge the mana spent
-                # as the drinking that wins it back (no out-of-combat regen counted).
-                sustained = ""
+                # F6 (2026-11-27 review): every fight starts at full mana and health, so charge what
+                # it spent as the rest that wins it back (no out-of-combat regeneration counted).
+                cycle, idle = "", ""
                 if not pack:
                     mean_kill = sum(r["kill"] for r in got[name]) / len(got[name])
                     mean_mana = sum(r["mana"] for r in got[name]) / len(got[name])
-                    value = sustained_seconds(mean_kill, mean_mana, level)
-                    sustained = "%.1f" % value if value is not None else ""
-                say("| %s | %s | %d | %s | %s | %.1f [%.1f, %.1f] | %.0f | %s | %.1f | %s |"
-                    % ((label, sc["name"], health, name, kill) + dps + (taken, rel, tps, sustained)))
+                    value = pull_cycle_seconds(mean_kill, mean_mana, taken, level)
+                    cycle = "%.1f" % value if value is not None else ""
+                    idle = "%.0f" % (100 * sum(r["idle"] for r in got[name]) / len(got[name]))
+                setup_presses = sum(r["setup"] for r in got[name]) / len(got[name])
+                say("| %s | %s | %d | %s | %s | %.1f [%.1f, %.1f] | %.0f | %s | %.1f | %s | %s | %.1f |"
+                    % ((label, sc["name"], health, name, kill) + dps + (taken, rel, tps, cycle, idle, setup_presses)))
             cast_tables.append((sc["name"], dict((k, {"casts": merge_casts(v), "mana": sum(r["mana"] for r in v) / len(v)})
                                                  for k, v in got.items())))
         say("")
