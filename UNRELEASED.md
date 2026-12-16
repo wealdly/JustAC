@@ -15,5 +15,5 @@
 
 ### Both clients
 
-- New installs and new profiles start with the queue docked above the target frame. With nothing to dock to it sits just above where the game's default layout puts the target frame. Reset position undocks it and moves it there. Existing profiles keep their current spot.
+- Dock to Target Frame has a new Auto choice, the default for new installs and new profiles. Auto docks the queue above the target frame when the frame is in the game's default layout spot. Otherwise the queue sits just above that spot. Reset position undocks the queue and moves it there. Existing profiles keep their current setting and spot.
 - Spell data refreshed for WoW Forever 1.60.1.71427 and Retail 12.1.7.71423.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-# Default queue position: docked to the top of the target frame, falling back to the spot just
-# above the Modern layout's target frame. Profiles saved before that default keep the old one
+# Default queue position: Automatic, docked to the top of the target frame when it sits near the
+# Modern layout's spot, else just above that spot. Profiles saved before that default keep the old one
 # (not docked, screen centre 150 below), including the fields AceDB left out because they
 # matched the old defaults.
 from pathlib import Path
@@ -24,7 +24,7 @@ def test_new_defaults():
     defaults = CORE[CORE.index("local defaults = {"):]
     head = defaults[:defaults.index("maxIcons")]
     assert 'point = "BOTTOM"' in head and "x = 416" in head and "y = 356" in head, head
-    assert 'targetFrameAnchor = "TOP"' in defaults[:defaults.index("targetFrameAnchor = ") + 40]
+    assert 'targetFrameAnchor = "AUTO"' in defaults[:defaults.index("targetFrameAnchor = ") + 40]
 
 
 def test_existing_profiles_keep_their_spot():
@@ -75,9 +75,17 @@ def test_fallbacks_match_the_defaults():
     assert 'p.targetFrameAnchor = "DISABLED"' in reset and "centre of the screen" not in reset, reset
 
 
+def test_edit_mode_exit_reruns_the_dock():
+    # Automatic follows a target frame moved in Edit Mode as soon as Edit Mode closes.
+    start = CORE.index("function JustAC:SetPanelEditMode(")
+    body = CORE[start:CORE.index("\nend", start)]
+    assert "UpdateTargetFrameAnchor" in body, body
+
+
 def main():
     for test in (test_new_defaults, test_existing_profiles_keep_their_spot,
-                 test_new_install_gets_new_defaults, test_fallbacks_match_the_defaults):
+                 test_new_install_gets_new_defaults, test_fallbacks_match_the_defaults,
+                 test_edit_mode_exit_reruns_the_dock):
         test()
     print("default position: docked on top, Modern fallback, existing profiles keep theirs")
 

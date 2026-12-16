@@ -23,6 +23,10 @@ local math_max = math.max
 -- absent on a fresh or reset profile, and every restore path below would otherwise index
 -- straight through it.
 local DEFAULT_POINT, DEFAULT_X, DEFAULT_Y = "BOTTOM", 416, 356
+-- Automatic docks only to a target frame near where the Modern Edit Mode layout puts it: centre
+-- 416 right of the screen's bottom centre and 300 up (bottom-left at +300/+250, 232 x 100).
+-- DEFAULT_X/Y above are that frame's top centre plus the dock gap.
+local MODERN_X, MODERN_Y, MODERN_NEAR = 416, 300, 150
 -- Space between the docked queue and the target frame. A unit-frame addon's frame ends right at
 -- its art, so the old 2px read as touching; this keeps a clear gap on Blizzard's frame too.
 local DOCK_GAP = 6
@@ -30,7 +34,9 @@ local DOCK_GAP = 6
 --- Put the main frame back where the user last left it, if it was docked. Shared by every path
 --- that stops docking to the target frame, so they can't drift apart.
 local function RestoreSavedPosition(addon, profile)
-    if not addon.targetframe_anchored then return end
+    -- Also after Automatic placed it at the Modern spot, or it would stay there after a switch.
+    if not addon.targetframe_anchored and not addon.targetframe_autoplaced then return end
+    addon.targetframe_autoplaced = false
     local pos = profile.framePosition
     local point = pos and pos.point or DEFAULT_POINT
     addon.targetframe_anchored = false
@@ -258,9 +264,37 @@ local function GetVerticalSidebarOffset(profile, anchorSide)
     return width
 end
 
+--- True when the frame's centre is within MODERN_NEAR of the Modern layout's target frame spot,
+--- in UIParent units. Unknown (not laid out, secret, an error) counts as not near.
+local function IsNearModernSpot(frame)
+    local ok, cx, cy = pcall(frame.GetCenter, frame)
+    if not ok or type(cx) ~= "number" or type(cy) ~= "number" then return false end
+    local okScale, scale = pcall(frame.GetEffectiveScale, frame)
+    local parentScale = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    if not okScale or type(scale) ~= "number" or type(parentScale) ~= "number" then return false end
+    -- A frame anchored to something secret, or with a secret scale, returns secret numbers.
+    if issecretvalue and (issecretvalue(cx) or issecretvalue(cy) or issecretvalue(scale)
+        or issecretvalue(parentScale)) then
+        return false
+    end
+    if parentScale <= 0 then return false end
+    local ratio = scale / parentScale
+    local dx = cx * ratio - (GetScreenWidth() / 2 + MODERN_X)
+    local dy = cy * ratio - MODERN_Y
+    return dx * dx + dy * dy <= MODERN_NEAR * MODERN_NEAR
+end
+
 -------------------------------------------------------------------------------
 -- Main anchor logic
 -------------------------------------------------------------------------------
+--- Automatic with no frame to dock to: where docking on top would put it over a target frame at
+--- the Modern spot, centred on the icons like the dock.
+local function PlaceAtModernSpot(addon, half)
+    addon.targetframe_anchored = false
+    addon.targetframe_autoplaced = true
+    addon.mainFrame:ClearAllPoints()
+    addon.mainFrame:SetPoint(DEFAULT_POINT, UIParent, DEFAULT_POINT, DEFAULT_X + half, DEFAULT_Y)
+end
 
 local function ApplyTargetFrameAnchor(addon)
     -- Guard against taint: TargetFrame is secure; SetPoint against it in combat
@@ -276,37 +310,40 @@ local function ApplyTargetFrameAnchor(addon)
         return
     end
 
-    -- Decided per pass, never latched: this runs again on every target change, combat exit and
-    -- layout pass, so the queue docks again the moment a frame is usable. A replacement's own
-    -- visibility is not asked: the unit watch shows it a frame AFTER the target change that runs
-    -- this pass, so "a target is up and the frame is hidden" is true at every new target.
-    local frame, isStandard, hidden = TFA.GetAnchorFrame(addon)
-    if not frame or hidden then
-        RestoreSavedPosition(addon, profile)
-        return
-    end
-
-    -- Guard: respect Edit Mode "Buffs on Top" setting.
-    -- TOP anchor conflicts when buffs are above the target frame; BOTTOM conflicts when below.
-    -- Blizzard's frame only: a replacement places its auras by its own settings, so the side
-    -- the player picks is taken as chosen around them.
-    local buffsOnTop = isStandard and TargetFrame.buffsOnTop
-    if isStandard and ((buffsOnTop == true and anchor == "TOP") or (buffsOnTop == false and anchor == "BOTTOM")) then
-        RestoreSavedPosition(addon, profile)
-        return
-    end
-
     local orientation = profile.queueOrientation or "LEFT"
     local isVertical  = (orientation == "UP" or orientation == "DOWN")
-
     -- Center on the icons, not the frame: the frame runs past them by the drag handle's room
     -- (right end, or bottom when vertical), and the handle shows only on hover. Shifting by half
     -- that room lines the icons' middle up with the target frame's.
     local UIFrameFactory = LibStub("JustAC-UIFrameFactory", true)
     local half = (UIFrameFactory and UIFrameFactory.HandleReserve)
         and UIFrameFactory.HandleReserve(profile) / 2 or 0
-
+    -- Automatic (the default) docks on top like Top, but only to a frame near the Modern spot;
+    -- otherwise the queue goes where that dock would be, never to the saved position.
+    local automatic = anchor == "AUTO"
+    if automatic then anchor = "TOP" end
+    -- Decided per pass, never latched: this runs again on every target change, combat exit and
+    -- layout pass, so the queue docks again the moment a frame is usable. A replacement's own
+    -- visibility is not asked: the unit watch shows it a frame AFTER the target change that runs
+    -- this pass, so "a target is up and the frame is hidden" is true at every new target.
+    local frame, isStandard, hidden = TFA.GetAnchorFrame(addon)
+    -- Guard: respect Edit Mode "Buffs on Top" setting.
+    -- TOP anchor conflicts when buffs are above the target frame; BOTTOM conflicts when below.
+    -- Blizzard's frame only: a replacement places its auras by its own settings, so the side
+    -- the player picks is taken as chosen around them.
+    local buffsOnTop = frame and isStandard and TargetFrame.buffsOnTop
+    if not frame or hidden
+        or (isStandard and ((buffsOnTop == true and anchor == "TOP") or (buffsOnTop == false and anchor == "BOTTOM")))
+        or (automatic and not IsNearModernSpot(frame)) then
+        if automatic then
+            PlaceAtModernSpot(addon, isVertical and 0 or half)
+        else
+            RestoreSavedPosition(addon, profile)
+        end
+        return
+    end
     addon.targetframe_anchored = true
+    addon.targetframe_autoplaced = false
     addon.mainFrame:ClearAllPoints()
     if anchor == "TOP" then
         addon.mainFrame:SetPoint("BOTTOM", frame, "TOP", isVertical and 0 or half, DOCK_GAP)

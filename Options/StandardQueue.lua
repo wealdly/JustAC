@@ -68,6 +68,7 @@ local ORIENTATION_LABELS = {
 }
 local ANCHOR_LABELS = {
     DISABLED = L["Attach Screen"],
+    AUTO     = L["Auto"],
     LEFT     = L["Left"],
     RIGHT    = L["Right"],
     TOP      = L["Top"],
@@ -86,7 +87,7 @@ local function orientationKeys(addon)
         return { "UP_LEFT", "DOWN_LEFT" }
     elseif anchor == "RIGHT" then
         return { "UP_RIGHT", "DOWN_RIGHT" }
-    elseif anchor == "TOP" then
+    elseif anchor == "TOP" or anchor == "AUTO" then
         return { "LEFT_ABOVE", "RIGHT_ABOVE" }
     elseif anchor == "BOTTOM" then
         return { "LEFT_BELOW", "RIGHT_BELOW" }
@@ -97,7 +98,7 @@ end
 -- Valid targetFrameAnchor keys: the side the target frame's buffs occupy is
 -- unavailable; both vertical sides are offered when the frame is not yet loaded.
 local function anchorKeys()
-    local keys = { "DISABLED" }
+    local keys = { "DISABLED", "AUTO" }
     local buffsOnTop = TargetFrame and TargetFrame.buffsOnTop
     if buffsOnTop == true then
         keys[#keys + 1] = "BOTTOM"
@@ -276,7 +277,7 @@ function StandardQueue.CreateTabArgs(addon)
                                 elseif val == "RIGHT" then
                                     if isH then addon.db.profile.queueOrientation = "UP" end
                                     if not detached then addon.db.profile.defensives.position = "SIDE1" end
-                                elseif val == "TOP" then
+                                elseif val == "TOP" or val == "AUTO" then
                                     if not isH then addon.db.profile.queueOrientation = "LEFT" end
                                     if not detached then addon.db.profile.defensives.position = "SIDE1" end
                                 elseif val == "BOTTOM" then

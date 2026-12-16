@@ -106,7 +106,7 @@ local defaults = {
         panelInteraction = "unlocked",    -- "unlocked", "locked", "clickthrough"
         clickToCastOOC = true,            -- Left-click defensive-queue icons out of combat to cast/use them
         queueOrientation = "LEFT",        -- Queue growth direction: LEFT, RIGHT, UP, DOWN
-        targetFrameAnchor = "TOP",          -- Anchor to target frame: DISABLED, TOP, BOTTOM, LEFT, RIGHT
+        targetFrameAnchor = "AUTO",         -- Anchor to target frame: DISABLED, AUTO, TOP, BOTTOM, LEFT, RIGHT
         -- Queue-ordering settings: apply to positions 2+ of both the custom list and
         -- Blizzard's default rotation. All smart ordering off = exact source order.
         orderProcsFirst = true,           -- Surface procced abilities ahead of source order
@@ -2530,6 +2530,9 @@ function JustAC:SetPanelEditMode(active)
     if not active then
         if self.grabTab then self.grabTab:SetAlpha(0) end
         if self.defensiveGrabTab then self.defensiveGrabTab:SetAlpha(0) end
+        -- The target frame may have moved or changed its buff side: dock or place again now,
+        -- not at the next target change.
+        if TargetFrameAnchor then TargetFrameAnchor.UpdateTargetFrameAnchor(self) end
     end
     self:ForceUpdateAll()
 end

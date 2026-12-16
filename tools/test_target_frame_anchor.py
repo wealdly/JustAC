@@ -31,6 +31,8 @@ def load():
             for i, f in ipairs(frames) do if f == after then return frames[i + 1] end end
         end
         function GetScreenWidth() return 1920 end
+        -- Read once when the module loads, like the game's own; SECRET marks the secret value.
+        function issecretvalue(v) return SECRET ~= nil and v == SECRET end
         function GetScreenHeight() return 1080 end
         UIParent = {name = "UIParent", GetEffectiveScale = function() return 1 end}
 
@@ -46,6 +48,10 @@ def load():
             function f:IsEventRegistered(e) return self.events[e] == true end
             function f:IsObjectType(t) return t == (opts.kind or "Button") end
             function f:GetAttribute(a) assert(a == "unit"); return opts.unit end
+            -- Where the Modern Edit Mode layout puts the target frame unless told otherwise.
+            f.cx, f.cy, f.scale = opts.cx or 960 + 416, opts.cy or 300, opts.scale or 1
+            function f:GetCenter() return self.cx, self.cy end
+            function f:GetEffectiveScale() return self.scale end
             frames[#frames + 1] = f
             return f
         end
@@ -266,8 +272,67 @@ def test_handle_reserve_matches_frame_size():
         "the Main Queue frame is sized with the same reserve the dock centers by"
 
 
+def test_automatic():
+    lua = load()
+    lua.execute("profile.targetFrameAnchor = 'AUTO'")
+    lua.execute("TargetFrame = NewFrame('TargetFrame', {events = {UNIT_NAME_UPDATE = true}})")
+    update(lua)
+    # Near the Modern spot: docked on top, as Top does.
+    assert docked_to(lua) == "TargetFrame" and lua.eval("mainFrame.points[1].relPoint") == "TOP"
+    assert lua.eval("addon.targetframe_anchored") is True
+    # A little off, or the same spot at another frame scale: still docked.
+    lua.execute("TargetFrame.cx, TargetFrame.cy = 960 + 416 + 90, 300 - 80")
+    update(lua)
+    assert docked_to(lua) == "TargetFrame"
+    lua.execute("TargetFrame.cx, TargetFrame.cy, TargetFrame.scale = (960 + 416) / 1.25, 300 / 1.25, 1.25")
+    update(lua)
+    assert docked_to(lua) == "TargetFrame"
+
+    def at_modern_spot():
+        pt = lua.eval("mainFrame.points[1]")
+        return (lua.eval("addon.targetframe_anchored") is False and pt.rel.name == "UIParent"
+                and (pt.point, pt.relPoint, pt.x, pt.y) == ("BOTTOM", "BOTTOM", 416, 356))
+
+    # Elsewhere (the Classic layout's top left): where the dock would put it over the Modern spot,
+    # not the saved position.
+    lua.execute("TargetFrame.cx, TargetFrame.cy, TargetFrame.scale = 120, 1030, 1")
+    update(lua)
+    assert at_modern_spot(), lua.eval("mainFrame.points[1].rel.name")
+    # Unreadable position, buffs on top, or nothing to dock to: the same spot.
+    lua.execute("TargetFrame.cx, TargetFrame.cy = nil, nil")
+    update(lua)
+    assert at_modern_spot()
+    lua.execute("TargetFrame.cx, TargetFrame.cy, TargetFrame.buffsOnTop = 960 + 416, 300, true")
+    update(lua)
+    assert at_modern_spot()
+    lua.execute("TargetFrame.buffsOnTop = nil; TargetFrame.events = {}")
+    update(lua)
+    assert at_modern_spot()
+    # An explicit Top keeps docking wherever the frame is.
+    lua.execute("TargetFrame.events = {UNIT_NAME_UPDATE = true}; TargetFrame.cx, TargetFrame.cy = 120, 1030")
+    lua.execute("profile.targetFrameAnchor = 'TOP'")
+    update(lua)
+    assert docked_to(lua) == "TargetFrame"
+    # Leaving Automatic after it placed the queue puts it back at the saved position.
+    lua.execute("profile.targetFrameAnchor = 'AUTO'")
+    update(lua)
+    assert at_modern_spot()
+    lua.execute("profile.targetFrameAnchor = 'DISABLED'")
+    update(lua)
+    pt = lua.eval("mainFrame.points[1]")
+    assert (pt.point, pt.x, pt.y) == ("CENTER", 10, 20), (pt.point, pt.x, pt.y)
+    # A secret position counts as unknown, not near, and never throws.
+    lua.execute("""
+        SECRET = 1376
+        profile.targetFrameAnchor = 'AUTO'
+        TargetFrame.cx, TargetFrame.cy = SECRET, 300
+    """)
+    update(lua)
+    assert at_modern_spot()
+
+
 def main():
-    for test in (test_standard_frame, test_replacement, test_found_by_what_it_is, test_replacement_visibility,
+    for test in (test_automatic, test_standard_frame, test_replacement, test_found_by_what_it_is, test_replacement_visibility,
                  test_the_frame_walk_is_rare, test_standard_frame_kept_hidden,
                  test_nothing_to_dock_to, test_never_moves_in_combat, test_dock_flip_rebuilds_the_target_bar,
                  test_centers_on_the_icons, test_handle_reserve_matches_frame_size):

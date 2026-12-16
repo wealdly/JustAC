@@ -312,7 +312,7 @@ L["Top to Bottom, Sidebar Right"] = "Top to Bottom, Sidebar Right"
 
 -- Target frame anchor
 L["Target Frame Anchor"] = "Dock to Target Frame"
-L["Target Frame Anchor desc"] = "Dock the queue to the target frame (the default one or your unit-frame addon's) so it moves with it. Off: the queue stays where you drag it."
+L["Target Frame Anchor desc"] = "Dock the queue to the target frame (the default one or your unit-frame addon's) so it moves with it. Auto: on top when the target frame is in its default spot, otherwise just above that spot. Off: the queue stays where you drag it."
 L["Attach Screen"] = "Off"
 L["Target Frame Replaced"] = "No target frame to dock to: the default one was replaced and no other was found"
 L["Top"] = "Top"
