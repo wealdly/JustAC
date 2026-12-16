@@ -65,7 +65,7 @@ earth_elemental heroic_leap ignore_pain ironfur last_stand purifying_brew regrow
 rune_tap shield_block shield_wall sprint tombstone vampiric_blood verdant_embrace word_of_glory
 antimagic_shell
 stealth bloodlust heroism spiritwalkers_grace lightning_shield natures_swiftness
-hover black_ox_brew
+hover black_ox_brew frenzied_regeneration survival_instincts
 """.split())
 
 # Per-spec curated token->id residue: form variants (_cat/_bear), talent override

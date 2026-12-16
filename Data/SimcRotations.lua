@@ -561,17 +561,18 @@ RotationImport.RegisterGated({
     },
   },
   ["DRUID_3"] = {
-    burst = {50334, 102558, 204066},  -- berserk incarnation_guardian_of_ursoc lunar_beam
+    burst = {50334, 102558},  -- berserk incarnation_guardian_of_ursoc
     st = {
       {id=155835,gates={{t="cd",id=33917,neg=true},{t="cd",id=77758,neg=true}},delegated=true},  -- bristling_fur
       {id=204066,gates={}},  -- lunar_beam
       {id=1261867,gates={},delegated=true},  -- heart_of_the_wild
       {id=391528,gates={{t="buff",id=5487}}},  -- convoke_the_spirits
       {id=1253799,gates={{t="cd",id=77758,neg=true}},delegated=true},  -- sundering_roar
-      {id=50334,gates={},delegated=true},  -- berserk
-      {id=1269658,gates={{t="buff",id=204066,dur=8}},delegated=true},  -- wild_guardian
+      {id=50334,gates={{t="cd",id=77758,neg=true}},delegated=true},  -- berserk
+      {id=1269658,gates={},delegated=true},  -- wild_guardian
       {id=33917,gates={{t="buff",id=768}}},  -- mangle
       {id=77758,gates={{t="dot",id=77758}}},  -- thrash
+      {id=77758,gates={{t="buff",id=1253799,dur=12}},delegated=true},  -- thrash
       {id=33917,gates={},delegated=true,b={{k="talent",id=441675}}},  -- mangle
       {id=77758,gates={},delegated=true},  -- thrash
       {id=6807,gates={},delegated=true,b={{k="talent",id=441675,neg=true}}},  -- maul
@@ -598,10 +599,11 @@ RotationImport.RegisterGated({
       {id=1261867,gates={},delegated=true},  -- heart_of_the_wild
       {id=391528,gates={{t="buff",id=5487}}},  -- convoke_the_spirits
       {id=1253799,gates={{t="cd",id=77758,neg=true}},delegated=true},  -- sundering_roar
-      {id=50334,gates={},delegated=true},  -- berserk
-      {id=1269658,gates={{t="buff",id=204066,dur=8}},delegated=true},  -- wild_guardian
+      {id=50334,gates={{t="cd",id=77758,neg=true}},delegated=true},  -- berserk
+      {id=1269658,gates={},delegated=true},  -- wild_guardian
       {id=33917,gates={{t="buff",id=768}}},  -- mangle
       {id=77758,gates={{t="dot",id=77758}}},  -- thrash
+      {id=77758,gates={{t="buff",id=1253799,dur=12}},delegated=true},  -- thrash
       {id=77758,gates={},delegated=true},  -- thrash
       {id=6807,gates={},delegated=true,b={{k="talent",id=441675,neg=true}}},  -- maul
       {id=6807,gates={{t="power",res="rage",op=">=",n=55}},delegated=true,b={{k="talent",id=1252994}}},  -- maul
@@ -627,10 +629,11 @@ RotationImport.RegisterGated({
       {id=1261867,gates={},delegated=true},  -- heart_of_the_wild
       {id=391528,gates={{t="buff",id=5487}}},  -- convoke_the_spirits
       {id=1253799,gates={{t="cd",id=77758,neg=true}},delegated=true},  -- sundering_roar
-      {id=50334,gates={},delegated=true},  -- berserk
-      {id=1269658,gates={{t="buff",id=204066,dur=8}},delegated=true},  -- wild_guardian
+      {id=50334,gates={{t="cd",id=77758,neg=true}},delegated=true},  -- berserk
+      {id=1269658,gates={},delegated=true},  -- wild_guardian
       {id=33917,gates={{t="buff",id=768}}},  -- mangle
       {id=77758,gates={{t="dot",id=77758}}},  -- thrash
+      {id=77758,gates={{t="buff",id=1253799,dur=12}},delegated=true},  -- thrash
       {id=33917,gates={},delegated=true,b={{k="talent",id=441675}}},  -- mangle
       {id=77758,gates={},delegated=true},  -- thrash
       {id=6807,gates={},delegated=true,b={{k="talent",id=441675,neg=true}}},  -- maul
