@@ -132,6 +132,12 @@ The balance:
   works where the player stands right now is the queue's job, and it should be decisive: one
   clear press, not a hedge. Where the player stands, what they target and how they move are
   theirs; the queue adapts to them and never fights them.
+- **Interrupt risk needs a threat to the player.** A rule that reorders the queue because a
+  cast could be pushed back or interrupted applies only while something hits the player or an
+  enemy is attacking them. While the target attacks the pet or a group member and nothing hits
+  the player, casts are as safe as before the pull: the pre-pull opener holds until the player's
+  first attack (`SpellQueue._IsPullByOther`), and the pushback terms count only hits and swings
+  on the player and the first swing of an enemy targeting them (`SpellQueueForever.lua`).
 - **Directing a change of situation is a complication.** Asking the player to stand still,
   change stance or form, close the distance or switch targets costs them a decision. It must
   clear its [simplicity margin](#simplicity-margins); switching targets never does. Before a
