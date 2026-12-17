@@ -1635,6 +1635,14 @@ def main():
         # The kill landed and combat lingers with no live target: the next pull's opener already.
         (priest + "b.inCombat = true; b.betweenPulls = true", [585, 589],
          "between pulls in combat (no live target): Smite opens the next pull"),
+        # The pet or a group member pulled and holds the target, nothing has hit the player and the
+        # player has not attacked yet: still the opener (a warlock's Corruption, not the list's
+        # first instant).
+        (priest + "b.inCombat = true; b.pullByOther = true", [585, 589],
+         "pull by another in combat: Smite still opens"),
+        # In combat the fight is on: out of range is never the press for now (no walk-in cue).
+        (priest + "b.inCombat = true; b.pullByOther = true; ranges[585] = false; ranges[589] = true",
+         [589, 585], "pull by another: an out-of-range opener does not lead"),
         (priest + "cooldown[585] = true", [589, 585], "unready Smite never leads"),
         (priest + "forever = false", [589, 585], "retail has no Smite opener"),
     ])

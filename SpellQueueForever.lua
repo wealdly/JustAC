@@ -557,6 +557,51 @@ function SpellQueue._CastWouldBeHit(cast, now)
 end
 -- End of what is about to happen.
 
+-- Pull by another: the pet or a group member engaged first, so combat began before the player
+-- pressed anything. While the target attacks someone else and nothing hits the player, nothing
+-- pushes a cast back, as before a pull, so the pre-pull opener still holds
+-- (SpellQueue._IsForeverOpener): without this the first slot switched from the opener (a
+-- warlock's Corruption) to the list's first instant the moment the pet's pull began combat, with
+-- no press between. It ends at the player's first harmful cast, so a pet tanking the
+-- whole fight never lets hardcasts jump the list. A buff or Life Tap between pulls is no attack.
+-- Unknown at a reload in combat, which counts as attacked.
+local attackedSinceFight = (InCombatLockdown ~= nil and InCombatLockdown() == true) or false
+
+function SpellQueue.NoteFightEnded()
+    attackedSinceFight = false
+end
+
+--- The player started (`started`) or finished a cast. In combat any cast is the player joining in:
+--- an area spell on the ground or around the player may not read as harmful. Out of combat only a
+--- finished harmful cast counts, so a buff, Life Tap or a cast cancelled before the pull is not an
+--- attack. A verdict that cannot be read counts as an attack.
+function SpellQueue.NotePlayerCast(spellID, started)
+    if attackedSinceFight then return end
+    if InCombatLockdown() then
+        attackedSinceFight = true
+        return
+    end
+    if started then return end
+    if not (C_Spell and C_Spell.IsSpellHarmful) then
+        attackedSinceFight = true
+        return
+    end
+    local ok, harmful = pcall(C_Spell.IsSpellHarmful, spellID)
+    if not ok or BlizzardAPI.IsSecretValue(harmful) or harmful ~= false then attackedSinceFight = true end
+end
+
+--- True while another's pull keeps the opener: the target attacks someone (confirmed) who is not
+--- the player, the player is not being hit and has not attacked since the last fight. Every
+--- unknown answers false.
+function SpellQueue._IsPullByOther(now)
+    if attackedSinceFight or not BlizzardAPI.IsForever() then return false end
+    local ok, exists = pcall(UnitExists, "targettarget")
+    if not ok or BlizzardAPI.IsSecretValue(exists) or exists ~= true then return false end
+    if BlizzardAPI.SafeUnitIsUnit("targettarget", "player") ~= false then return false end
+    return SpellQueue._BeingHit(now) == false
+end
+-- End of pull by another.
+
 -- The weapon the comparison chose against this target (in combat). It stays chosen while
 -- its moment-to-moment reads waver; target change, leaving combat or a real exclusion ends it.
 local weaponPhaseID

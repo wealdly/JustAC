@@ -1628,6 +1628,7 @@ function JustAC:OnCombatEvent(event)
         self:ForceUpdateAll()  -- Update both combat and defensive queues
         NotifyOptionsChange()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if SpellQueue and SpellQueue.NoteFightEnded then SpellQueue.NoteFightEnded() end
         -- Open the post-combat window: the "after" half of the post-combat phase
         -- (BlizzardAPI.GetCombatPhase), which starts here.
         if BlizzardAPI and BlizzardAPI.NotePlayerLeftCombat then
@@ -2280,6 +2281,7 @@ end
 
 function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
     if unit ~= "player" then return end
+    if SpellQueue and SpellQueue.NotePlayerCast then SpellQueue.NotePlayerCast(spellID) end
 
     if DefensiveEngine and DefensiveEngine.NoteSpellcastSucceeded
        and DefensiveEngine.NoteSpellcastSucceeded(castGUID) then
@@ -2385,6 +2387,9 @@ function JustAC:OnPlayerCastChanged(event, unit, castGUID, spellID)
     if event == "UNIT_SPELLCAST_START" and BlizzardAPI and BlizzardAPI.NoteCastGCD then
         BlizzardAPI.NoteCastGCD(spellID)
     end
+    if event == "UNIT_SPELLCAST_START" and SpellQueue and SpellQueue.NotePlayerCast then
+        SpellQueue.NotePlayerCast(spellID, true)
+    end
 end
 
 -- A hit on the player (Forever only). Only the action and flag are read; the amount is a secret
@@ -2423,8 +2428,11 @@ function JustAC:OnMonsterEmote(event, text)
     end
 end
 
-function JustAC:OnPlayerChannelChanged(event, unit)
+function JustAC:OnPlayerChannelChanged(event, unit, castGUID, spellID)
     if unit ~= "player" then return end
+    if event == "UNIT_SPELLCAST_CHANNEL_START" and SpellQueue and SpellQueue.NotePlayerCast then
+        SpellQueue.NotePlayerCast(spellID, true)
+    end
     -- OOC the loop only ticks when dirty: without this the channel grey-out/fill
     -- doesn't paint (or clear) until some other event happens to fire.
     self:MarkQueueDirty()

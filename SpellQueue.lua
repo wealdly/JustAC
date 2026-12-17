@@ -2106,7 +2106,7 @@ end
 -- ready hardcast the damage model can price is an opener. An instant costs the same GCD in
 -- or out of combat and gains nothing here; it keeps its list rank.
 function SpellQueue._IsForeverOpener(spellID, simcRec, b)
-    if not (b.inCombat == false or b.betweenPulls == true) or b.contextOrder ~= "simc" or SpellQueue._rotationIsCustom
+    if not (b.inCombat == false or b.betweenPulls == true or b.pullByOther == true) or b.contextOrder ~= "simc" or SpellQueue._rotationIsCustom
        or not simcRec or not BlizzardAPI.IsForever() then return false end
     if not (RotationImport.GetDirectDamageEstimate and RotationImport.GetDirectDamageEstimate(spellID)) then
         return false
@@ -2940,7 +2940,9 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                            or meleeUnconfirmed
                            or swingLate
                            or gateBlocked
-                           or (outOfRange and not positioningOpener and not pullSpell)
+                           -- Out of range waits only before the pull, as the walk-in cue; once
+                           -- a pull by another has begun the fight it is never the press for now.
+                           or (outOfRange and not positioningOpener and not (pullSpell and b.inCombat == false))
                            or (not alwaysShow and readCache.DotActive(displayID))) then
                         -- On cooldown / uncastable / DoT already live on target: sink to
                         -- the back. A DoT un-sinks on cleanse/expiry or inside its pandemic
@@ -4463,6 +4465,8 @@ function SpellQueue.GetCurrentSpellQueue()
     -- as before a pull, so the first slot shows it at the kill instead of an in-combat press that
     -- the opener replaces when combat ends (2026-11-23 capture: two first-slot changes per kill).
     b.betweenPulls = not inCombat or (BlizzardAPI.IsForever() and not IsLiveAttackableTarget())
+    -- The pet or a group member pulled and has the target: still the opener (SpellQueue._IsPullByOther).
+    b.pullByOther = inCombat and SpellQueue._IsPullByOther ~= nil and SpellQueue._IsPullByOther(now)
     b.addedSpellIDs, b.recommendedSpells = addedSpellIDs, recommendedSpells
     b.maxIcons, b.bypassProcs = maxIcons, bypassProcs
     b.spellCount = 0

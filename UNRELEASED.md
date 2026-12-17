@@ -11,6 +11,7 @@
 ### WoW Forever
 
 - Affliction saves Bane of Doom for bosses and for elites you fight alone. Other enemies, including higher-level ones and elites in a group, die before it deals its damage, and Bane of Agony now goes on them instead.
+- When your pet or a group member pulls, the queue keeps showing your opener until you attack, as long as the enemy is attacking them and nothing is hitting you. Before, it switched to another spell the moment combat began, before you had pressed anything.
 - Highlight Next Talent skips a talent the game no longer offers instead of going quiet for the whole build.
 
 ### Both clients
