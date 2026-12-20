@@ -1000,7 +1000,8 @@ def main():
     assert lua.globals().RotationImport.GetEntry(penance) is None
     assert queue.index(589) < queue.index(585)
     assert queue.index(585) < queue.index(14914)
-    assert 14751 not in [e.id for e in lua.globals().entries.values()]
+    gates = lua.globals().RotationImport.GetEntry(14751).gates
+    assert len(gates) == 1 and gates[1].t == "cd" and gates[1].id == 8092, "Inner Focus only with Mind Blast ready"
     for cls, tree, sid in (("DRUID_F", "feral_bear", 779), ("MAGE_F", "frost", 120)):
         lua.globals().Defaults(cls, tree, "cleave")
         assert sid in [e.id for e in lua.globals().entries.values()]

@@ -386,6 +386,7 @@ L["Mana Recovery Threshold desc"] = "전투 사이에 음료를 권하기 전에
 L["Health Top-off Threshold desc"] = "전투 사이 치유 알림이 나타나기 전에 얼마나 다쳐야 하는지 정합니다."
 L["Stealth Reminder"] = "은신 알림"
 L["Stealth Reminder desc"] = "비전투 중 은신 상태가 아니면 생존기 대기열에 은신 또는 숨기를 표시합니다. 탈것 탑승 중이나 휴식 중에는 표시되지 않습니다."
+L["Stealth Reminder Forever desc"] = "비전투 중 가까운 적을 대상으로 지정했고 은신이 필요한 공격을 배웠다면 생존기 대기열에 은신 또는 숨기를 표시합니다. 탈것 탑승 중이나 휴식 중에는 표시되지 않습니다."
 
 -- Options rework (5.1.0): ability overrides, display tab, ordering presets
 L["Show Important Cast Warning"] = "위험한 시전 경고"

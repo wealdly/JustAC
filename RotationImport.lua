@@ -433,6 +433,33 @@ local function CurrentSpecKey()
     return SpellDB and SpellDB.GetSpecKey and SpellDB.GetSpecKey()
 end
 
+local function NeedsStealth(gates, stealthSpell)
+    for i = 1, #(gates or {}) do
+        local g = gates[i]
+        if not g.neg and (g.t == "stealth" or (g.t == "buff" and g.id == stealthSpell)
+                or (g.g and NeedsStealth(g.g, stealthSpell))) then return true end
+    end
+    return false
+end
+
+--- Does the followed Forever list have an attack that needs stealth (Garrote, Ravage) and that the
+--- player has learned? `stealthSpell` is the class's own stealth (Stealth, Prowl). An attack needs
+--- stealth when any list of the class says so: Subtlety's source leaves the condition out of Garrote.
+function RotationImport.KnowsStealthOpener(stealthSpell)
+    local specKey = CurrentSpecKey()
+    local followed = Rot(specKey)
+    if type(followed) ~= "table" then return false end
+    local listed = {}
+    for _, entry in ipairs(followed.st or {}) do listed[entry.id] = true end
+    for _, tree in pairs(foreverTrees[specKey] or {}) do
+        for _, entry in ipairs(type(tree) == "table" and tree.st or {}) do
+            if listed[entry.id] and NeedsStealth(entry.gates, stealthSpell)
+               and RotationImport.HighestKnownRank(entry.id) then return true end
+        end
+    end
+    return false
+end
+
 --- Is id one of the player's class abilities (any rank), as opposed to a profession,
 --- tracking or racial spell that happens to sit on a bar (Find Minerals)? true when there
 --- is no data to say (retail).

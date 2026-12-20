@@ -285,7 +285,7 @@ Every settings control, in panel order: where it sits, what it saves (`profile.`
 
 | Control | Type | Tier | Saves | Retail | Forever | What it does |
 |---|---|---|---|---|---|---|
-| Stealth Reminder (`stealthReminder`) | toggle | basic | `precombatBuffs.stealth` | on | on | Out of combat, show Stealth or Prowl on the defensive queue while you are not stealthed. |
+| Stealth Reminder (`stealthReminder`) | toggle | basic | `precombatBuffs.stealth` | on | on | Out of combat, show Stealth or Prowl on the defensive queue while you are not stealthed. Forever: only with a living enemy targeted (not known to be beyond 30 yards) and a stealth attack learned, because stealth slows by 50% at level 1 and 30% at 60. |
 
 ## Disruption
 

@@ -377,6 +377,7 @@ L["Mana Recovery Threshold desc"] = "法力值低到什麼程度，才在兩次�
 L["Health Top-off Threshold desc"] = "你受傷到什麼程度，才在兩次拉怪之間顯示治療提醒。"
 L["Stealth Reminder"] = "潛行提醒"
 L["Stealth Reminder desc"] = "脫戰且未潛行時，在防禦佇列中顯示潛行或潛伏。騎乘或休息時不顯示。"
+L["Stealth Reminder Forever desc"] = "脫戰時，若選中附近的敵人且已學會需要潛行的攻擊，則在防禦佇列中顯示潛行或潛伏。騎乘或休息時不顯示。"
 
 -- Options rework (5.1.0): ability overrides, display tab, ordering presets
 L["Show Important Cast Warning"] = "危險施法警告"

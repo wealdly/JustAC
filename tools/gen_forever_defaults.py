@@ -396,6 +396,7 @@ PROC_DONE_MELEE = 0x4 | 0x10
 PROC_TAKEN = 0x8 | 0x20 | 0x80 | 0x200 | 0x800 | 0x2000 | 0x8000 | 0x20000 | 0x80000 | 0x100000
 PROC_TRIGGER_AURA, DUMMY_AURA = "42", "4"
 PET_TARGET = "5"   # TARGET_UNIT_PET
+ALLY_TARGET = "21"   # TARGET_UNIT_TARGET_ALLY
 TEMP_ENCHANT_EFFECTS = {"54", "360"}   # ENCHANT_ITEM_TEMPORARY (Forever imbues use 360)
 ENCHANT_COMBAT_SPELL, ENCHANT_EQUIP_SPELL = "1", "3"
 
@@ -676,7 +677,8 @@ def main():
     lines.append("}")
 
     # Pure buffs on the player's pet (Bestial Wrath): every effect applies an aura to the pet and
-    # triggers nothing. The long-cooldown hold treats them like the player's own (SpellQueue
+    # triggers nothing. Likewise a buff on an ally that the player always gets too (Power Infusion),
+    # unlike one spent on either (Innervate). The long-cooldown hold treats them like the player's own (SpellQueue
     # HoldAutomaticBurst), since the game's self-buff read answers only for the player.
     pet_auras = set()
     # The damage racials too: every list has them (gen_forever_rotations core rule 13).
@@ -689,8 +691,9 @@ def main():
         if r["SpellID"].isdigit() and int(r["SpellID"]) in class_ids and r.get("DifficultyID", "0") == "0":
             rows_by_spell.setdefault(int(r["SpellID"]), []).append(r)
     for sid, rs in rows_by_spell.items():
-        if rs and all(r["Effect"] == APPLY_AURA_EFFECT and r["ImplicitTarget_0"] == PET_TARGET
-                      and r["EffectTriggerSpell"] in ("0", "") and r["EffectAura"] != HOT_AURA for r in rs):
+        if rs and {r["ImplicitTarget_0"] for r in rs} in ({PET_TARGET}, {"1", ALLY_TARGET}) and all(
+                r["Effect"] == APPLY_AURA_EFFECT and r["EffectTriggerSpell"] in ("0", "")
+                and r["EffectAura"] != HOT_AURA for r in rs):
             pet_auras.add(sid)
     lines.append("local PET_AURAS = {")
     for sid in sorted(pet_auras):

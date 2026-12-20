@@ -198,6 +198,9 @@ EXTRA = {
                # out of melee (Arcane Shot, Multi-Shot on packs); last, so melee leads in range.
                dict(spell="counterattack", trees=["survival"], at="after:mongoose_bite"),
                dict(spell="multi_shot", trees=["survival"], tiers=["aoe"], at="end"),
+               # Survival's area attack from 40, as on the other two trees (2026-12-19 simulation: 29
+               # to 37% more damage on three enemies at 40 and 60, more on four and five).
+               dict(spell="volley", trees=["survival"], tiers=["aoe"], at="before:raptor_strike"),
                dict(spell="arcane_shot", trees=["survival"], at="end"),
                # Launch guides (read 2026-11-16). Beast Mastery keeps two hawks up ahead of
                # Aimed Shot; Multi-Shot is a multi-target shot for BM and MM.
@@ -233,7 +236,11 @@ EXTRA = {
                 # pinned list had none. On the Holy build at 44 and 60: kills 9 to 12% faster on
                 # regular targets, never slower, elite unchanged (2026-12-07 simulation, not
                 # checked in game).
-                dict(spell="hammer_of_wrath", trees=["holy"], at="after:judgement")],
+                dict(spell="hammer_of_wrath", trees=["holy"], at="after:judgement"),
+                # Swift Judgement: a second Judgement every minute (2026-12-19 simulation at 60: 3 to 5%
+                # faster on bosses, 8% on dungeon elites). Its seal condition is in generalize_entries.
+                dict(spell="swift_judgement", trees=["protection"], at="after:judgement"),
+                dict(spell="exorcism", trees=["protection"], at="before:consecration")],
     # Backstab is absent from the selected upstream APLs. Prefer it to Sinister Strike when
     # usable from behind, while keeping the tree's main builder (Mutilate, Hemorrhage) first.
     # Spell usability handles the rear requirement; no position signal is inferred here.
@@ -251,6 +258,11 @@ EXTRA = {
               dict(spell="rupture", trees=["assassination", "combat"], at="before:eviscerate",
                    gates=[{"t": "resource", "res": "combo_points", "op": ">=", "n": 5}, "dot"]),
               dict(spell="riposte", at="front"),
+              # Blade Flurry strikes a second enemy: 74 to 78% more damage on two or three at 40 and 60,
+              # nothing on one (2026-12-19 simulation). Like every long cooldown it is held for
+              # worthwhile fights, which a pack is.
+              dict(spell="blade_flurry", trees=["combat"], tiers=["cleave", "aoe"],
+                   at="before:adrenaline_rush", w=True, gates=[{"t": "near", "n": 10}]),
               dict(spell="backstab", trees=["combat"], at="before:sinister_strike"),
               # Shank is the primary energy-gated attack before the Combat finisher.
               dict(spell="shank", trees=["combat"], at="before:eviscerate", move=True),
@@ -280,6 +292,9 @@ EXTRA = {
                    gates=[{"t": "power", "res": "rage", "op": "<", "n": 10},
                           {"t": "health", "op": ">", "pct": 50.0}]),
               dict(spell="swipe", trees=["feral_bear"], tiers=["cleave", "aoe"], at="front", move=True),
+              # The pinned Restoration list had no area attack at all (2026-12-19 simulation, three
+              # enemies at 40 and 60: at least seven times the damage).
+              dict(spell="hurricane", trees=["restoration"], tiers=["aoe"], at="before:moonfire"),
               # Lacerate is the bear's filler, as the sim list's own last line has it: each press hits,
               # adds a stack (five) and makes high threat (its tooltip). Reading the list's other two
               # lines as "keep it up" lost that: one application every 15 s, behind Maul. 2026-12-02
@@ -293,6 +308,10 @@ EXTRA = {
     "warlock": [# Launch fillers (level 40): Wrack (Affliction), Incinerate (Destruction);
                 # Shadow Bolt stays behind them for lower levels.
                 dict(spell="wrack", trees=["affliction"], at="before:shadow_bolt"),
+                # Affliction's one area attack besides the point-blank Hellfire, as the guides and the
+                # other two trees have it (2026-12-19 simulation, three enemies: 66% more damage at
+                # 30, more than double at 60).
+                dict(spell="rain_of_fire", trees=["affliction"], tiers=["aoe"], at="before:wrack"),
                 dict(spell="incinerate", trees=["destruction"], at="before:shadow_bolt"),
                 dict(spell="shoot", at="end")],
     # Caster leveling guides describe wanding as a low-health/finishing fallback; keep Shoot last
@@ -345,6 +364,12 @@ EXTRA = {
                # crowd control (tools/test_closed_lists.py).
                dict(spell="starshards", trees=["discipline", "holy"], at="after:mind_blast"),
                dict(spell="starshards", trees=["shadow"], at="before:mind_flay"),
+               # Inner Focus for a free Mind Blast with more critical chance (paladin-priest.md).
+               # Power Infusion is a Discipline talent. Both held for worthwhile fights. 2026-12-19
+               # simulation at 60: Inner Focus alone 7 to 12% faster on dungeon and raid bosses,
+               # Power Infusion alone 16% on dungeon elites and 2 to 7% on bosses.
+               dict(spell="inner_focus", at="before:mind_blast", gates=[{"t": "cd", "id": 8092}]),
+               dict(spell="power_infusion", trees=["discipline"], at="front"),
                dict(spell="holy_nova", tiers=["cleave", "aoe"], at="front")],
 }
 
@@ -1758,6 +1783,8 @@ def generalize_entries(cls, tree, entries, chains):
         seals = sorted({rank1(chain) for name, chain in chains.items()
                         if name.startswith("seal_of_")})
         judgement = rank1(chains["judgement"])
+        swift_judgement = rank1(chains["swift_judgement"])
+        seal_of_fury = rank1(chains["seal_of_fury"])
         righteousness = rank1(chains["seal_of_righteousness"])
         converter = Conv({})
         seen = set()
@@ -1781,6 +1808,11 @@ def generalize_entries(cls, tree, entries, chains):
                          if not (g.get("t") == "buff" and g.get("id") in seals)]
                 gates.append({"t": "any", "g": [converter.buff(sid) for sid in seals]})
                 e = dict(e, gates=gates)
+            elif e["id"] == swift_judgement:
+                # Under Seal of Fury it taunts, and its cooldown is a tank's answer to a missed
+                # taunt (wowtbc): left to the player there.
+                e = dict(e, gates=[{"t": "any", "g": [converter.buff(sid) for sid in seals]},
+                                   converter.buff(seal_of_fury, True)])
             out.append(e)
         if not seen:
             out.insert(0, {"id": righteousness, "gates": [converter.buff(sid, True) for sid in seals],

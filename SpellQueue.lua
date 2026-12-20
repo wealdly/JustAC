@@ -2349,8 +2349,8 @@ local function HoldAutomaticBurst(spellID, b)
     end
     if not (SpellDB and SpellDB.IsPureSelfAura and BlizzardAPI.PeekBaseCooldownSeconds) then return false end
     local auraOk, selfBuff = pcall(SpellDB.IsPureSelfAura, spellID)
-    -- An unreadable answer is no evidence either way. A pure buff on the pet (Bestial Wrath) is
-    -- held like one on the player.
+    -- An unreadable answer is no evidence either way. A pure buff on the pet (Bestial Wrath)
+    -- or on an ally and the player both (Power Infusion) is held like one on the player.
     if not auraOk or BlizzardAPI.IsSecretValue(selfBuff) then return false end
     if selfBuff ~= true and not (SpellDB.IsPurePetAura and SpellDB.IsPurePetAura(spellID) == true) then
         return false

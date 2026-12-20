@@ -605,8 +605,9 @@ function SpellDB.IsPureSelfAura(spellID)
     return selfAuras ~= nil and StaticLookup(selfAuras, spellID) == true
 end
 
---- A pure buff on the player's pet (Forever generated data: every effect an aura on the pet,
---- Bestial Wrath). The game's self-buff read answers only for the player.
+--- A pure buff on the player's pet (Bestial Wrath), or on an ally and the player both (Power
+--- Infusion). Forever generated data: every effect is an aura on them. The game's self-buff read answers
+--- only for a buff that can go on nobody but the player.
 function SpellDB.IsPurePetAura(spellID)
     local pet = SpellDB.FOREVER_PET_AURAS
     return pet ~= nil and spellID ~= nil and StaticLookup(pet, spellID) == true

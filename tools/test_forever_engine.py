@@ -448,6 +448,29 @@ def main():
     g.form = 3
     check(RI.OnFormChanged() is True and RI.GetForeverTree() == "balance", "Travel Form: the tree's own list")
     check(RI.OnFormChanged() is False, "settled in Travel Form")
+    # Is there an opener to enter stealth for? Only a learned attack the followed list keeps for stealth.
+    lua.execute("""
+        LibStub("JustAC-RotationImport").RegisterForever({ ROGUE_T = {
+            default = "combat",
+            combat = { st = { {id=20554,gates={{t="stealth",neg=true}}}, {id=703,gates={{t="stealth"}}}, {id=1752,gates={}} } },
+            subtlety = { st = { {id=703,gates={{t="debuff",id=703,neg=true}}}, {id=1752,gates={}} } },
+        }, SUB_T = {
+            default = "subtlety",
+            combat = { st = { {id=8676,gates={{t="stealth"}}}, {id=703,gates={{t="stealth"}}} } },
+            subtlety = { st = { {id=703,gates={{t="debuff",id=703,neg=true}}}, {id=1752,gates={}} } },
+        }, CAT_T = {
+            default = "feral",
+            feral = { st = { {id=6785,gates={{t="buff",id=5215}}}, {id=1082,gates={}} } },
+        } }, {}, {}, {})
+    """)
+    for spec, opener, stealth in (("ROGUE_T", 703, 1784), ("SUB_T", 703, 1784), ("CAT_T", 6785, 5215)):   # SUB_T: gated in another tree only
+        g.specKey, g.form = spec, 0
+        lua.execute("known = {}; known[20554] = true; known[1752] = true; known[1082] = true")
+        RI.InvalidateLookup()
+        check(RI.KnowsStealthOpener(stealth) is False, (spec, "no stealth attack learned yet"))
+        lua.execute("known[%d] = true" % opener)
+        RI.InvalidateLookup()
+        check(RI.KnowsStealthOpener(stealth) is True, (spec, "opener learned"))
     # A group's tank who leaves Bear Form to heal is asked back into Bear Form, not into Cat Form.
     lua.execute("""
         LibStub("JustAC-RotationImport").RegisterForever({ DRUID_T = {

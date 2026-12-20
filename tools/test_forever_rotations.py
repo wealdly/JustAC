@@ -654,6 +654,32 @@ for _context in ("st", "aoe"):
     assert [(e.id, e.form) for e in _lead] == [(5487, True), (9634, True)], (_context, "the bear forms lead")
     assert {"t": "known", "id": 9634, "neg": True} in [dict(g) for g in gate_list(_lead[0])], (_context, "one form, not both")
     assert all({"t": "buff", "id": e.id, "neg": True} in [dict(g) for g in gate_list(e)] for e in _lead), (_context, "only out of the form")
+# The 2026-12-19 pass over every list. Cooldowns the sources leave to their "any other cooldown" line,
+# and area attacks a tree lacked although its class learns them from the trainer.
+_combat = classes.ROGUE_F.combat
+assert 13877 not in ids_of(_combat.st), "Blade Flurry is for a second enemy"
+# One pack list: the queue reads it for two enemies too when a tree has no cleave list of its own.
+assert _combat.cleave is None, "the two-enemy and pack lists are the same"
+_w, _g = _gates_in(_combat, "aoe", 13877)
+assert _w and {"t": "near", "n": 10} in _g, ("Blade Flurry", _g)
+_ids = ids_of(_combat.aoe)
+assert _ids.index(13877) < _ids.index(13750) < _ids.index(1752), "Blade Flurry, Adrenaline Rush, then attacks"
+for _tree, _sid, _filler in ((classes.WARLOCK_F.affliction, 5740, 1316697), (classes.HUNTER_F.survival, 1510, 2973),
+                             (classes.DRUID_F.restoration, 16914, 5176)):
+    _ids = ids_of(_tree.aoe)
+    assert _sid in _ids and _ids.index(_sid) < _ids.index(_filler), ("area attack ahead of the filler", _sid, _ids)
+    assert _sid not in ids_of(_tree.st), ("only against a pack", _sid)
+for _tree in ("discipline", "holy", "shadow"):
+    for _context in ("st", "aoe"):
+        _ids = ids_of(classes.PRIEST_F[_tree][_context])
+        assert _ids.index(14751) + 1 == _ids.index(8092), (_tree, _context, "Inner Focus, then Mind Blast")
+        assert {"t": "cd", "id": 8092} in _gates_in(classes.PRIEST_F[_tree], _context, 14751)[1], "with Mind Blast ready"
+assert 10060 in ids_of(classes.PRIEST_F.discipline.st) and 10060 not in ids_of(classes.PRIEST_F.shadow.st), "Power Infusion"
+_prot = ids_of(classes.PALADIN_F.protection.st)
+assert _prot.index(1310994) == _prot.index(20271) + 1, "Swift Judgement follows Judgement"
+assert any(g["t"] == "buff" and g["id"] == 1311649 and g["neg"]
+           for g in gate_list(entry_of(classes.PALADIN_F.protection.st, 1310994))), "not under Seal of Fury: it taunts"
+assert 879 in _prot, "Exorcism on Protection, as on the other two trees"
 # Berserk: the cat's burst, in reach of the enemy and not out of Prowl. The bear list leaves it out
 # (slower kills on elites and bosses).
 _w, _g = _gates_in(classes.DRUID_F.feral, "st", 417141)

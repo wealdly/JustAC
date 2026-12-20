@@ -377,6 +377,7 @@ L["Mana Recovery Threshold desc"] = "Wie niedrig dein Mana sein muss, bevor zwis
 L["Health Top-off Threshold desc"] = "Wie verletzt du sein musst, bevor die Heilungs-Erinnerung zwischen den Pulls erscheint."
 L["Stealth Reminder"] = "Verstohlenheits-Erinnerung"
 L["Stealth Reminder desc"] = "Außerhalb des Kampfes wird Verstohlenheit oder Schleichen in der Defensiv-Warteschlange angezeigt, solange du nicht getarnt bist. Nicht beim Reiten oder in Erholungsgebieten."
+L["Stealth Reminder Forever desc"] = "Außerhalb des Kampfes wird Verstohlenheit oder Schleichen in der Defensiv-Warteschlange angezeigt, wenn du einen Feind in deiner Nähe anvisierst und einen Angriff kennst, der Verstohlenheit erfordert. Nicht beim Reiten oder in Erholungsgebieten."
 
 -- Options rework (5.1.0): ability overrides, display tab, ordering presets
 L["Show Important Cast Warning"] = "Vor gefährlichen Zaubern warnen"

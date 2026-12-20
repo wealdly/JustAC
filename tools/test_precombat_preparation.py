@@ -9,6 +9,50 @@ from test_forever_openers import create_runtime
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def test_stealth_reminder():
+    """Forever: Stealth only when an opener is learned and an enemy is near. Retail: as before."""
+    for forever in (True, False):
+        lua, _ = new_runtime(forever, precombat=False)
+        lua.execute("""
+            playerClass="ROGUE"; known[1784]=true; opener=true; target=true; dead=false; within=true
+            attackable=true; stealthed=false; combat=false
+            function InCombatLockdown() return combat end
+            function IsStealthed() return stealthed end
+            function UnitExists() return true end
+            function UnitCanAttack() if attackable=="secret" then return secretAuraID end return attackable end
+            function UnitIsDeadOrGhost(unit) return unit=="target" and dead end
+            function UnitInVehicle() return false end
+            C_SpellBook=C_SpellBook or {}; C_SpellBook.IsSpellInSpellBook=function() return false end
+            local RI=LibStub("JustAC-RotationImport",true) or {}   -- absent on Retail: never asked
+            RI.KnowsStealthOpener=function(id) assert(id==1784); return opener end
+            SpellDB.IsTargetWithin=function(yards) assert(yards==30); return within end
+        """)
+        lua.execute((ROOT / "PrecombatEngine.lua").read_text(encoding="utf-8"))
+        lua.execute("""
+            P=LibStub("JustAC-PrecombatEngine")
+            function Offered()
+                P.ClearCache()
+                for _,id in ipairs(P.GetMissingClassBuffs(false,90,true,{healthRecovery=false}) or {}) do
+                    if id==1784 then return true end
+                end
+                return false
+            end
+        """)
+        for setup, undo, on_forever in (
+            ("", "", True), ("within=nil", "within=true", True),
+            ("within=false", "within=true", False), ("opener=false", "opener=true", False),
+            ("attackable=false", "attackable=true", False), ("attackable='secret'", "attackable=true", False),
+            ("dead=true", "dead=false", False),
+        ):
+            lua.execute(setup)
+            assert lua.globals().Offered() is (on_forever if forever else True), (forever, setup)
+            lua.execute(undo)
+        for setup, undo in (("stealthed=true", "stealthed=false"), ("combat=true", "combat=false")):
+            lua.execute(setup)
+            assert lua.globals().Offered() is False, (forever, setup)
+            lua.execute(undo)
+
+
 def test_preparation_refresh_window():
     for forever in (True, False):
         lua, _ = new_runtime(forever, precombat=False)
@@ -1038,6 +1082,7 @@ def main():
     test_recovery_conjures()
     test_ooc_item_click_stack()
     test_preparation_refresh_window()
+    test_stealth_reminder()
     test_precombat_handoff_order()
     test_contextual_preparation()
     test_rites_and_preparation_priority()

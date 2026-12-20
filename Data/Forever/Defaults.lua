@@ -529,6 +529,7 @@ local CLOSE_SPELLS = {
     [1311649] = true,  -- Seal of Fury
 }
 local PET_AURAS = {
+    [10060] = true,  -- Power Infusion
     [19574] = true,  -- Bestial Wrath
     [1263099] = true,  -- Faster Attack I
     [1263100] = true,  -- Faster Attack II

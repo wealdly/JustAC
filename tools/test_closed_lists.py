@@ -48,6 +48,39 @@ KNOWN_UNNAMED = {
     "WARRIOR": {20252},
 }
 
+# Long cooldowns (45 s or more) no tree of the class names, that are neither crowd control nor routed
+# to another queue, each left to the player for the reason given. The sources press their burst through
+# an "any other cooldown" line the generator does not read, so one missing from every list showed
+# nowhere (Berserk, Blade Flurry and others until 2026-12-19). A new one is a decision, as above.
+KNOWN_UNNAMED_COOLDOWNS = {
+    "DRUID": {16689,     # Nature's Grasp: roots
+              17116,     # Nature's Swiftness: an emergency heal
+              20484, 740},   # Rebirth, Tranquility
+    "HUNTER": {19577},   # Intimidation: a stun
+    "MAGE": {12472},     # Cold Snap: ten minutes, as much for Ice Block as for damage
+    "PALADIN": {20216,   # Divine Favor: a certain critical heal (2026-12-19 simulation: 1 to 6% on elites and bosses)
+                19752, 1310897},   # Divine Intervention, Voice of Truth
+    "PRIEST": {1277331,  # Chastise: see KNOWN_UNNAMED
+               1277462, 1277324, 1277370, 6346, 13896, 724,   # wards, heals and mana
+               15487},   # Silence: an interrupt
+    "SHAMAN": {16188,    # Nature's Swiftness: an emergency heal (0 to 5% on elites and bosses)
+               20608},   # Reincarnation
+    "WARLOCK": {18708, 1122, 18540,   # summons and rituals
+                6353},   # Soul Fire: see KNOWN_UNNAMED
+    "WARRIOR": {676,     # Disarm
+                20230},  # Retaliation: needs attackers in front, 15 minutes
+}
+LONG_COOLDOWN = 45
+
+# Trees whose pack list names no area attack, with the reason. Chain and cleave attacks count here as
+# none: the data marks only attacks on an area or cone.
+KNOWN_NO_AREA = {
+    ("DRUID", "feral"), ("DRUID", "feral_caster"),   # Cat Form has none; before Cat Form, Bear Form's Swipe
+    ("DRUID", "feral_bear"),                        # Swipe: up to three enemies
+    ("ROGUE", "assassination"), ("ROGUE", "subtlety"), ("ROGUE", "combat"),   # none (Combat: Blade Flurry)
+    ("SHAMAN", "elemental"), ("SHAMAN", "enhancement"), ("SHAMAN", "restoration"),   # totems and Fire Nova
+}
+
 WEAPON_ATTACKS = {6603}   # Attack; the ranged weapon attacks come from SpellCategories below
 
 
@@ -188,6 +221,38 @@ def main():
             bad.append("%s: damaging abilities no tree names (never offered): %s" % (cls, sorted(new)))
         if gone:
             bad.append("%s: now named or gone, drop from KNOWN_UNNAMED: %s" % (cls, sorted(gone)))
+    for cls in sorted(pools):
+        chains, _ = gen.cfa.class_chains(gen.cfa.CLASS_MASK[cls.lower()])
+        racials = {int(i) for ids in gen.cfa.racials().values() for i in ids}
+        found = set()
+        for name, chain in chains.items():
+            sid = gen.rank1(chain)
+            if (str(chain[0][1]) == "0" or sid in named[cls] or sid in racials or name.startswith("portal_")
+                    or max(gen.spell_meta(i)[1] for i, _ in chain) < LONG_COOLDOWN
+                    or roles.get(sid, "mixed") not in ("mixed", "utility")
+                    or gen.not_dps(sid, any(gen.deals_damage(i) for i, _ in chain)) is not None):
+                continue
+            found.add(sid)
+        allowed = KNOWN_UNNAMED_COOLDOWNS.get(cls, set())
+        if found != allowed:
+            bad.append("%s: long cooldowns no tree names: new %s, now named or gone %s"
+                       % (cls, sorted(found - allowed), sorted(allowed - found)))
+    cls = tree = None
+    area = {}
+    for line in body.splitlines():
+        m = re.match(r'  \["(\w+)_F"\] = \{', line)
+        cls = m.group(1) if m else cls
+        m = re.match(r"    (\w+) = \{", line)
+        if m:
+            tree = m.group(1)
+            area[(cls, tree)] = False
+        m = re.match(r"        \{id=(\d+),", line)
+        if m and gen.hits_area(m.group(1)):
+            area[(cls, tree)] = True
+    no_area = {key for key, has in area.items() if not has}
+    if no_area != KNOWN_NO_AREA:
+        bad.append("trees without an area attack: new %s, now has one %s"
+                   % (sorted(no_area - KNOWN_NO_AREA), sorted(KNOWN_NO_AREA - no_area)))
     gaps = level_gaps(rot)
     for key, allowed in sorted(KNOWN_LEVEL_GAPS.items()):
         stale = sorted(set(allowed) - set(gaps.get(key, ())))

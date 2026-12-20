@@ -377,6 +377,7 @@ L["Mana Recovery Threshold desc"] = "Lo bajo que debe estar tu maná para que se
 L["Health Top-off Threshold desc"] = "Lo herido que debes estar para que aparezca el recordatorio de sanación entre combates."
 L["Stealth Reminder"] = "Recordatorio de sigilo"
 L["Stealth Reminder desc"] = "Fuera de combate, muestra Sigilo o Acechar en la cola defensiva mientras no estés en sigilo. No aparece montado ni en zonas de descanso."
+L["Stealth Reminder Forever desc"] = "Fuera de combate, muestra Sigilo o Acechar en la cola defensiva cuando tienes como objetivo a un enemigo cercano y conoces un ataque que requiere sigilo. No aparece montado ni en zonas de descanso."
 
 -- Options rework (5.1.0): ability overrides, display tab, ordering presets
 L["Show Important Cast Warning"] = "Avisar de lanzamientos peligrosos"

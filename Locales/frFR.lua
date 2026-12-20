@@ -377,6 +377,7 @@ L["Mana Recovery Threshold desc"] = "À quel point votre mana doit être bas ava
 L["Health Top-off Threshold desc"] = "À quel point vous devez être blessé avant que le rappel de soin entre deux pulls n'apparaisse."
 L["Stealth Reminder"] = "Rappel de camouflage"
 L["Stealth Reminder desc"] = "Hors combat, affiche Camouflage ou Rôder dans la file défensive tant que vous n'êtes pas camouflé. Masqué en monture ou en zone de repos."
+L["Stealth Reminder Forever desc"] = "Hors combat, affiche Camouflage ou Rôder dans la file défensive lorsque vous ciblez un ennemi proche et connaissez une attaque qui nécessite le camouflage. Masqué en monture ou en zone de repos."
 
 -- Options rework (5.1.0): ability overrides, display tab, ordering presets
 L["Show Important Cast Warning"] = "Alerter sur les incantations dangereuses"

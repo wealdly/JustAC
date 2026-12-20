@@ -2072,6 +2072,45 @@ def check_damage_racials():
     ):
         got = order(tree, racial, kind, yards)
         assert got == want, (tree, racial, kind, yards, got, want)
+    # The long cooldowns added 2026-12-19, on the real lists and the real self / ally buff data.
+    defaults = (ROOT / "Data" / "Forever" / "Defaults.lua").read_text(encoding="utf-8")
+    table = defaults[defaults.index("local PET_AURAS = {"):]
+    lua.execute(table[:table.index("\n}") + 2].replace("local ", "", 1))
+    lua.execute("""
+        SpellDB.IsPureSelfAura = function(id) return id == 14751 or id == 13877 end   -- C_Spell.IsSelfBuff
+        SpellDB.IsPurePetAura = function(id) return PET_AURAS[id] == true end
+        BlizzardAPI.IsSpellOnCooldown = function(id) return cooldown[id] == true end
+        SpellQueue._ReadyByNextPress = function(id) return cooldown[id] ~= true end
+        C_SpellBook = C_SpellBook or {}; C_SpellBook.IsSpellKnown = function() return true end
+        BlizzardAPI.PeekBaseCooldownSeconds = function(id)
+            return ({[14751] = 180, [10060] = 180, [13877] = 120})[id] or 0
+        end
+        function Where(key, tree, context, spell, kind, enemies, onCooldown)
+            Reset(); specKey, class, dist = key, kind, 3
+            entries = classes[key][tree][context]
+            pool = {}
+            for i, e in ipairs(entries) do pool[i] = e.id; ranges[e.id] = true end
+            if onCooldown then cooldown[onCooldown] = true end
+            b.inCombat, b.ctxEnemies, b.maxIcons, b.now = true, enemies, 20, 100
+            local queue = Build()
+            for i, id in ipairs(queue) do if id == spell then return sunkSet[id] and "held" or i end end
+            return "absent"
+        end
+    """)
+    where = lua.globals().Where
+    for spell in (14751, 10060):
+        assert where("PRIEST_F", "discipline", "st", spell, "normal", 1) == "held", (spell, "kept for a hard fight")
+        assert where("PRIEST_F", "discipline", "st", spell, "elite", 1) not in ("held", "absent"), spell
+    assert where("PRIEST_F", "shadow", "st", 14751, "elite", 1, 8092) in ("held", "absent"), "with Mind Blast ready only"
+    assert where("ROGUE_F", "combat", "aoe", 13877, "normal", 2) not in ("held", "absent"), "two enemies release it"
+    # Swift Judgement judges the seal that is up: under Seal of Fury it taunts, so it is not offered.
+    for seal, offered in ((20154, True), (1311649, False)):
+        lua.execute("""
+            local reset = Reset
+            function Reset() reset(); buffs[%d] = true end
+        """ % seal)
+        got = where("PALADIN_F", "protection", "st", 1310994, "elite", 1, 20271)
+        assert (got not in ("held", "absent")) is offered, ("Swift Judgement", seal, got)
     print("Damage racials: held on ordinary enemies, first on elites, melee trees in reach passed")
 
 

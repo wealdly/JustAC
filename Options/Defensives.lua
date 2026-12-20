@@ -749,7 +749,11 @@ function Defensives.CreateTabArgs(addon)
                             stealthReminder = {
                                 type = "toggle",
                                 name = L["Stealth Reminder"],
-                                desc = L["Stealth Reminder desc"],
+                                desc = function()
+                                    local SpellDB = LibStub("JustAC-SpellDB", true)
+                                    if SpellDB and SpellDB.IsForever() then return L["Stealth Reminder Forever desc"] end
+                                    return L["Stealth Reminder desc"]
+                                end,
                                 order = 21,
                                 width = "full",
                                 hidden = StealthReminderHidden,

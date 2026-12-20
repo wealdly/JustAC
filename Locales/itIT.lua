@@ -377,6 +377,7 @@ L["Mana Recovery Threshold desc"] = "Quanto deve essere basso il tuo mana prima 
 L["Health Top-off Threshold desc"] = "Quanto devi essere ferito prima che compaia il promemoria di cura tra un pull e l'altro."
 L["Stealth Reminder"] = "Promemoria furtività"
 L["Stealth Reminder desc"] = "Fuori dal combattimento, mostra Furtività o Aggirarsi nella coda difensiva finché non sei in furtività. Non compare in cavalcatura o nelle aree di riposo."
+L["Stealth Reminder Forever desc"] = "Fuori dal combattimento, mostra Furtività o Aggirarsi nella coda difensiva quando hai come bersaglio un nemico vicino e conosci un attacco che richiede la furtività. Non compare in cavalcatura o nelle aree di riposo."
 
 -- Options rework (5.1.0): ability overrides, display tab, ordering presets
 L["Show Important Cast Warning"] = "Avvisa sulle magie pericolose"

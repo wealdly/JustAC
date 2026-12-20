@@ -1133,13 +1133,27 @@ ReadyingForFight = function()
         or ReadableBool(UnitIsDeadOrGhost("player")) ~= false)
 end
 
+--- Is the player about to open from stealth: a living enemy targeted and not known to be beyond 30
+--- yards, and an attack learned that needs stealth? On Forever stealth slows by 50% at level 1 and
+--- still 30% at 60 (client data), so it is worth entering for the opener, not for the walk there.
+local STEALTH_REMINDER_YARDS = 30
+local function AboutToOpen(stealthSpell)
+    if ReadableBool(UnitCanAttack("player", "target")) ~= true
+       or ReadableBool(UnitIsDeadOrGhost("target")) ~= false then return false end
+    local RI = LibStub("JustAC-RotationImport", true)
+    return RI ~= nil and RI.KnowsStealthOpener ~= nil and RI.KnowsStealthOpener(stealthSpell)
+        and SpellDB.IsTargetWithin(STEALTH_REMINDER_YARDS) ~= false
+end
+
 --- The player's stealth, when it is worth reminding about: known, not already stealthed, and a
---- fight could start. Deliberately NOT gated on the cooldown: the offer keeps its slot with the
---- cooldown swipe, and the renderer holds its glow until the spell is ready.
+--- fight could start (on Forever, the player is about to open). Deliberately NOT gated on the
+--- cooldown: the offer keeps its slot with the cooldown swipe, and the renderer holds its glow
+--- until the spell is ready.
 local function StealthReminderSpell()
     if (IsStealthed and IsStealthed()) or not ReadyingForFight() then return nil end
     local entry = STEALTH_REMINDER[select(2, UnitClass("player"))]
     if not entry or not StealthSpecMatches(entry) then return nil end
+    if SpellDB and SpellDB.IsForever and SpellDB.IsForever() and not AboutToOpen(entry.spell) then return nil end
     -- OverridesKnown: Subterfuge replaces Stealth (1784 -> 115191), and a replaced base
     -- spell can read as unknown to IsPlayerSpell. Casting the base id still casts the override.
     local known = IsPlayerSpell(entry.spell)

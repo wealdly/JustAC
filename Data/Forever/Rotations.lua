@@ -139,6 +139,23 @@ RotationImport.RegisterForever({
         {id=5570,gates={{t="dot",id=5570}}},  -- Insect Swarm
         {id=5176,gates={}},  -- Wrath
       },
+      cleave = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=8921,gates={{t="dot",id=8921}}},  -- Moonfire
+        {id=5570,gates={{t="dot",id=5570}}},  -- Insect Swarm
+        {id=5176,gates={}},  -- Wrath
+      },
+      aoe = {
+        {id=20554,gates={}},  -- Berserking
+        {id=20572,gates={}},  -- Blood Fury
+        {id=1259799,gates={}},  -- Elune's Light
+        {id=16914,gates={}},  -- Hurricane
+        {id=8921,gates={{t="dot",id=8921}}},  -- Moonfire
+        {id=5570,gates={{t="dot",id=5570}}},  -- Insect Swarm
+        {id=5176,gates={}},  -- Wrath
+      },
     },
   },
   ["HUNTER_F"] = {
@@ -288,6 +305,7 @@ RotationImport.RegisterForever({
         {id=75,gates={}},  -- Auto Shot
         {id=3045,gates={}},  -- Rapid Fire
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
+        {id=1510,gates={}},  -- Volley
         {id=13795,gates={}},  -- Immolation Trap
         {id=1293241,gates={}},  -- Summon Hawk
         {id=2973,gates={}},  -- Raptor Strike
@@ -490,9 +508,11 @@ RotationImport.RegisterForever({
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=20925,gates={}},  -- Holy Shield
         {id=20271,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}}}},  -- Judgement
+        {id=1310994,gates={{t="any",g={{t="buff",id=20154,dur=30},{t="buff",id=20164,dur=30},{t="buff",id=20165,dur=30},{t="buff",id=20166,dur=30},{t="buff",id=20375,dur=30},{t="buff",id=21082,dur=30},{t="buff",id=1311649,dur=30}}},{t="buff",id=1311649,dur=30,neg=true}}},  -- Swift Judgement
         {id=24275,gates={{t="execute",op="<",pct=20}}},  -- Hammer of Wrath
         {id=407632,gates={}},  -- Hammer of the Righteous
         {id=679,gates={}},  -- Holy Strike
+        {id=879,gates={}},  -- Exorcism
         {id=26573,gates={{t="power",res="mana",op=">=",n=20,ispct=true},{t="near",n=8}},w=true},  -- Consecration
       },
     },
@@ -544,8 +564,10 @@ RotationImport.RegisterForever({
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259823,gates={}},  -- Eureka!
+        {id=10060,gates={}},  -- Power Infusion
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
+        {id=14751,gates={{t="cd",id=8092}}},  -- Inner Focus
         {id=8092,gates={}},  -- Mind Blast
         {id=10797,gates={}},  -- Starshards
         {id=14914,gates={{t="debuff",id=14914,neg=true,refresh=true}}},  -- Holy Fire
@@ -557,9 +579,11 @@ RotationImport.RegisterForever({
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259823,gates={}},  -- Eureka!
+        {id=10060,gates={}},  -- Power Infusion
         {id=15237,gates={{t="near",n=10}},w=true},  -- Holy Nova
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
+        {id=14751,gates={{t="cd",id=8092}}},  -- Inner Focus
         {id=8092,gates={}},  -- Mind Blast
         {id=10797,gates={}},  -- Starshards
         {id=14914,gates={{t="debuff",id=14914,neg=true,refresh=true}}},  -- Holy Fire
@@ -575,6 +599,7 @@ RotationImport.RegisterForever({
         {id=1259823,gates={}},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
+        {id=14751,gates={{t="cd",id=8092}}},  -- Inner Focus
         {id=8092,gates={}},  -- Mind Blast
         {id=10797,gates={}},  -- Starshards
         {id=14914,gates={{t="debuff",id=14914,neg=true,refresh=true}}},  -- Holy Fire
@@ -589,6 +614,7 @@ RotationImport.RegisterForever({
         {id=15237,gates={{t="near",n=10}},w=true},  -- Holy Nova
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
+        {id=14751,gates={{t="cd",id=8092}}},  -- Inner Focus
         {id=8092,gates={}},  -- Mind Blast
         {id=10797,gates={}},  -- Starshards
         {id=14914,gates={{t="debuff",id=14914,neg=true,refresh=true}}},  -- Holy Fire
@@ -604,6 +630,7 @@ RotationImport.RegisterForever({
         {id=1259823,gates={{t="debuff",id=589}},delegated=true},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
+        {id=14751,gates={{t="cd",id=8092}}},  -- Inner Focus
         {id=8092,gates={}},  -- Mind Blast
         {id=1309595,gates={{t="health",op=">",pct=50}},w=true},  -- Shadow Word: Death
         {id=10797,gates={}},  -- Starshards
@@ -619,6 +646,7 @@ RotationImport.RegisterForever({
         {id=1259823,gates={{t="debuff",id=589}},delegated=true},  -- Eureka!
         {id=589,gates={{t="debuff",id=589,neg=true,refresh=true}}},  -- Shadow Word: Pain
         {id=2944,gates={{t="debuff",id=2944,neg=true,refresh=true}}},  -- Devouring Plague
+        {id=14751,gates={{t="cd",id=8092}}},  -- Inner Focus
         {id=8092,gates={}},  -- Mind Blast
         {id=1309595,gates={{t="health",op=">",pct=50}},w=true},  -- Shadow Word: Death
         {id=10797,gates={}},  -- Starshards
@@ -661,6 +689,24 @@ RotationImport.RegisterForever({
         {id=703,gates={{t="stealth"},{t="debuff",id=703,neg=true,refresh=true}}},  -- Garrote
         {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
         {id=14251,gates={}},  -- Riposte
+        {id=13750,gates={{t="power",res="energy",op="<",n=59}},delegated=true},  -- Adrenaline Rush
+        {id=1943,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1943,neg=true,refresh=true}}},  -- Rupture
+        {id=1329283,gates={{t="power",res="energy",op="<",n=80}}},  -- Shank
+        {id=2098,gates={{t="resource",res="combo_points",op=">=",n=2},{t="any",g={{t="buff",id=5171,dur=6},{t="power",res="energy",op=">=",n=79}}}}},  -- Eviscerate
+        {id=53,gates={}},  -- Backstab
+        {id=1752,gates={}},  -- Sinister Strike
+      },
+      aoe = {
+        {id=5171,gates={{t="resource",res="combo_points",op=">=",n=1},{t="buff",id=5171,dur=6,neg=true}}},  -- Slice and Dice
+        {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
+        {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
+        {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=1259812,gates={{t="near",n=10}},w=true},  -- Eureka!
+        {id=8676,gates={{t="stealth"}}},  -- Ambush
+        {id=703,gates={{t="stealth"},{t="debuff",id=703,neg=true,refresh=true}}},  -- Garrote
+        {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
+        {id=14251,gates={}},  -- Riposte
+        {id=13877,gates={{t="near",n=10}},w=true},  -- Blade Flurry
         {id=13750,gates={{t="power",res="energy",op="<",n=59}},delegated=true},  -- Adrenaline Rush
         {id=1943,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1943,neg=true,refresh=true}}},  -- Rupture
         {id=1329283,gates={{t="power",res="energy",op="<",n=80}}},  -- Shank
@@ -852,6 +898,7 @@ RotationImport.RegisterForever({
         {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true},  -- Amplify Curse
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=18265,gates={{t="debuff",id=18265,neg=true,refresh=true}}},  -- Siphon Life
+        {id=5740,gates={}},  -- Rain of Fire
         {id=1316697,gates={}},  -- Wrack
         {id=686,gates={}},  -- Shadow Bolt
         {id=5019,gates={}},  -- Shoot
@@ -1549,8 +1596,8 @@ RotationImport.RegisterForever({
   ["DRUID_F"] = {768,770,779,1079,1082,1822,2912,5176,5221,5229,5487,5570,6603,6785,6807,8921,9634,16914,20554,20572,22812,22842,24858,29166,407995,417141,1259799,1259812,1259813,1259817,1259821,1259823,1322605,1328617,1328618},
   ["HUNTER_F"] = {75,1002,1130,1495,1510,1515,1978,2643,2764,2973,2974,2975,3044,3045,3674,5384,6197,6603,13795,13812,17254,19263,19306,19434,19574,20554,20572,24118,24424,24584,24845,26094,444680,1259799,1259812,1259813,1259817,1259821,1259823,1264727,1264745,1264937,1265043,1265059,1265831,1265887,1293241,1310687,1317257},
   ["MAGE_F"] = {10,116,120,130,133,543,1449,1463,1953,2120,2136,2948,5019,5143,6143,6603,11113,11129,11366,11426,11958,12042,12043,12051,12536,20554,20572,24530,400574,401502,1259799,1259812,1259813,1259817,1259821,1259823,1312002,1326079},
-  ["PALADIN_F"] = {498,642,679,879,2812,6603,20154,20271,20375,20554,20572,20925,21082,24275,26573,407632,1259799,1259812,1259813,1259817,1259821,1259823,1311015,1311606,1311649},
-  ["PRIEST_F"] = {585,586,589,1706,2096,2651,2652,2944,5019,6603,8092,10060,10797,13896,14914,15237,15407,15473,18137,20554,20572,401977,1259799,1259812,1259813,1259817,1259821,1259823,1277331,1309595},
+  ["PALADIN_F"] = {498,642,679,879,2812,6603,20154,20271,20375,20554,20572,20925,21082,24275,26573,407632,1259799,1259812,1259813,1259817,1259821,1259823,1310994,1311015,1311606,1311649},
+  ["PRIEST_F"] = {585,586,589,1706,2096,2651,2652,2944,5019,6603,8092,10060,10797,13896,14751,14914,15237,15407,15473,18137,20554,20572,401977,1259799,1259812,1259813,1259817,1259821,1259823,1277331,1309595},
   ["ROGUE_F"] = {53,703,1752,1833,1856,1943,2098,2480,2764,5171,5277,6603,7918,7919,8676,13750,13877,14177,14183,14185,14251,14278,16511,20554,20572,399956,1259799,1259812,1259813,1259817,1259821,1259823,1316709,1329283},
   ["SHAMAN_F"] = {324,403,421,2484,3599,5394,5675,5730,6196,6495,6603,8042,8050,8056,8071,8075,8143,8166,8170,8177,8181,8184,8190,8227,8512,8835,10595,15107,16166,16190,17364,20554,20572,408341,425336,437009,1259799,1259812,1259813,1259817,1259821,1259823},
   ["WARLOCK_F"] = {126,172,348,603,686,689,980,1120,1122,1454,1949,5019,5676,5740,6229,6353,6603,17877,18265,18288,18662,20554,20572,412758,440892,1259799,1259812,1259813,1259817,1259821,1259823,1293817,1316697},
@@ -1962,6 +2009,7 @@ RotationImport.RegisterForever({
   [10797] = 134217728,  -- Starshards
   [12292] = 65536,  -- Sweeping Strikes
   [13896] = 134217728,  -- Feedback
+  [14751] = 134217728,  -- Inner Focus
   [15407] = 134217728,  -- Mind Flay
   [16914] = 1073741824,  -- Hurricane
   [18137] = 134217728,  -- Shadowguard

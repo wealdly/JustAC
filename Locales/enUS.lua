@@ -694,6 +694,7 @@ L["Mana Recovery Threshold desc"] = "How low your mana must be before a drink is
 L["Health Top-off Threshold desc"] = "How hurt you must be before the between-pulls heal reminder appears."
 L["Stealth Reminder"] = "Stealth Reminder"
 L["Stealth Reminder desc"] = "Out of combat, show Stealth or Prowl on the defensive queue while you are not stealthed. Not shown while mounted or resting."
+L["Stealth Reminder Forever desc"] = "Out of combat, show Stealth or Prowl on the defensive queue when you target an enemy near you and know an attack that needs stealth. Not shown while mounted or resting."
 L["Play Style"] = "Play Style"
 L["Play Style desc"] = "Which talent tree's rotation the queue follows. Automatic picks from your talents and gear; choose a tree if that doesn't match how you play, such as an Elemental shaman fighting in melee. Each tree keeps its own My List."
 L["Play Style Automatic"] = "Automatic (%s)"
