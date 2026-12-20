@@ -10,7 +10,7 @@ refines Blizzard's Assisted Combat fixed queue.
 > secret shown state as no answer and asks `IsDurationBelowSeconds(durObj, 0.1)`
 > ([threshold gates](SECRET_VALUE_THRESHOLD_GATES.md)); `IsSpellOnCooldown` then falls back to the
 > `isActive` and `isOnGCD` flags. Where the widget still answers plainly it is used as before.
-> Measured in combat on 71240 (`/jac inspect durprobe`, druid, 10:48): the widget secret for all six
+> Measured in combat on 71240 (`/jac inspect threshold durprobe`, druid, 10:48): the widget secret for all six
 > spells, `isActive` plain (true for Thrash and Lunar Beam, false for the rest), so the last step
 > works. Measured again at 10:50 with the gate printed: Thrash `isActive=true`, `isOnGCD=nil`, gate
 > "ready". At 10:57 the gate agreed with the flags for all six spells (Thrash and Lunar Beam on
@@ -77,7 +77,7 @@ sets -> reads -> resets, so the read always reflects the duration object just fe
 
 ## Verifying it (and detecting closure)
 
-`/jac inspect durprobe [spell]` dumps the probe next to the numeric API. In combat the
+`/jac inspect threshold durprobe [spell]` dumps the probe next to the numeric API. In combat the
 numeric `startTime` reads **SECRET** while the probe still reads correctly:
 
 ```

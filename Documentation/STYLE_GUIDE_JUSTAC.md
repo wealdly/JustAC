@@ -634,7 +634,7 @@ end
 
 ### Verification Commands
 `INSPECT_TOPICS` in [DebugCommands.lua](../DebugCommands.lua) is the probe registry;
-`/jac help` lists the current commands.
+`/jac inspect` lists the installed topics and `/jac help` the player commands.
 
 ---
 

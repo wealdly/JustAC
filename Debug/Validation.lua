@@ -79,7 +79,7 @@ end
 --------------------------------------------------------------------------------
 -- Duration-object boolean probe (secret-safe readiness)
 --------------------------------------------------------------------------------
---- /jac inspect durprobe [spell] - verify the scratch-Cooldown IsShown() technique:
+--- /jac inspect threshold durprobe [spell] - verify the scratch-Cooldown IsShown() technique:
 --- feed a DurationObject (real cooldown / self-buff aura) into a hidden Cooldown
 --- frame and read IsShown() as a plain, branchable boolean. The remaining TIME stays
 --- secret, but the active/inactive boolean is readable - which is all a gate needs.
@@ -669,6 +669,10 @@ local function BuildValidateProbes()
         local c = C_Spell.GetSpellCharges(sid)
         return c and c.maxCharges  -- NeverSecret by contract
     end)
+    add("cd.chargesActive", function()
+        local c = C_Spell.GetSpellCharges(sid)
+        return c and c.isActive  -- false means no recharge is running: the at-max-charges read
+    end)
     add("cd.castCount", function() return C_Spell.GetSpellCastCount and C_Spell.GetSpellCastCount(sid) end)
     add("cd.durationObjSecret", function()
         local d = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(sid)
@@ -1159,7 +1163,7 @@ end
 --- /jac inspect validate: one sweep of every load-bearing API read and technique self-test.
 --- In and out of combat, every session, the same probes ride the standard capture's
 --- `canary` and `canaryTech` keys, which the analyzer compares against the baseline; the
---- combat-edge battery runs this sweep into the log as well.
+--- battery also writes this sweep into the log once, at the start of a capture.
 function DebugCommands.ValidateAssumptions(addon)
     addon:Print("===== assumption validation =====")
     PrintValidateEnv(addon)
@@ -1201,7 +1205,7 @@ function DebugCommands.ValidateAssumptions(addon)
     addon:Print("=============================================")
 end
 
---- /jac inspect secrecymap - one-shot, OOC: per-spell SecrecyLevel from C_Secrets
+--- /jac inspect secrecy map - one-shot, OOC: per-spell SecrecyLevel from C_Secrets
 --- (NeverSecret=0 / AlwaysSecret=1 / ContextuallySecret=2). The predicate docs say
 --- individual spells/power types may be flagged NeverSecret, overriding combat
 --- restrictions - any hit gets a plain fast path forever. Dumps exceptions only.
@@ -1240,7 +1244,7 @@ function DebugCommands.SecrecyMapProbe(addon)
         end
     end
     for _, id in ipairs(RotationIds(20)) do probeSpell(id) end
-    addon:Print(string.format("|cff00ccff== secrecymap ==|r %d spells: Never=%d Always=%d Contextual=%d",
+    addon:Print(string.format("|cff00ccff== secrecy map ==|r %d spells: Never=%d Always=%d Contextual=%d",
         total, counts[0] or 0, counts[1] or 0, counts[2] or 0))
     if #exceptions == 0 then
         addon:Print("  no per-spell exemptions found (everything ContextuallySecret)")
@@ -1260,10 +1264,10 @@ function DebugCommands.SecrecyMapProbe(addon)
 end
 
 --------------------------------------------------------------------------------
--- THE probe battery: the one runner behind every combat-edge and zone snapshot. It runs the
--- shipped sweeps, then every method named in DebugCommands.PROBE_BATTERY_EXTRA (the Research
+-- THE probe battery: the one runner behind the snapshot a capture takes at its start.
+-- It runs the shipped sweeps, then every method named in DebugCommands.PROBE_BATTERY_EXTRA (the Research
 -- companion appends its sweeps there; a missing method is skipped). Output goes to the
--- capture log only: snapshots run at combat edges, which must stay quiet in chat.
+-- capture log only, so starting a capture stays quiet in chat.
 --------------------------------------------------------------------------------
 local PROBE_BATTERY = { "ValidateAssumptions", "DurationProbe" }
 

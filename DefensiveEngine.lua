@@ -80,7 +80,7 @@ local function PushEntry(results, spellID, isItem, isProcced, unusable, noResour
     return e
 end
 
--- Build counters (for /jac perf diagnostic)
+-- Build counters (for /jac inspect perf diagnostic)
 local defensiveBuildCount = 0
 local defensiveResetTime = GetTime()
 

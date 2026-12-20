@@ -42,9 +42,6 @@ def test_registry_is_valid():
     audit_rows = {"dot": "DOT "}
     for q in questions:
         assert q.get("title"), q["id"]
-        if q.get("needs"):
-            assert not q.get("controls"), f"{q['id']}: uninstrumented questions define no controls"
-            continue
         keys = set(q["keys"]) | set(core)
         marks = set(q.get("marks", []))
         rows = {audit_rows[name] for name in q.get("audit", [])}

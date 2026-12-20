@@ -1712,7 +1712,7 @@ local function IsConfirmedImmune(key)
 end
 
 --- What the addon has learned, and a way to throw it away. A self-modifying blacklist that
---- can be wrong needs both. /jac inspect ccdb.
+--- can be wrong needs both. /jac inspect immune cc.
 --- Sightings come back as "mech:count ..." for the current target, or nil.
 function BlizzardAPI.GetCCImmunityDBInfo()
     local db, g = CCImmuneDB()
@@ -2157,7 +2157,7 @@ function BlizzardAPI.GetPlayerHealthPercent()
     -- UnitHealthMax stays readable. Exact reads only work in unrestricted contexts
     -- (rested areas etc.); every alternative channel (UnitHealthPercent,
     -- UnitPercentHealthFromGUID, frame fill-width/value reads) returns secrets
-    -- too, so callers MUST handle nil - see /jac inspect healthprobe.
+    -- too, so callers MUST handle nil.
     -- Gate unconditionally (like GetPetHealthPercent): on builds without the
     -- HasSecretRestrictions predicate, health can still be secret in combat and
     -- the comparison/arithmetic below would throw.
@@ -2726,8 +2726,8 @@ end
 -- UnitPower in PRIVILEGED code - `point:SetActive(i <= count)` (DruidComboPointBar.lua) - and
 -- leaves the answer behind as ordinary frame state (`point.isActive`), which reads back plain
 -- for an addon. Same idiom as the scratch-Cooldown IsShown() readiness probe: let the engine do
--- the comparison, then read the frame state it produced. Confirmed in combat via
--- `/jac inspect resourcepoints` (3 combo points -> 3 actives).
+-- the comparison, then read the frame state it produced. Confirmed in combat
+-- (3 combo points -> 3 actives); the capture's `power.classPoints` canary re-reads the count.
 --
 -- SAFETY - why a hidden bar is never read: ClassResourceBarMixin:Setup UNREGISTERS
 -- UNIT_POWER_FREQUENT / UNIT_MAXPOWER / UNIT_POWER_POINT_CHARGE the moment the bar hides, so a
@@ -2889,7 +2889,7 @@ end
 -- hazard and its per-class field/enum mapping entirely.
 -- DEATHKNIGHT deliberately absent: UnitPower's ready-rune semantics are unverified in-game,
 -- and a wrong-but-plain number would mislead gates; runes keep the widget reader until a DK
--- session probes it (/jac inspect frames prints the raw read).
+-- session probes it (/jac inspect secrecy frames prints the raw read).
 local DIRECT_POWER = {
     DRUID       = { pt = 4,  res = "combo_points" },
     ROGUE       = { pt = 4,  res = "combo_points" },

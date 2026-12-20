@@ -119,7 +119,7 @@ end
 local cachedGapCloserEngine = nil
 local cachedAddon = nil
 
--- Build counters (for /jac perf diagnostic)
+-- Build counters (for /jac inspect perf diagnostic)
 local spellQueueBuildCount = 0
 local spellQueueResetTime = GetTime()
 
@@ -1414,7 +1414,7 @@ end
 --- conversion goes through UnitPowerMax - plain, and read LIVE because talents
 --- move maximums. `.pct` forms arrive as percentages already; `.deficit` asks
 --- about the room left, so the threshold becomes max-N (the comparison flips in
---- ThresholdGateBlocks). Shared with the simcgates probe so the number it
+--- ThresholdGateBlocks). Shared with the gates probe so the number it
 --- displays is the number this actually uses.
 function SpellQueue.PowerGateThreshold(g)
     local pt = g and g.res and SimcPowerType(g.res)
@@ -1459,7 +1459,7 @@ local function StackHolds(unit, g)
     return not a
 end
 
-SpellQueue._StackHolds = StackHolds            -- diagnostics (/jac inspect simcgates)
+SpellQueue._StackHolds = StackHolds            -- diagnostics (/jac inspect gates)
 
 -- The full stack of a slow armor-style debuff (Sunder Armor) pays only on a target that lives
 -- through it: an elite or a boss, grouped or solo. A regular target dies before five
@@ -1879,7 +1879,7 @@ local function GateVerdict(g, ctx)
     if ctx.strict then return false end   -- dot / unknown: no evaluator, never confirmed
     return nil
 end
-SpellQueue._GateVerdict = GateVerdict          -- diagnostics (/jac inspect simcgates)
+SpellQueue._GateVerdict = GateVerdict          -- diagnostics (/jac inspect gates)
 
 --- The STRICT reading of a gate list, for leading rather than sinking: true only when every
 --- gate is positively confirmed to hold. The blocking reading fails OPEN (unknown does not
@@ -1982,7 +1982,7 @@ local function SimcGateBlocks(gates, resCount, resName, resMax, skipResource, po
     end
     return blocked, pointsShort, procBlocked
 end
-SpellQueue._SimcGateBlocks = SimcGateBlocks   -- diagnostics (/jac inspect simcgates)
+SpellQueue._SimcGateBlocks = SimcGateBlocks   -- diagnostics (/jac inspect gates)
 
 -- True if a NEGATIVE buff gate (!buff[Y], "must NOT have Y") is CONFIRMED active - the window
 -- condition is currently violated, so the entry must not promote (e.g. Rip's `!buff.berserk`
@@ -4631,7 +4631,7 @@ function SpellQueue.IsBurstCue(spellID)
 end
 
 --- Effective burst-trigger list and its source ("custom" | "simc" | "curated").
---- Options panel + /jac inspect burst.
+--- Options panel + /jac inspect rank.
 function SpellQueue.GetBurstTriggerInfo()
     local _, list = ResolveBurstTriggers()
     return list, cachedBurstSource

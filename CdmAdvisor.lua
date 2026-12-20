@@ -312,7 +312,7 @@ function CdmAdvisor.StateText(state)
 end
 
 -- ── Coverage report ─────────────────────────────────────────────────────────
--- Read only (/jac inspect coverage). The Cooldown Manager can track only what Blizzard gave an
+-- Read only (/jac inspect cdm). The Cooldown Manager can track only what Blizzard gave an
 -- aura entry, so each of the player's periodic spells is one of: tracked, hidden (an entry
 -- that could be tracked), hidden by the player, cooldown-only (an entry, but not an aura one)
 -- or unavailable (no entry: cast timing is all there will ever be).

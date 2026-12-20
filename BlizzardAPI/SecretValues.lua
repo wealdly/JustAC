@@ -117,7 +117,7 @@ end
 
 -- Branchable "is this (possibly secret) amount zero or absent?" - the
 -- scratch-FontString emptiness gate, in-game validated 2026-08-10
--- (`/jac inspect textlaunder`). The legal mechanics it composes:
+-- (`/jac inspect threshold textlaunder`). The legal mechanics it composes:
 --   * C_StringUtil.TruncateWhenZero accepts secrets and yields an EMPTY STRING for
 --     zero, a (secret) string otherwise - the engine makes the only decision. It is
 --     documented Nilable = false, so it never returns nil; keep the `or ""` anyway,

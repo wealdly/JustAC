@@ -958,7 +958,7 @@ function DotTracker.Reset()
     targetSynced = true
 end
 
---- What has been learned about creature immunity (/jac inspect immunedb): how many npc ids
+--- What has been learned about creature immunity (/jac inspect immune dot): how many npc ids
 --- are saved, the sightings needed to count, the current target's npc id and its entries
 --- as { base, saved = sightings on disk, session = held this session }.
 function DotTracker.GetImmunityInfo()

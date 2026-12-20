@@ -129,7 +129,7 @@ function FightWindow.ForEach(fn)
     end
 end
 
---- Self-check (/jac inspect window selftest): the ring, the lookback and the stuck rule.
+--- Self-check (/jac inspect rank selftest): the ring, the lookback and the stuck rule.
 function FightWindow.SelfTest()
     local savedHead, savedCount, savedStuck = head, count, stuckSeen
     local sT, sID, sK, sA, sR = rT, rID, rKind, rArch, rRange

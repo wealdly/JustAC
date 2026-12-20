@@ -152,7 +152,7 @@ Forever Shifting Power uses this for Energy below 50 before spending Mana.
 Existing gates retain their unknown-state fallback; an explicit Hold Until dial
 still replaces imported resource conditions.
 
-The one deliberate exception is diagnostic: `/jac inspect durcurve` has a reveal ramp
+The one deliberate exception is diagnostic: `/jac inspect threshold durcurve` has a reveal ramp
 whose whole purpose is to test **whether** a value leaks. It reads `secret` in combat,
 which is the outcome that keeps the rest of this legitimate.
 
@@ -175,9 +175,9 @@ instead of per-question.
 ## Verifying it (and detecting closure)
 
 ```
-/jac inspect textlaunder          -- the zero-gate itself, plus every consumer
-/jac inspect durcurve [spellID]   -- durations: both domains, secret-vs-plain, leak test
-/jac inspect simcgates [st|aoe]   -- the generated gates, live, with their inputs
+/jac inspect threshold textlaunder         -- the zero-gate itself, plus every consumer
+/jac inspect threshold durcurve [spellID]  -- durations: both domains, secret-vs-plain, leak test
+/jac inspect gates [st|aoe|cleave] -- the generated gates, live, with their inputs
 /jac inspect perf                 -- gate cost + which health-band source answered
 ```
 
@@ -263,7 +263,7 @@ returns secret in combat regardless. Adopting `IsActive()` on the strength of th
 annotation risks a *wrong readiness answer*, which is worse than the working probe it
 would replace.
 
-All of them print in `/jac inspect durcurve` (direct getters / predicates row), green
+All of them print in `/jac inspect threshold durcurve` (direct getters / predicates row), green
 for plain and orange for secret. **One in-combat run decides it.** If `IsActive` reads
 green there, retiring `DurationObjectActive` is a real simplification of shipped code.
 

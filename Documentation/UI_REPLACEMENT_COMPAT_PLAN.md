@@ -69,7 +69,7 @@ All suite modules ON. Record results in this file.
 1. `/jac inspect castdiag` on one kickable and one shielded cast. Note: discovered-bar source
    (expect `childCastbar`), hidden-Blizzard-bar liveness (expect dead), and the shield-alpha
    zero-gate row for the discovered bar. That last row decides P2-1.
-2. `/jac inspect frames` on a DK in combat - raw `UnitPower` rune read vs actual ready runes. Decides P2-2.
+2. `/jac inspect secrecy frames` on a DK in combat - raw `UnitPower` rune read vs actual ready runes. Decides P2-2.
 3. `/jac inspect errors` after one fight. Two things can show up: a taint storm from the suite's
    cooldown-manager skin (degrades exact aura binding to the cast bridge), and one from the suite
    writing into the game's assisted-combat manager (its rotation-list edit is a Lua-field write
