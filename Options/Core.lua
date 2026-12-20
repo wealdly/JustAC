@@ -58,7 +58,7 @@ local function ApplyForeverUnused(addon)
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     if not (BAPI and BAPI.HasGamePick) or BAPI.HasGamePick() then return end
     -- A path that stops resolving is an option that moved: recorded, not silently left
-    -- showing. `/jac inspect forever` prints the list.
+    -- showing. `/jac inspect secrecy forever` prints the list.
     Options.foreverUnresolved = {}
     for _, path in ipairs(FOREVER_UNUSED) do
         local node = addon and addon.optionsTable
@@ -380,17 +380,13 @@ end
 
 -------------------------------------------------------------------------------
 -- /jac inspect <topic> dispatch. The topic list itself lives in DebugCommands,
--- next to the methods it names, so the dispatch, the usage line and the help
--- listing cannot drift apart (they had). Every method accepts (addon, topicArg);
+-- next to the methods it names, so the dispatch and the topic list cannot
+-- drift apart (they had). Every method accepts (addon, topicArg);
 -- the no-arg diagnostics simply ignore topicArg.
 -------------------------------------------------------------------------------
 local function InspectTopics()
     local DC = LibStub("JustAC-DebugCommands", true)
     return (DC and DC.GetInspectTopics and DC.GetInspectTopics()) or {}
-end
-local function InspectUsage()
-    local DC = LibStub("JustAC-DebugCommands", true)
-    return (DC and DC.GetInspectUsage and DC.GetInspectUsage()) or "Topics: (unavailable)"
 end
 
 -------------------------------------------------------------------------------
@@ -533,8 +529,7 @@ local function HandleSlashCommand(addon, input)
             if topicArg == "" then topicArg = nil end
         end
         if not topic then
-            addon:Print("Usage: /jac inspect <topic>")
-            addon:Print(InspectUsage())
+            CallDebug("ShowInspectTopics")
             return
         end
         topic = topic:lower()
@@ -542,8 +537,7 @@ local function HandleSlashCommand(addon, input)
         if method then
             CallDebug(method, topicArg)
         else
-            addon:Print("Unknown inspect topic: '" .. topic .. "'")
-            addon:Print(InspectUsage())
+            addon:Print("Unknown inspect topic: '" .. topic .. "'. Type '/jac inspect' for the list.")
         end
 
     elseif command == "cdm" then

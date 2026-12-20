@@ -66,7 +66,7 @@ printed report)
   - Runtime rules: the queue's rules outside the lists are applied per scenario (RuntimeRules);
     --no-runtime-rules runs the lists alone.
   - Fight length: --calibrate <SavedVariables> reads the kills JustAC recorded in game
-    (`/jac inspect mobprofile`), simulates each one and scales target health so simulated kill
+    (`/jac inspect profile mob`), simulates each one and scales target health so simulated kill
     times match the measured ones (--health-scale sets the factor by hand).
   - Gear: a named setup chosen with --gear (bare, behind, average, lucky, or file:<path>
     for an explicit character). Generated setups pick real client items by required level,

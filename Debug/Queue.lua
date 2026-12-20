@@ -447,18 +447,18 @@ function DebugCommands.CdmCoverage(addon)
     addon:Print("================================")
 end
 
---- /jac inspect immunedb [clear]: what the tracker has learned about creatures a DoT does
+--- /jac inspect immune dot [clear]: what the tracker has learned about creatures a DoT does
 --- not work on, and the way to throw it away. It persists, so it must be inspectable.
 function DebugCommands.DotImmunityDB(addon, arg)
     local DotTracker = LibStub("JustAC-DotTracker", true)
     if not (DotTracker and DotTracker.GetImmunityInfo) then return end
     if arg == "clear" then
         DotTracker.ClearLearnedImmunity()
-        addon:Print("|cff00ccff== immunedb ==|r cleared.")
+        addon:Print("|cff00ccff== immune dot ==|r cleared.")
         return
     end
     local count, threshold, npcID, entries = DotTracker.GetImmunityInfo()
-    addon:Print(string.format("|cff00ccff== immunedb ==|r %d creature id(s) saved "
+    addon:Print(string.format("|cff00ccff== immune dot ==|r %d creature id(s) saved "
         .. "(%d sightings on different mobs to keep across sessions).", count, threshold))
     if not npcID then
         addon:Print("  no creature targeted, or its id is not readable")
@@ -560,12 +560,21 @@ end
 --------------------------------------------------------------------------------
 -- SimC Gate Diagnostics
 --------------------------------------------------------------------------------
---- /jac inspect gates - SimC gate layer: the self-buff-window tracker plus a LIVE
---- per-entry gate evaluation for the current spec. Run it in combat to watch the
---- secret-safe signals (cooldown / dot / proc / buff-window) actually fire, so we
+--- /jac inspect gates [st|aoe|cleave] - SimC gate layer: the self-buff-window tracker plus a
+--- LIVE per-entry gate evaluation of all three lists, or of the one named. Run it in
+--- combat to watch the secret-safe signals (cooldown / dot / proc / buff-window) actually fire, so we
 --- can tell whether the gate layer works against the 12.0 secret limits or silently
 --- does nothing.
-function DebugCommands.GateDiagnostics(addon)
+function DebugCommands.GateDiagnostics(addon, arg)
+    if arg then
+        local ctx = arg:lower()
+        if ctx == "st" or ctx == "aoe" or ctx == "cleave" then
+            DebugCommands.SimcGateProbe(addon, ctx)
+        else
+            addon:Print("Usage: /jac inspect gates [st|aoe|cleave]")
+        end
+        return
+    end
     local RI = LibStub("JustAC-RotationImport", true)
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     if not (RI and RI.HasRotation and RI.HasRotation() and BAPI) then
@@ -604,7 +613,7 @@ function DebugCommands.GateDiagnostics(addon)
 end
 
 --------------------------------------------------------------------------------
--- Fight window (/jac inspect window [selftest])
+-- Fight window (/jac inspect rank [selftest])
 --------------------------------------------------------------------------------
 function DebugCommands.FightWindowDump(addon, arg)
     local FW = LibStub("JustAC-FightWindow", true)
@@ -853,7 +862,7 @@ ExtendSessionHook("SystemReads", function(reads, addon)
 end)
 
 --------------------------------------------------------------------------------
--- /jac inspect simcgates [st|aoe|cleave] - evaluate this spec's SimC gates live.
+-- Evaluate one list's SimC gates live, for /jac inspect gates.
 -- The verification tool for the threshold layer feeding the rotation: every entry
 -- carrying an EVALUABLE gate is listed with the gate's inputs and the verdict the
 -- queue acts on, so a wrong gate is visible instead of quietly reordering things.
@@ -861,15 +870,14 @@ end)
 -- Countable resource gates are listed but not evaluated here - they need the live
 -- point count the queue passes in.
 --------------------------------------------------------------------------------
-function DebugCommands.SimcGateProbe(addon, arg)
+function DebugCommands.SimcGateProbe(addon, ctx)
     local RI   = LibStub("JustAC-RotationImport", true)
     local SQ   = LibStub("JustAC-SpellQueue", true)
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     if not (RI and RI.GetRotationGated and SQ and SQ._GateVerdict and SQ._SimcGateBlocks and BAPI) then
-        addon:Print("simcgates: modules unavailable")
+        addon:Print("gates: modules unavailable")
         return
     end
-    local ctx = (arg == "aoe" or arg == "cleave") and arg or "st"
     local blocks = SQ._SimcGateBlocks
 
     addon:Print(string.format("|cff00ff00=== simc gates (%s) ===|r thresholdGate=%s target=%s",

@@ -1408,7 +1408,7 @@ reminders. **Incoming heals are predictions, not guaranteed survival.** They can
 cancel or land late; do not suppress panic defensives or change heal ordering
 without separate behavior approval and validation.
 
-Existing `/jac inspect enginesig` reports calculator secrecy and clamp booleans;
+Existing `/jac inspect secrecy enginesig` reports calculator secrecy and clamp booleans;
 it does **not** test this new numeric-result composition.
 
 ### 2. Target control state without aura enumeration
@@ -1440,7 +1440,7 @@ the pandemic window, then releases it and clears the reference outside the
 window. This is the same family of engine-produced frame state as our resource
 and tracked-aura bridges, and can avoid a denied `GetAuraDuration` call.
 
-Existing `/jac inspect cvitems` already reports this surface. Validate against
+Existing `/jac inspect secrecy cvitems` already reports this surface. Validate against
 a known matching tracked entry, with pandemic enabled, and actual enter/exit/
 refresh/remove transitions. Reject edit previews, pooled/reassigned items,
 hidden/stale viewers and wrong target epochs. Missing `PandemicIcon` alone is
@@ -1502,7 +1502,7 @@ enemy count or confirmed incoming damage from the highlight.
 
 **Measured sample: GUID readable in combat; maximum health secret even out of combat.**
 
-`/jac inspect mobprofile arm` (research companion) reads every hostile NPC seen
+`/jac inspect profile mob arm` (research companion) reads every hostile NPC seen
 as target, mouseover or nameplate. It
 tallies each field plain, secret, nil or error separately for in and out of
 combat. Plain reads build a
@@ -1628,6 +1628,18 @@ and Elysium projects. Inspected source headers permit GPL-2.0-or-later; separate
 DB-dump redistribution terms still need verification before adopting data.
 This is a read-only aggregate audit, not a vendored immunity database.
 
+### 8. Questions without an instrument
+
+Not recorded by any capture yet; each would need a new change-only series.
+
+- Do local cooldown entries outlive the engine's readiness? Needs a series of the
+  disagreements between the two.
+- How often is the first slot overridden, or does it fail, when pressed? Needs an audit of
+  the decision behind each player cast. The `stability` question's `event=press` rows cover
+  part of it (whether the press matched the shown slot).
+- How often do cast-time debuff estimates disagree with the Cooldown Manager? Needs a series
+  of the estimate against the tracked state.
+
 ## Interrupt and CC dead-end review
 
 ### Highest-value new angle: an engine-selected numeric boolean
@@ -1699,6 +1711,12 @@ Payload layouts differ: ordinary cast/channel start/update use argument 4;
 interrupted/channel-stop use argument 5 after `interruptedBy`; empower-stop
 uses argument 6 after `complete` and `interruptedBy`. The temporary event sample
 records arguments 4/5 for its registered cast/channel events, not empower events.
+Measured 2026-07-25 on a target's casts: argument 4 of `UNIT_SPELLCAST_STOP` is always
+a plain small integer (the cast bar ID) and says nothing about interrupts. On
+`UNIT_SPELLCAST_INTERRUPTED` it is nil or a secret string (the interrupter's GUID), so
+whether it is present, without reading it, shows the cast was really interrupted. The same
+probe read the player's own casts as plain in combat, which the `cast.playerName` canary
+re-checks.
 Interruptibility-only events carry **only the unit**, so no cast key can be
 invented for them. Events report transitions, not guaranteed initial state.
 
@@ -1739,8 +1757,8 @@ attempt to enumerate hidden auras.
 1. Start with `/jac inspect validate`, `/jac inspect errors` and
    `/jac inspect secrecy` to establish the client's baseline.
 2. Prioritize healing presence/debt, target LoC, then tracked pandemic state.
-   Reuse `/jac inspect enginesig`, `/jac inspect cvitems`,
-   `/jac inspect frames` and `/jac inspect forever` where they already cover
+   Reuse `/jac inspect secrecy enginesig`, `/jac inspect secrecy cvitems`,
+   `/jac inspect secrecy frames` and `/jac inspect secrecy forever` where they already cover
    a leg. Those commands do not implement every experiment above.
 3. Before any new probe implementation, approve its questions and controls.
    Keep output compact and change-only; persist a bounded, debug-gated series

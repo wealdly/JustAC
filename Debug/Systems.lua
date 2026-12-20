@@ -1491,7 +1491,7 @@ local function MaintLogStep()
     end
 end
 
---- /jac inspect ccdb [clear] - what the addon has learned about CC-immune mob types, and
+--- /jac inspect immune cc [clear] - what the addon has learned about CC-immune mob types, and
 --- the escape hatch. The table only ever grows on the engine's own "Immune" announcement,
 --- so a wrong entry should be rare - but it survives sessions, so it must be inspectable.
 function DebugCommands.CCImmunityDB(addon, arg)
@@ -1499,11 +1499,11 @@ function DebugCommands.CCImmunityDB(addon, arg)
     if not (B and B.GetCCImmunityDBInfo) then return end
     if arg == "clear" then
         B.ClearCCImmunityDB()
-        addon:Print("|cff00ccff== ccdb ==|r cleared.")
+        addon:Print("|cff00ccff== immune cc ==|r cleared.")
         return
     end
     local count, targetNPC, sightings, threshold, byName = B.GetCCImmunityDBInfo()
-    addon:Print(string.format("|cff00ccff== ccdb ==|r %d mob-type/mechanic pair(s) recorded "
+    addon:Print(string.format("|cff00ccff== immune cc ==|r %d mob-type/mechanic pair(s) recorded "
         .. "(%d sighting(s) to confirm).", count, threshold))
     if targetNPC then
         addon:Print(string.format("  current target npcID=%d sightings (mech:count)=%s%s",
@@ -1850,7 +1850,7 @@ function DebugCommands.GlowInventory(addon)
 end
 
 --------------------------------------------------------------------------------
--- /jac inspect groupbuff - verbose mirror of the pre-combat "party member is
+-- /jac inspect buffs - verbose mirror of the pre-combat "party member is
 -- missing my raid buff" detection (PrecombatEngine.PartyMemberMissingBuff),
 -- showing every gate's actual answer per member: the readable-boolean probes
 -- (nil = SECRET = member skipped), the aura-scan outcome, and where a secret

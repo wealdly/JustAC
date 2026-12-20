@@ -164,7 +164,7 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
 9. A clean source or API-doc diff does not clear secret-value reads: Retail 12.1.7 closed the
    scratch Cooldown's shown-state read with no doc change. After a client patch, read the client
    error log (`WTF\SavedVariables\Blizzard_Console.lua`, "Lua Error") and run
-   `/jac inspect validate` and `/jac inspect durprobe` in combat before calling the build
+   `/jac inspect validate` and `/jac inspect threshold durprobe` in combat before calling the build
    compatible.
 
 ### Auditing Forever immunity observations
@@ -550,7 +550,7 @@ every tree):
   here (the bench has no healing to make room for).
 
 Fight length is calibrated from the game: `--calibrate <path to JustAC.lua>` reads the solo
-kills JustAC recorded (`/jac inspect mobprofile arm`, then play and `/reload`), simulates each
+kills JustAC recorded (`/jac inspect profile mob arm`, then play and `/reload`), simulates each
 with the bench's class, tree and gear, and scales each target's health by the measured over
 simulated kill time ratio at the 75% point of the kills at its level gap (interpolated between
 measured gaps, the nearest measured gap outside them) (`--calibrate-quantile`; `--health-scale` sets the
@@ -716,7 +716,7 @@ an active test session without agreeing on a reload boundary.
 
 Normal installs retain operational diagnostics, error capture and
 `/jac inspect start` health/resource/queue sampling plus production-assumption validation.
-Without the companion, research-only topics are omitted from help/dispatch,
+Without the companion, research-only topics are omitted from the topic list and dispatch,
 the session explicitly reports standard-only coverage, and the saved baseline
 records `researchAvailable=false`. With it enabled, the original broad capture,
 priority-condition evidence and research watchers are available.
@@ -732,17 +732,18 @@ its question, controls, verification status and retirement criterion.
 Use `.\tools\test_build.ps1` and `.\tools\test_install_research.ps1` for disposable
 packaging/installation fixtures; they do not build a release or modify deployed addons.
 
-`/jac inspect gates` uses the same per-context reporter as `simcgates`, including
-cleave and unknown/delegated entries. The reports describe imported conditions,
+`/jac inspect gates` reports the single-target, cleave and area lists, unknown and delegated
+entries included; `gates aoe` (or `st`, `cleave`) reports one. The reports describe imported conditions,
 not player hold overrides or final ordering. `/jac inspect rotation` excludes
 JustAC pool additions and is inapplicable without a Blizzard feed.
-`/jac inspect stacks` reports out-of-combat aura shape only; it cannot establish
-combat threshold access or rule it out.
+Related probes share a topic: a section name picks one (`/jac inspect secrecy frames`). The
+sections are `TOPIC_SECTIONS` in [DebugCommands.lua](../DebugCommands.lua). Add a new one-off
+read there, or as a capture read, before adding a topic.
 
 ### Capture workflow
 
 The current topic registry is `INSPECT_TOPICS` in [DebugCommands.lua](../DebugCommands.lua);
-use `/jac help` rather than a copied command inventory. For a regression start
+use `/jac inspect` (no topic) rather than a copied command inventory. For a regression start
 with `validate`, `errors`, `secrecy`, then the relevant subsystem probe.
 
 Prefer structured `JustACGlobal` captures in the client's
@@ -838,7 +839,7 @@ right after a completed target cast is reported as explained, not contradicted.
 **CONTROLS MET** means the required transitions occurred with no contradiction: a
 candidate for adoption review, not proof. Optional extras:
 
-- `/jac inspect questions` lists the questions and their controls.
+- `/jac inspect questions` lists the questions; add an id for its controls.
 - `/jac inspect start <id>` records one question's keys and rows only.
 - `/jac inspect mark <label>` timestamps a control the probe cannot observe,
   such as crowd control landing. Bind it to a macro. Mark checks with
@@ -876,8 +877,8 @@ maintenance transitions (`MAINT` rows), the between-pulls heal reminder (`TOPOFF
 detections (`ENR`) and, where the game supplies a pick, that pick with the facts beside it
 (`PICK`). It also arms the mob and pet profiles, which keep their own tables for the offline
 simulator. Their commands still switch one by hand. What stays a command of its own needs an
-argument or draws on screen: `windowsig <spell>`, `chargediag [spell]`, `castdiag` (waits for a
-caster), `healprobe`, `healthgate`, `enrage`, `identity`.
+argument or draws on screen: `windowsig <spell>`, `castdiag` (waits for a
+caster), `healprobe`, `threshold healthgate`, `enrage`, `identity`.
 
 `python tools\archive_probe.py` copies every session out of the rolling log into
 `.probe-archive/<client>/<session id>.lua`, one file per session, for review later. Each file

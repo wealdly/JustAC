@@ -153,12 +153,13 @@ Translated into German, French, Italian, Russian, Spanish (Spain and Mexico), Po
 /jac enable                   - Re-enable the addon for the current spec (Retail)
 /jac profile [name|list]      - Switch or list profiles
 /jac find [spell]             - Find a spell on your action bars
-/jac why [spell]              - Explain why an ability is or is not showing
+/jac why <spell>              - Explain why an ability is or is not showing
 /jac cdm track-hidden         - Track hidden Cooldown Manager buffs in a JustAC layout
 /jac cdm undo                 - Restore this spec's previous Cooldown Manager layout
 /jac hud                      - Toggle the diagnostic HUD
 /jac debug                    - Toggle debug mode
-/jac help                     - Every command and diagnostic, with descriptions
+/jac inspect [topic]          - Run a diagnostic, or list them all
+/jac help                     - List these commands
 ```
 
 If something stops working after a game patch, these diagnostics tell "the game changed" apart from "the addon broke":

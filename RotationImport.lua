@@ -158,7 +158,7 @@ local function TreeSlug(name)
 end
 
 --- Talent points spent per trait group, the same reads Forever's talent frame makes.
---- Shared with `/jac inspect forever` so the probe measures exactly what the pick reads.
+--- Shared with `/jac inspect secrecy forever` so the probe measures exactly what the pick reads.
 --- @return table|nil displays, table spent (groupID -> points)
 function RotationImport.SpentByTree()
     if not (C_ClassTalents and C_Traits and C_SpecializationInfo) then return nil end

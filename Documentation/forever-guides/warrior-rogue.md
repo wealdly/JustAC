@@ -503,7 +503,7 @@ The probe resolves the highest known rank and records an independent `IsPlayerSp
 alongside the installed tree and raw group-point totals. Errors, secret or missing reads
 remain unknown. These API results still require live controls before automatic matching.
 
-With the optional research companion, `/jac inspect forever` reports the candidate and
+With the optional research companion, `/jac inspect secrecy forever` reports the candidate and
 `/jac inspect start` captures change-only `signal.rogueArchetype` samples through the existing
 shared recorder. Output includes `diagnosticOnly=true`, `liveVerified=false` and
 `selection=unchanged`. Multiple candidate families report `ambiguous-overlap`; otherwise any

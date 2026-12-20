@@ -141,7 +141,7 @@ tuned for those fights ([goal by context](Documentation/FOREVER_DPS_PRINCIPLES.m
   `/jac inspect errors` and `/jac inspect secrecy`; use `/jac inspect modules`
   for loading and `/jac why <spell>` for queue decisions.
 - `INSPECT_TOPICS` in [DebugCommands.lua](DebugCommands.lua) is the authoritative
-  probe registry; `/jac help` lists current commands. Do not copy the full list.
+  probe registry; `/jac inspect` lists the installed topics. Do not copy the full list.
 - Prefer bounded, debug-only time-series captures to pasted snapshots.
   SavedVariables flush only on `/reload` or logout: confirm a flush before
   reading disk results. Never mistake the previous session for live evidence.

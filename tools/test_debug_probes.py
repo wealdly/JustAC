@@ -88,6 +88,7 @@ def runtime(runtime_type=LuaRuntime):
     end = CAPTURE_SOURCE.index("\n--------------------------------------------------------------------------------", start)
     lua.execute(CAPTURE_SOURCE[start:end].replace("local function ", "function "))
     if RESEARCH_FILES:
+        lua.execute("DebugCommands._Common = { PlateScan = PlateScan }")
         lua.execute(method("_ResearchPlates"))
         lua.execute(method("PriorityGateSample"))
         lua.execute(method("_DefensiveProbe"))
@@ -163,15 +164,81 @@ def test_registry():
     lua = loaded_runtime(False, False)
     loaded = lua.globals().DebugCommands.GetInspectTopics()
     assert all(name in methods for name in loaded.values())
-    # Deleting a method retires its topic: the dispatch and help skip it. These are now
+    # Deleting a method retires its topic: the dispatch and topic list skip it. These are now
     # recorded by the standard capture (steppers and every-session keys) or by the canary.
-    retired = {"MaintenanceLog", "PickLog", "QueueBlankReport", "EnemyCountProbe"}
+    retired = {"MaintenanceLog", "PickLog", "QueueBlankReport", "EnemyCountProbe", "AoeDiagnostics",
+               "CooldownFieldsProbe", "ResourceDiagnostics", "OverrideApiDiff", "HealthProbe",
+               "ResourcePointProbe", "AuraContainerProbe", "StacksProbe", "ChargeDiagnostics",
+               "SelfCastProbe", "LossOfControlWatch"}
     assert not retired & set(methods), "retired methods stay retired"
     assert not retired & set(loaded.values()), "a retired topic is not dispatched"
     if RESEARCH_FILES:
         retired = retired | {"EnrageLog"}   # research topic retired: the soothe cue is a standard read
         assert all(name in methods for _, name in rows if name not in retired)
         assert not any(name in methods for name in retired)
+
+
+def test_help_lists_player_commands():
+    """/jac help stays short and points at the topic list, which holds the diagnostics."""
+    lua = loaded_runtime(False, False)
+    g = lua.globals()
+    lua.execute("output = {}")
+    g.DebugCommands.ShowHelp(g.addon)
+    out = lines(lua)
+    assert "/jac why <spell>" in out and "/jac inspect - " in out and "/jac hud" in out
+    assert "/jac inspect cooldown" not in out and len(g.output) < 20
+    lua.execute("output = {}")
+    g.DebugCommands.ShowInspectTopics(g.addon)
+    topics = [t for t in g.DebugCommands.GetInspectTopics().keys()]
+    assert len(g.output) == len(topics) + 1, "one line per installed topic, after the usage line"
+
+
+def test_topic_sections():
+    """A merged topic runs the named section with the rest of the text, offers only what is
+    installed, and prints every report it stands for when no section is named."""
+    for research in (False, True) if RESEARCH_FILES else (False,):
+        lua = loaded_runtime(True, research)
+        g = lua.globals()
+        dc, addon = g.DebugCommands, g.addon
+        assert (dc.GetInspectTopics()["profile"] is not None) == research
+        lua.execute("""
+            ran = {}
+            for name, value in pairs(DebugCommands) do
+                if type(value) == "function" and not name:find("Topic$") and name ~= "RunSection" then
+                    DebugCommands[name] = function(_, arg) ran[#ran+1] = name .. ":" .. tostring(arg) end
+                end
+            end
+        """)
+
+        def ran(topic, arg=None):
+            lua.execute("ran, output = {}, {}")
+            dc[topic](addon, arg)
+            return list(g.ran.values())
+
+        assert ran("SecrecyTopic") == ["SecrecyProbe:nil"]
+        assert ("secrecy frames" in lines(lua)) == research and "secrecy map" in lines(lua)
+        assert ran("SecrecyTopic", "MAP") == ["SecrecyMapProbe:nil"]
+        assert ran("SecrecyTopic", "nope") == [] and "no section 'nope'" in lines(lua)
+        assert ran("SecrecyTopic", "frames") == (["FrameStateProbe:nil"] if research else [])
+        assert ran("ThresholdTopic", "health 50") == ["ThresholdDiagnostics:health 50"]
+        assert ran("ThresholdTopic", "durprobe Rip") == ["DurationProbe:Rip"]
+        assert ran("ImmuneTopic", "clear") == ["CCImmunityDB:clear", "DotImmunityDB:clear"]
+        assert ran("ImmuneTopic", "dot clear") == ["DotImmunityDB:clear"]
+        assert ran("ImmuneTopic") == ["CCImmunityDB:nil", "DotImmunityDB:nil"]
+        assert ran("StatusTopic") == ["DiagnosticStatus:nil", "DiagnosticReport:nil"]
+        assert ran("BuffTopic") == ["PrecombatBuffDiagnostics:nil", "GroupBuffProbe:nil"]
+        assert ran("DotTopic") == ["DotDiagnostics:nil", "CurseDiagnostics:nil"]
+        assert ran("RankTopic") == ["ContextRankDiagnostics:nil", "BurstDiagnostics:nil", "FightWindowDump:nil"]
+        assert ran("RankTopic", "selftest") == ["FightWindowDump:selftest"]
+        if research:
+            assert ran("CdmTopic") == ["CdmCoverage:nil", "CdmLayoutProbe:nil"]
+            assert ran("CdmTopic", "add all") == ["CdmLayoutProbe:add all"]
+            assert ran("ProfileTopic", "pet arm") == ["PetProfileProbe:arm"]
+            assert ran("ProfileTopic") == ["MobProfileProbe:nil", "PetProfileProbe:nil"]
+            assert ran("ProfileTopic", "arm") == ["MobProfileProbe:arm", "PetProfileProbe:arm"]
+            assert ran("AuraDumpTopic") == ["AuraDumpProbe:nil", "AuraPanelProbe:nil"]
+        else:
+            assert ran("CdmTopic", "add all") == [] and "JustAC_Research" in lines(lua)
 
 
 def loaded_runtime(forever, research=True):
@@ -303,7 +370,7 @@ def test_loaded_modules():
                 missing = [name for name in methods if lua.eval("type")(dc[name]) != "function"]
                 assert not missing, missing
                 assert len(lua.globals().timers) == 0, "loading research must not start capture"
-                for name in ("_diagnosticSession", "_probeSession", "_errorCapture", "_locWatch", "_selfCast"):
+                for name in ("_diagnosticSession", "_probeSession", "_errorCapture"):
                     assert dc[name] is None
                 lua.execute("""
                     local ids=DebugCommands._Common.RotationIds(1)
@@ -315,7 +382,7 @@ def test_loaded_modules():
                     assert(JustACGlobal.probeLog[#JustACGlobal.probeLog]=='loaded proxy')
                     batteryCalls={}
                     for _,name in ipairs({'SecrecyMapProbe','ValidateAssumptions','DurationProbe',
-                        'AuraInstanceIdsProbe','CooldownFieldsProbe','FrameStateProbe',
+                        'AuraInstanceIdsProbe','FrameStateProbe',
                         'CooldownViewerItemsProbe','EngineSignalsProbe','ForeverProbe','ForeverAuraProbe'}) do
                         if DebugCommands[name] then
                             DebugCommands[name]=function() batteryCalls[name]=(batteryCalls[name] or 0)+1 end
@@ -344,8 +411,10 @@ def test_loaded_modules():
                     assert s.last["signal.priorityGates"] is None
                     assert s.last["signal.rogueArchetype"] is None
                     assert "Research unavailable" in lines(lua)
-                    assert dc.GetInspectTopics()["forever"] is None
-                    assert "foreverauras" not in dc.GetInspectUsage()
+                    assert dc.GetInspectTopics()["profile"] is None
+                    lua.execute("output = {}")
+                    dc.ShowInspectTopics(lua.globals().addon)
+                    assert "foreverauras" not in lines(lua) and "  modules - " in lines(lua)
                     assert dc.GetInspectTopics()["modules"] == "ModuleDiagnostics"
                 for name in dc.GetInspectTopics().values():
                     assert lua.eval("type")(dc[name]) == "function"
@@ -358,7 +427,7 @@ def test_loaded_modules():
                 if research:
                     assert "EngineSignalsProbe" in extra and "FrameStateProbe" in extra, extra
                     assert ("ForeverProbe" in extra) == forever and ("ForeverAuraProbe" in extra) == forever
-                    assert "CooldownFieldsProbe" not in extra and "DurationProbe" not in extra, extra
+                    assert "DurationProbe" not in extra, extra
                 else:
                     assert extra == []
                 assert lua.eval("type")(dc.RunProbeBattery) == "function"
@@ -384,7 +453,6 @@ def test_loaded_modules():
                 else:
                     assert errors.unregistered is True
                 assert dc._errorCapture is None
-                assert dc._locWatch is None and dc._selfCast is None
                 assert all(timer.cancelled for timer in lua.globals().timers.values())
                 dc.DiagnosticReport(lua.globals().addon)
 
@@ -404,9 +472,8 @@ def test_focused_session_and_marks():
     lua = loaded_runtime(True)
     dc = lua.globals().DebugCommands
     addon = lua.globals().addon
-    for arg, expected in (("nope", "unknown question"), ("stalecd", "not instrumented")):
-        dc.StartDiagnostics(addon, arg)
-        assert dc._diagnosticSession is None and expected in lines(lua)
+    dc.StartDiagnostics(addon, "nope")
+    assert dc._diagnosticSession is None and "unknown question" in lines(lua)
 
     instrumented = dc.InstrumentedResearchQuestions()
     for index in range(1, len(instrumented) + 1):
@@ -3731,7 +3798,7 @@ def test_research_session_clock():
     """)
     plates = lua.globals().DebugCommands._ResearchPlates()
     assert len(plates) == 2 and lua.globals().scanned == 1
-    lua.execute("DebugCommands._Common.PlateScan=nil")
+    lua.execute("DebugCommands._Common.PlateScan=PlateScan")
 
     # Steppers: one per audit sampler, spread over the second, each once a second.
     lua.execute("""
@@ -4219,6 +4286,11 @@ def test_consolidated_gate_reports():
         assert "known[6]" in report and "buff[7]" in report
         assert "no gates" in report and "(delegated)" in report
         assert "4 imported entries, 1 blocked" in report
+        for arg, expected in (("aoe", ["aoe"]), ("CLEAVE", ["cleave"]), ("nope", [])):
+            lua.execute("output={}; calls={}")
+            lua.globals().DebugCommands.GateDiagnostics(lua.globals().addon, arg)
+            assert list(lua.globals().calls.values()) == expected, arg
+            assert ("Usage: /jac inspect gates" in lines(lua)) == (not expected)
         lua.execute("output={}; SQ._GateVerdict=nil")
         lua.globals().DebugCommands.SimcGateProbe(lua.globals().addon, "st")
         assert "modules unavailable" in lines(lua)
@@ -4248,22 +4320,6 @@ def test_rotation_probe_source():
     lua.execute("gamePick=false; output={}; B.GetRotationSpells=function() error('no Blizzard feed') end")
     lua.globals().DebugCommands.RotationOrderProbe(lua.globals().addon)
     assert "no Blizzard priority feed" in lines(lua)
-
-
-def test_stack_shape_scope():
-    lua = runtime()
-    lua.execute("""
-        C_UnitAuras={GetAuraDataByIndex=function(_,i)
-            if i==1 then return {spellId=1,applications=5,name='stack'} end
-            if i==2 or i==3 then return {spellId=2,applications=1,name='multi'} end
-        end}
-    """)
-    lua.execute(method("StacksProbe"))
-    lua.globals().DebugCommands.StacksProbe(lua.globals().addon)
-    report = lines(lua)
-    assert "STACKING counter=5 (combat threshold access untested)" in report
-    assert "MULTI-INSTANCE x2 (OOC shape only)" in report
-    assert "NOT countable" not in report and "-> countable in combat" not in report
 
 
 def test_dot_provenance_capture():
@@ -4538,7 +4594,7 @@ def main():
         test_hidden_commands_sample,
         test_hidden_spells_sample,
         test_rotation_target_enemy_context, test_eligibility_evidence_capture,
-        test_registry, test_loaded_modules, test_one_capture_switch, test_focused_session_and_marks, test_combat_edges_stay_quiet, test_validate_canaries, test_standard_canary_cells, test_session_error_cell, test_log_capacity, test_loaded_recovery_mana, test_shared_health_fallback, test_low_health_heal_glow, test_critical_preparation_glow, test_shared_session, test_threshold_verdicts, test_aura_denial, test_census_count, test_buff_unknown_and_preferences,
+        test_registry, test_help_lists_player_commands, test_topic_sections, test_loaded_modules, test_one_capture_switch, test_focused_session_and_marks, test_combat_edges_stay_quiet, test_validate_canaries, test_standard_canary_cells, test_session_error_cell, test_log_capacity, test_loaded_recovery_mana, test_shared_health_fallback, test_low_health_heal_glow, test_critical_preparation_glow, test_shared_session, test_threshold_verdicts, test_aura_denial, test_census_count, test_buff_unknown_and_preferences,
         test_session_steppers, test_system_reads, test_battery_failures, test_scheduler, test_plate_scan,
         test_topoff_log, test_category_knowledge, test_error_capture_lifecycle,
         test_curse_signals, test_chat_output, test_combat_signal_reads,
@@ -4546,7 +4602,7 @@ def main():
         test_swing_interaction_evidence, test_gcd_haste_evidence, test_gcd_reference_retired, test_research_session_clock, test_wand_state_evidence,
         test_lockout_evidence, test_start_attack_conflicts, test_lookahead_evidence, test_flip_evidence,
         test_spell_bound_aura_capture, test_dot_provenance_capture, test_rogue_archetype_candidate,
-        test_consolidated_gate_reports, test_rotation_probe_source, test_stack_shape_scope,
+        test_consolidated_gate_reports, test_rotation_probe_source,
         test_mob_profile_kill_record,
     )
     research_tests = {
@@ -4559,7 +4615,7 @@ def main():
         test_swing_interaction_evidence, test_gcd_haste_evidence, test_gcd_reference_retired, test_research_session_clock, test_wand_state_evidence,
         test_lockout_evidence, test_lookahead_evidence, test_flip_evidence,
         test_spell_bound_aura_capture, test_dot_provenance_capture, test_rogue_archetype_candidate,
-        test_rotation_probe_source, test_stack_shape_scope,
+        test_rotation_probe_source,
     }
     for test in tests:
         if not RESEARCH_FILES and test in research_tests:

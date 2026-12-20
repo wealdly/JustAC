@@ -171,7 +171,7 @@ single-repo build can put retail's pick engine and this engine behind the same s
   selection policy, not a reason to blend several lists: selecting one coherent profile avoids
   duplicate or contradictory entries. Weight signature-defining talents more than incidental
   point differences, and use only talent signals verified in-game. Tree labels and point values
-  still need live confirmation with `/jac inspect forever`; do not implement matching until the
+  still need live confirmation with `/jac inspect secrecy forever`; do not implement matching until the
   signal is confirmed and the archetype references and tie-break behavior are defined. The
   guide evidence and extraction workflow is in [forever-guides/README.md](forever-guides/README.md#guide-to-archetype-workflow).
 - Hand pins: `tools/simc-apl-forever/<class>_<tree>.simc`, SimC syntax, hand-authored from the
@@ -413,7 +413,7 @@ Inherited, evaluated by the existing code:
     that creature id for the session (with a pet or a group the result may be theirs, so it is
     only counted); sightings on two different mobs persist in `JustACGlobal.dotImmuneNPCs` and hold it,
     and the DoT seen on such a mob (Cooldown Manager or aura instance) forgets the entry
-    (`/jac inspect immunedb [clear]`). It is never generalised to a creature type.
+    (`/jac inspect immune dot [clear]`). It is never generalised to a creature type.
     To compare the account's learned entries with the local Classic database snapshot, run
     `python tools/audit_forever_immunity.py --classic-db <path-to-mangos.sqlite>`.
     This is a read-only research comparison, not a database update or proof of Forever
@@ -497,7 +497,7 @@ New on Forever:
 - `cast`: the spell's current cast time (`GetSpellInfo`, highest known rank, read each
   build) against N seconds: the sims' `spellCastTime` comparisons (a proc or talent that
   makes the cast fast). Unknown or secret is no opinion. Whether a proc such as Nightfall
-  shows in `castTime` still needs an in-game check (`/jac inspect simcgates`, `cast time ... [castTime=]`).
+  shows in `castTime` still needs an in-game check (`/jac inspect gates`, `cast time ... [castTime=]`).
   Where the launch guide keeps a spell without the shortening talent (Affliction Immolate,
   Arms Slam), `REGATE drop_cast` removes the condition and the entry stays delegated.
 - Priority on a shared power (`SpellQueue._HoldForPriority`, lists without a game pick for the
@@ -542,14 +542,14 @@ priority position with no gate, which is how the retail pipeline already fails s
 
 ## 9. Open questions (each has a probe)
 
-1. Talent groups: do names / points read as expected? `/jac inspect forever` section H, on a
+1. Talent groups: do names / points read as expected? `/jac inspect secrecy forever` section H, on a
    character with talent points.
 2. Threshold curves on Forever: do the health and power gates still produce known-correct
    answers? The standard capture's `canaryTech` key, in and out of combat.
 3. Ranks: does hotkey lookup find a low rank and the top rank? Section D `key=` / `keyTop=`,
    on a character with two ranks.
-4. Enemy count: does the nameplate count work on Forever's camelot nameplates? `/jac inspect
-   enemies` with a pack.
+4. Enemy count: does the nameplate count work on Forever's camelot nameplates? The
+   standard capture's `enemyProvenance` key, with a pack.
 5. Reactive abilities: does `IsUsableAction` flip for Overpower after a dodge? Section D, on a
    level-12+ warrior.
 

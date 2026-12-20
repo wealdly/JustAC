@@ -196,7 +196,7 @@ function DebugCommands.DiagnosticStatus(addon)
         addon:Print("diagnostics: OFF")
         local last = DebugCommands._lastDiagnosticSession
             or (_G.JustACGlobal and _G.JustACGlobal.diagnosticSummary)
-        if last then addon:Print("  last session " .. last.id .. "; /jac inspect report for details") end
+        if last then addon:Print("  last session " .. last.id) end
     else
         local elapsed = GetTime() - s.started
         addon:Print(string.format("diagnostics: ON (%s) session %s, %dm%02ds, %d samples, %d pulls, %d marks",
@@ -290,7 +290,7 @@ function DebugCommands.StopDiagnostics(addon, arg)
     if newErrors > 0 then
         addon:Print(string.format("  %d new Lua/taint error(s) captured; /jac inspect errors show", newErrors))
     end
-    addon:Print("  Next: /reload to save, then python tools\\analyze_probe.py (/jac inspect report for a summary)")
+    addon:Print("  Next: /reload to save, then python tools\\analyze_probe.py (/jac inspect status for a summary)")
 end
 
 --------------------------------------------------------------------------------
@@ -311,11 +311,6 @@ function DebugCommands.StartDiagnostics(addon, arg)
         question = DebugCommands.FindResearchQuestion(arg:lower())
         if not question then
             addon:Print("diagnostics: unknown question '" .. arg .. "'. /jac inspect questions lists them.")
-            return
-        end
-        if question.needs then
-            addon:Print("diagnostics: '" .. question.id .. "' is not instrumented yet (needs "
-                .. question.needs .. ").")
             return
         end
     end

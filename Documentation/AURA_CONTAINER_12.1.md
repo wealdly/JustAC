@@ -228,7 +228,7 @@ that buff is dispel type 9 - and then walks the feature's own gates in order, na
 first that is false (library loaded, `Available()`, interrupt mode, resolved soothe
 spell, cleanse off cooldown, anchor icon, cue created, cue shown, target attackable).
 
-`/jac inspect auracontainer` proves the container half end to end.
+`/jac inspect validate` (`tech.auraContainer`) builds a container and checks the methods the cues call.
 
 Signs of closure after a patch:
 
@@ -269,5 +269,5 @@ In the mirror (`<sources>\wow-ui-source\Interface\AddOns\Blizzard_AuraContainer`
 | `Blizzard_AuraContainerShared.lua` | `CustomAuraContainerConstants` |
 
 Ours: `UI/UISootheCue.lua` (the cue), `UIAnimations.CreateUndrivenProcGlow` (the glow),
-`DebugCommands.EnrageProbe` in `Debug/Research/Auras.lua` (`/jac inspect enrage`; it and
-`auracontainer` load only with the local `JustAC_Research` companion).
+`DebugCommands.EnrageProbe` in `Debug/Research/Auras.lua` (`/jac inspect enrage`; it
+loads only with the local `JustAC_Research` companion).

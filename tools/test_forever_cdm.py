@@ -6,7 +6,7 @@
 # addition the player removes is never offered again, that removal touches only ours, and the
 # combat / open-settings guards. The Cooldown Manager and the encoding are stubbed: the layout
 # round-trips as a deep copy, which is all the module relies on (the real codec is checked in
-# game by /jac inspect cdmlayout).
+# game by /jac inspect cdm).
 #
 # Run: python tools/test_forever_cdm.py
 import sys
