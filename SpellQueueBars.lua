@@ -112,8 +112,9 @@ local FACE_SECONDS = 0.25   -- read per icon per render; macros and cooldowns mo
 local faces = {}            -- [form spell] = { at, id, hotkey, attackID, attackKey }
 
 --- What the keys that shift into a listed form and then cast offer: `id`, `hotkey` the best ability
---- of the form's list that is on one and not on cooldown; `attackID`, `attackKey` the best that
---- starts auto attack, a key needing no modifier first. nil when the list keeps no such form.
+--- of the form's list that is on one, not on cooldown and not short of the points it costs (combo
+--- points); `attackID`, `attackKey` the best that starts auto attack, a key needing no modifier
+--- first. nil when the list keeps no such form.
 local function ShiftKeys(formSpellID)
     local RI = LibStub("JustAC-RotationImport", true)
     if SpellQueue._rotationIsCustom or not (formSpellID and formSpellID > 0 and RI and RI.PressesAfterForm) then return nil end
@@ -135,11 +136,17 @@ local function ShiftKeys(formSpellID)
     local SpellDB = LibStub("JustAC-SpellDB", true)
     local presses = RI.PressesAfterForm(formSpellID, lastCtx.simcCtx) or {}
     local attackPlain = false
+    local points, resource
+    if BlizzardAPI.GetClassResourcePoints then
+        local _
+        points, _, resource = BlizzardAPI.GetClassResourcePoints()
+    end
     for i = 1, #presses do
         local id = presses[i]
         local hotkey, needsModifier = ActionBarScanner.GetShiftMacroHotkey(id, formSpellID, formIndex)
         if hotkey then
-            if not face.id and not (BlizzardAPI.IsSpellReady and BlizzardAPI.IsSpellReady(id) == false) then
+            if not face.id and not (BlizzardAPI.IsSpellReady and BlizzardAPI.IsSpellReady(id) == false)
+               and not (SpellQueue._MissingMinimumResource and SpellQueue._MissingMinimumResource(id, points, resource)) then
                 face.id, face.hotkey = id, hotkey
             end
             if not attackPlain and SpellDB and SpellDB.StartsAutoAttack and SpellDB.StartsAutoAttack(id)

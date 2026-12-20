@@ -87,6 +87,21 @@ def check_shift_macro_key():
     assert face("BINDS.ACTIONBUTTON8 = '8'; LibStub.libs['JustAC-ActionBarScanner'].ClearAllCaches()") == "222 8", \
         "both are: the better one"
     assert face("ready[222] = false") == "111 5", "on cooldown: the next"
+    # A finisher without the combo points it needs is not what that key casts next.
+    assert "SpellQueue._MissingMinimumResource = MissingMinimumResource" in (ROOT / "SpellQueue.lua").read_text(encoding="utf-8"), \
+        "the check stubbed below is one SpellQueue.lua shares"
+    lua.execute("""
+        ready, comboPoints, pointsNeeded = {}, 0, {}
+        LibStub.libs["JustAC-BlizzardAPI"].GetClassResourcePoints = function() return comboPoints or nil, 5, "combo_points" end
+        LibStub.libs["JustAC-SpellQueue"]._MissingMinimumResource = function(id, count, resource)
+            return resource == "combo_points" and count ~= nil and count < (pointsNeeded[id] or 0)
+        end
+    """)
+    assert face("pointsNeeded = { [222] = 1 }") == "111 5", "no points: the next"
+    assert face("pointsNeeded = { [222] = 1, [111] = 1 }") == "nil nil", "nothing else there: the form's own face"
+    assert face("comboPoints = 1; pointsNeeded = { [222] = 1 }") == "222 8", "enough points: the finisher"
+    assert face("comboPoints = false") == "222 8", "points unknown: as before"
+    lua.execute("LibStub.libs['JustAC-BlizzardAPI'].GetClassResourcePoints = nil; ready = { [222] = false }")
     # Attack before the shift: the key that ends in an ability starting auto attack, one needing no
     # modifier first.
     attack = lua.eval("""function(change) now = now + 1; load(change)()

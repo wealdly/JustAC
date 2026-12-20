@@ -1242,6 +1242,7 @@ local function MissingMinimumResource(spellID, count, resource)
     end
     return false
 end
+SpellQueue._MissingMinimumResource = MissingMinimumResource
 
 --- How many points a TIERED finisher should pool against THIS target (see TargetPointCap
 --- for the per-target number). Forever's leveling policy avoids pooling extra points

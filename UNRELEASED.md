@@ -12,6 +12,7 @@
 - Arms Warrior: Spearing Strike shows whenever it is ready. Since the December 15 tuning it costs nothing and gives rage.
 - Affliction Warlock: Bane of Doom is saved for bosses and for elites you fight alone. Anything else dies before it lands, so Bane of Agony goes there instead.
 - Feral Druid: a group's tank who leaves Bear Form to heal is now led back to Bear Form or Dire Bear Form, not Cat Form.
+- A form press whose macro also casts a finisher (Cat Form, then Ferocious Bite) no longer shows as that finisher while you have no combo points.
 - When your pet or a group member pulls, the queue keeps showing your opener until you attack, as long as nothing is hitting you.
 - The Stealth Reminder no longer shows while you travel, since Stealth and Prowl slow you. It appears when you target a nearby enemy and have learned an attack that needs stealth.
 - Highlight Next Talent skips a talent the game no longer offers instead of going quiet for the whole build.
