@@ -757,6 +757,7 @@ local ENERGIZE = {
     [399956] = {4, 2},  -- Mutilate
     [1241582] = {4, 2},  -- Mutilate
     [1241584] = {4, 2},  -- Mutilate
+    [1310222] = {1, 15},  -- Spearing Strike
     [1322605] = {3, 40},  -- Shifting Power
     [1329283] = {3, 15},  -- Shank
     [1329549] = {3, 25},  -- Shank
@@ -1328,6 +1329,7 @@ local SELF_AURA_SECONDS = {
     [9579] = 10,  -- Fade
     [9592] = 10,  -- Fade
     [9821] = 15,  -- Dash
+    [10060] = 15,  -- Power Infusion
     [10177] = 30,  -- Frost Ward
     [10185] = 8,  -- Blizzard
     [10186] = 8,  -- Blizzard
@@ -2122,6 +2124,7 @@ local SHORT_BUFFS = {
     6673,  -- Battle Shout (180s)
     7267,  -- Grovel (3s)
     7744,  -- Will of the Forsaken (0.1s)
+    10060,  -- Power Infusion (15s)
     11426,  -- Ice Barrier (60s)
     11958,  -- Ice Block (10s)
     12042,  -- Arcane Power (15s)
