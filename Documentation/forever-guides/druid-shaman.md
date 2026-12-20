@@ -381,6 +381,7 @@ Nature's Grasp, Entangling Roots; Rebirth (combat res) and new Revive (out of co
 - Improved Tranquility reduces its cooldown (to 2 min) and threat; Tranquility trained at 30.
 - Nature's Grace = 3 s haste/GCD window; Moonglow now damage-spells only.
 - Missing vs later games: Lifebloom, Nourish, Efflorescence, Tree of Life.
+- JustAC (2026-12-19): Hurricane at three or more enemies; the list had no area attack. Simulated on three enemies at 40 and 60: at least seven times the damage. Not checked in game.
 
 **Gaps**: Wild Growth level and healing curve untested; HoT haste scaling unknown (Icy FAQ not
 read); exact downrank penalty curve unknown.

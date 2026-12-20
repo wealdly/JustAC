@@ -415,6 +415,7 @@ Disagreement on Slice and Dice while leveling: Icy and wowtbc say keep it up. Ol
 - No Blade Flurry/Adrenaline Rush timing guidance for raids.
 
 - **Default queue (2026-11-20):** Eviscerate from 2 combo points, not 5. The source list made this change after our pin (engine commit 69fcaca9c1, app #1021) and it is taken by hand; the rest of that refresh was measured and left out (Protection warrior 10 to 19% slower at 40 and 60, Affliction mixed, Fury unchanged). Kills are 2 to 4% faster at 25 and 40, 14 to 17% at 60, 7% on a level 60 elite. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300, not checked in game). Rupture's 5 point entry is no longer reached on this list.
+- JustAC (2026-12-19): Blade Flurry at two or more enemies, ahead of Adrenaline Rush. Simulated on two and three enemies: 74 to 78% more damage at 40 and 60; on one enemy 0 to 1%, so it stays off the single-target list. Not checked in game.
 
 ---
 

@@ -337,6 +337,9 @@ clear. What the guides said is recorded in `tools/forever-talent-orders/STAT_SOU
 The lists are closed: the automatic queue offers nothing a tree does not name. After a list
 change or a data refresh, `python tools/test_closed_lists.py` names any damaging class ability
 that no tree of its class lists; add it to a list or record it in that test's `KNOWN_UNNAMED`.
+It does the same for long cooldowns that deal no damage (`KNOWN_UNNAMED_COOLDOWNS`) and for trees
+without an area attack (`KNOWN_NO_AREA`): source presets press most burst through an
+`autocastOtherCooldowns` line the generator cannot read, so a missing one shows nowhere else.
 It also checks every tree at every level from 1 to 60: where the class has learned a damaging
 spell, the tree's single-target list must name one the character knows (`KNOWN_LEVEL_GAPS` holds
 the form trees that are not installed yet). Check low levels before dropping an entry from a

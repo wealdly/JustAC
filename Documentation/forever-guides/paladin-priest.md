@@ -179,6 +179,7 @@ Seal of Command and Seal of Righteousness right after each auto attack. Not avai
 **Gaps**
 - Holy Shield placement/level not confirmed at 30; Avenger's Shield not mentioned anywhere.
 - No level-60 priority.
+- JustAC (2026-12-19): Swift Judgement after Judgement, except under Seal of Fury, where it taunts and is the tank's to time. Simulated at 60 without Exorcism's undead and demon targets: dungeon elites 8% faster, dungeon bosses 5%, raid bosses 3%. Exorcism joined as on the other two trees, not simulated. Not checked in game.
 
 ---
 
@@ -311,6 +312,7 @@ the player: 46 damage on a 2 min cooldown, humanoids only, and its root is crowd
 
 **Gaps**
 - No raid-healing or level-60 Disc priority from any site. Pain Suppression not mentioned. PW:S overwrite/Weakened Soul change wording ambiguous.
+- JustAC (2026-12-19): Inner Focus right before Mind Blast (all three trees) and Power Infusion first, both held for worthwhile fights. Simulated together at 60: dungeon elites 16% faster, dungeon bosses 20%, raid bosses 9%. Inner Focus alone on Holy and Shadow: bosses 8 to 10%, dungeon elites unchanged. Earlier sources pair Inner Focus with a heal; a healer who wants it for that can remove it from the list. Not checked in game.
 
 ---
 

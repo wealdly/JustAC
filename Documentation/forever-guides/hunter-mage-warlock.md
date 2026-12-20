@@ -325,6 +325,7 @@ cooldown for Strider Kick; WGG names (Runner's Strike, Expose Weakness, Rending
 Strikes) appear to be an older build of the same talents.
 
 - **Default queue (2026-11-20, no change):** Wing Clip stays as the melee filler while Strider Kick is unavailable. Dropping it was 11% slower on regular targets at 40 and 60 and 12 to 22% faster on elites, so it is not clearly better. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300, not checked in game). A narrower condition for long fights is untested.
+- JustAC (2026-12-19): Volley at three or more enemies, ahead of Raptor Strike, as on the other two trees. Simulated: 29 to 37% more damage on three enemies at 40 and 60, 44 to 82% on four and five. Not checked in game.
 
 ---
 
@@ -678,6 +679,7 @@ Voidwalker Sacrifice (MGG), Drain Life, Shadow Ward, Banish (28).
 - Life Tap now scales with Spirit.
 - Felhunter at 30; demons have a Move To command (100 yd).
 - Spellstone reworked into a weapon oil (trained 36); Firestone oil (28).
+- JustAC (2026-12-19): Rain of Fire at three or more enemies, ahead of Wrack, as on the other two trees. Simulated on three enemies: 65% more damage at 30, 132% at 60. Not checked in game.
 
 **Gaps**: no tested 60 priority; Wrack vs drain filler unresolved; Death Coil
 level not stated by any spec guide.
