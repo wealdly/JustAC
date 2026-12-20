@@ -85,8 +85,11 @@ local function SafeGetSpecialization()
 end
 
 local function SafeGetActionText(slot)
-    if not slot or not GetActionText then return nil end
-    local ok, result = pcall(GetActionText, slot)
+    -- The bare global is a 12.0 deprecation shim on both clients; C_ActionBar remains without it.
+    local read = GetActionText
+    if not read then read = C_ActionBar and C_ActionBar.GetActionText end
+    if not slot or not read then return nil end
+    local ok, result = pcall(read, slot)
     return ok and result or nil
 end
 

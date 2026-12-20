@@ -149,8 +149,14 @@ function DebugCommands.FindSpell(addon, spellArg)
     local lowerSpellName = spellName:lower()
     local foundAnything = false
 
+    -- The bare globals are 12.0 deprecation shims on both clients; C_ActionBar remains without them.
+    local hasAction = HasAction
+    if not hasAction then hasAction = C_ActionBar and C_ActionBar.HasAction end
+    local getActionText = GetActionText
+    if not getActionText then getActionText = C_ActionBar and C_ActionBar.GetActionText end
+
     for slot = 1, 180 do
-        if HasAction(slot) then
+        if hasAction(slot) then
             local actionType, actionID = GetActionInfo(slot)
 
             if actionType == "spell" and actionID then
@@ -166,7 +172,7 @@ function DebugCommands.FindSpell(addon, spellArg)
             end
 
             if actionType == "macro" then
-                local macroName = GetActionText(slot)
+                local macroName = getActionText(slot)
                 if macroName then
                     local _, _, body = GetMacroInfo(macroName)
                     if body and body:lower():find(lowerSpellName, 1, true) then

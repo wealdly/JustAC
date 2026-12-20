@@ -18,9 +18,13 @@ end
 
 -- Hot path cache
 local GetTime = GetTime
+-- The bare action-bar globals are 12.0 deprecation shims on both clients
+-- (Blizzard_DeprecatedActionBar), removed with the next expansion. C_ActionBar is what they
+-- call and what remains.
 local HasAction = HasAction
+if not HasAction then HasAction = C_ActionBar and C_ActionBar.HasAction end
 local GetBindingKey = GetBindingKey
-local GetActionCooldown = GetActionCooldown
+local C_ActionBar_GetActionCooldown = C_ActionBar and C_ActionBar.GetActionCooldown
 local GetItemSpell = C_Item.GetItemSpell
 local C_Spell_GetOverrideSpell = C_Spell and C_Spell.GetOverrideSpell
 local C_Spell_GetSpellInfo = C_Spell and C_Spell.GetSpellInfo
@@ -32,6 +36,14 @@ local ipairs = ipairs
 local wipe = wipe
 local string_find = string.find
 local math_max = math.max
+
+-- Looked up per call, as the bare global was. Nil when neither exists.
+local function ReadActionText(slot)
+    local read = GetActionText
+    if not read then read = C_ActionBar and C_ActionBar.GetActionText end
+    if not read then return nil end
+    return read(slot)
+end
 
 -- Gamepad face button atlas names by style (using _64 atlas with outline for better visibility)
 -- Format: {PAD1, PAD2, PAD3, PAD4, PAD5, PAD6}
@@ -1193,11 +1205,11 @@ end
 --- @param macroName string
 --- @return string abbreviated keybind, or ""
 function ActionBarScanner.GetMacroHotkey(macroName)
-    if not macroName or macroName == "" or not GetActionText then return "" end
+    if not macroName or macroName == "" then return "" end
     local slotMapping = GetCachedSlotMapping()
     for slot in pairs(slotMapping) do
         if HasAction(slot) then
-            local ok, text = pcall(GetActionText, slot)
+            local ok, text = pcall(ReadActionText, slot)
             if ok and text == macroName then
                 local baseKey = GetOptimizedKeybind(slot)
                 if baseKey and baseKey ~= "" then
@@ -1234,7 +1246,7 @@ function ActionBarScanner.DebugResolveHotkey(spellID)
     out.isMacro = (aType == "macro")
     if out.isMacro then
         local MP = LibStub("JustAC-MacroParser", true)
-        out.macroName = GetActionText and GetActionText(slot) or nil
+        out.macroName = ReadActionText(slot) or nil
         local entry = MP and MP.GetMacroSpellInfo and MP.GetMacroSpellInfo(slot, spellID, out.name)
         out.macroFound = entry ~= nil
         out.modifiers = entry and entry.modifiers or nil
@@ -1557,11 +1569,10 @@ function ActionBarScanner.GetActionBarCooldown(spellID)
     local slot = ActionBarScanner.GetSlotForSpell(spellID)
     if not slot then return nil, nil end
 
-    if GetActionCooldown then
-        return GetActionCooldown(slot)
-    end
-
-    return nil, nil
+    -- The same four values the bare global returned, read from the namespaced struct.
+    local info = C_ActionBar_GetActionCooldown and C_ActionBar_GetActionCooldown(slot)
+    if not info then return nil, nil end
+    return info.startTime, info.duration, info.isEnabled, info.modRate
 end
 
 --------------------------------------------------------------------------------
@@ -1667,7 +1678,7 @@ function ActionBarScanner.FindSpellSlots(spellID)
                 slots[#slots + 1] = { slot = slot, id = id }
             elseif actionType == "macro" and type(macroSpellID) == "number" and macroSpellID > 0
                    and SameSpell(macroSpellID, spellID) then
-                macros[#macros + 1] = { slot = slot, name = GetActionText(slot) }
+                macros[#macros + 1] = { slot = slot, name = ReadActionText(slot) }
             end
         end
     end

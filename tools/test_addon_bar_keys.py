@@ -211,9 +211,74 @@ def check_spell_press_starts_attack():
     print("Spell press starts attack: /startattack macros detected; plain casts, comments and buttons not")
 
 
+# The PRELUDE answers every unset global with a callable stub. These three read as nil
+# instead, as they will once the client drops its deprecation shims.
+SHIMS_REMOVED = """
+local stub = NoSuchGlobal
+local gone = { HasAction = true, GetActionText = true, GetActionCooldown = true }
+setmetatable(_G, { __index = function(_, name) if not gone[name] then return stub end end })
+"""
+
+
+def check_namespaced_action_bar():
+    # The bare action-bar globals are deprecation shims on both clients. With them gone the
+    # scanner must still read slots, macro names and cooldowns through C_ActionBar.
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        SPELLS={[5019]='Shoot',[585]='Smite'}
+        BAR={[1]=5019,[2]=5019}
+        BINDS={ACTIONBUTTON1='1',ACTIONBUTTON2='2'}
+        bodies={[1]="/cast !Shoot",[2]="/cast Smite"}
+    """)
+    lua.execute(PRELUDE)
+    lua.execute(toggle_attacks_lua('LibStub:NewLibrary("JustAC-SpellDB")'))
+    lua.execute("""
+        C_SpecializationInfo={GetSpecialization=function() return 0 end}
+        MAX_ACCOUNT_MACROS=120
+        C_Spell.GetOverrideSpell=function() end
+        function GetActionInfo(slot) return "macro",slot end
+        C_ActionBar.HasAction=HasAction; HasAction=nil
+        C_ActionBar.GetActionText=function(slot) return "M"..slot end
+        function GetMacroInfo(index)
+            if type(index)=="number" and bodies[index] then return "M"..index,nil,bodies[index] end
+        end
+        function GetNumMacros() return 2,0 end
+        LibStub.libs["JustAC-BlizzardAPI"].GetDebugMode=function() return false end
+        LibStub.libs["JustAC-BlizzardAPI"].GetActionInfo=function(slot)
+            if BAR[slot] then return "macro",slot,"spell",BAR[slot] end
+        end
+    """)
+    lua.execute(SHIMS_REMOVED)
+    lua.execute((SRC.parent / "MacroParser.lua").read_text(encoding="utf-8"))
+    lua.execute(SRC.read_text(encoding="utf-8"))
+    scanner = lua.eval('LibStub.libs["JustAC-ActionBarScanner"]')
+    scanner.RebuildKeybindCache()
+    assert scanner.GetSpellHotkey(5019) == "1", "macro slots are read through C_ActionBar"
+    assert scanner.GetMacroHotkey("M2") == "2", "macro names are read through C_ActionBar"
+
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("SPELLS={[444]='Delta'} BAR={[3]=444} BINDS={ACTIONBUTTON3='3'}")
+    lua.execute(PRELUDE)
+    lua.execute(toggle_attacks_lua('LibStub:NewLibrary("JustAC-SpellDB")'))
+    lua.execute("""
+        C_ActionBar.HasAction=HasAction; HasAction=nil
+        C_ActionBar.GetActionCooldown=function(slot)
+            return { startTime=slot, duration=10, isEnabled=true, modRate=1 }
+        end
+    """)
+    lua.execute(SHIMS_REMOVED)
+    lua.execute(SRC.read_text(encoding="utf-8"))
+    scanner = lua.eval('LibStub.libs["JustAC-ActionBarScanner"]')
+    scanner.RebuildKeybindCache()
+    assert scanner.GetSpellHotkey(444) == "3", "spell slots are read through C_ActionBar"
+    assert tuple(scanner.GetActionBarCooldown(444)) == (3, 10, True, 1), "cooldown struct is unpacked"
+    print("Namespaced action bar: slots, macro names and cooldowns read without the bare globals")
+
+
 def main():
     check_autoattack_macros()
     check_spell_press_starts_attack()
+    check_namespaced_action_bar()
     bad = []
     for name, bar, binds, button_libs, spell, want in CASES:
         got = hotkey(bar, binds, button_libs, spell)

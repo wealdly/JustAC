@@ -14,7 +14,7 @@
 std = "lua51"
 max_line_length = false
 
-exclude_files = { "Libs/", "dist/", "tools/" }
+exclude_files = { "Libs/", "dist/", "tools/", ".claude/" }
 
 -- Intentional writable globals: the addon's namespace export, the `_` throwaway,
 -- and StaticPopupDialogs (WoW's global dialog registry that addons add keys to).

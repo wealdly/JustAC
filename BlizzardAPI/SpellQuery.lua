@@ -27,6 +27,9 @@ local C_Spell_IsSpellUsable             = C_Spell and C_Spell.IsSpellUsable
 local C_Spell_GetOverrideSpell          = C_Spell and C_Spell.GetOverrideSpell
 local C_SpellActivationOverlay_IsSpellOverlayed = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
 local GetInventoryItemID                = GetInventoryItemID ---@diagnostic disable-line: undefined-global
+-- The bare global is a 12.0 deprecation shim on both clients; C_ActionBar remains without it.
+local HasAction = HasAction
+if not HasAction then HasAction = C_ActionBar and C_ActionBar.HasAction end
 local IsSecretValue = BlizzardAPI.IsSecretValue
 
 --------------------------------------------------------------------------------
