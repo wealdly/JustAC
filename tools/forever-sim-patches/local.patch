@@ -6557,6 +6557,20 @@ index d69ee12..310c46c 100644
  					},
  				})
  			}
+diff --git a/sim/warrior/mortal_strike.go b/sim/warrior/mortal_strike.go
+index 0862669..c37bdf8 100644
+--- a/sim/warrior/mortal_strike.go
++++ b/sim/warrior/mortal_strike.go
+@@ -50,7 +50,8 @@ func (warrior *Warrior) registerMortalStrikeSpell(cdTimer *core.Timer) {
+ 		BonusCoefficient: 1,
+ 
+ 		ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
+-			baseDamage := bonusDamage + spell.Unit.MHNormalizedWeaponDamage(sim, spell.MeleeAttackPower(target))
++			// Local change: 150% weapon damage (tuning of 2026-12-15, client 1.60.1.71542 effect 31).
++			baseDamage := 1.5 * (bonusDamage + spell.Unit.MHNormalizedWeaponDamage(sim, spell.MeleeAttackPower(target)))
+ 
+ 			result := spell.CalcAndDealDamage(sim, target, baseDamage, spell.OutcomeMeleeWeaponSpecialHitAndCrit)
+ 
 diff --git a/sim/warrior/shield_block.go b/sim/warrior/shield_block.go
 index b3cecd0..339aded 100644
 --- a/sim/warrior/shield_block.go
@@ -6570,6 +6584,74 @@ index b3cecd0..339aded 100644
  
  		RageCost: core.RageCostOptions{
  			Cost: 10,
+diff --git a/sim/warrior/spearing_strike.go b/sim/warrior/spearing_strike.go
+index 73d315c..3c2cca2 100644
+--- a/sim/warrior/spearing_strike.go
++++ b/sim/warrior/spearing_strike.go
+@@ -7,25 +7,25 @@ import (
+ 	"github.com/wowsims/classic/sim/core/proto"
+ )
+ 
+-// Spearing Strike (1310222) is a new Arms talent in the beta client: 15 Rage, 20 sec cooldown,
+-// 40% normalized weapon damage, and 2 x 40% more against Giants and Dragonkin. The dismount and
+-// the extra damage to mounted targets have nothing to hit in a raid.
++// Spearing Strike (1310222), local change for client 1.60.1.71542 (tuning of 2026-12-15): free,
++// generates 15 Rage, 15 sec cooldown, 75% normalized weapon damage and 75% more against Giants
++// and Dragonkin. The dismount and the extra damage to mounted or shielded targets are not modelled.
++// The Rage is granted whether or not the strike lands: the client's energize effect targets the caster.
+ func (warrior *Warrior) registerSpearingStrikeSpell() {
+ 	if !warrior.Talents.SpearingStrike {
+ 		return
+ 	}
+ 
++	actionID := core.ActionID{SpellID: 1310222}
++	rageMetrics := warrior.NewRageMetrics(actionID)
++
+ 	warrior.RegisterSpell(BattleStance, core.SpellConfig{
+-		ActionID:    core.ActionID{SpellID: 1310222},
++		ActionID:    actionID,
+ 		SpellSchool: core.SpellSchoolPhysical,
+ 		DefenseType: core.DefenseTypeMelee,
+ 		ProcMask:    core.ProcMaskMeleeMHSpecial,
+ 		Flags:       core.SpellFlagMeleeMetrics | core.SpellFlagAPL | SpellFlagOffensive,
+ 
+-		RageCost: core.RageCostOptions{
+-			Cost:   15,
+-			Refund: 0.8,
+-		},
+ 		Cast: core.CastConfig{
+ 			DefaultCast: core.Cast{
+ 				GCD: core.GCDDefault,
+@@ -33,7 +33,7 @@ func (warrior *Warrior) registerSpearingStrikeSpell() {
+ 			IgnoreHaste: true,
+ 			CD: core.Cooldown{
+ 				Timer:    warrior.NewTimer(),
+-				Duration: time.Second * 20,
++				Duration: time.Second * 15,
+ 			},
+ 		},
+ 
+@@ -44,16 +44,13 @@ func (warrior *Warrior) registerSpearingStrikeSpell() {
+ 		BonusCoefficient: 1,
+ 
+ 		ApplyEffects: func(sim *core.Simulation, target *core.Unit, spell *core.Spell) {
+-			weaponDamage := 0.4
++			weaponDamage := 0.75
+ 			if target.MobType == proto.MobType_MobTypeGiant || target.MobType == proto.MobType_MobTypeDragonkin {
+-				weaponDamage += 0.4 * 2
++				weaponDamage += 0.75
+ 			}
+ 			baseDamage := weaponDamage * spell.Unit.MHNormalizedWeaponDamage(sim, spell.MeleeAttackPower(target))
+-			result := spell.CalcAndDealDamage(sim, target, baseDamage, spell.OutcomeMeleeWeaponSpecialHitAndCrit)
+-
+-			if !result.Landed() {
+-				spell.IssueRefund(sim)
+-			}
++			spell.CalcAndDealDamage(sim, target, baseDamage, spell.OutcomeMeleeWeaponSpecialHitAndCrit)
++			warrior.AddRage(sim, 15, rageMetrics)
+ 		},
+ 	})
+ }
 diff --git a/sim/warrior/tank_warrior/TestP1TankWarrior.results b/sim/warrior/tank_warrior/TestP1TankWarrior.results
 index 5c4ecc6..e00a803 100644
 --- a/sim/warrior/tank_warrior/TestP1TankWarrior.results

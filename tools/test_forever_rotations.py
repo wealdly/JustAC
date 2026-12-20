@@ -529,6 +529,10 @@ for tree in ("arms", "fury"):
     assert members[0]["t"] == "power" and members[1]["t"] == "all", (tree, members)
     inner = [members[1]["g"][i] for i in range(1, len(members[1]["g"]) + 1)]
     assert {g["id"] for g in inner if g["t"] == "known" and g["neg"]} == FILLER_UNTIL[tree], (tree, inner)
+# Spearing Strike is free and gives rage (client 1.60.1.71542), so no rage or cooldown condition
+# may hold it back when the warrior is short of rage.
+for tier in ("st", "cleave", "aoe"):
+    assert not gate_list(entry_of(classes.WARRIOR_F.arms[tier], 1310222)), (tier, "Spearing Strike is ungated")
 # ...and Arms' Hamstring waits until one of those spenders is learned (no spare rage before).
 for tree in ("arms",):
     for ham in (e for e in classes.WARRIOR_F[tree].st.values() if e["id"] == 1715):

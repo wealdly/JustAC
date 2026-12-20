@@ -978,7 +978,7 @@ RotationImport.RegisterForever({
         {id=12294,gates={}},  -- Mortal Strike
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=1240193,gates={{t="cast",id=1240193,op="<",n=1.5}}},  -- Slam
-        {id=1310222,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="power",res="rage",op=">=",n=20}}},  -- Spearing Strike
+        {id=1310222,gates={}},  -- Spearing Strike
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true}}},  -- Rend
         {id=78,gates={{t="targets",op="=",n=1},{t="any",g={{t="power",res="rage",op=">=",n=90},{t="all",g={{t="known",id=12294,neg=true},{t="known",id=1310222,neg=true},{t="known",id=1680,neg=true},{t="known",id=23881,neg=true}}}}}},w=true},  -- Heroic Strike
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
@@ -1001,7 +1001,7 @@ RotationImport.RegisterForever({
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=1240193,gates={{t="cast",id=1240193,op="<",n=1.5}}},  -- Slam
         {id=772,gates={{t="debuff",id=772,neg=true,refresh=true},{t="targets",op=">=",n=2}}},  -- Rend
-        {id=1310222,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="power",res="rage",op=">=",n=20}}},  -- Spearing Strike
+        {id=1310222,gates={}},  -- Spearing Strike
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=80},{t="execute",op="<",pct=20}}}}},  -- Cleave
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
         {id=1329555,gates={{t="power",res="rage",op="<",n=10},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings
@@ -1025,7 +1025,7 @@ RotationImport.RegisterForever({
         {id=12294,gates={}},  -- Mortal Strike
         {id=5308,gates={{t="execute",op="<",pct=20}}},  -- Execute
         {id=1240193,gates={{t="cast",id=1240193,op="<",n=1.5}}},  -- Slam
-        {id=1310222,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="power",res="rage",op=">=",n=20}}},  -- Spearing Strike
+        {id=1310222,gates={}},  -- Spearing Strike
         {id=845,gates={{t="targets",op=">",n=1},{t="any",g={{t="power",res="rage",op=">=",n=80},{t="execute",op="<",pct=20}}}}},  -- Cleave
         {id=1715,gates={{t="cd",id=12294,neg=true},{t="cd",id=1240193,neg=true},{t="any",g={{t="known",id=12294},{t="known",id=1240193},{t="known",id=1680},{t="known",id=23881}}}},w=true},  -- Hamstring
         {id=1329555,gates={{t="power",res="rage",op="<",n=10},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Reckless Swings

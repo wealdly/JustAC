@@ -451,6 +451,11 @@ REGATE = {
                     "arms": [{"t": "power", "res": "rage", "op": "<", "n": 10}],
                     "fury": [{"t": "power", "res": "rage", "op": "<", "n": 90}],
                     "protection": [{"t": "power", "res": "rage", "op": "<", "n": 90}]}),
+                # Free since 2026-12-15, and it generates 15 rage: the source's conditions (20 rage,
+                # Mortal Strike and Slam both cooling down) hid it from a warrior short of rage.
+                # Kills 7 to 14% faster at 30 to 50 and 2 to 5% at 60, no change at 20 and 25;
+                # ranking it higher gained nothing (2026-12-19 simulation).
+                "spearing_strike": dict(drop={"arms": [{"t": "power"}, {"t": "cd"}]}),
                 "recklessness": dict(near=CONTACT_YARDS),
                 "death_wish": dict(near=CONTACT_YARDS),
                 "sweeping_strikes": dict(near=CONTACT_YARDS),
@@ -462,6 +467,8 @@ REGATE = {
                 # only with Improved Slam, so learning it left Heroic Strike waiting for 90 rage
                 # with nothing to spend on. Kills 6 to 13% faster at 20 to 23, -2 to +5% time at 24,
                 # no change at 28 and 34. Not Fury: up to 7% slower at 24 (2026-12-02 simulation).
+                # Still right now that Spearing Strike is free: without it here Arms killed 1 to 4%
+                # slower at 30 and 35, no change elsewhere (2026-12-19 simulation).
                 "heroic_strike": dict(or_none_known=dict(WARRIOR_SPENDERS, arms=[
                     "mortal_strike", "spearing_strike", "whirlwind", "bloodthirst"]),
                     at={"protection": {"rage": 30}}),
