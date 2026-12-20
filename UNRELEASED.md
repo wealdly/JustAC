@@ -13,6 +13,8 @@
 - Affliction saves Bane of Doom for bosses and for elites you fight alone. Other enemies, including higher-level ones and elites in a group, die before it deals its damage, and Bane of Agony now goes on them instead.
 - When your pet or a group member pulls, the queue keeps showing your opener until you attack, as long as the enemy is attacking them and nothing is hitting you. Before, it switched to another spell the moment combat began, before you had pressed anything.
 - Arms Warrior: Spearing Strike now shows whenever it is ready. Since Blizzard's December 15 tuning it costs nothing and gives 15 rage, but the queue was still saving it for when you already had rage to spend.
+- Feral Druid: Berserk joins the Cat Form priority, saved for elites, bosses and other hard fights, and lights the burst cooldown cue when it is ready.
+- Feral Druid: when you are your group's tank and leave Bear Form to heal, the queue now leads you back with Bear Form (or Dire Bear Form) instead of suggesting Cat Form.
 - Highlight Next Talent skips a talent the game no longer offers instead of going quiet for the whole build.
 
 ### Both clients

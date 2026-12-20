@@ -260,6 +260,18 @@ EXTRA = {
               dict(spell="backstab", trees=["assassination"], at="before:sinister_strike")],
     # Innervate can only be cast in Moonkin Form (SpellShapeshift), so Cat Form never reaches it.
     "druid": [dict(spell="innervate", trees=["feral"], drop=True),
+              # Berserk, the cat's 3 minute burst. The cat source presses it through its "any other
+              # cooldown" line, which the generator does not read. Held by
+              # the runtime for worthwhile fights. 2026-12-19 simulation at 60, elites and bosses: kills
+              # 9 to 32% faster. Not on the bear list: 1 to 3% slower there.
+              dict(spell="berserk", trees=["feral"], at="before:shifting_power", w=True,
+                   gates=[{"t": "near", "n": 10}]),
+              # A tank who left the form to heal is shown the way back (RotationImport: FormList). Dire
+              # Bear Form replaces Bear Form at 40.
+              dict(spell="bear_form", trees=["feral_bear"], at="front",
+                   gates=[{"t": "known", "id": 9634, "neg": True}, {"t": "buff", "id": 5487, "neg": True}]),
+              dict(spell="dire_bear_form", trees=["feral_bear"], at="front",
+                   gates=[{"t": "buff", "id": 9634, "neg": True}]),
               # The bear sim list has no rage starter. Enrage is the bear's Bloodrage and takes the
               # warrior lists' conditions for it: low rage, and health above half because it lowers
               # armor while it runs (2026-11-20 simulation: kills 6 to 16% faster on regular
@@ -847,8 +859,9 @@ def damage_racials(cls, entries):
     melee = cls not in RANGED_TREES and any(is_melee(e["id"]) for e in entries)
     near = {"t": "near", "n": CONTACT_YARDS}
     at = sum(1 for e in entries if keeps_own_buff(e))   # sorted: those lead
+    lead = next((i for i, e in enumerate(entries) if not keeps_combat_form(e["id"])), len(entries))
     for i, e in enumerate(entries):
-        if keeps_combat_form(e["id"]) and (i == 0 or not e["gates"]):   # not a conditional stance swap
+        if keeps_combat_form(e["id"]) and (i < lead or not e["gates"]):   # not a conditional stance swap
             at = max(at, i + 1)
     racials = cfa.class_racial_ids("offensive", cls)
     for sid in reversed([r for r in racials if not any(e["id"] == r for e in entries)]):

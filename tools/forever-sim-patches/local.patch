@@ -1745,7 +1745,7 @@ index 0000000..d5c44ca
 +	return true
 +}
 diff --git a/sim/druid/claw.go b/sim/druid/claw.go
-index e081f68..79a04a0 100644
+index e081f68..2dd43f3 100644
 --- a/sim/druid/claw.go
 +++ b/sim/druid/claw.go
 @@ -7,11 +7,16 @@ import (
@@ -1767,6 +1767,17 @@ index e081f68..79a04a0 100644
  		SpellSchool: core.SpellSchoolPhysical,
  		DefenseType: core.DefenseTypeMelee,
  		ProcMask:    core.ProcMaskMeleeMHSpecial,
+@@ -29,8 +34,8 @@ func (druid *Druid) registerClawSpell() {
+ 		},
+ 
+ 		DamageMultiplierAdditive: 1 + 0.05*float64(druid.Talents.SavageFury),
+-		// Beta client 1.60.1.69893: Claw now deals 110% weapon damage plus its bonus, where Classic's was 100%.
+-		DamageMultiplier: 1.1,
++		// Client 1.60.1.71542: 140% weapon damage plus its bonus.
++		DamageMultiplier: 1.4,
+ 		ThreatMultiplier: 1,
+ 		BonusCoefficient: 1,
+ 
 diff --git a/sim/druid/demoralizing_roar.go b/sim/druid/demoralizing_roar.go
 index a7f09f7..86b03b8 100644
 --- a/sim/druid/demoralizing_roar.go
@@ -1920,17 +1931,17 @@ index 312e075..3b92028 100644
  	//cat.berserkUsed = false
  	cat.poolingMana = false
 diff --git a/sim/druid/ferocious_bite.go b/sim/druid/ferocious_bite.go
-index c4b64c0..54dc043 100644
+index c4b64c0..9dadfd0 100644
 --- a/sim/druid/ferocious_bite.go
 +++ b/sim/druid/ferocious_bite.go
-@@ -16,6 +16,17 @@ type FerociousBiteRankInfo struct {
+@@ -16,53 +16,69 @@ type FerociousBiteRankInfo struct {
  }
  
  var ferociousBiteRanks = []FerociousBiteRankInfo{
 +	{
 +		// Forever's first rank, learned at 24. Not in this table before: the numbers are the client's
 +		// (1328618: 17 points with a .714 spread, 30 a combo point, effect 1 70 as Energy per hundred),
-+		// while the ranks below are the simulator's own tuning.
++		// as are the ranks below (client 1.60.1.71542).
 +		id:           1328618,
 +		level:        24,
 +		dmgBase:      10.9,
@@ -1941,7 +1952,63 @@ index c4b64c0..54dc043 100644
  	{
  		id:           22568,
  		level:        32,
-@@ -59,10 +70,15 @@ var ferociousBiteRanks = []FerociousBiteRankInfo{
+-		dmgBase:      14.0,
+-		dmgRange:     16.0,
+-		dmgPerCombo:  36.0,
+-		dmgPerEnergy: 1.0,
++		dmgBase:      17.0,
++		dmgRange:     20.0,
++		dmgPerCombo:  45.0,
++		dmgPerEnergy: 1.2,
+ 	},
+ 	{
+ 		id:           22827,
+ 		level:        40,
+-		dmgBase:      20.0,
+-		dmgRange:     24.0,
+-		dmgPerCombo:  59.0,
+-		dmgPerEnergy: 1.5,
++		dmgBase:      25.0,
++		dmgRange:     30.0,
++		dmgPerCombo:  74.0,
++		dmgPerEnergy: 1.8,
+ 	},
+ 	{
+ 		id:           22828,
+ 		level:        48,
+-		dmgBase:      30.0,
+-		dmgRange:     40.0,
+-		dmgPerCombo:  92.0,
+-		dmgPerEnergy: 2.0,
++		dmgBase:      37.0,
++		dmgRange:     50.0,
++		dmgPerCombo:  115.0,
++		dmgPerEnergy: 2.5,
+ 	},
+ 	{
+ 		id:           22829,
+ 		level:        56,
+-		dmgBase:      45.0,
+-		dmgRange:     50.0,
+-		dmgPerCombo:  128.0,
+-		dmgPerEnergy: 2.5,
++		dmgBase:      55.0,
++		dmgRange:     64.0,
++		dmgPerCombo:  160.0,
++		dmgPerEnergy: 3.1,
+ 	},
+ 	{
+ 		id:           31018,
+ 		level:        60,
+-		dmgBase:      52.0,
+-		dmgRange:     60.0,
+-		dmgPerCombo:  147.0,
+-		dmgPerEnergy: 2.7,
++		dmgBase:      64.0,
++		dmgRange:     76.0,
++		dmgPerCombo:  181.0,
++		dmgPerEnergy: 3.3,
+ 	},
  }
  
  func (druid *Druid) registerFerociousBiteSpell() {
@@ -2424,20 +2491,133 @@ index 05cb1bb..b8d4ee1 100644
  		return mhSwingSpell
  	}
  
+diff --git a/sim/druid/rake.go b/sim/druid/rake.go
+index fafa69c..2b47aca 100644
+--- a/sim/druid/rake.go
++++ b/sim/druid/rake.go
+@@ -13,33 +13,33 @@ type RakeRankInfo struct {
+ 	dotTickDamage float64
+ }
+ 
+-// Beta client 1.60.1.69893: a little more damage at every rank (rank 4 58 plus 32 a tick -> 61 plus 34 a tick).
++// Client 1.60.1.71542.
+ var rakeSpells = []RakeRankInfo{
+ 	{
+ 		id:            1822,
+ 		level:         24,
+-		initialDamage: 23.0,
+-		dotTickDamage: 16.0,
++		initialDamage: 27.0,
++		dotTickDamage: 20.0,
+ 	},
+ 	{
+ 		id:            1823,
+ 		level:         34,
+-		initialDamage: 31.0,
+-		dotTickDamage: 21.0,
++		initialDamage: 39.0,
++		dotTickDamage: 26.0,
+ 	},
+ 	{
+ 
+ 		id:            1824,
+ 		level:         44,
+-		initialDamage: 45.0,
+-		dotTickDamage: 26.0,
++		initialDamage: 56.0,
++		dotTickDamage: 32.0,
+ 	},
+ 	{
+ 
+ 		id:            9904,
+ 		level:         54,
+-		initialDamage: 61.0,
+-		dotTickDamage: 34.0,
++		initialDamage: 76.0,
++		dotTickDamage: 42.0,
+ 	},
+ }
+ 
+diff --git a/sim/druid/rip.go b/sim/druid/rip.go
+index 6a8df7b..6241eb5 100644
+--- a/sim/druid/rip.go
++++ b/sim/druid/rip.go
+@@ -13,44 +13,43 @@ type RipRankInfo struct {
+ 	dmgTickPerCombo float64
+ }
+ 
+-// Beta client 1.60.1.69893: the per combo point damage moved at every rank and the base at ranks 4-6 (rank 6 17 +
+-// 28 a point a tick -> 15 + 25.5). The client stores no attack power scaling, so the sim's is unchanged.
++// Client 1.60.1.71542. It stores no attack power scaling, so the sim's is unchanged.
+ var ripRanks = []RipRankInfo{
+ 	{
+ 		id:              1079,
+ 		level:           20,
+-		dmgTickBase:     3.0,
+-		dmgTickPerCombo: 4.4,
++		dmgTickBase:     4.0,
++		dmgTickPerCombo: 5.5,
+ 	},
+ 	{
+ 		id:              9492,
+ 		level:           28,
+-		dmgTickBase:     4.0,
+-		dmgTickPerCombo: 7.2,
++		dmgTickBase:     5.0,
++		dmgTickPerCombo: 9.0,
+ 	},
+ 	{
+ 		id:              9493,
+ 		level:           36,
+-		dmgTickBase:     6.0,
+-		dmgTickPerCombo: 8.5,
++		dmgTickBase:     8.0,
++		dmgTickPerCombo: 10.5,
+ 	},
+ 	{
+ 		id:              9752,
+ 		level:           44,
+-		dmgTickBase:     8.0,
+-		dmgTickPerCombo: 12.7,
++		dmgTickBase:     10.0,
++		dmgTickPerCombo: 15.8,
+ 	},
+ 	{
+ 		id:              9894,
+ 		level:           52,
+-		dmgTickBase:     11.0,
+-		dmgTickPerCombo: 18.2,
++		dmgTickBase:     14.0,
++		dmgTickPerCombo: 22.5,
+ 	},
+ 	{
+ 		id:              9896,
+ 		level:           60,
+-		dmgTickBase:     15.0,
+-		dmgTickPerCombo: 25.5,
++		dmgTickBase:     19.0,
++		dmgTickPerCombo: 31.9,
+ 	},
+ }
+ 
 diff --git a/sim/druid/shred.go b/sim/druid/shred.go
-index 6fde146..56d3c9f 100644
+index 6fde146..caf25ce 100644
 --- a/sim/druid/shred.go
 +++ b/sim/druid/shred.go
-@@ -9,21 +9,16 @@ import (
+@@ -7,23 +7,18 @@ import (
+ )
+ 
  func (druid *Druid) registerShredSpell() {
- 	// Beta client 1.60.1.69893: 155% weapon damage, down from Classic's 225%, with the same flat bonus per rank.
- 	damageMultiplier := 1.55
+-	// Beta client 1.60.1.69893: 155% weapon damage, down from Classic's 225%, with the same flat bonus per rank.
+-	damageMultiplier := 1.55
 -	flatDamageBonus := map[int32]float64{
 -		25: 24,
 -		40: 44,
 -		50: 64,
 -		60: 80,
 -	}[druid.Level]
++	// Client 1.60.1.71542: 200% weapon damage, with the same flat bonus per rank.
++	damageMultiplier := 2.0
 +	// The rank the level has learned (5 ranks, 20 to 54): effect 0 is the flat bonus.
 +	rankInfo := rankFor("shred", druid.Level)
 +	if rankInfo == nil {

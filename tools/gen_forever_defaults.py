@@ -119,6 +119,7 @@ BURST = {
     "hunter":  ["rapid_fire", "bestial_wrath"],
     "priest":  ["power_infusion", "shadowfiend"],
     "shaman":  ["lightning_mastery", "rage_of_the_farseer"],
+    "druid":   ["berserk"],
 }
 # Cheap between-pull heals (read by class).
 TOPOFF = {"rogue": [], "priest": ["renew", "lesser_heal"], "paladin": ["flash_of_light", "holy_light"],

@@ -648,6 +648,19 @@ for _cls, _trees in classes.items():
 # ahead of Cat Form a level 14 Feral druid was given the cat list (2026-12-02 capture).
 assert classes.DRUID_F.feral.st[1].id == 768 and classes.DRUID_F.feral.st[1].form, "Cat Form leads the cat list"
 assert [e.id for e in classes.DRUID_F.feral_caster.st.values()][:2] == [8921, 5487], "Moonfire, then Bear Form"
+# A tank in caster form is asked for the bear form they have: Bear Form until Dire Bear Form is learned.
+for _context in ("st", "aoe"):
+    _lead = list(classes.DRUID_F.feral_bear[_context].values())[:2]
+    assert [(e.id, e.form) for e in _lead] == [(5487, True), (9634, True)], (_context, "the bear forms lead")
+    assert {"t": "known", "id": 9634, "neg": True} in [dict(g) for g in gate_list(_lead[0])], (_context, "one form, not both")
+    assert all({"t": "buff", "id": e.id, "neg": True} in [dict(g) for g in gate_list(e)] for e in _lead), (_context, "only out of the form")
+# Berserk: the cat's burst, in reach of the enemy and not out of Prowl. The bear list leaves it out
+# (slower kills on elites and bosses).
+_w, _g = _gates_in(classes.DRUID_F.feral, "st", 417141)
+assert _w and {"t": "near", "n": 10} in _g, ("Berserk within reach", _g)
+_cat = ids_of(classes.DRUID_F.feral.st)
+assert _cat.index(417141) < _cat.index(1322605), "Berserk ahead of Shifting Power and the attacks"
+assert all(417141 not in ids_of(classes.DRUID_F.feral_bear[c]) for c in ("st", "aoe")), "no Berserk on the bear list"
 # Marksmanship: Sniper Shot leads Aimed Shot only while Rapid Killing's next-shot buff is up.
 _mm = classes.HUNTER_F.marksmanship.st
 assert ids_of(_mm).index(1310687) < ids_of(_mm).index(19434), "Sniper Shot ahead of Aimed Shot"

@@ -313,10 +313,6 @@ CLASSES.update({
             "feral": {"sim_preset": "ui/feral_druid/apls/feral.apl.json",
                       "source_preset": "druid/feralcat/default.apl.json",
                       "talents": "05002-55000032021032212051-055", "main_tree": 1, "form": "Cat",
-                      "caveats": ["The simulator's Claw is the level 60 rank at every level (a flat 115 bonus "
-                                  "damage, sim/druid/claw.go), so Claw is overstated below level 58. From the "
-                                  "front, where Shred cannot be used, the list leans on Claw: its lead over the "
-                                  "presets here is not evidence."],
                       "spec": ("feralDruid", {"options": {}}), "engagement": "melee",
                       "stat_weights": AGILITY_WEIGHTS, "suffix": {"name": "of the Tiger", "stats": (0, 1)}},
             "feral_bear": {"sim_preset": "ui/feral_tank_druid/apls/forever_bear.apl.json",
@@ -338,6 +334,7 @@ CLASSES.update({
         },
         "actions": {
             6807: {"id": 9881, "tag": 1},   # Maul: the queue action, not the swing
+            417141: {"id": 50334},          # Berserk: the simulator's id
         },
         "unmodelled": dict(RACIALS),
     },

@@ -211,6 +211,24 @@ local function HasBankedRage()
         and BAPI.IsUnitPowerBelow("player", BANKED_RAGE, RAGE) == false
 end
 
+local function IsTankingGroup()
+    local SpellDB = cachedSpellDB or LibStub("JustAC-SpellDB", true)
+    return SpellDB ~= nil and SpellDB.HasStrongTankSignal ~= nil and SpellDB.HasStrongTankSignal()
+end
+
+--- Is a form this tree's list shifts into confirmed learned? Unknown: false.
+local function KnowsListedForm(tree)
+    local list = type(tree) == "table" and tree.st
+    if not list or not IsPlayerSpell then return false end
+    for i = 1, #list do
+        if list[i].form == true then
+            local ok, known = pcall(IsPlayerSpell, list[i].id)
+            if ok and known == true then return true end
+        end
+    end
+    return false
+end
+
 --- Is it time for the bear list: in Bear Form, except between fights on the list that opens in
 --- caster form: the next pull starts with its Wrath, and casting that leaves the form by itself.
 --- An enemy already confirmed in melee reach needs no opener from range, and one whose mana does
@@ -220,18 +238,21 @@ local function BearListFits(trees, opens)
     if not InBearForm() then return false end
     if not opens or not UnitAffectingCombat or UnitAffectingCombat("player") then return true end
     if HasBankedRage() or CannotOpenAndShiftBack(trees) then return true end
+    if IsTankingGroup() then return true end
     local SpellDB = cachedSpellDB or LibStub("JustAC-SpellDB", true)
-    if SpellDB and SpellDB.HasStrongTankSignal and SpellDB.HasStrongTankSignal() then return true end
     return UnitCanAttack ~= nil and UnitCanAttack("player", "target") == true
         and SpellDB ~= nil and SpellDB.IsTargetWithin ~= nil and SpellDB.IsTargetWithin(5) == true
 end
 
 --- The list the form the player is in calls for, whatever the tree: the bear list in Bear Form, the
---- cat list in Cat Form. A caster list there offered spells that leave the form. nil in any other form.
-local function FormList(trees, opens)
+--- cat list in Cat Form. A caster list there offered spells that leave the form. In any other form,
+--- the bear list for the tank of a group on the cat list (`before`, the list picked without the form):
+--- it leads with Bear Form, where the cat list asked for Cat Form after a heal. Otherwise nil.
+local function FormList(trees, opens, before)
     if not trees.feral_bear then return nil end
     if BearListFits(trees, opens) then return "feral_bear" end
     if trees.feral and GetShapeshiftFormID and GetShapeshiftFormID() == CAT_FORM then return "feral" end
+    if before == "feral" and IsTankingGroup() and KnowsListedForm(trees.feral_bear) then return "feral_bear" end
     return nil
 end
 
@@ -292,15 +313,7 @@ end
 --- Does Feral run on its caster-form list now: Cat Form confirmed unlearned, and the form that
 --- list shifts into confirmed learned? Anything unknown answers false.
 local function OnFeralCasterList(trees)
-    local list = type(trees.feral_caster) == "table" and trees.feral_caster.st
-    if not list or not IsPlayerSpell or FormLearned(trees.feral) then return false end
-    for i = 1, #list do
-        if list[i].form == true then
-            local ok, known = pcall(IsPlayerSpell, list[i].id)
-            return ok and known == true
-        end
-    end
-    return false
+    return not FormLearned(trees.feral) and KnowsListedForm(trees.feral_caster)
 end
 
 --- Can the automatic pick follow this tree now: its gear is worn and its form is learned, or the
@@ -399,7 +412,7 @@ local function PickTree(trees, specKey, automatic, displays, spent)
     -- opens and shifts into Bear Form.
     if best == "feral" and OnFeralCasterList(trees) then best = "feral_caster" end
     local opens = best == "feral_caster"
-    return FormList(trees, opens) or best, reason, ruledOut, opens, best
+    return FormList(trees, opens, best) or best, reason, ruledOut, opens, best
 end
 
 --- THE rotation reader: the registered table for specKey, installing the Forever tree first.
@@ -490,7 +503,7 @@ function RotationImport.PlayStyleChoices()
     local following, reason, ruledOut, _, before = PickTree(trees, specKey, false, displays, spent)
     return { choices = choices, specKey = specKey, chosen = ChosenTree(trees, specKey),
              automatic = nameOf(automatic), following = nameOf(following), reason = reason,
-             ruledOut = nameOf(ruledOut), bearForm = following == "feral_bear",
+             ruledOut = nameOf(ruledOut), bearForm = following == "feral_bear" and InBearForm(),
              catForm = following == "feral" and before ~= "feral" }
 end
 
@@ -529,7 +542,7 @@ function RotationImport.OnFormChanged()
     if not (trees and trees.feral_bear) then return false end
     local key = installed[specKey]
     if not key then return false end   -- nothing installed yet: the next read picks with the form
-    if key == (FormList(trees, opensInCasterForm[specKey]) or beforeForm[specKey]) then return false end
+    if key == (FormList(trees, opensInCasterForm[specKey], beforeForm[specKey]) or beforeForm[specKey]) then return false end
     RotationImport.InvalidateLookup()
     return true
 end

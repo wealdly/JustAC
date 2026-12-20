@@ -67,6 +67,7 @@ def main():
           "Victory Rush keeps its offensive and defensive roles")
     check(list(sdb.CLASS_BURST_TRIGGER_DEFAULTS.SHAMAN_F.values()) == [16166, 425336],
           "Shaman burst cues include Lightning Mastery and Rage of the Farseer")
+    check(list(sdb.CLASS_BURST_TRIGGER_DEFAULTS.DRUID_F.values()) == [417141], "druid burst cue: Berserk")
     check(sdb.IsForever() is True, "Forever client detected")
     check(sdb.GetSpecKey()[0] == "WARRIOR_F", "spec key on Forever is CLASS_F")
     gap = sdb.ResolveDefaults(sdb.CLASS_GAPCLOSER_DEFAULTS)

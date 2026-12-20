@@ -448,6 +448,37 @@ def main():
     g.form = 3
     check(RI.OnFormChanged() is True and RI.GetForeverTree() == "balance", "Travel Form: the tree's own list")
     check(RI.OnFormChanged() is False, "settled in Travel Form")
+    # A group's tank who leaves Bear Form to heal is asked back into Bear Form, not into Cat Form.
+    lua.execute("""
+        LibStub("JustAC-RotationImport").RegisterForever({ DRUID_T = {
+            default = "feral",
+            balance = { st = { {id=5176,gates={}} } },
+            feral = { st = { {id=768,gates={},form=true}, {id=1082,gates={}} } },
+            feral_bear = { st = { {id=5487,gates={{t="known",id=9634,neg=true}},form=true}, {id=9634,gates={},form=true}, {id=6807,gates={}} } },
+            feral_caster = { st = { {id=8921,gates={}}, {id=5487,gates={},form=true}, {id=5176,gates={}} } },
+        } }, {}, {}, {})
+    """)
+    g.specKey, g.form, g.fighting, g.tanking = "DRUID_T", 0, True, True
+    g.spent = lua.eval("{[3]=2}")
+    follows("known[5487] = true; known[768] = true", "feral_bear", "a group's tank in caster form: the bear list, which leads with Bear Form")
+    check(RI.OnFormChanged() is False, "settled: no re-pick every build")
+    check(RI.PlayStyleChoices().bearForm is False, "the panel does not say Bear Form to a druid outside it")
+    g.form = 1
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral", "a tank who took Cat Form plays it")
+    g.form, g.tanking = 0, False
+    RI.InvalidateLookup()
+    check(RI.GetForeverTree() == "feral", "not tanking: Cat Form")
+    g.tanking = True
+    check(RI.OnFormChanged() is True and RI.GetForeverTree() == "feral_bear", "given the tank role: the next build follows it")
+    g.form = 3
+    check(RI.OnFormChanged() is False and RI.GetForeverTree() == "feral_bear", "Travel Form: still back to the bear")
+    g.form = 0
+    follows("known[9634] = true; known[768] = true", "feral_bear", "only Dire Bear Form reads as known")
+    follows("known[9634] = nil; known[768] = true", "feral", "no bear form learned: the cat list")
+    follows("known[5487] = true", "feral_caster", "before Cat Form: its caster list, which shifts by itself")
+    g.spent = lua.eval("{[1]=2}")
+    follows("known[5487] = true; known[768] = true", "balance", "a Balance druid's list is not the tank's")
+    g.tanking, g.specKey, g.form = False, "DRUID_C", 3
     check(RI.PlayStyleChoices().catForm is False and RI.GetTalentTree() == "balance", "no form to name")
     g.form, g.fighting = 0, False
     g.spent = lua.eval("{}")

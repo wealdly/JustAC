@@ -2040,9 +2040,9 @@ def check_damage_racials():
     lua = create_runtime(real_gates=True)
     lua.execute("""
         RotationImport.HighestKnownRank = function(id) return id end
-        SpellDB.IsPureSelfAura = function(id) return id == 1259799 end
+        SpellDB.IsPureSelfAura = function(id) return id == 1259799 or id == 417141 end
         SpellDB.IsTargetWithin = function(y) if dist then return dist <= y end end
-        BlizzardAPI.PeekBaseCooldownSeconds = function(id) return id == 1259799 and 180 or 0 end
+        BlizzardAPI.PeekBaseCooldownSeconds = function(id) return (id == 1259799 or id == 417141) and 180 or 0 end
         BlizzardAPI.IsTargetBoss = function() return false end
         BlizzardAPI.GetTargetLevelDelta = function() return 0 end
         BlizzardAPI.IsUnitPowerBelow = function() return false end
@@ -2051,12 +2051,13 @@ def check_damage_racials():
         function Order(tree, where, kind, yards)
             Reset(); specKey, racial, class, dist = 'DRUID_F', where, kind, yards
             entries = classes.DRUID_F[tree].st
+            filtered[768], filtered[5487], filtered[9634] = true, true, true   -- already in the form
             pool = {}
             for i, e in ipairs(entries) do pool[i] = e.id end
             for _, id in ipairs({8921, 5176, 2912, 5570, 779, 6807, 407995, 1328617}) do ranges[id] = true end
-            b.inCombat, b.ctxEnemies, b.maxIcons, b.now = true, 1, 8, 100
+            b.inCombat, b.ctxEnemies, b.maxIcons, b.now = true, 1, 20, 100
             local queue = Build()
-            for i, id in ipairs(queue) do if id == 1259799 then return sunkSet[id] and "held" or i end end
+            for i, id in ipairs(queue) do if id == (racial or 1259799) then return sunkSet[id] and "held" or i end end
             return "absent"
         end
     """)
@@ -2064,12 +2065,43 @@ def check_damage_racials():
     for tree, racial, kind, yards, want in (
         ("feral_bear", 1259799, "normal", 3, "held"), ("feral_bear", 1259799, "elite", 3, 1),
         ("feral_bear", 1259799, "elite", 25, "held"), ("feral_bear", 1259799, "elite", None, 1),
+        ("feral", 417141, "normal", 3, "held"), ("feral", 417141, "elite", 25, "held"),
+        ("feral", 417141, "elite", 3, 1),
         ("balance", 1259799, "normal", 25, "held"), ("balance", 1259799, "elite", 25, 1),
         ("balance", None, "elite", 25, "absent"),
     ):
         got = order(tree, racial, kind, yards)
         assert got == want, (tree, racial, kind, yards, got, want)
     print("Damage racials: held on ordinary enemies, first on elites, melee trees in reach passed")
+
+
+def check_tank_form_press():
+    """A group's tank in caster form, the shipped bear list: the form press is first, near or far."""
+    lua = create_runtime(real_gates=True)
+    lua.execute("""
+        RotationImport.HighestKnownRank = function(id) return id end
+        RotationImport.AttacksBeforeForm = function() return {} end
+        BlizzardAPI.IsUnitPowerBelow = function() return nil end
+        BlizzardAPI.IsUnitHealthBelow = function() return false end
+        function FirstPress(known, melee)
+            Reset(); specKey = 'DRUID_F'
+            IsPlayerSpell = function(id) return id == known end
+            entries = classes.DRUID_F.feral_bear.st
+            pool = {}
+            for _, e in ipairs(entries) do
+                if not e.form or e.id == known then pool[#pool + 1] = e.id end
+                if not e.form then unusable[e.id] = true end
+            end
+            if melee ~= nil then for _, id in ipairs({779, 6807, 407995, 1328617}) do ranges[id] = melee end end
+            b.inCombat, b.ctxEnemies, b.maxIcons, b.now = true, 1, 8, 100
+            return Build()[1]
+        end
+    """)
+    for known in (5487, 9634):
+        for melee in (True, False, None):
+            first = lua.globals().FirstPress(known, melee)
+            assert first == known, ("tank in caster form", known, melee, first)
+    print("Tank in caster form: Bear Form, or Dire Bear Form, first passed")
 
 
 def check_feral_caster_opener():
@@ -2111,6 +2143,7 @@ def check_feral_caster_opener():
 
 if __name__ == "__main__":
     check_damage_racials()
+    check_tank_form_press()
     check_feral_caster_opener()
     check_target_setup_openers()
     check_positioning_openers()

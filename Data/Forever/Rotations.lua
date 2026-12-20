@@ -81,6 +81,7 @@ RotationImport.RegisterForever({
         {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
+        {id=417141,gates={{t="near",n=10}},w=true},  -- Berserk
         {id=1322605,gates={{t="power",res="energy",op="<",n=50,required=true}},w=true},  -- Shifting Power
         {id=6785,gates={{t="buff",id=5215}}},  -- Ravage
         {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
@@ -93,6 +94,8 @@ RotationImport.RegisterForever({
     },
     feral_bear = {  -- presets/druid/feralbear/default
       st = {
+        {id=5487,gates={{t="known",id=9634,neg=true},{t="buff",id=5487,neg=true}},form=true},  -- Bear Form
+        {id=9634,gates={{t="buff",id=9634,neg=true}},form=true},  -- Dire Bear Form
         {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
@@ -104,6 +107,8 @@ RotationImport.RegisterForever({
         {id=6807,gates={{t="any",g={{t="power",res="rage",op=">=",n=25},{t="all",g={{t="known",id=1328617,neg=true},{t="known",id=407995,neg=true}}}}}},w=true},  -- Maul
       },
       aoe = {
+        {id=5487,gates={{t="known",id=9634,neg=true},{t="buff",id=5487,neg=true}},form=true},  -- Bear Form
+        {id=9634,gates={{t="buff",id=9634,neg=true}},form=true},  -- Dire Bear Form
         {id=20554,gates={{t="near",n=10}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light

@@ -54,6 +54,7 @@ local BURST = {
     HUNTER = {3045, 19574},
     PRIEST = {10060, 401977},
     SHAMAN = {16166, 425336},
+    DRUID = {417141},
 }
 local TOPOFF = {
     ROGUE = {},
