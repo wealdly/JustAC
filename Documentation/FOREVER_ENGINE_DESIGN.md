@@ -125,6 +125,13 @@ single-repo build can put retail's pick engine and this engine behind the same s
   Diamond Flask; `demonic_pact_fire`, which no tree selects, pre-casts Soul Fire). The generator
   does not read pre-pull actions and the Arms priority list is identical, so nothing new is
   importable. The pin stays.
+  Checked again 2026-12-19 at revision `60d83a0`: presets changed for Arms, Fury, Affliction,
+  Enhancement, Beast Mastery, Frost, Retribution and Combat. Only Arms' Spearing Strike was taken
+  (by hand); the others are not yet simulated. The pin stays.
+  `wowsims/forever` (MIT) was reviewed again the same day. It now has list files for Druid (bear and
+  cat), Hunter, Mage, Paladin, Rogue, Restoration Shaman and Warrior, updated daily and with measured
+  reasons in its commit notes; none were found for Warlock, Priest, Balance, Elemental or
+  Enhancement. Compare with it at every update check, as a second opinion beside the pinned source.
 - Core rules (2026-11-15): after the class adaptations, the generator applies a few general,
   data-driven damage principles to every tree; class and spec quirks stay in the small
   `EXTRA`, `REGATE` and `generalize_entries` tables. A combo-point finisher that applies damage

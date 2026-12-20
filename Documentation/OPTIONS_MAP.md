@@ -53,7 +53,7 @@ Every settings control, in panel order: where it sits, what it saves (`profile.`
 | Queue Visibility (`queueVisibility`) | select | basic | `queueVisibility` | Always | Always | Always: show at all times. |
 | Show in (`showIn`) | multiselect | advanced | `hideIn` |  |  | Where the queue appears. |
 | Hide When Mounted (`hideQueueWhenMounted`) | toggle | advanced | `hideQueueWhenMounted` | off | off | Hide while mounted Hides the whole panel, including attached defensive icons, Preparation reminders and bars. |
-| Dock to Target Frame (`targetFrameAnchor`) | select | basic | `defensives.position, targetFrameAnchor` | Off | Off | No target frame to dock to: the default one was replaced and no other was found |
+| Dock to Target Frame (`targetFrameAnchor`) | select | basic | `queueOrientation, targetFrameAnchor` | Auto | Auto | No target frame to dock to: the default one was replaced and no other was found |
 | Queue Layout (`queueOrientation`) | select | basic | `queueOrientation` | Left to Right, Sidebar Above | Left to Right, Sidebar Above | Which way the queue grows, and where defensives and health bars sit. |
 | Icon Size (`iconSize`) | range | basic | `iconSize` | 42 | 42 | Size of spell icons in pixels. |
 | Spacing (`iconSpacing`) | range | advanced | `iconSpacing` | 1 | 1 | Space between icons in pixels. |

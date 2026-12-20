@@ -12,9 +12,10 @@
 
 - Affliction saves Bane of Doom for bosses and for elites you fight alone. Other enemies, including higher-level ones and elites in a group, die before it deals its damage, and Bane of Agony now goes on them instead.
 - When your pet or a group member pulls, the queue keeps showing your opener until you attack, as long as the enemy is attacking them and nothing is hitting you. Before, it switched to another spell the moment combat began, before you had pressed anything.
+- Arms Warrior: Spearing Strike now shows whenever it is ready. Since Blizzard's December 15 tuning it costs nothing and gives 15 rage, but the queue was still saving it for when you already had rage to spend.
 - Highlight Next Talent skips a talent the game no longer offers instead of going quiet for the whole build.
 
 ### Both clients
 
 - Dock to Target Frame has a new Auto choice, the default for new installs and new profiles. Auto docks the queue above the target frame when the frame is in the game's default layout spot. Otherwise the queue sits just above that spot. Reset position undocks the queue and moves it there. Existing profiles keep their current setting and spot.
-- Spell data refreshed for WoW Forever 1.60.1.71427 and Retail 12.1.7.71423.
+- Spell data refreshed for WoW Forever 1.60.1.71542 and Retail 12.1.7.71586.
