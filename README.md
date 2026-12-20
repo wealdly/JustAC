@@ -149,7 +149,7 @@ Translated into German, French, Italian, Russian, Spanish (Spain and Mexico), Po
 ```text
 /jac                          - Open options
 /jac toggle                   - Pause or resume the display
-/jac reset                    - Unlock, undock and re-centre the panel
+/jac reset                    - Unlock and undock the panel and move it to its default spot near the target frame
 /jac enable                   - Re-enable the addon for the current spec (Retail)
 /jac profile [name|list]      - Switch or list profiles
 /jac find [spell]             - Find a spell on your action bars
