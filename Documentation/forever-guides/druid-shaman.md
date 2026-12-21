@@ -183,6 +183,10 @@ Dash, Cower. Shifting out of form clears Polymorph and movement impairment.
 **Forever-specific changes**
 - Powershifting removed: **Furor** now restores the Energy you had when last in Cat Form
   (wow.gg adds +10/s while out of form, capped) instead of a flat 40.
+- No attack shifts the druid by itself (client data 1.60.1.71542, searched 2026-12-21 by shapeshift effect,
+  triggered spell and tooltip): Cat, Bear and Dire Bear Form are the only learnable ways in. Two buffs make
+  the next shift free, Cat Mastery (1294204, plus 100 energy) and Dire Bear Mastery (1294199, plus 80 rage),
+  with no source in the data: no talent, item or class ability names them. Look again after a content patch.
 - **Tiger's Fury removed Oct 1** -> **Shifting Power** (talent, ~L20-25 row 4; mana for 40
   Energy, 16 s, Improved version down to 8 s).
 - **Berserk** (31-pt capstone): 15 s, +100% crit on combo generators in cat, clears/immunes Fear.
