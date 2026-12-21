@@ -42,19 +42,14 @@ def setup(lua, cls="PRIEST"):
         function GetRedundancyFilter() return nil end
         MT = LibStub:NewLibrary("JustAC-MaintenanceTracker")
         SpellQueue = LibStub:NewLibrary("JustAC-SpellQueue")
-        SpellQueue._rotationIsCustom = false
-        SpellQueue.ResolvePetRecoveryPick = function(spellID) return spellID end
         rotationFilterCache = {}
         BlizzardAPI = B
         SpellDB = LibStub("JustAC-SpellDB")
-        RedundancyFilter = nil
     """)
     lua.execute((ROOT / "RotationImport.lua").read_text(encoding="utf-8"))
     lua.execute((ROOT / "Data" / "Forever" / "Rotations.lua").read_text(encoding="utf-8"))
     lua.execute(section("BlizzardAPI/StateHelpers.lua", "function BlizzardAPI.CheckDefensiveSpellState",
                         "\n--------------------------------------------------------------------------------\n-- Defensive Item"))
-    lua.execute(section("SpellQueue.lua", "local function PassesRotationFilters", "\n-- Per-spell proc-priority")
-                + "\nFilter = PassesRotationFilters")
     lua.execute((ROOT / "DefensiveEngine.lua").read_text(encoding="utf-8"))
     lua.execute("""
         DE = LibStub("JustAC-DefensiveEngine")
@@ -65,7 +60,6 @@ def setup(lua, cls="PRIEST"):
         addon = {GetProfile = function() return profile end}
         local function Ids(onlyHeld)
             now = now + 0.5
-            wipe(rotationFilterCache)
             local ids = {}
             for _, e in ipairs(DE.GetDefensiveSpellQueue(addon, true, true)) do
                 if not onlyHeld or e.unusable then ids[#ids + 1] = e.spellID end

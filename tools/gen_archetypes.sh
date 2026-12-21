@@ -6,11 +6,10 @@
 #   arch  = st | cleave | aoe   (SpellEffect implicit targets + SpellTargetRestrictions)
 #   range = melee | ranged      (SpellMisc.RangeIndex -> SpellRange.RangeMax; <=8 = melee)
 #
-# Conservative by design: only spells with a direct SchoolDamage effect (Effect=2) or a
-# periodic-damage aura (Effect=6 APPLY_AURA, DoT/bleed/leech) are tagged - the periodic pass
-# covers DoTs the direct-only classification missed. Spells whose damage is indirect
-# (triggers/clones, e.g. Secret Technique) have no direct/periodic damage target, so they're
-# left UNTAGGED -> neutral at runtime (never a wrong boost). Refine those by hand later.
+# Conservative by design: the shape comes only from a direct SchoolDamage effect (Effect=2) or a
+# periodic-damage aura (Effect=6 APPLY_AURA, DoT/bleed/leech) - the periodic pass covers DoTs the
+# direct-only classification missed. A spell with neither, and no payload the routes below can
+# find, is left UNTAGGED -> neutral at runtime (never a wrong boost).
 #
 # Two inheritance routes give a damage-less BUTTON the shape of the spell that actually hits:
 #   1. trigger link  - the button's EffectTriggerSpell child (Whirlwind, Frostbolt, Blizzard).
@@ -203,7 +202,8 @@ TOTAL=$(awk -F'\t' '$1=="aoe"||$1=="cleave"||$1=="st"' /tmp/_arch_raw.txt | wc -
     echo "-- JustAC: Spell archetype data (GENERATED -- do not edit by hand)."
     echo "-- Source: wago.tools DB2 build $BUILD. Regenerate with tools/gen_archetypes.sh."
     echo "-- Player class damage spells grouped by archetype; value = range; comment = name."
-    echo "-- Indirect-damage spells (triggered/cloned) are intentionally absent (neutral)."
+    echo "-- (via N) = shape taken from N, the spell it triggers or its same-named payload. A spell"
+    echo "-- with no clear shape, or an inherited one with no clear range, is absent (neutral)."
     echo "-- Plus builder/spender roles: spender = costs an accumulator resource, builder ="
     echo "-- generates one (ENERGIZE). Fuel resources (mana/rage/focus/energy/runes) excluded."
     echo "local SpellDB = LibStub(\"JustAC-SpellDB\", true)"

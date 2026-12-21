@@ -421,8 +421,8 @@ def test_loaded_modules():
                 # The audit battery runs once, at the start of the one capture.
                 calls = lua.globals().batteryCalls
                 assert calls.ValidateAssumptions == 1
-                # Research battery methods ride the shipped runner through PROBE_BATTERY_EXTRA
-                # (Contract 4); the Forever sweeps are listed only on Forever.
+                # Research battery methods ride the shipped runner through PROBE_BATTERY_EXTRA;
+                # the Forever sweeps are listed only on Forever.
                 extra = list((dc.PROBE_BATTERY_EXTRA or {}).values()) if dc.PROBE_BATTERY_EXTRA else []
                 if research:
                     assert "EngineSignalsProbe" in extra and "FrameStateProbe" in extra, extra
@@ -558,8 +558,8 @@ def test_focused_session_and_marks():
 
 
 def test_combat_edges_stay_quiet():
-    # Validate is a one-shot; its combat-edge comparison is the canary key. At a combat edge
-    # the battery writes the sweep into the log and nothing reaches chat.
+    # Validate is a one-shot; its combat-edge comparison is the canary key. The battery (run once,
+    # at the start of a capture) writes the sweep into the log and nothing reaches chat.
     lua = loaded_runtime(True, False)
     lua.execute("""
         local cf = CreateFrame
@@ -1486,24 +1486,6 @@ def test_one_capture_switch():
     dc.StopDiagnostics(addon)
     dc.StopDiagnostics(addon, "clear")
     assert g.JustACGlobal.probeLog is None and "capture log cleared" in lines(lua)
-    lua = runtime()
-    lua.execute("""
-        calls = {}
-        DebugCommands.StartDiagnostics=function(_,arg)
-            calls[#calls+1]='start:'..tostring(arg); DebugCommands._diagnosticSession={}
-        end
-        DebugCommands.StopDiagnostics=function()
-            calls[#calls+1]='stop'; DebugCommands._diagnosticSession=nil
-        end
-    """)
-    g = lua.globals()
-    addon = g.addon
-
-    def calls():
-        made = list(g.calls.values())
-        lua.execute("calls = {}")
-        return made
-
     if not RESEARCH_FILES:
         return
     # `forever` is a snapshot only: its arm/off/toggle session aliases are retired.
@@ -1521,7 +1503,7 @@ def test_shared_session():
                 if arg=='off' then DebugCommands._errorCapture=nil
                 else DebugCommands._errorCapture={} end
             end
-            -- The change-only loggers the standard capture runs for itself.
+            -- Of these the capture starts only the two profile recorders; the rest must stay untouched.
             loggerCalls = {}
             for name, state in pairs({MaintenanceLog='_maintLog', TopoffWatch='_topoffWatch',
                                       EnrageLog='_enrageLog', PickLog='_pickLog',
@@ -1694,10 +1676,8 @@ def test_shared_session():
         assert any(f"session={session_id}" in row and "sample=" in row and "elapsed=" in row for row in log)
         dc.DiagnosticStatus(lua.globals().addon)
         assert "diagnostics: ON (general) session " + session_id in lines(lua)
-        # One capture: it runs the loggers itself, except one already running by hand and the
-        # pick logger where there is no game pick.
-        # The maintenance, pick, top-off and enrage recorders are session steps or gone now,
-        # never started here.
+        # One capture: it starts the two profile recorders itself. The maintenance, pick, top-off
+        # and enrage recorders are session steps or gone now, never started here.
         started = sorted(lua.globals().loggerCalls.values())
         assert started == ["MobProfileProbe:arm", "PetProfileProbe:arm"], started
         assert sorted(s.ownedLoggers.values()) == ["MobProfileProbe", "PetProfileProbe"]
@@ -2039,7 +2019,7 @@ def test_battery_failures():
     assert sum("PROBE ERROR" in row for row in log) == 4
     assert any("TEST snapshot (4 failures" in row for row in log)
     assert "extra row" in log, "extra sweeps write into the log"
-    assert len(g.output) == 0, "combat-edge snapshots stay out of chat"
+    assert len(g.output) == 0, "battery output stays out of chat"
     lua.execute("DebugCommands.PROBE_BATTERY_EXTRA = nil; calls = {}")
     g.DebugCommands.RunProbeBattery(g.addon, "PLAIN", False)
     assert list(g.calls.values()) == ["ValidateAssumptions", "DurationProbe"], "nil extra list is fine"
@@ -3740,9 +3720,9 @@ def test_wand_state_evidence():
 
 
 def test_research_session_clock():
-    """Research reads declare intervals (Contract 1), the audit samplers are steppers on the
-    session clock, nameplate loops use the shared scan (Contract 2) when core provides it, and
-    the reads folded in from the retired recorders answer."""
+    """Research reads declare intervals, the audit samplers are steppers on the session clock,
+    nameplate loops use the shared scan when core provides it, and the reads folded in from the
+    retired recorders answer."""
     lua = loaded_runtime(True, True)
     lua.execute("""
         clock=100
@@ -3786,7 +3766,7 @@ def test_research_session_clock():
     assert shown.startswith("plain:WAIT 679{usable=plain:true noPower=plain:false"), shown
     assert "bar=plain:false/plain:true live=-}" in shown, shown
 
-    # Contract 2: core's shared scan replaces the local plate pass.
+    # Core's shared scan replaces the local plate pass.
     lua.execute("""
         scanned=0
         DebugCommands._Common.PlateScan=function()
@@ -3850,7 +3830,7 @@ def test_research_session_clock():
 
 def test_gcd_reference_retired():
     """The gcdref question is answered and adopted; its rows retired with it (the canary's
-    gcd.refSpell, gcd.refStart and cd.durationActive check the reference every session)."""
+    gcd.refSpell and gcd.refStart check the reference every session)."""
     for path in RESEARCH_FILES:
         assert '"gcdRef"' not in SOURCES[path] and 'id = "gcdref"' not in SOURCES[path], path
     validation = SOURCES[ROOT / "Debug" / "Validation.lua"]

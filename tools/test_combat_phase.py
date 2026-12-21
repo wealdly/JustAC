@@ -65,7 +65,6 @@ def load():
         function Reset()
             groupValue, raidValue, groupError, raidError = false, false, false, false
             classification, levels, levelError = "normal", {player=20,target=20}, false
-            hasGroupAPI = true
             IsInGroup = function()
                 if groupError then error("group read denied") end
                 return groupValue

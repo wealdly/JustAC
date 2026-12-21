@@ -1,22 +1,18 @@
 # Probe: enumerate every eating/drinking aura reachable from food items in the DB2 dumps.
 # Foods resolve as item -> on-use spell -> [eating aura ("Food"/"Refreshment", the visible
-# player aura during the eat)] -> Well Fed buff. gen_precombat_buffs.py keeps only the two
-# ends of that chain; this probe reports the middle hops, which is exactly the set
-# SpellDB.EATING_AURAS must cover (a missing id silently disables the eat sweep and
-# "wait" hint for that food generation).
+# player aura during the eat)] -> Well Fed buff. This lists the middle hops with a count of
+# foods per aura. gen_precombat_buffs.py now collects the same set itself and ships it in
+# Data/PrecombatBuffs.lua (SpellDB.RegisterEatingAuras); its signature is wider (aura type
+# 20 as well), so that generator is the authority and this listing can miss newer foods.
 #
 #   python tools/probe_eating_auras.py
 #
-# Re-run after refreshing the CSVs in Documentation/wow_spell_csv/ (wago.tools/db2 ->
-# SpellName, SpellEffect, Item, ItemEffect, ItemXItemEffect -> "Download as CSV").
+# Reads the Retail CSVs in Documentation/wow_spell_csv/.
 import csv, glob, os, sys
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CSV_DIR = os.path.join(os.path.dirname(HERE), "Documentation", "wow_spell_csv")
-
-# Same stat-aura set the generator treats as "this spell IS the persistent buff".
-STAT_AURAS = {"189", "29", "137", "99", "124"}
 
 
 def find_csv(prefix):

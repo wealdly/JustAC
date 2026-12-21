@@ -144,7 +144,7 @@ def main():
             ranges[6343],ranges[78]=true,true
         """)
         assert build() == [expected], tree
-    # Protection's Thunder Clap is a pack attack (two or more engaged enemies).
+    # Protection's Thunder Clap is a pack attack (three or more engaged enemies).
     queue.execute("entries=classes.WARRIOR_F.protection.aoe;"
                   "BlizzardAPI.GetEngagedEnemyCount=function() return 3 end")
     assert build("pinnedAlwaysShow[6343]=true") == [6343]

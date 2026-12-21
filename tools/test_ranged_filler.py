@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
 """A target that holds its range (Forever): once a lone target casts, or keeps hitting the player
-from out of melee, a slowing filler (Frostbolt) gives its place to a stronger unlisted attack
-that does not slow (Fireball). No evidence, a target in melee, or a list that names both keeps the
-list's order. Loads the real functions from SpellQueueForever.lua.
+from out of melee, a slowing filler (Frostbolt) gives its place to a stronger attack that does not
+slow (Fireball) and that the tree names but the list does not rank here (no entry, or one its
+"known" condition bars for good). No evidence, a target in melee, or a list that ranks both keeps
+the list's order. Loads the real functions from SpellQueueForever.lua.
 
 Run: python tools/test_ranged_filler.py
 """
@@ -12,7 +13,7 @@ from pathlib import Path
 from lupa import LuaRuntime  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).resolve().parent.parent
-FROSTBOLT, FIREBALL, ARCANE_MISSILES = 116, 133, 5143
+FROSTBOLT, FIREBALL = 116, 133
 
 
 def main():
@@ -136,7 +137,6 @@ def main():
         SpellQueue._SpellBeatsWeapon = function() return beats end
     """)
     build_with = lua.eval("BuildWith")
-    check_fields = lua.eval("function(t) return t end")
     assert build_with(60, lua.table_from({"contextOrder": "off"})) == FROSTBOLT, "exact order: no swap"
     lua.execute("guid = 'Creature-P'")
     build_with(70, lua.table())

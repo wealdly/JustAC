@@ -57,8 +57,8 @@ def main():
         assert rows[1].startswith("DIAGNOSTICS BUILD session=" + session.id) or not commands._buildStamp, rows[1]
         assert rows[-1].startswith("DIAGNOSTICS STOP session=") or any(
             r.startswith("DIAGNOSTICS STOP session=") for r in rows[-3:]), rows[-3:]
-        # Recorder chat lines (how to switch one off by hand) stay out of a session's log.
-        assert not any("inspect maintlog off" in r or "inspect enragelog off" in r for r in rows), name
+        # The recorders' own chat lines (armed, how to show them) stay out of a session's log.
+        assert not any("inspect profile" in r for r in rows), name
         with tempfile.TemporaryDirectory() as work:
             saved = os.path.join(work, "JustAC.lua")
             with open(saved, "w", encoding="utf-8") as handle:

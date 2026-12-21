@@ -18,14 +18,11 @@ SpellQueue = {
     IsCasterSuppressedPick = function() return false end,
     IsSpellBlacklisted = function() return false end,
 }
-AUTO_ATTACK_SPELL = 6603
 BlizzardAPI = {
-    IsForever = function() return forever end,
-    SpellInRange = function() return meleeInRange end,
     GetDisplaySpellID = function(id) return id end,
     GetHighlightCastSpell = function() return nextPick end,
 }
-forever, meleeInRange, nextPick = true, false, 403
+forever, nextPick = true, 403
 function ClaimSpellID(id, added)
     if added[id] then return nil end
     added[id] = true
@@ -49,8 +46,8 @@ def main():
     lua.execute(PRELUDE)
     lua.execute(source[start:end])
     run = lua.eval(
-        """function(isForever, inRange, lookahead)
-            forever, meleeInRange, nextPick = isForever, inRange, lookahead
+        """function(isForever, lookahead)
+            forever, nextPick = isForever, lookahead
             local b = {
                 profile = {},
                 primarySpellID = 6603,
@@ -65,14 +62,12 @@ def main():
     )
 
     cases = [
-        (True, False, 403, None, "Forever: the list owns slot 1, no pick is inserted"),
-        (True, True, 403, None, "Forever in melee: still no pick inserted"),
-        (False, False, 403, 6603, "Retail: the game's Attack pick leads"),
-        (False, True, 403, 6603, "Retail in melee: the game's Attack pick leads"),
+        (True, 403, None, "Forever: the list owns slot 1, no pick is inserted"),
+        (False, 403, 6603, "Retail: the game's Attack pick leads"),
     ]
     failures = []
-    for forever, in_range, lookahead, expected, message in cases:
-        actual = run(forever, in_range, lookahead)
+    for forever, lookahead, expected, message in cases:
+        actual = run(forever, lookahead)
         if actual != expected:
             failures.append(f"{message}: got {actual!r}, wanted {expected!r}")
 

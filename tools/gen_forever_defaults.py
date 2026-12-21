@@ -125,8 +125,9 @@ BURST = {
 TOPOFF = {"rogue": [], "priest": ["renew", "lesser_heal"], "paladin": ["flash_of_light", "holy_light"],
           "druid": ["rejuvenation", "regrowth"], "shaman": ["lesser_healing_wave", "healing_wave"]}
 # Maintained buffs (read by class): (group names, default name, raidWide).
-# ponytail: rogue poisons left out until a rogue probe shows whether they apply an aura or a
-# weapon enchant on Forever (the wrong path nags forever).
+# Rogue poisons are left out: on Forever the class spell only makes the poison item, and using
+# the item puts a temporary enchant on the weapon (client data: effects 24 and 360). They apply
+# no aura to the player, so an aura group here would nag forever.
 # Short combat buffs require an explicit preparation policy: missing-only reminders
 # before combat, with their ordinary combat rotation retained.
 MAINTAINED = {
@@ -325,8 +326,8 @@ def class_block(var, table):
 
 
 # Talent trees whose sim list is a tank's. The queue is a damage queue there too; the runtime
-# reads this only where a threat-building press earns its place for a tank and not for anyone
-# else (Sunder Armor on an ordinary solo target). Shared with gen_forever_rotations.
+# reads this only as the last sign that the player is the tank (SpellDB.IsPlayerTank: the
+# Threat button, and Sunder Armor in a group). Shared with gen_forever_rotations.
 TANK_TREES = {"warrior": ["protection"], "druid": ["feral_bear"], "paladin": ["protection"]}
 # Talent trees whose physical hits repay one armor reduction on an ordinary target at once
 # (Arms, 2026-11-18 simulation: up to 8 to 9% faster kills at levels 24 to 30), once one of the
@@ -395,8 +396,6 @@ def tree_gear(rot):
 PROC_DONE_MELEE = 0x4 | 0x10
 PROC_TAKEN = 0x8 | 0x20 | 0x80 | 0x200 | 0x800 | 0x2000 | 0x8000 | 0x20000 | 0x80000 | 0x100000
 PROC_TRIGGER_AURA, DUMMY_AURA = "42", "4"
-PET_TARGET = "5"   # TARGET_UNIT_PET
-ALLY_TARGET = "21"   # TARGET_UNIT_TARGET_ALLY
 TEMP_ENCHANT_EFFECTS = {"54", "360"}   # ENCHANT_ITEM_TEMPORARY (Forever imbues use 360)
 ENCHANT_COMBAT_SPELL, ENCHANT_EQUIP_SPELL = "1", "3"
 
@@ -647,7 +646,7 @@ def main():
                  .replace('"', "") + ", healing = " + lua({f"[{i}]": True for i in sorted(healing)})
                  .replace('"', "") + ", cc = " + lua({f"[{i}]": True for i in sorted(cc)}).replace('"', "") + " }")
     for sid, role in sorted(roles.items()):
-        if role in ("protection", "mitigation"):
+        if role == "protection":
             lines.append(f"CATEGORIES.defensive[{sid}] = true")
 
     # Channeled spells: every learnable class ability whose SpellMisc flags it channeled.
@@ -782,8 +781,7 @@ def main():
             or armor_debuff(effects.get(str(sid), []))):
         lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
-    # Spells that carry the caster to the target, every rank: while one is in flight the queue
-    # orders melee abilities as they will rank on arrival.
+    # Area damage that comes only over time, every rank (see AREATRIGGER_EFFECT).
     lines.append("local AREA_DOTS = {")
     for sid in sorted(class_ids - channeled):
         fx = effects.get(str(sid), [])
@@ -793,6 +791,8 @@ def main():
                 and not any(e["Effect"] in DAMAGE_EFFECTS for e in fx)):
             lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
+    # Spells that carry the caster to the target, every rank: while one is in flight the queue
+    # orders melee abilities as they will rank on arrival.
     lines.append("local LANDS_AT_TARGET = {")
     for sid in sorted(sid for sid in class_ids
                       if any(e["Effect"] == CHARGE_EFFECT for e in effects.get(str(sid), []))):
@@ -842,7 +842,8 @@ def main():
     # What a cast does to threat, every rank: "tank" (puts on the effectively-tank aura),
     # "taunt" (on the target), "groupTaunt" (every enemy around: Challenging Shout, a long
     # cooldown kept for a whole pack), "drop" (sheds threat) or "boost" (bonus threat). The
-    # first that applies wins, in that order. Data for the Threat button; the queue reads none.
+    # first that applies wins, in that order. Data for the Threat button; the damage queue reads
+    # "boost" alone (SpellQueue HoldAutomaticBurst: whether Sunder Armor waits for a long fight).
     def is_taunt(e):
         return e["Effect"] == TAUNT_EFFECT or (e["Effect"] == APPLY_AURA_EFFECT and e["EffectAura"] == TAUNT_AURA)
     threat_order = {}

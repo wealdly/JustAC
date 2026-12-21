@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-"""Threat button (opt-in): which threat role the target calls for, and which spell answers it.
+"""Threat button (Forever, on by default): which threat role the target calls for, and which spell
+answers it.
 
 Loads the real threat block of DefensiveEngine.lua. Damage or healer about to pull (state 1)
 or holding aggro: a threat drop. A tank (aura or Tank role) on the list but not tanking: a

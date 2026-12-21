@@ -656,7 +656,6 @@ def main():
         function UnitCanAttack() return true end
         function TargetPointCap() end
         function wipe(t) for k in pairs(t) do t[k]=nil end end
-        DYING_TARGET_PCT=20
         BlizzardAPI={
             IsSecretValue=function(v) return v==secret end,
             IsForever=function() return forever end,

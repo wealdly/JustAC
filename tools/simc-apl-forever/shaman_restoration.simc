@@ -1,5 +1,5 @@
 # JustAC hand pin, WoW Forever: Restoration Shaman damage (levelling, or nothing to heal). The
-# sim list source (tools/forever-apl-src) models no healer. Wowhead's Forever level-30 healer
+# sim list source (tools/forever-apl-src) models only its healing. Wowhead's Forever level-30 healer
 # overview: spare time goes to Fire Nova on packs or Lightning Bolt
 # (Documentation/forever-guides/druid-shaman.md, Shaman - Restoration); Icy Veins' Forever
 # Restoration Shaman levelling guide (read 2026-11-17) adds Chain Lightning against several.

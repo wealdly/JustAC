@@ -3,9 +3,10 @@
 """Regenerate the Forever lists and defaults after a priority tweak, and check the result.
 
 Runs gen_forever_rotations.py then gen_forever_defaults.py (defaults read the generated
-debuff gates, so the order matters), prints the list contexts whose order or gates changed
+debuff gates, so the order matters), prints the list contexts whose order or gate kinds changed
 and the changed Defaults lines, then runs the Forever tests and tools/check.ps1 on the
-generated Lua. See "Changing a Forever priority list" in Documentation/DEV_TOOLING.md.
+generated Lua. A changed number or id inside a gate is not shown: use git diff on Rotations.lua
+for that. See "Changing a Forever priority list" in Documentation/DEV_TOOLING.md.
 
 Run: python tools/forever_regen.py            # regenerate, diff, Forever tests, Lua check
      python tools/forever_regen.py --all      # every tools/test_*.py instead
@@ -61,9 +62,6 @@ def main():
         if code:
             print(out[-2000:])
             sys.exit(f"{gen} failed")
-        unresolved = [line for line in out.splitlines() if "not learnable" in line]
-        for line in unresolved:
-            print("  UNRESOLVED", line.strip())
 
     after_rot, after_def = ROTATIONS.read_text(encoding="utf-8"), DEFAULTS.read_text(encoding="utf-8")
     old, new = by_context(before_rot), by_context(after_rot)

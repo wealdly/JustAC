@@ -3,8 +3,9 @@
 """Buff time left from plain evidence, in order of reliability (BlizzardAPI.GetBuffWindowRemaining).
 
 The expiry the spell's aura showed while it read plain, then the last complete out-of-combat
-aura scan (RedundancyFilter), then our own cast plus the data's duration. A reading taken
-before our latest cast yields to the cast. Loads the real functions from the source.
+aura scan (RedundancyFilter), then our own cast plus the length the aura last showed while
+plain, else the data's duration. A reading taken before our latest cast yields to the cast.
+Loads the real functions from the source.
 
 Run: python tools/test_buff_window.py
 """

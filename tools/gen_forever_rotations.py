@@ -10,16 +10,18 @@
 #
 # Each entry keeps the gates JustAC can evaluate under secret values, in the same shape
 # RotationImport already reads (buff / cd / debuff / execute / health / power / resource /
-# stack / stealth / any / all), plus three Forever gates: `known` (IsPlayerSpell), `swing`
-# (time to next auto attack, PLAYER_SWING) and `tick` (time to next energy tick). What no
-# gate can express marks the entry `delegated`: ungated, but on WoW Forever (no game pick)
+# stack / stealth / any / all), plus Forever's own, such as `known` (IsPlayerSpell), `swing`
+# (time to next auto attack, PLAYER_SWING), `near`, `cast` and `totem`; condition_coverage
+# names them all. What no gate can express (the time to the next energy tick, for one)
+# marks the entry `delegated`: on WoW Forever (no game pick)
 # the queue cannot time it, so it sorts after every entry it can (SpellQueue leadBarred) and
 # leads only while its button glows. The simulator bench mirrors that (--placement).
 # Ids are emitted as rank 1 of their chain; `rankChains` lets the runtime show the highest
-# rank known. Spells no Forever class can learn (racials, items, removed abilities such as
-# Tiger's Fury) are dropped and reported.
+# rank known. Spells no Forever class can learn (items, removed abilities such as Tiger's
+# Fury) are dropped and reported. Damage racials join every list (core rule 13).
 #
-# Usage: python tools/gen_forever_rotations.py [--print|--coverage]
+# Usage: python tools/gen_forever_rotations.py [--print|--coverage] [--audit]
+# --audit adds to the report the source condition that made each delegated entry delegated.
 # --coverage emits a report-only JSON inventory without writing generated Lua.
 import functools
 import json, os, re, sys
@@ -69,21 +71,22 @@ TREES = {
 # Keeping your own timed buff up leads every list (Battle Shout, a paladin seal): the sims cast
 # it before the pull and it outlasts their fight, so their in-combat line sits last, but on
 # Forever it lapses mid-fight while levelling and every guide puts it first
-# (forever-guides/). An entry qualifies when its only gate is its own buff being down.
+# (Documentation/forever-guides/). An entry qualifies when its only gate is its own buff being
+# down, at most with a minimum of the points it spends (keeps_own_buff).
 # Forms and stances (no duration) keep the sim's place: the sims order those deliberately.
 # Lists that lack one the guides call for get it, gated the same way (rank-1 ids).
 ADD = {"warrior": [6673]}   # Battle Shout: the tank (Protection) sim list has none
 # AoE abilities the sims leave out because their level-60 lists use a later one (Whirlwind),
-# while a levelling character's AoE IS this one. Placed at the front of the cleave (2 targets)
-# and aoe (3+) tiers, after the own-buff leads, ungated: the cooldown and the stance it needs
-# are read live (rank-1 ids). Everything else in the 2-target tier stays the sim's own call on
+# while a levelling character's AoE IS this one. Placed at the front of the AOE_LEAD_TIERS
+# lists, after the own-buff leads, gated only on its radius (core rule 5): the cooldown and the
+# stance it needs are read live (rank-1 ids). The 2-target tier stays the sim's own call on
 # whether AoE beats single-target damage there.
 AOE_LEAD = {"warrior": [6343]}   # Thunder Clap
 # A pack attack leads from three targets: at two, a low-level Thunder Clap deals less than the
 # single-target attacks it would displace, for more rage.
 AOE_LEAD_TIERS = ["aoe"]
 
-# Abilities the level-60 sims leave out but levelling play needs (tools/forever-guides, and the
+# Abilities the level-60 sims leave out but levelling play needs (Documentation/forever-guides, and the
 # missing-abilities audit of 2026-10-07), by ability name; the build exits on one the class
 # cannot learn. trees: which talent trees (None = all). tiers: which target-count lists (None
 # = all). at: "front" (after the own-buff leads; listed order kept), "end", "after:<name>" or
@@ -254,7 +257,8 @@ EXTRA = {
                    gates=["stealth"]),
               dict(spell="garrote", at="front", gates=["stealth", "dot"]),
               dict(spell="cheap_shot", at="front", gates=["stealth"]),
-              # Assassination and Combat keep Rupture up and Eviscerate only once it runs.
+              # Assassination and Combat press Rupture at five points while it is missing, ahead of
+              # Eviscerate. Eviscerate's own line asks for fewer points and does not wait for Rupture.
               dict(spell="rupture", trees=["assassination", "combat"], at="before:eviscerate",
                    gates=[{"t": "resource", "res": "combo_points", "op": ">=", "n": 5}, "dot"]),
               dict(spell="riposte", at="front"),
@@ -397,9 +401,9 @@ EXTRA = {
 #            rage" has no spare rage before a main spender exists: at 10-14 rage it would
 #            otherwise spend what Heroic Strike (15) is building toward.
 #   drop_cast: remove the source's cast-time condition; the guide keeps the spell without the
-#            talent that shortens its cast (launch Affliction keeps Immolate up, launch Arms
-#            keeps Slam; the sims cast them only once a talent shortens the cast). An entry left with no
-#            condition stays delegated (Slam); one that keeps a timeable condition does not
+#            talent that shortens its cast (launch Affliction keeps Immolate up; the sim casts it
+#            only once a talent shortens the cast). Not Slam: see the warrior rows. An entry left
+#            with no condition becomes delegated; one that keeps a timeable condition does not
 #            (Immolate). Neither is flagged w.
 #   trees:   limit the entry to these trees (default: every tree).
 #   at:      {tree: {resource: n}}: in that tree the entry's "resource >= ..." condition asks for
@@ -571,8 +575,8 @@ def regate(cls, tree, entries, chains):
             if spec.get("drop_cast"):
                 e["gates"] = without_cast(gates)
                 # With a condition left that the addon can time (Immolate: missing from the
-                # target), the entry is an ordinary one and may lead. With none left (Slam) it
-                # stays left to the player: nothing says when it is the right press.
+                # target), the entry is an ordinary one and may lead. With none left it is
+                # left to the player: nothing says when it is the right press.
                 if not e["gates"]:
                     e["delegated"] = True
                     LOST[id(e)] = (LOST.get(id(e)) or []) + ["cast-time condition dropped (REGATE drop_cast)"]
@@ -1143,7 +1147,7 @@ def add_extras(cls, tree, entries, chains, unresolved):
 
 def keeps_own_buff(e):
     """Does the entry only keep its own buff up: cast while the buff is missing, at most with a
-    minimum of the resource it spends (Slice and Dice at two combo points)?"""
+    minimum of the resource it spends (Slice and Dice at one combo point)?"""
     g = e["gates"]
     own = [x for x in g if x.get("t") == "buff" and x.get("neg") and x.get("dur")]
     spend = [x for x in g if x.get("t") == "resource" and x.get("op") == ">="]
@@ -1328,18 +1332,13 @@ class Conv:
                     gate["refresh"] = True
                 return gate
             return dict(g, neg=not g.get("neg", False))
-        if t in ("power", "resource", "execute", "health", "stack", "swing", "tick", "targets", "cast") and g.get("op") in NOT_OP:
+        if t in ("power", "resource", "execute", "health", "stack", "swing", "targets", "cast") and g.get("op") in NOT_OP:
             return dict(g, op=NOT_OP[g["op"]])
         if t in ("any", "all"):
             members = [self.negate(m) for m in g["g"]]
             if UNK in members:
                 return UNK
             return {"t": "all" if t == "any" else "any", "g": members}
-        # Another spell being learned is not evidence its debuff is active.
-        if t == "dot":
-            if g.get("id") == self.self_id:
-                return g
-            return UNK
         return UNK
 
     def conv(self, node):
@@ -1453,8 +1452,9 @@ class Conv:
         if name == "numberTargets":
             return {"t": "targets", "op": op, "n": n}
         if name == "remainingTime":
-            # Fight length is unknowable; assume the fight goes on (steady state).
-            # ponytail: end-of-fight dumps never fire; a real time-to-die needs secret health.
+            # Fight length is not known; assume the fight goes on (steady state).
+            # ponytail: end-of-fight dumps never fire. Target health is secret, and KillTime.lua's
+            # estimate (made without it) is display only: no gate reads it.
             return TRUE if op in (">", ">=") else (FALSE if op in ("<", "<=") else UNK)
         if name in POWER:
             # Core rule: a rage/energy spender gated above the bar's nominal maximum would
@@ -2235,9 +2235,11 @@ def condition_coverage(gates, path=""):
             status = "partial"
             reason = {
                 "dot": "target-health policy only; tracked own-DoT suppression is separate",
-                "debuff": "presence requires exact aura evidence; own refresh may use cast estimates; remaining-time comparisons stay unknown",
+                "debuff": "presence requires exact aura evidence; own refresh may use cast estimates; time left is "
+                          "answered only for a debuff you cast (engine timer, else a cast estimate)",
                 "buff": "window helper; ordinary ranking does not fully evaluate presence",
-                "stack": "requires a usable spell-bound aura instance and threshold read",
+                "stack": "requires a usable spell-bound aura instance and threshold read; unreadable on the "
+                         "target, your own landed casts are counted instead",
             }[kind]
         elif kind in ("any", "all"):
             status, reason = "partial", "three-valued group; inspect child coverage and live verdicts"
@@ -2429,7 +2431,8 @@ def main():
         *mit,
         "--",
         "-- Trees marked pin: are JustAC hand pins (tools/simc-apl-forever/).",
-        "-- Keys: <CLASS>_F -> tree -> st / cleave / aoe (omitted = same as the next wider tier).",
+        "-- Keys: <CLASS>_F -> tree -> st / cleave / aoe (no aoe = same as st; no cleave = same as",
+        "-- aoe, or as st without one).",
         "-- Ids are rank 1; rankChains lists every rank so the runtime can show the highest known.",
         "",
         "local RotationImport = LibStub(\"JustAC-RotationImport\", true)",
@@ -2446,8 +2449,9 @@ def main():
           for sid, seconds in sorted(pushback_damage.items())],
         "}, {",
         "  -- Exact rank -> average base damage, per-level gain, spell/max level, SP coefficient, school,",
-        "  -- then 1 when a damage over time follows the hit, and that",
-        "  -- damage over time's full-duration base, per-level gain and SP coefficient when known.",
+        "  -- then 1 when a damage over time follows (or, with base 0, is) the hit, and that damage over",
+        "  -- time's full-duration base, per-level gain, SP coefficient, seconds, measure-only flag, tick",
+        "  -- period and ramp flag when known (field by field: BlizzardAPI/CooldownTracking.lua).",
         *[f"  [{sid}] = {{{','.join(f'{v:g}' for v in values)}}},"
           for sid, values in sorted(direct_damage_estimates(learned_ids).items())],
         "}, {",

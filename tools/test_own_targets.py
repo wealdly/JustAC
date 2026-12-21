@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-""""Prioritize Your Own Targets": which targets are low value (burst and DoTs wait).
+""""Prioritize Your Own Targets": which targets are low value.
 
-A target not attacking you that is either untagged (nobody fighting it) or tagged by someone else
-(UnitIsTapDenied). Every unknown read answers "not low value", and a charge in flight makes the
+A target not attacking you that is either untagged (nobody fighting it: burst waits, DoTs stay
+free, they are how you tag it) or tagged by someone else (UnitIsTapDenied: burst and DoTs wait).
+Every unknown read answers "not low value", and a charge in flight makes the
 target yours. Loads the real SpellQueue._IsLowValueTarget from SpellQueue.lua.
 
 Run: python tools/test_own_targets.py

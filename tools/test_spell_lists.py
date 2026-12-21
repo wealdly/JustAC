@@ -146,7 +146,7 @@ def main():
 
     for line in bad:
         print(line)
-    total = 20 + restores
+    total = 19 + restores
     print("spell lists: %d case(s), %d failure(s)" % (total, len(bad)))
     return 1 if bad else 0
 

@@ -408,7 +408,7 @@ def test_topoff_threshold_and_protected_aura_paths():
     check(seq(lua.globals().Offer(True, 80)) == [],
           "85% health incorrectly triggers an 80% configured topoff")
     check(seq(lua.globals().Offer(True, 95)) == [139],
-          "92% health does not trigger a 95% configured topoff")
+          "85% health does not trigger a 95% configured topoff")
     lua.globals().exactPct = 59
     check(seq(lua.globals().Offer(True, None)) == [139],
           "nil topoff threshold no longer defaults to 60%")
@@ -497,7 +497,6 @@ def test_topoff_threshold_and_protected_aura_paths():
         spellQueries = 0
     """)
     # The loaded SpellDB eating reader returns an explicit unknown result on denial.
-    lua.execute("SpellDB.GetBestRecoveryItem = function(kind) if kind == 'bandage' then return 1251 end end")
     output = seq(lua.eval(
         "(function() local o = {} LibStub('JustAC-PrecombatEngine').AddRecoveryItems(o) return o end)()"
     ))
@@ -510,7 +509,6 @@ def test_topoff_threshold_and_protected_aura_paths():
     lua.execute("""
         local P = LibStub("JustAC-PrecombatEngine")
         P.ClearCache()
-        hpLow = true
         local B = LibStub("JustAC-BlizzardAPI")
         B.IsUnitHealthBelow = function(_, pct) return pct == 70 end
         function UnitIsDeadOrGhost() return false end

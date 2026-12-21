@@ -4,7 +4,9 @@
 #
 # tools/analyze_probe.py
 #
-# Score JustAC diagnostic captures against research question definitions.
+# Compare JustAC diagnostic captures with a saved baseline per client (.probe-baselines,
+# written by --accept) and score them against research question definitions. The default
+# output is what changed since the baseline; --details lists every control and check.
 #
 # Every diagnostic session writes the definitions of the questions it can answer
 # (QUESTION DEF/CONTROL/CHECK rows from Debug/Research/Questions.lua) into
@@ -1039,7 +1041,7 @@ def _compare_questions(baseline, current, combat_present, out):
 
 def compare(baseline, current, min_combat=30.0):
     """Differences that indicate changed behavior, most significant first, as
-    (level, text). Levels: CHANGED, LOST, NOT SEEN, INFO."""
+    (level, text). Levels: CHANGED, LOST, NOT SEEN, NEW CONTEXT, INFO."""
     out = []
     for field, label in (("build", "client build"), ("addonVersion", "JustAC version"),
                          ("class", "class"), ("research", "Research companion loaded")):
@@ -1085,7 +1087,7 @@ def compare(baseline, current, min_combat=30.0):
             base_b, cur_b = base_key.get(bucket), cur_key.get(bucket)
             if base_b and cur_b:
                 _compare_bucket(key, bucket, base_b, cur_b, out)
-            elif base_b and bucket in played and base_b["changes"] >= 3:
+            elif base_b and base_b["changes"] >= 3:
                 # Changed regularly in this context before, never this session in it.
                 out.append(("NOT SEEN", f"{key} [{bucket}]: no changes this session"
                             f" (baseline: {base_b['changes']})"))

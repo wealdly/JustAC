@@ -10,11 +10,12 @@
 #                                 VisibleSpellID / OverridesSpellID columns)
 #   - class/spec skill-line spells (SkillLineXTraitTree -> SkillLineAbility)
 # - then slug-matches SimC's snake_case action tokens against the spell names in
-# that universe. A match that is unique within the spec resolves; anything
-# ambiguous, form-specific (_cat/_bear/_moonkin), or sitting downstream of an
-# override chain is left to a caller-supplied `curated` map. A token that is
-# neither auto-resolved nor curated returns None so the generator can fail LOUD
-# rather than silently drop a rotation step.
+# that universe, which also holds the targets of action bar overrides. Several
+# spells of one name in the spec do NOT fail: the narrowest preference tier wins,
+# then the lowest id (see resolver), so a wrong pick there needs a `curated` entry.
+# Form-specific tokens (_cat/_bear/_moonkin) always need the caller-supplied
+# `curated` map. A token that is neither auto-resolved nor curated returns None so
+# the generator can fail LOUD rather than silently drop a rotation step.
 #
 # The auto-resolved majority refreshes itself when the CSVs are re-pulled between
 # patches; the curated residue is a small stable backstop (form-heavy specs like
@@ -118,7 +119,6 @@ class SimcBridge:
                     self._overrides.setdefault(r["SpellID"], set()).add(tgt)
 
         self._uni_cache = {}
-        self._prim_cache = {}
 
     # --- build conditions --------------------------------------------------
     def build_resolver(self, class_token, spec_name):
@@ -126,8 +126,9 @@ class SimcBridge:
         talent(token) -> the talent's own spell ids (what IsPlayerSpell answers for), sorted:
         several when talents in different specs share the name (Ascendance), since only the
         one this spec can learn will ever be known. hero(token) -> the hero subtree id (what
-        C_ClassTalents.GetActiveHeroTalentSpec returns), None unless unique. Unknown names
-        answer None: an unresolved condition keeps today's behaviour (always true)."""
+        C_ClassTalents.GetActiveHeroTalentSpec returns), or a sorted list when the spec's trees
+        hold several of that name. Unknown names answer None: an unresolved condition keeps
+        today's behaviour (always true)."""
         spec = self.spec_id(class_token, spec_name)
         trees = self._spec_trees.get(spec, set())
         compact = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
@@ -218,20 +219,6 @@ class SimcBridge:
         self._uni_cache[spec] = ids
         return ids
 
-    def primary(self, spec):
-        """Canonical cast ids: granted SpellID + talent SpellID (NO override columns)
-        + skill-line spells. Used to break same-name collisions in the broad universe -
-        prefer the canonical id over talent override-column variants that share a name."""
-        if spec in self._prim_cache:
-            return self._prim_cache[spec]
-        ids = set(self._base_primary.get(spec, ()))
-        ids |= self._talent_ids(spec, cols=("SpellID",))
-        for tree in self._spec_trees.get(spec, ()):
-            for sl in self._tree_sl.get(tree, ()):
-                ids |= self._sl_spells.get(sl, set())
-        self._prim_cache[spec] = ids
-        return ids
-
     # --- resolver ------------------------------------------------------------
     def _build_index(self, ids):
         index = {}
@@ -259,7 +246,7 @@ class SimcBridge:
         spec_index = self._build_index(self.universe(spec))
         class_index = self._build_index(self._class_spells.get(classid, set()))
         # Preference tiers, most spec-specific -> class-learned. A same-name collision
-        # resolves to the NARROWEST tier with a unique candidate - so "wrath" for
+        # resolves in the NARROWEST tier that has any candidate - so "wrath" for
         # balance picks the spec-granted Balance Wrath, not the shared low-level one.
         sl_spells = set()
         for tree in self._spec_trees.get(spec, ()):

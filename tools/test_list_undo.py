@@ -8,7 +8,6 @@
 #
 # Run: python tools/test_list_undo.py
 
-import re
 import sys
 from pathlib import Path
 
