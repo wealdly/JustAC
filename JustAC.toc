@@ -1,8 +1,8 @@
 ## Interface: 120107, 16001
-## Title: JustAC |cff00ff00v6.15.0|r
+## Title: JustAC |cff00ff00v6.15.1|r
 ## Notes: Displays a queue of assisted highlight abilities with hotkeys
 ## Author: wealdly
-## Version: 6.15.0
+## Version: 6.15.1
 ## License: GPL-3.0-or-later
 ## IconTexture: Interface/Icons/Ability_DualWield
 ## SavedVariables: JustACDB JustACGlobal
