@@ -11,7 +11,7 @@ Every settings control, in panel order: where it sits, what it saves (`profile.`
 |---|---|---|---|---|---|---|
 | Show Minimap Button (`showMinimap`) | toggle | basic | `minimap.hide` | on | on | Show JustAC's minimap button. |
 | Show Advanced Settings (`showAdvanced`) | toggle | basic |  | off | off | Show every setting, including fine tuning. |
-| Highlight Next Talent (`highlightNextTalent`) | toggle | basic | `highlightNextTalent` | - | off | With a talent point to spend, the next talent to take glows in the talent window. |
+| Highlight Next Talent (`highlightNextTalent`) | toggle | basic | `highlightNextTalent` | - | on | With a talent point to spend, the next talent to take glows in the talent window. |
 | Leveling Build (`talentBuild`) | select | basic |  | - | hidden | Which leveling build the talent highlight follows. |
 | Disable Blizzard Action Bar Highlight (`disableBlizzardHighlight`) | toggle | advanced |  | on | on | Turn off the game's Assisted Combat highlight on your action bars, which JustAC already covers. |
 | Reset to Defaults (`resetDefaults`) | execute | basic |  |  |  | Reset all General settings to their default values. |

@@ -53,6 +53,7 @@ libs["AceLocale-3.0"] = {
 forever = false
 libs["JustAC-SpellDB"] = setmetatable({ IsForever = function() return forever end },
     { __index = function() return function() return nil end end })
+libs["JustAC-TalentGuide"] = { IsEnabled = function() return true end }   -- its profile default
 libs["JustAC-BlizzardAPI"] = setmetatable({ IsForever = function() return forever end,
     HasGamePick = function() return not forever end },
     { __index = function() return function() return nil end end })

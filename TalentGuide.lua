@@ -2,7 +2,7 @@
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Talent Guide - WoW Forever only. With a talent point to spend and the talent window
 -- open, the next talent of the class's levelling order gets the proc
--- glow, and its tooltip says so. A suggestion only: nothing here spends, stages or changes a
+-- glow, and its tooltip says why. A suggestion only: nothing here spends, stages or changes a
 -- talent, and the order bends to what the player took (NextPick).
 --
 -- The talent window is the game's own load-on-demand frame. Nothing is written to it or to its
@@ -20,6 +20,80 @@ local function StepOptions(step)
         for _, alt in ipairs(step.alt) do options[#options + 1] = alt end
     end
     return options
+end
+
+--- The step's talent the player holds ranks in, and how many: the first with all it asks for,
+--- else the one with the most. nil, 0 when none is held.
+local function HeldTalent(options, left, need)
+    local held, most = nil, 0
+    for _, node in ipairs(options) do
+        local have = left[node]
+        if have >= need then return node, have end
+        if have > most then held, most = node, have end
+    end
+    return held, most
+end
+
+--- The build the player's talents are closest to; nil when they took none that a build asks for,
+--- false when one cannot be read. The most points shared wins, but one point is not evidence (a cat druid
+--- with a spare point in Ferocity is no tank): builds within one point of the most count as level,
+--- and the one that asks for the talents soonest wins. The point it lacks counts as asked for last,
+--- so a build's own first points always lead to it.
+---   byTree      tree -> its steps, as in NextPick
+---   trees       the trees to compare, the class default first
+---   read(node)  as in NextPick
+function TalentGuide.Closest(byTree, trees, read)
+    local sharedBy, latenessBy, most = {}, {}, 0
+    for _, tree in ipairs(trees) do
+        local left, asked, shared, lateness = {}, 0, 0, 0
+        for _, step in ipairs(byTree[tree]) do
+            local need, options = step[2], StepOptions(step)
+            for _, node in ipairs(options) do
+                if left[node] == nil then
+                    local ranks = read(node)
+                    if ranks == nil then return false end
+                    left[node] = ranks or 0
+                end
+            end
+            local node, have = HeldTalent(options, left, need)
+            if node then
+                have = math.min(have, need)
+                left[node] = left[node] - have
+                shared = shared + have
+                for i = 1, have do lateness = lateness + asked + i end
+            end
+            asked = asked + need
+        end
+        sharedBy[tree], latenessBy[tree], most = shared, lateness, math.max(most, shared)
+    end
+    local best, bestLateness
+    for _, tree in ipairs(trees) do
+        local lacks = most - sharedBy[tree]
+        if sharedBy[tree] > 0 and lacks <= 1 then
+            local lateness = latenessBy[tree] + lacks * most
+            if not best or lateness < bestLateness
+                or (lateness == bestLateness and sharedBy[tree] > sharedBy[best]) then
+                best, bestLateness = tree, lateness
+            end
+        end
+    end
+    return best
+end
+
+--- The next key talent after a step: the first single-rank talent the order still wants, which is
+--- what the ranks before it build up to. nil when none is left. read(node) -> ranks, most ranks.
+function TalentGuide.KeyTalent(order, step, read)
+    local after = false
+    for _, s in ipairs(order) do
+        if after and not s.opt then
+            local ranks, most = read(s[1])
+            local held = ranks ~= 0
+            for _, alt in ipairs(s.alt or {}) do held = held or (read(alt) or 0) > 0 end
+            if not held and most == 1 then return s[1] end
+        end
+        if s == step then after = true end
+    end
+    return nil
 end
 
 --- The step to take next, or nil when there is none (or a read failed: unknown stays unknown).
@@ -61,19 +135,11 @@ function TalentGuide.NextPick(order, read, spentTotal)
             if have == nil then return nil end
             if have then options[#options + 1] = node end
         end
-        local taken, started, most = nil, nil, 0
-        for _, node in ipairs(options) do
-            local have = left[node]
-            if have >= need then
-                taken = node
-                break
-            end
-            if have > most then started, most = node, have end
-        end
+        local started, most = HeldTalent(options, left, need)
         if #options == 0 then
             -- every talent of the step is gone: nothing to take, nothing counted
-        elseif taken then
-            left[taken] = left[taken] - need
+        elseif most >= need then
+            left[started] = left[started] - need
             used = used + need
         else
             if started then
@@ -121,11 +187,12 @@ local TALENT_ADDON = "Blizzard_PlayerSpells"
 local events = CreateFrame("Frame")
 local holder          -- our one glow frame, parented to the highlighted talent button
 local otherHolders = {} -- our outline frames, one per talent that may be taken instead
-local pickNode, pickStep
+local pickNode
+local pickWhy           -- what its tooltip explains (FindPick)
 local pickOthers = {}   -- the talents outlined now
 local refreshQueued = false
 local hooked = false   -- the talent window's signals are registered
-local nodeRanks, nodeCanBuy = {}, {}   -- the viewed talents, refilled by ReadNodes
+local nodeRanks, nodeCanBuy, nodeMost = {}, {}, {}   -- the talents read last, refilled by ReadNodes
 local nodeListed, nodeHidden = {}, {}  -- talents the trees list; those of them the game hides
 local buildMenu        -- our Leveling Build dropdown in the talent window's footer
 -- Where it sits: its label's left edge from the window's bottom left corner, level with the
@@ -144,23 +211,9 @@ local function CharData()
     return addon and addon.db and addon.db.char or nil
 end
 
---- A character seen below level 10 has every talent point still to spend: remember it, so the
---- highlight is on for it by default and stays on as it levels.
-local function NoteNewCharacter()
-    local char = CharData()
-    local level = UnitLevel and UnitLevel("player")
-    if char and type(level) == "number" and level > 0 and level < 10 then char.talentGuideFromStart = true end
-end
-
---- On when the player ticked the option, off when they unticked it; left alone, on for a
---- character first seen below level 10 and off for any other.
 local function Enabled()
     local profile = Profile()
-    if not profile then return false end
-    if profile.highlightNextTalent ~= nil then return profile.highlightNextTalent == true end
-    NoteNewCharacter()
-    local char = CharData()
-    return char ~= nil and char.talentGuideFromStart == true
+    return profile ~= nil and profile.highlightNextTalent == true
 end
 TalentGuide.IsEnabled = Enabled
 
@@ -207,18 +260,103 @@ end
 
 local function HideGlow()
     if not pickNode then return end
-    pickNode, pickStep = nil, nil
+    pickNode, pickWhy = nil, nil
     local UIAnimations = LibStub("JustAC-UIAnimations", true)
     if UIAnimations and UIAnimations.HideProcGlow then UIAnimations.HideProcGlow(holder) end
     holder:Hide()
     OutlineOthers(nil, {})
 end
 
+--- Read every talent of the config once into nodeRanks / nodeCanBuy. Returns the points spent in
+--- all of them, or nil when the config cannot be read. A node that cannot be read stays absent.
+local function ReadNodes(configID)
+    wipe(nodeRanks)
+    wipe(nodeCanBuy)
+    wipe(nodeMost)
+    wipe(nodeListed)
+    wipe(nodeHidden)
+    local okInfo, info = pcall(C_Traits.GetConfigInfo, configID)
+    if not okInfo or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return nil end
+    local total = 0
+    for _, treeID in ipairs(info.treeIDs) do
+        local okNodes, nodeIDs = pcall(C_Traits.GetTreeNodes, treeID)
+        if not okNodes or type(nodeIDs) ~= "table" then return nil end
+        for _, nodeID in ipairs(nodeIDs) do
+            local okNode, node = pcall(C_Traits.GetNodeInfo, configID, nodeID)
+            nodeListed[nodeID] = true
+            if okNode and type(node) == "table" and node.isVisible == false then
+                nodeHidden[nodeID] = true
+            elseif okNode and type(node) == "table" and type(node.ranksPurchased) == "number" then
+                nodeRanks[nodeID] = node.ranksPurchased
+                nodeCanBuy[nodeID] = node.canPurchaseRank == true
+                nodeMost[nodeID] = node.maxRanks
+                total = total + node.ranksPurchased
+            end
+        end
+    end
+    return total
+end
+
+--- For NextPick: a talent's ranks and whether one can be bought now; false for one the game no
+--- longer has (its trees do not list it, or list it as not visible); nil for one that is listed
+--- but could not be read. Only after ReadNodes read every tree.
+local function ReadNode(nodeID)
+    if nodeHidden[nodeID] or not nodeListed[nodeID] then return false end
+    return nodeRanks[nodeID], nodeCanBuy[nodeID]
+end
+TalentGuide._ReadNodes, TalentGuide._ReadNode = ReadNodes, ReadNode   -- tests
+
+--- A class's trees with a build: the default first, then by name.
+local function BuildTrees(byTree)
+    local trees = {}
+    for tree, order in pairs(byTree) do
+        if type(order) == "table" and tree ~= byTree.default then trees[#trees + 1] = tree end
+    end
+    table.sort(trees)
+    table.insert(trees, 1, byTree.default)
+    return trees
+end
+
+--- The player's own talents as the window shows them now, or nil: another player's talents, the
+--- inactive talent set, or nothing loaded yet.
+local function ViewedConfig(frame)
+    if frame.IsInspecting and frame:IsInspecting() then return nil end
+    if frame.IsActiveTabSelected and not frame:IsActiveTabSelected() then return nil end
+    local configID = frame:GetConfigID()
+    if type(configID) ~= "number" then return nil end
+    return configID
+end
+
+--- The build a character starts on when the player picked none: the closest to the talents they
+--- have, else the class default. Settled once, the first time the talent window shows their talents
+--- with the highlight on, and never changed after that (a respec costs gold); until then it is
+--- worked out each time asked. The window's own talents come first: a new character may have no
+--- active config yet.
+local function StartingBuild(byTree)
+    local char = CharData()
+    local kept = char and char.talentBuild
+    if type(kept) == "string" and type(byTree[kept]) == "table" then return kept end
+    if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits) then return byTree.default end
+    local frame = TalentsFrame()
+    local visible = frame and frame:IsVisible()
+    local configID = visible and ViewedConfig(frame) or nil
+    if not configID then
+        local ok, active = pcall(C_ClassTalents.GetActiveConfigID)
+        configID = ok and active or nil
+    end
+    -- No talent readable at all is a config still loading, not a character without talents.
+    if not (configID and ReadNodes(configID) and next(nodeRanks)) then return byTree.default end
+    local closest = TalentGuide.Closest(byTree, BuildTrees(byTree), ReadNode)
+    if closest == false then return byTree.default end
+    local tree = closest or byTree.default
+    if char and Enabled() and visible then char.talentBuild = tree end
+    return tree
+end
+
 --- The class's levelling builds: the class token, its table of orders by tree (with `default`
---- naming one) and the tree of the build followed. nil when the class has none.
---- The build is the player's own choice (Leveling Build), else the class default: it never
---- follows the list the queue runs, which changes with form and gear, so it is the same from the
---- first point to the last.
+--- naming one), the tree of the build followed and why that one: "chosen" (the player's Leveling
+--- Build), else "default" or "closest" (StartingBuild). nil when the class has none.
+--- It never follows the list the queue runs, which changes with form and gear.
 local function ClassBuilds()
     local orders = SpellDB.TALENT_ORDERS
     local _, class = UnitClass("player")
@@ -226,29 +364,24 @@ local function ClassBuilds()
     if not byTree then return nil end
     local profile = Profile()
     local chosen = profile and type(profile.talentBuild) == "table" and profile.talentBuild[class]
-    if type(chosen) ~= "string" or type(byTree[chosen]) ~= "table" then chosen = byTree.default end
-    return class, byTree, chosen
+    if type(chosen) == "string" and type(byTree[chosen]) == "table" then return class, byTree, chosen, "chosen" end
+    local tree = StartingBuild(byTree)
+    return class, byTree, tree, tree == byTree.default and "default" or "closest"
 end
 
 --- For the Leveling Build option: the class token, the trees it has a build for (default
---- first, then by name) and the tree followed now. nil when the class has no build.
+--- first, then by name), the tree followed now and why (ClassBuilds). nil when the class has none.
 function TalentGuide.Builds()
-    local class, byTree, current = ClassBuilds()
+    local class, byTree, current, how = ClassBuilds()
     if not class then return nil end
-    local trees = {}
-    for tree, order in pairs(byTree) do
-        if type(order) == "table" and tree ~= byTree.default then trees[#trees + 1] = tree end
-    end
-    table.sort(trees)
-    table.insert(trees, 1, byTree.default)
-    return class, trees, current
+    return class, BuildTrees(byTree), current, how
 end
 
---- The order followed and the tree it is for, or nil.
+--- The order followed, the tree it is for and why that one, or nil.
 local function CurrentOrder()
-    local class, byTree, tree = ClassBuilds()
+    local class, byTree, tree, how = ClassBuilds()
     if not class then return nil end
-    return byTree[tree], tree
+    return byTree[tree], tree, how
 end
 
 --- How each build plays, one plain line each, for the Leveling Build tooltips. Built on first
@@ -292,53 +425,6 @@ function TalentGuide.BuildNames()
     names.feral_bear = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")["Talent Build Name Feral Bear"]
     return names
 end
-
---- The player's own talents as the window shows them now, or nil: another player's talents, the
---- inactive talent set, or nothing loaded yet.
-local function ViewedConfig(frame)
-    if frame.IsInspecting and frame:IsInspecting() then return nil end
-    if frame.IsActiveTabSelected and not frame:IsActiveTabSelected() then return nil end
-    local configID = frame:GetConfigID()
-    if type(configID) ~= "number" then return nil end
-    return configID
-end
-
---- Read every talent of the config once into nodeRanks / nodeCanBuy. Returns the points spent in
---- all of them, or nil when the config cannot be read. A node that cannot be read stays absent.
-local function ReadNodes(configID)
-    wipe(nodeRanks)
-    wipe(nodeCanBuy)
-    wipe(nodeListed)
-    wipe(nodeHidden)
-    local okInfo, info = pcall(C_Traits.GetConfigInfo, configID)
-    if not okInfo or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return nil end
-    local total = 0
-    for _, treeID in ipairs(info.treeIDs) do
-        local okNodes, nodeIDs = pcall(C_Traits.GetTreeNodes, treeID)
-        if not okNodes or type(nodeIDs) ~= "table" then return nil end
-        for _, nodeID in ipairs(nodeIDs) do
-            local okNode, node = pcall(C_Traits.GetNodeInfo, configID, nodeID)
-            nodeListed[nodeID] = true
-            if okNode and type(node) == "table" and node.isVisible == false then
-                nodeHidden[nodeID] = true
-            elseif okNode and type(node) == "table" and type(node.ranksPurchased) == "number" then
-                nodeRanks[nodeID] = node.ranksPurchased
-                nodeCanBuy[nodeID] = node.canPurchaseRank == true
-                total = total + node.ranksPurchased
-            end
-        end
-    end
-    return total
-end
-
---- For NextPick: a talent's ranks and whether one can be bought now; false for one the game no
---- longer has (its trees do not list it, or list it as not visible); nil for one that is listed
---- but could not be read. Only after ReadNodes read every tree.
-local function ReadNode(nodeID)
-    if nodeHidden[nodeID] or not nodeListed[nodeID] then return false end
-    return nodeRanks[nodeID], nodeCanBuy[nodeID]
-end
-TalentGuide._ReadNodes, TalentGuide._ReadNode = ReadNodes, ReadNode   -- tests
 
 --- The Leveling Build menu: one entry per build, its tooltip saying how the build plays.
 local function BuildMenuEntries(_, root)
@@ -397,25 +483,30 @@ local function UpdateBuildMenu(frame)
     if show then buildMenu:GenerateMenu() end   -- the text follows a change made in the options
 end
 
---- The talent button to highlight now, with its node and step; nil when there is none.
+--- For KeyTalent: a talent's ranks and the most it can have. Only after ReadNodes.
+local function ReadMost(node) return nodeRanks[node], nodeMost[node] end
+
+--- The talent button to highlight now, with its node, what its tooltip explains and the talents
+--- that may be taken instead; nil when there is none.
 local function FindPick()
     local frame = TalentsFrame()
     if not (frame and frame:IsVisible() and Enabled() and C_Traits and C_Traits.GetNodeInfo) then return nil end
-    local order = CurrentOrder()
+    local order, tree, how = CurrentOrder()
     local configID = order and ViewedConfig(frame)
     local spent = configID and ReadNodes(configID)
     if not spent then return nil end
     local node, step, others = TalentGuide.NextPick(order, ReadNode, spent)
     local button = node and frame:GetTalentButtonByNodeID(node)
     if not button then return nil end
-    return button, node, step, others, frame
+    local why = { tree = tree, how = how, step = step, key = TalentGuide.KeyTalent(order, step, ReadMost) }
+    return button, node, why, others, frame
 end
 
 local function Refresh()
     refreshQueued = false
     local window = TalentsFrame()
     if window then UpdateBuildMenu(window) end
-    local button, node, step, others, frame = FindPick()
+    local button, node, why, others, frame = FindPick()
     local UIAnimations = LibStub("JustAC-UIAnimations", true)
     if not (button and UIAnimations and UIAnimations.ShowProcGlow) then
         HideGlow()
@@ -424,7 +515,7 @@ local function Refresh()
     holder = holder or CreateFrame("Frame")
     CoverButton(holder, button)
     UIAnimations.ShowProcGlow(holder, true)
-    pickNode, pickStep = node, step
+    pickNode, pickWhy = node, why
     OutlineOthers(frame, others)
 end
 
@@ -448,9 +539,9 @@ function TalentGuide.Describe()
     add("option: %s (enabled %s), hooked: %s, talent addon loaded: %s", str(profile and profile.highlightNextTalent),
         str(Enabled()), str(hooked), str(C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(TALENT_ADDON)))
     local _, class = UnitClass("player")
-    local order, tree = CurrentOrder()
+    local order, tree, how = CurrentOrder()
     add("class: %s level %s, order: %s", str(class), str(UnitLevel("player")),
-        order and (str(tree) .. ", " .. #order .. " steps") or "none")
+        order and ("%s (%s), %d steps"):format(str(tree), str(how), #order) or "none")
     local frame = TalentsFrame()
     add("window: PlayerSpellsFrame %s, talents frame %s, visible %s", str(PlayerSpellsFrame ~= nil),
         str(frame ~= nil), str(frame and frame:IsVisible()))
@@ -502,13 +593,31 @@ local function TalentName(frame, node)
     return nil
 end
 
---- The lines to add to a talent's tooltip: for the highlighted talent, that it is next, whether
---- the step is optional and what may be taken instead; for an outlined one, what it stands in for.
+--- Why a talent is highlighted: the build it is next in, how that build was picked, the key talent
+--- coming up, and whether the build can do without it.
+local function WhyLines(frame, why)
+    local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
+    local lines = { L["Talent Guide Next"]:format(TalentGuide.BuildNames()[why.tree] or why.tree) }
+    if why.how == "chosen" then
+        lines[#lines + 1] = L["Talent Guide Chosen"]
+    elseif why.how == "closest" then
+        lines[#lines + 1] = L["Talent Guide Closest"]
+    else
+        lines[#lines + 1] = L["Talent Guide Default"]
+    end
+    local key = why.key and TalentName(frame, why.key)
+    if key then lines[#lines + 1] = L["Talent Guide Key"]:format(key) end
+    if why.step.opt then lines[#lines + 1] = L["Talent Guide Optional"] end
+    return lines
+end
+TalentGuide._WhyLines = WhyLines   -- tests
+
+--- The lines to add to a talent's tooltip: for the highlighted talent, why it is highlighted and
+--- what may be taken instead; for an outlined one, what it stands in for.
 local function TooltipLines(frame, node)
     local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
     if node == pickNode then
-        local lines, others = { L["Talent Guide Next"] }, {}
-        if pickStep.opt then lines[#lines + 1] = L["Talent Guide Optional"] end
+        local lines, others = WhyLines(frame, pickWhy), {}
         for _, option in ipairs(pickOthers) do others[#others + 1] = TalentName(frame, option) end
         if #others > 0 then
             lines[#lines + 1] = L["Talent Guide Alternative"]:format(table.concat(others, ", "))
@@ -675,7 +784,6 @@ end
 -- window that was not ready on its own load event is caught on a later one.
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
-        NoteNewCharacter()
         HookStatsPane()
     elseif event ~= "ADDON_LOADED" then
         QueueRefresh()

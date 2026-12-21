@@ -5,8 +5,10 @@
 #   - the generated orders are current with their sources (the generator checks the trees)
 #   - NextPick follows the order, accepts an alternative as the step, leaves the player's own
 #     points alone (optional steps give way, last first), answers nothing when a read fails
-#   - the build followed is the class default until the player picks another
-#   - left alone, the highlight is on only for a character first seen below level 10
+#   - the build followed is the one the player picked, else the one closest to the talents they
+#     had when the talent window first showed them (the class default with none), never changed after
+#   - on by default (JustAC.lua); the player's untick wins
+#   - the tooltip says why: the build, how it was picked, the key talent coming up
 #
 # Run: python tools/test_talent_guide.py
 import subprocess
@@ -73,6 +75,162 @@ failures = []
 def check(name, got, want):
     if got != want:
         failures.append("%s: got %r, want %r" % (name, got, want))
+
+
+def check_followed(fv):
+    """With no pick of the player's own: the build closest to the talents taken."""
+    fv.execute("""
+        profile = {}
+        have, unreadable, configID = {}, {}, 1
+        C_ClassTalents = { GetActiveConfigID = function() return configID end }
+        C_Traits = {
+            GetConfigInfo = function() return { treeIDs = { 10 } } end,
+            GetTreeNodes = function()
+                local nodes, seen = {}, {}
+                for _, order in pairs(LibStub("JustAC-SpellDB").TALENT_ORDERS[class]) do
+                    for _, step in ipairs(type(order) == "table" and order or {}) do
+                        for _, n in ipairs({ step[1], unpack(step.alt or {}) }) do
+                            if not seen[n] then seen[n] = true; nodes[#nodes + 1] = n end
+                        end
+                    end
+                end
+                return nodes
+            end,
+            GetNodeInfo = function(_, n)
+                if unreadable[n] then error("unreadable") end
+                return { isVisible = not hidden, ranksPurchased = have[n] or 0, canPurchaseRank = true, maxRanks = 5 }
+            end,
+        }
+        function followed()
+            local _, _, tree, why = LibStub("JustAC-TalentGuide").Builds()
+            return tree, why
+        end
+        -- Follow each build a point at a time; list every point where another build is followed
+        -- although the points so far are not that build's own first points too.
+        function replay()
+            local bad = {}
+            for token, byTree in pairs(LibStub("JustAC-SpellDB").TALENT_ORDERS) do
+                class = token
+                local function firstPoints(order, n)
+                    local list = {}
+                    for _, step in ipairs(order) do
+                        for _ = 1, step[2] do
+                            if #list < n then list[#list + 1] = step[1] end
+                        end
+                    end
+                    return table.concat(list, ",")
+                end
+                for tree, order in pairs(byTree) do
+                    if type(order) == "table" then
+                        have = {}
+                        local n = 0
+                        for _, step in ipairs(order) do
+                            for _ = 1, step[2] do
+                                have[step[1]] = (have[step[1]] or 0) + 1
+                                n = n + 1
+                                local got = followed()
+                                if got ~= tree and firstPoints(byTree[got], n) ~= firstPoints(order, n) then
+                                    bad[#bad + 1] = token .. " " .. tree .. " at " .. n .. " -> " .. got
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            have = {}
+            return table.concat(bad, "; ")
+        end
+    """)
+    followed = fv.globals().followed
+    check("a build's first points lead to it", fv.globals().replay(), "")
+
+    first = fv.eval('LibStub("JustAC-SpellDB").TALENT_ORDERS.WARRIOR.fury[1]')
+    CRUELTY = {first[1]: first[2]}
+
+    def taken(cls, have):
+        fv.execute("char = {}; class = '%s'; have = { %s }" % (cls, ", ".join("[%d] = %d" % kv for kv in have.items())))
+        return followed()
+    check("no talents: the class default", taken("DRUID", {}), ("feral", "default"))
+    check("balance begun", taken("DRUID", {104923: 3}), ("balance", "closest"))
+    check("bear begun", taken("DRUID", {104938: 5, 104943: 2, 104940: 3}), ("feral_bear", "closest"))
+    check("a talent no build takes first: where it comes soonest", taken("DRUID", {104922: 2}), ("restoration", "closest"))
+    check("cruelty first: fury, though arms takes it late", taken("WARRIOR", CRUELTY), ("fury", "closest"))
+    check("one spare point in Ferocity is no bear", taken("DRUID", {104938: 5, 104939: 5, 104923: 3}),
+          ("feral", "default"))
+    # Settled once, when the talent window first shows the talents; nothing taken later changes it.
+    def later(have):
+        fv.execute("have = { %s }" % ", ".join("[%d] = %d" % kv for kv in have.items()))
+        return followed()
+    taken("DRUID", {104923: 3})
+    check("window not opened yet: nothing settled", fv.eval("char.talentBuild"), None)
+    fv.execute("""
+        shown, windowConfig = true, 1
+        PlayerSpellsFrame = { TalentsFrame = { GetConfigID = function() return windowConfig end,
+            GetTalentButtonByNodeID = function() end, IsVisible = function() return shown end } }
+    """)
+    fv.execute("profile.highlightNextTalent = false")
+    taken("DRUID", {104923: 3})
+    check("highlight off: nothing settled", fv.eval("char.talentBuild"), None)
+    fv.execute("profile.highlightNextTalent = true")
+    check("window open: settled on balance", taken("DRUID", {104923: 3}), ("balance", "closest"))
+    check("many points elsewhere: still balance", later({104923: 3, 104938: 5, 104939: 5, 104943: 2}), ("balance", "closest"))
+    check("respec: still balance", later({}), ("balance", "closest"))
+    check("window open, no talents: settled on the default", taken("DRUID", {}), ("feral", "default"))
+    check("then balance talents: still the default", later({104923: 5, 104925: 3}), ("feral", "default"))
+    fv.execute("profile.talentBuild = { DRUID = 'restoration' }")
+    check("the player's pick wins over the settled build", followed(), ("restoration", "chosen"))
+    fv.execute("profile = { highlightNextTalent = true }; char = { talentBuild = 'gone' }")
+    check("a settled build the data no longer has: settled again", followed(), ("balance", "closest"))
+    fv.execute("char = {}; unreadable = { [104938] = true }")
+    check("a talent cannot be read: the default, not settled", (followed(), fv.eval("char.talentBuild")),
+          (("feral", "default"), None))
+    fv.execute("unreadable = {}; hidden = true")
+    check("every talent hidden: the default, not settled", (followed(), fv.eval("char.talentBuild")),
+          (("feral", "default"), None))
+    fv.execute("hidden = false; configID = nil")
+    check("no active config: settled on what the window shows", (followed(), fv.eval("char.talentBuild")),
+          (("balance", "closest"), "balance"))
+    fv.execute("char = {}; windowConfig = nil")
+    check("no talents loaded: the default, not settled", (followed(), fv.eval("char.talentBuild")),
+          (("feral", "default"), None))
+    fv.execute("configID = 1; PlayerSpellsFrame = nil; have = {}")
+
+
+def check_tooltip(fv):
+    """The highlighted talent's tooltip lines."""
+    fv.execute("""
+        LibStub:NewLibrary("AceLocale-3.0").GetLocale = function()
+            return setmetatable({}, { __index = function(_, k)
+                return (k == "Talent Guide Next" or k == "Talent Guide Key") and k .. ": %s" or k
+            end })
+        end
+        LibStub:NewLibrary("JustAC-RotationImport").PlayStyleChoices = function()
+            return { choices = { { key = "feral", name = "Feral" } } }
+        end
+        local names = { [1] = "One", [3] = "Three", [4] = "Four" }
+        C_Spell = { GetSpellName = function(id) return names[id] end }
+        local window = { GetTalentButtonByNodeID = function(_, n)
+            return { GetSpellID = function() return n end }
+        end }
+        function why(pick) return table.concat(LibStub("JustAC-TalentGuide")._WhyLines(window, pick), " / ") end
+        -- 1 is highlighted; 2 is already held; 3 is optional; 4 is the first single-rank talent left.
+        order = { { 1, 5 }, { 2, 1 }, { 3, 1, opt = true }, { 4, 1 }, { 5, 1 } }
+        ranks = { [1] = 0, [2] = 1, [3] = 0, [4] = 0, [5] = 0 }
+        most = { [1] = 5, [2] = 1, [3] = 1, [4] = 1, [5] = 1 }
+        function key(from) return LibStub("JustAC-TalentGuide").KeyTalent(order, order[from], function(n) return ranks[n], most[n] end) end
+    """)
+    key = fv.globals().key
+    check("key talent: the next single-rank one, not held, not optional", key(1), 4)
+    check("key talent: only after the highlighted step", key(4), 5)
+    check("key talent: none left", key(5), None)
+    fv.execute("order[5] = { 5, 1, alt = { 6 } }; ranks[6], most[6] = 1, 1")
+    check("key talent: not when its alternative is held", key(4), None)
+    why = fv.eval("function(w, k, opt) return why({ tree = 'feral', how = w, key = k, step = { 1, 5, opt = opt } }) end")
+    check("why: closest build", why("closest", 4, None),
+          "Talent Guide Next: Feral / Talent Guide Closest / Talent Guide Key: Four")
+    check("why: default build", why("default", None, True),
+          "Talent Guide Next: Feral / Talent Guide Default / Talent Guide Optional")
+    check("why: the player's own pick", why("chosen", None, None), "Talent Guide Next: Feral / Talent Guide Chosen")
 
 
 def main():
@@ -157,18 +315,14 @@ def main():
     check("stat line, three ranks", stat_line("DRUID", "feral"), "AGILITY > STRENGTH > STAMINA")
     check("stat line, a shared rank", stat_line("PRIEST", "shadow"), "SPIRIT = INTELLECT > STAMINA")
     check("stat line, a build with none", stat_line("WARLOCK", "demonology"), None)
-    # Left alone, the highlight is on only for a character first seen below level 10, and stays
-    # on as it levels; the player's own tick or untick wins.
+    # The switch: the profile's own value, on by default.
     on = fv.eval('LibStub("JustAC-TalentGuide").IsEnabled')
-    check("level 30, never seen low: off", on(), False)
-    fv.execute("level = 6")
-    check("level 6: on", on(), True)
-    fv.execute("level = 31")
-    check("the same character later: still on", on(), True)
+    core = (ROOT / "JustAC.lua").read_text(encoding="utf-8")
+    check("on by default", "\n        highlightNextTalent = true," in core, True)
+    fv.execute("profile.highlightNextTalent = true")
+    check("ticked: on", on(), True)
     fv.execute("profile.highlightNextTalent = false")
     check("unticked: off", on(), False)
-    fv.execute("profile.highlightNextTalent = true; char = {}")
-    check("ticked on an older character: on", on(), True)
     fv.execute("class = 'MAGE'")
     check("mage: default first", builds(), ("MAGE", "frost,fire", "frost"))
 
@@ -195,6 +349,9 @@ def main():
     check("read: failed read stays unknown", fv.eval("readNode(3)"), "nil/nil")
     check("read: no ranks stays unknown", fv.eval("readNode(4)"), "nil/nil")
     check("read: unlisted is gone", fv.eval("readNode(99)"), "false/nil")
+
+    check_followed(fv)
+    check_tooltip(fv)
 
     if failures:
         print("FAIL")

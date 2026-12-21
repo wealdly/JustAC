@@ -7,6 +7,8 @@
 - Abilities are marked as off the global cooldown by Forever's own rules. Kick, Pummel, Recklessness and Barkskin no longer carry the mark; Rapid Fire, Raptor Strike and Bloodrage now do.
 - Frost Mage: the queue switches to a stronger spell when an enemy caster stays at range.
 - Repentance is only offered against Humanoids.
+- Highlight Next Talent is now on by default for every character. It starts with the build closest to the talents you already have, or the recommended build for your class if you have none, and stays on it until you pick another under Leveling Build. The same build sets the attribute ranks on the character sheet.
+- The highlighted talent's tooltip says why: which build it belongs to, how that build was picked, and the key talent coming up.
 - Characters saved under the older name format keep their profile and per-spec profile choices now that settings are saved by full name.
 
 ### Retail

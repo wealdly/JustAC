@@ -43,7 +43,7 @@ local function buildStyle(class, tree)
     return TG.BuildStyle(class, tree)
 end
 
---- Is the next-talent highlight on for this character (the option, or its per-character default)?
+--- Is the next-talent highlight on?
 local function talentHighlightOn()
     local TG = LibStub("JustAC-TalentGuide", true)
     return (TG and TG.IsEnabled and TG.IsEnabled()) == true
@@ -383,7 +383,6 @@ function General.CreateTabArgs(addon)
     if forever then
         -- Glow the next talent of the followed tree's levelling order in the game's talent
         -- window (TalentGuide.lua). A suggestion: it never spends or changes a talent.
-        -- Unset, it is on for a character first seen below level 10 (TalentGuide.IsEnabled).
         tab.args.highlightNextTalent = W.toggle(addon, "highlightNextTalent", {
             order = 19.4, width = "full",
             name = L["Highlight Next Talent"], desc = L["Highlight Next Talent desc"],
@@ -395,7 +394,7 @@ function General.CreateTabArgs(addon)
         })
         -- Which of the class's levelling builds the highlight follows. Shown only for a class
         -- with more than one; the player's choice, per class, never changed for them (a respec
-        -- costs gold). Raw: the value is stored under the class token.
+        -- costs gold); until they choose, the character's starting build. Raw: the value is stored under the class token.
         tab.args.talentBuild = {
             type = "select", order = 19.41, width = "double",
             name = L["Leveling Build"],
@@ -452,7 +451,7 @@ function General.CreateTabArgs(addon)
             -- The Leveling Build chosen stays: it is the player's plan for their points.
             p.minimap = p.minimap or {}
             p.minimap.hide = false
-            p.highlightNextTalent = nil
+            p.highlightNextTalent = true
             local TG = LibStub("JustAC-TalentGuide", true)
             if TG and TG.Refresh then TG.Refresh() end
             local DBIcon = LibStub("LibDBIcon-1.0", true)
