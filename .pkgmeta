@@ -26,7 +26,8 @@ ignore:
 # so a git clone is self-contained and a release is reproducible; the failures that
 # "installing Ace3 separately" used to cure were partial installs, and a build-time
 # fetch would reintroduce that shape. These are the canonical sources each embedded
-# copy was pulled from (last full refresh 2026-08-18). To refresh: pull each source,
+# copy was pulled from (last full refresh 2026-08-18;
+# Ace3 2026-12-19 at revision 10daff5). To refresh: pull each source,
 # replace the Libs/<name> tree wholesale (never patch single files), keep only .lua/.xml,
 # then run tools/check.ps1 and the Lib checks in tools/ before committing.
 #

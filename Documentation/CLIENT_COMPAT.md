@@ -30,6 +30,12 @@ not the plan.
    work, but give every one a fallback that answers unknown, never a wrong verdict, when it
    closes. A read Retail loses is expected to close on Forever too: test the Forever path with
    it closed in the same change (example: [threshold fallbacks](SECRET_VALUE_THRESHOLD_GATES.md#if-blizzard-closes-it---fallbacks-in-order)).
+8. **Saved-data keys differ by client and by AceDB version.** Retail: `Name - Realm`. Forever:
+   `First Surname` from AceDB 38, `First - Realm` up to 33 (36 and 37 briefly used the ruleset
+   name). LibStub shares the newest copy, so another addon could switch the key before JustAC
+   bundled 40. The library carries nothing over; `CarryOverForeverKey` in `JustAC.lua` copies
+   the `First - Realm` entry once. A library update that changes the key again needs the same
+   check: `tools/test_acedb_keys.py` runs the bundled file.
 
 ## Current workflow
 

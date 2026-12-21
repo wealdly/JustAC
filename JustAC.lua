@@ -285,6 +285,50 @@ local function KeepPreDockPosition(savedDB, global)
     end
 end
 
+--- The key an older AceDB saved this Forever character under: "First - Realm". The client's realm
+--- name is blank in some sessions, so then "First - " may hold the entry, or, with the name blank
+--- now, the only entry with that first name. nil when there is none, or more than one to pick from.
+local function OldForeverKey(savedDB, name, realm)
+    local function Saved(key)
+        return savedDB.profileKeys[key] ~= nil or (type(savedDB.char) == "table" and savedDB.char[key] ~= nil)
+    end
+    local prefix = name .. " - "
+    if Saved(prefix .. realm) then return prefix .. realm end
+    if Saved(prefix) then return prefix end
+    if realm ~= "" then return nil end
+    local found
+    for key in pairs(savedDB.profileKeys) do
+        if type(key) == "string" and key:sub(1, #prefix) == prefix then
+            if found then return nil end
+            found = key
+        end
+    end
+    return found
+end
+
+--- Forever characters are saved under "First Surname"; AceDB 33 and older saved them under
+--- "First - Realm", and the newer library does not look there. Copies the profile choice and
+--- character data to the new key on the raw saved variables, before AceDB reads them. Skipped
+--- once the character has an entry of its own. The old entry stays: characters sharing a first
+--- name on one realm also shared it.
+local function CarryOverForeverKey(savedDB)
+    if not (RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled()) then return end
+    local profileKeys = savedDB and savedDB.profileKeys
+    if type(profileKeys) ~= "table" then return end
+    local name, surname = UnitNameUnmodified("player")
+    local realm = GetRealmName()
+    if not (name and surname) then return end
+    local newKey = name .. " " .. surname
+    if profileKeys[newKey] ~= nil then return end
+    local oldKey = OldForeverKey(savedDB, name, realm or "")
+    if not oldKey then return end
+    profileKeys[newKey] = profileKeys[oldKey]
+    local char = savedDB.char
+    if type(char) == "table" and type(char[oldKey]) == "table" and char[newKey] == nil then
+        char[newKey] = CopyTable(char[oldKey])
+    end
+end
+
 local function MigrateBlacklist(profile, charData)
     if not profile.blacklistedSpells then profile.blacklistedSpells = {} end
 
@@ -675,6 +719,7 @@ end
 function JustAC:OnInitialize()
     if not _G.JustACGlobal then _G.JustACGlobal = {} end
     KeepPreDockPosition(_G.JustACDB, _G.JustACGlobal)
+    CarryOverForeverKey(_G.JustACDB)
     self.db = AceDB:New("JustACDB", defaults, JustACGlobal and JustACGlobal.useDefaultProfile or nil)
 
     -- Initialize binding globals before combat (prevents taint)
