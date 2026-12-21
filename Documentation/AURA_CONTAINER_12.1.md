@@ -164,8 +164,8 @@ place", which is what a single indicator button is. It differs from a group in t
 that all matter:
 
 - its frame is created **eagerly** and returned, so `initializeFrame` has already run by
-  the time the call returns - a group creates a lazy batch of ten on first sighting of a
-  matching aura, so nothing can be read back at registration time;
+  the time the call returns - a group builds batches of ten, the first one up front so that
+  frames existing says nothing about a matching aura;
 - slots take **no part in the flow layout** (`GetFlowLayoutGroupDescriptions` enumerates
   groups and item enchantments only), so you anchor the frame yourself;
 - `sortMethod` picks *which* candidate the slot holds. `ExpirationOnly` is the useful one

@@ -71,7 +71,7 @@ The activity cue expires three seconds after the last event; unchanged negative
 shooting reads cannot latch or renew it. Fresh events can renew it through queued
 and cooldown cycles. Confirmed non-melee/beyond-maximum range or restored shooting
 range takes precedence. Without a ranged weapon, or with unknown shooting range,
-fresh activity alone can support this ordering cue. Diagnostics record
+fresh activity alone can support this ordering cue. The Research companion's capture records
 `source=melee-activity` and `activityAge` separately from the shooting-range cue.
 `RunningAutoSwing` also recognizes their native `IsCurrentSpell` queued state, so
 queue sorting and the swing-bar display agree. A queued next-swing ability trails

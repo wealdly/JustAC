@@ -123,7 +123,7 @@ follow the standing [runtime test sync](#runtime-test-sync) workflow.
    Preserve notices and document authors, URL, license, pinned revision and local
    adaptations in source documentation and relevant project README credits.
    Unresolved licensing blocks adoption.
-3. Refresh the four source mirrors with `..\update-sources.ps1` (outside the repo; see
+3. Refresh the four source mirrors with `<sources>\update-sources.ps1` (outside the repo; see
    [source mirrors](#source-and-enum-mirrors); fetch + fast-forward only): Retail UI `live`, Forever UI `forever`, packet-parser enums `master`,
    Retail SimC `midnight`. Stop on dirty/conflicting mirrors; never reset them.
 4. Keep separate CSV folders: `Documentation\wow_spell_csv` for Retail and
@@ -365,13 +365,13 @@ first.
 
    | Layer | Use it for |
    |---|---|
-   | `EXTRA` | add, move (`move`, `all` for duplicate copies), place (`at`: front, end, `before:`/`after:` a spell, `last` for its final copy), tier-limit (`tiers`), gate (`dot`, `stealth` or a raw gate dict) or `drop` an entry |
+   | `EXTRA` | add, move (`move`; without `tiers` it takes every copy), place (`at`: front, end, `before:`/`after:` a spell), tier-limit (`tiers`), gate (`dot`, `stealth` or a raw gate dict) or `drop` an entry |
    | `REGATE` | an existing entry's conditions: safety gates (`starved`, `health`, `near`, `execute`; `or_known` adds a talent alternative), a per-tree threshold (`at`, with `was` when the value is taken ahead of a source refresh), per-tree removals (`drop`) and per-tree additions (`add`). Prefer a row here to a new `if cls == ...` block |
    | `CORE RULES` | data-derived rules for every tree; prefer a rule here to repeated class exceptions |
    | `generalize_entries` | hand-ordered Shaman Elemental/Enhancement lists and Paladin seals; these replace `EXTRA` changes for those entries |
 
    A sim may list a spell twice (an AoE-only copy, a proc copy): `tier_lists` keeps one per
-   context, so move every copy (`all`) or anchor on the plain one (`last`).
+   context. `move` takes every copy, and an anchor picks the last ungated copy, else the first.
 5. **Regenerate and check** with `python tools/forever_regen.py`. It runs
    `gen_forever_rotations.py` then `gen_forever_defaults.py` (defaults read the generated
    debuff gates to build the tracked target auras; without it a new debuff gate fails
@@ -434,12 +434,13 @@ addon. The header of the file lists the build steps for the simulator, the gear 
 and tree with a generated list has an entry (`--class`, `--tree`). Results rank two orderings
 under the same assumptions; they are not absolute damage numbers.
 
-Per-class limits the report states and the header lists: the simulator defines rogue attacks,
-feral Shred, Maul and Swipe and hunter melee attacks only at levels 25, 40, 50 and 60, so those
-trees are refused at other levels; a healer tree (restoration, holy, discipline) runs its damage
-list on the class's damage spec with the healer build; a hunter shoots from 30 yards with no
-pet by default (`--pet <family>` adds the simulator's pet, which has level 60 stats at every
-level; `--engagement melee` is the pessimistic end); a run that never finishes is stopped after
+Per-class limits the report states and the header lists: with the local simulator changes every
+tree runs at every level, but rogue poisons and Mutilate still take the values of the last of
+levels 25, 40, 50 and 60 reached, and shaman imbues have a rank only at those four levels; a healer
+tree (restoration, holy, discipline) runs its damage
+list on the class's damage spec with the healer build; a hunter shoots from 30 yards beside a cat
+from level 10 (`--pet <family>` picks another and `--pet none` leaves it out; its stats by level
+are Classic server data; `--engagement melee` is the pessimistic end); a run that never finishes is stopped after
 `--run-timeout` seconds, reported as failed and skipped for the rest of that level. A "known"
 gate on a talent follows the build the level has; spell ranks are chosen per level and never
 include the level 60 book ranks the simulator leaves out; each report lists what the simulator
@@ -609,7 +610,7 @@ How the bench covers the [core principles](FOREVER_DPS_PRINCIPLES.md#core-princi
 | Reliable before peak | Targets below, even, above, elite and health multiples; gear points; levels; health calibrated from recorded kills | Elite factors are assumed; calibration rests on the kills recorded so far |
 | Easy to follow, stable output | | The simulator presses instantly and never thrashes; flip rate needs the in-game capture |
 | Simplicity margins | Ablation arms (`--without`) | Margins are applied by hand from the report |
-| Class and build fit | Stance, weapons (two-hand, shield or dual wield) and talents per tree | Only warrior and warlock; Victory Rush, Reckless Swings and racials are not in the simulator; its Shield Block is not castable from a list |
+| Class and build fit | Stance, weapons (two-hand, shield or dual wield) and talents per tree | Victory Rush, Reckless Swings and the Eureka! racial are not in the simulator; the table above names other missing abilities |
 
 `/jac inspect character` (out of combat) shows the current character as JSON in a copy box:
 class, race, level, highest known ranks, talents as trait node, entry and rank, and
@@ -621,7 +622,8 @@ yet been confirmed against a live character; check the first export by eye.
 
 ## Source and enum mirrors
 
-Root: `<sources>\`, the folder that holds the JustAC checkout, **outside** the addon repo.
+`<sources>` is `<root>\reference\`, where `<root>` is the folder two levels above the
+JustAC checkout (`<root>\addons\JustAC`), **outside** the addon repo.
 These dev-local sparse GitHub mirrors are the ground
 truth for "how does this API actually behave" (see AGENTS.md rule: never guess a
 WoW API):
@@ -658,7 +660,7 @@ and local adaptations, and `tools/simc-apl-forever/` for the healer damage-fille
 pins. Preserve `LICENSE`, `NOTICE.md` and both source revisions when refreshing;
 do not substitute Retail SimC lists.
 
-**Looking something up** (grep the mirror instead of guessing):
+**Looking something up** (grep the mirror instead of guessing; paths are relative to `<root>`):
 
 ```
 # an API method or return field
@@ -906,7 +908,7 @@ the main queue's first slot changes, against the player's own presses.
 3. `python tools\analyze_probe.py --question stability --details`
 
 It records an `EVIDENCE flip` row for every slot-1 change, observed about every 0.03 seconds
-in the standard session and in this focused one (up to 600 rows per combat phase): from, to, the gap since
+in the standard session and in this focused one (up to 6,000 rows per combat phase): from, to, the gap since
 the previous change, `back=true` when it returned to the value before the previous change
 within 1.5 seconds, cast state, global cooldown left, moving, seconds since the last own cast
 send and the queue stages active at the time (`stage`, `ctx`). It also carries the list
@@ -936,15 +938,15 @@ separate sync request or leave one test client on older code.
 
 ### Current local layout
 
-`<sources>` is the folder that holds the checkout; the tools resolve the runtime and
-mirrors relative to it.
+`<root>` is the folder two levels above the checkout; the tools resolve the runtime
+(`<root>\runtime`) and mirrors (`<root>\reference`) relative to it.
 
 | Purpose | Location |
 |---|---|
-| Git checkout, development tools/docs and ignored Research sources | `<sources>\JustAC` |
+| Git checkout, development tools/docs and ignored Research sources | `<root>\addons\JustAC` |
 | Shared core runtime | `D:\.src\WOW\runtime\JustAC\JustAC` |
 | Separate local Research companion runtime | `D:\.src\WOW\runtime\JustAC\JustAC_Research` |
-| Pre-migration snapshots and hash manifest | `<sources>\JustAC-local-backups\20261113-1134` |
+| Pre-migration snapshots and hash manifest | `<root>\archive\old\JustAC-local-backups\20261113-1134` |
 
 Both clients' `Interface\AddOns\JustAC` directories are junctions to the shared
 core runtime. Both sibling `JustAC_Research` directories are junctions to the
@@ -955,7 +957,7 @@ SavedVariables and addon enablement remain client-specific in each client's
 ### Validate, deploy, verify
 
 - The local development checkout is
-  `<sources>\JustAC`. Run tests and edit sources there, not through
+  `<root>\addons\JustAC`. Run tests and edit sources there, not through
   a deployed addon path. Open editor/agent workspaces and terminals there too.
 - Run affected tests and the changed-Lua gate before copying validated runtime
   files and required assets/dependencies into the shared target. Do not copy source
@@ -989,7 +991,7 @@ SavedVariables and addon enablement remain client-specific in each client's
 - Report parity or any blocker. Syncing files does not reload a running client;
   in-game testing needs a reload, or a restart when required for new addon discovery.
 - Keep full pre-migration backups outside AddOns under
-  `<sources>\JustAC-local-backups`. Do not put a backup containing
+  `<root>\archive\old\JustAC-local-backups`. Do not put a backup containing
   an active TOC beside installed addons.
 
 ### Changing or restoring the layout

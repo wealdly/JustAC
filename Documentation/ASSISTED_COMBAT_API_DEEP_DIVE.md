@@ -43,7 +43,8 @@ Returns: spellID (number, nilable)
 ```
 - **Purpose:** Primary rotation spell recommendation
 - **When checkForVisibleButton=true:** Only returns spell if it has a visible action button
-- **JustAC Usage:** Called with `true` (Blizzard default) in `BlizzardAPI.GetNextCastSpell()`
+- **JustAC Usage:** `BlizzardAPI.GetNextCastSpell()` passes `false`, so a pick with no visible button
+  still leads; `BlizzardAPI.GetHighlightCastSpell()` passes `true`, as Blizzard's highlight does
 - **Update Frequency:** Controlled by `assistedCombatIconUpdateRate` CVar (0-1 seconds)
 
 #### `GetRotationSpells()`
@@ -53,7 +54,8 @@ Returns: spellIDs (table of numbers, never nil)
 - **Purpose:** Full rotation queue (typically 5-20 spells)
 - **Return Guarantee:** Always returns table (may be empty)
 - **JustAC Usage:** Core of `SpellQueue.GetCurrentSpellQueue()`
-- **Order:** Blizzard-determined priority
+- **Order:** sorted by spell id, not a priority; Blizzard's own order comes from the client data
+  (`Data/AssistedCombatOrder.lua`)
 
 #### `IsAvailable()`
 ```lua
@@ -72,7 +74,7 @@ Returns:
 Event: "ASSISTED_COMBAT_ACTION_SPELL_CAST"
 ```
 - **Fires:** When action spell is successfully cast
-- **JustAC Usage:** Not currently used
+- **JustAC Usage:** Forces a queue update (`JustAC.lua`)
 - **Blizzard Usage:** Help tip dismissal in `AssistedCombatRotationFrameMixin`
 
 ---
@@ -88,7 +90,7 @@ Documentation: "Returns the list of action bar slots that contain the Assisted C
 ```
 - **Purpose:** Locate all "single-button assistant" slots
 - **Returns:** Array of slot IDs (e.g., `{12, 48}`) or nil
-- **JustAC Usage:** Not currently used
+- **JustAC Usage:** `ActionBarScanner.GetAssistedCombatSlot()`
 
 #### `HasAssistedCombatActionButtons()`
 ```lua
@@ -196,8 +198,8 @@ local actionType, actionID = GetActionInfo(slot)
 3. Fallback: `type(id) == "string" and id == "assistedcombat"` - may or may not be reliable (unverified)
 
 > **⚠ DOCUMENTATION ERROR (pre-12.0):** Earlier notes stated `id == "assistedcombat"`. Source confirms
-> Blizzard filters via `subType ~= "assistedcombat"`. JustAC's `BlizzardAPI.GetActionInfo()` should
-> be verified/updated to match. Use `IsAssistedCombatAction(slot)` as the belt-and-suspenders check.
+> Blizzard filters via `subType ~= "assistedcombat"`. JustAC's `BlizzardAPI.GetActionInfo()` filters
+> both. Use `IsAssistedCombatAction(slot)` as the belt-and-suspenders check.
 
 **Why It Matters:**
 - Dynamic button changes spell without slot update
@@ -251,15 +253,17 @@ end
 
 ### `assistedMode`
 - **Type:** Boolean
-- **Purpose:** Master enable/disable for entire system
-- **Effect:** Controls `C_AssistedCombat.IsAvailable()`
+- **Purpose:** Was the master enable/disable for the system
+- **Effect:** Does not decide availability: on 12.1.0 it read false while `C_AssistedCombat.IsAvailable()`
+  returned true and the rotation was live. Ask `IsAvailable()`, not this CVar
 - **JustAC:** Does NOT modify - respects user's setting
 
 ### `assistedCombatHighlight`
 - **Type:** Boolean
 - **Purpose:** Enable Blizzard's native button glow
 - **Effect:** Activates `AssistedCombatManager` update loop
-- **JustAC:** Does NOT modify - respects user's setting
+- **JustAC:** Written only by the player's **Disable Blizzard Action Bar Highlight** option
+  (`disableBlizzardHighlight` in `Options/General.lua`)
 
 ### `assistedCombatIconUpdateRate`
 - **Type:** Number (0-1)
@@ -314,7 +318,7 @@ end
 **Key Difference:**
 - Blizzard stores as set (fast lookup)
 - JustAC stores as array (preserves order)
-- Blizzard uses `GetActionSpell()` not `GetNextCastSpell()`
+- This handler uses `GetActionSpell()`; Blizzard's highlight loop uses `GetNextCastSpell(true)`
 
 ### 2. Action Bar Scanning
 
@@ -367,7 +371,7 @@ end
 
 **Purpose:** Proc glow (purple swirly) is less prominent for rotation spells.
 
-**JustAC Consideration:** Not applicable - we don't use spell alerts.
+**JustAC Consideration:** Not applicable - JustAC reads the alerts for procs but draws its own glow on its own icons.
 
 ---
 
@@ -415,7 +419,7 @@ standard WoW frame events - they use `EventRegistry:RegisterCallback()` not `sel
 
 | Event | When Fired | JustAC Use |
 |-------|-----------|------------|
-| `AssistedCombatManager.RotationSpellsUpdated` | After `SPELLS_CHANGED` finishes updating the rotation set | **Best hook for cache invalidation** |
+| `AssistedCombatManager.RotationSpellsUpdated` | After `SPELLS_CHANGED` finishes updating the rotation set, only when the set changed or the character gained or lost its forms | Rotation cache invalidation, beside `SPELLS_CHANGED` |
 | `AssistedCombatManager.OnSetActionSpell` | When primary action spell ID changes | Track recommend-spell changes |
 | `AssistedCombatManager.OnAssistedHighlightSpellChange` | When `GetNextCastSpell()` result changes (highlight mode only) | Could drive UI updates |
 | `AssistedCombatManager.OnSetUseAssistedHighlight` | When `assistedCombatHighlight` CVar changes | Adjust JustAC behavior to coexist |
@@ -424,7 +428,8 @@ standard WoW frame events - they use `EventRegistry:RegisterCallback()` not `sel
 
 **Recommended usage:**
 ```lua
--- Cache invalidation: listen to RotationSpellsUpdated instead of SPELLS_CHANGED
+-- Cache invalidation: listen to RotationSpellsUpdated as well as SPELLS_CHANGED (it does not
+-- fire when the rotation set is unchanged)
 EventRegistry:RegisterCallback("AssistedCombatManager.RotationSpellsUpdated", function()
     rotationSpellsValid = false  -- invalidate JustAC cache
 end, JustAC)
@@ -771,10 +776,10 @@ end
 
 ### Other Recommendations
 
-1. **Consider using `GetActionSpell()` instead of `GetNextCastSpell()`**
-   - Blizzard uses `GetActionSpell()` internally for highlight checks
-   - May have different behavior (untested)
-   - Verify difference with `/script` tests
+1. **Keep `GetNextCastSpell()` for the pick, not `GetActionSpell()`**
+   - Blizzard's highlight loop calls `GetNextCastSpell(true)`; `AssistedCombatManager` reads
+     `GetActionSpell()` only on `SPELLS_CHANGED`, to store the action spell and its description
+   - How the two results differ in combat is untested
 
 2. **CVar sync** *(Done)*: JustAC.lua reads `assistedCombatIconUpdateRate` and clamps the in-combat rate to 0.03-0.05s.
 
@@ -845,5 +850,6 @@ end
 - **Pre-12.0 (TWW/11.x):** Core `C_AssistedCombat` namespace already existed. `GetNextCastSpell`,
   `GetRotationSpells`, `GetActionSpell`, `IsAvailable` were available. No formal documentation
   file and no `AssistedCombatManager` singleton.
-- **`GetNextCastSpell` flag:** Has `SecretArguments = "AllowedWhenUntainted"` in docs -
-  confirms call must come from untainted addon code (JustAC is untainted, so no issue).
+- **`GetNextCastSpell` flag:** Has `SecretArguments = "AllowedWhenUntainted"` in docs - it limits
+  secret values passed as arguments, not who may call. JustAC is tainted like every addon and
+  passes a plain boolean, so the flag does not affect it.

@@ -1,7 +1,9 @@
 # Identifying a specific aura in 12.0 combat
 
-**Status: CONDITIONAL.** Exact identity IS obtainable in combat, by two routes - but neither
-covers a `ContextuallySecret` aura in the default UI configuration. The maintenance slot's
+**Status: CONDITIONAL.** Exact identity was obtainable in combat by two routes on 12.0; since
+12.1.0 only Route 1 is left in combat, plus the by-spell-id lookup (`GetPlayerAuraBySpellID`) for an
+aura that is not secret. Neither route covers a `ContextuallySecret` aura in the default
+UI configuration. The maintenance slot's
 stack count is now drawn by an AuraContainer instead ([AURA_CONTAINER_12.1.md](AURA_CONTAINER_12.1.md)). Settled from the client source mirror plus in-game
 measurement (`/jac inspect maintenance`).
 
@@ -13,7 +15,7 @@ measurement (`/jac inspect maintenance`).
 ## The two routes, and where each stops
 
 **Route 1 - Cooldown Manager join.** Works. Requires the viewer to be laid out.
-**Route 2 - per-instance secrecy.** Works. Requires the aura not to be secret.
+**Route 2 - per-instance secrecy.** Refused in combat since 12.1.0. Requires the aura not to be secret.
 
 Neither covers Ironfur/Bone Shield by default.
 
@@ -85,8 +87,9 @@ exact identity only for auras that are not secret** - in practice the long-durat
 (flask, food, weapon imbue, raid buffs). That subset is genuinely useful elsewhere in this
 addon; it just cannot serve the maintenance slot.
 
-Note this contradicts a claim seen elsewhere that combat aura enumeration returns nothing:
-that applies to `GetAuraDataByIndex`, not to `GetUnitAuraInstanceIDs`.
+Measured on 12.0. Since 12.1.0 `GetUnitAuraInstanceIDs` and `GetAuraDataByAuraInstanceID` carry
+`RequiresUnitAuraAccess` and are refused while auras are secret, so this route answers only
+while auras are readable.
 
 ## Route 1: the Cooldown Manager join, and its real condition
 
@@ -123,9 +126,9 @@ CooldownViewer.lua:425:        ...secret string 'sourceUnit'...
 
 Two vectors, both of which look like the obvious correct API:
 
-- `viewer:SetTooltipsShown(v)` - assigns `self.tooltipsShown`, which Blizzard reads back at
-  `CooldownViewer.lua:1768` inside `RefreshData` on every item acquire. Our taint enters
-  `RefreshData`; its secret reads then throw.
+- `viewer:SetTooltipsShown(v)` - assigns `self.tooltipsShown`, which Blizzard reads back in
+  `CooldownViewerMixin:OnAcquireItemFrame` for every item `RefreshLayout` acquires, just before
+  it calls `RefreshData`. Our taint enters `RefreshData`; its secret reads then throw.
 - `viewer:UpdateSystemSettingValue(...)` - the Edit Mode route for lifting a panel off
   "Hidden". Writes `systemInfo.settings`. Same failure.
 
@@ -201,7 +204,9 @@ Reproduce with `/jac inspect maintenance` (run in combat with the buff up).
 The cast->instance bridge in `MaintenanceTracker.lua`: after our own cast succeeds, the next
 player-cast helpful aura in the `UNIT_AURA` batch is assumed to be ours.
 `IsAuraFilteredOutByInstanceID(unit, id, "HELPFUL|PLAYER")` is a readable boolean, and
-`auraInstanceID` is plain - identity without ever reading `spellId`.
+`auraInstanceID` is plain - identity without ever reading `spellId`. Since 12.1.0 that call
+carries `RequiresUnitAuraAccess` and the `UNIT_AURA` lists are secret in combat, so the bridge
+binds only while auras are readable.
 
 Its ceiling: that filter means "a player-cast helpful buff", not "this spell". `AuraFilters`
 is 13 category tokens with no spell dimension (`AuraUtil.lua:158-173`), so `"HELPFUL|PLAYER"`

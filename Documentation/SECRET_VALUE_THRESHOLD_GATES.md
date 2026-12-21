@@ -30,7 +30,7 @@ is a **comparison**, which is exactly what secrecy forbids.
 
 ### 1. The zero-gate - "is this secret number zero?"
 
-`C_StringUtil.TruncateWhenZero(v)` accepts a secret and returns **nil for zero**, a
+`C_StringUtil.TruncateWhenZero(v)` accepts a secret and returns an **empty string for zero**, a
 (secret) string otherwise. The engine makes the only decision. Write that into a
 scratch `FontString` and read it back: empty text returns **plain nil**, and
 truthiness on a secret *string* is legal (the non-boolean rule).
@@ -111,7 +111,10 @@ particular aura, not of the API, and the scope rule below applies regardless.
 
 ### Getting an aura instance id
 
-Threshold-gating an aura needs its `auraInstanceID`, and the route depends on secrecy:
+Threshold-gating an aura needs its `auraInstanceID` and, since 12.1.0, readable auras:
+`GetAuraDuration` carries `RequiresUnitAuraAccess` and is refused while auras are secret,
+whatever the id, so callers then fall back to the Cooldown Manager's active state or their own
+cast timing. The route to the id depends on secrecy:
 
 - `GetPlayerAuraBySpellID(id)` works in combat **only for non-secret auras**. It is
   `RequiresNonSecretAura`, so for a secret aura it returns *nothing* - indistinguishable
@@ -120,9 +123,12 @@ Threshold-gating an aura needs its `auraInstanceID`, and the route depends on se
   legally read the secret aura, and exposes a **plain** `GetAuraSpellInstanceID`. See
   `MaintenanceTracker.FindInstanceViaCooldownManager`, including its staleness rules
   (a hidden viewer serves a stale id forever; never `GetSpellID()`, which is secret).
-- **CC auras are free:** `GetUnitAuraInstanceIDs(unit, "HARMFUL|CROWD_CONTROL")` hands
-  back plain instance ids directly, skipping the spellID hop entirely.
-- Target DoTs: bound at application time from the `UNIT_AURA` batch (`DotTracker`).
+- **CC auras, only while auras are readable:** `GetUnitAuraInstanceIDs(unit, "HARMFUL|CROWD_CONTROL")`
+  hands back plain instance ids, skipping the spellID hop. Since 12.1.0 it carries
+  `RequiresUnitAuraAccess` and is refused in combat, where `IsUnitCrowdControlled` reads false.
+- Target DoTs: bound at application time from the `UNIT_AURA` batch (`DotTracker`), only while
+  auras are readable. Since 12.1.0 those lists are secret in combat, so no instance binds there and
+  the cast estimate answers, after the Cooldown Manager state on Forever.
 
 ## THE SCOPE RULE
 
@@ -212,9 +218,9 @@ player's own cast plus the base cooldown (`IsSpellOnCooldown`, `CooldownEndsWith
 
 1. **The exact percent where the client still offers one** -
    `GetPlayerHealthPercentSafe` in unrestricted contexts.
-2. **The LowHealthFrame vignette** - an estimate, and it knows only two levels
-   (~35% shown, ~20% critical). `DefensiveEngine` maps those to MAJOR and PANIC and
-   deliberately never claims to see the MITIGATE band, because it cannot measure it.
+2. **The LowHealthFrame vignette** - an estimate, and it knows only one level (~35%).
+   `DefensiveEngine` maps it to MAJOR and never reads the PANIC or MITIGATE band from it,
+   because it cannot measure them.
 3. **The party health alert keys** - `CombatAudioAlertManager.partyHealthInfo`
    launders one ally-health threshold through plain table keys. One threshold only.
 4. **Cast-time projection** - the approach this replaced: time the window from

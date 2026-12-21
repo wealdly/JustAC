@@ -148,8 +148,9 @@ single-repo build can put retail's pick engine and this engine behind the same s
   execute gate. These two gate rules run after tier selection, which treats an ungated
   entry as the general fallback. Hellfire's distance stays in `REGATE` (it burns from a self
   aura the data does not mark as an area). Magma Totem's radius belongs to the totem, so it
-  has no derived gate. A stack requirement on a buff whose every effect only shortens cast
-  time or cost (Maelstrom Weapon) is marked `castOnly`.
+  has no derived gate. A stack requirement on a buff whose every effect shortens cast time or
+  cost or raises the spell's damage, at least one shortening cast time (Maelstrom Weapon), is
+  marked `castOnly`.
 - Pull opener (2026-11-15): before a pull nothing can push a cast back and its cast time
   costs no fight time, so any ready list entry with a cast time and a direct-hit estimate is
   an opener, with its `castOnly` requirements waived. The biggest estimated whole damage
@@ -187,14 +188,14 @@ single-repo build can put retail's pick engine and this engine behind the same s
 
 ### Generator
 
-Extend `gen_simc_rotations.py` with a Forever profile rather than writing a second parser:
-the parser, call-graph flattening and gate classifier are the valuable, already-debugged
-part. The profile swaps:
+`tools/gen_forever_rotations.py` is its own generator: it converts the JSON presets and borrows
+the SimC condition parser of `gen_simc_rotations.py` for the hand pins. It differs from the
+retail generator in:
 
 | | retail | Forever |
 |---|---|---|
 | CSV folder | `Documentation/wow_spell_csv` | `Documentation/wow_spell_csv_forever` |
-| APL folder | `tools/simc-apl` | `tools/simc-apl-forever` |
+| APL folder | `tools/simc-apl` | `tools/forever-apl-src` (presets), `tools/simc-apl-forever` (hand pins) |
 | token universe | spec spells via `SpecializationSpells` (absent on Forever) | class-learnable `SkillLineAbility` rows, AcquireMethod 3 excluded (the rule `check_forever_apl.py` already implements) |
 | emitted id | the spell | rank 1 of the chain |
 | key | `CLASS_N` | `CLASS_F` + tree |
@@ -244,8 +245,9 @@ Points say which style the player is building; worn gear says which they are fig
 most points wins among the trees the gear allows, then the class default if the gear allows
 it, then most points. The requirement is generated (`FOREVER_TREE_GEAR` in
 `tools/gen_forever_defaults.py`): gear that an attack unique to the tree's lists needs and no
-attack the class's trees share needs. Today that is one row, the Protection warrior list and
-Shield Slam's shield. An unreadable item rules nothing out. Gear changes re-pick out of combat
+attack the class's trees share needs. Today that is the two Protection lists: the warrior's needs
+a shield (Shield Slam), the paladin's a shield and a one-handed axe, mace or sword. An unreadable
+item rules nothing out. Gear changes re-pick out of combat
 only; a swap during a fight waits for its end, so the list never changes under the player.
 The Feral cat or bear choice by form is the same idea and predates it. A tree whose list leads
 with keeping a combat form up (the generator marks such an entry `form=true`; today only Feral's
@@ -254,14 +256,16 @@ once Bear Form is learned (2026-12-02): from 10 until Cat Form at 20 it follows 
 pin (`feral_caster`: Wrath, Moonfire, then Bear Form) and in Bear Form its bear list. The Play Style read-out names the reason ("form"); a chosen tree is kept. With no points and
 the class default unplayable too (a druid under 10: the Feral default needs Cat Form), the pick
 falls back to the first playable tree by name (Balance), never a form's own sub-list. In Bear
-Form the bear list is installed whatever the tree, and an unlisted class ability whose form mask
+Form the bear list is installed whatever the tree, except between fights on the caster-form list,
+which may keep its opener (`BearListFits`); in Cat Form the cat list is.
+An unlisted class ability whose form mask
 (client `SpellShapeshift.ShapeshiftMask`, generated per ability) leaves out the current form is
 left out (`RotationImport.IsLeftOut`): casting Moonfire from Bear Form left the form and cost a
 global cooldown to shift back (2026-11-22 report).
 **Model** (2026-11-20, `behind` gear, `--other-lists`): a shield warrior on the Arms list was
 46% slower at 20 and 134% at 40; an Arms warrior on the Protection list was within 2% to
-level 20 and 19% slower at 30. Not covered: a tree with no gear-bound attack of its own
-(Protection paladin), and intent the game does not show (a shaman with Elemental points who
+level 20 and 19% slower at 30. Not covered: a tree with no gear-bound attack of its own,
+and intent the game does not show (a shaman with Elemental points who
 melees was 47 to 122% slower on the Elemental list). The Play Style option answers those: the
 player names the tree (`profile.playStyle[specKey]`, read first by `PickTree`), and everything
 that reads the installed tree follows it. A chosen Feral still follows Bear Form. Not checked
@@ -272,7 +276,9 @@ for its talent STYLES: each tree's list is that style's damage order. Tank lists
 and mitigation presses (`TANK_ONLY` in the generator); healer pins are the guides' levelling
 damage. Tank and healer play belongs to the defensive queue and preparation, which read the
 same installed tree (Righteous Fury, a Protection seal). Tree choice reads no group role or
-size, except that Feral's bear list needs a strong tank signal; the defensive queue and the
+size, except that a druid with a strong tank signal gets the bear list instead of the cat list in
+any form but Cat Form, and keeps it between fights in Bear Form (`FormList`, `BearListFits`);
+the defensive queue and the
 tank threat ranking also read the assigned role (`SpellDB.IsPlayerTank`,
 `SpellDB.HasStrongTankSignal`).
 
@@ -449,7 +455,8 @@ Inherited, evaluated by the existing code:
     because their own damage-over-time rider has a long duration.
   - The legacy `dot` gate retains its target-health policy. The same policy applies to
     `debuff` refreshes, never positive prerequisites: pure applications yield below 35% target
-    health, while upfront damage remains useful. Proc vetoes require confirmed aura evidence
+    health (never on an elite or a boss, `DotFloorExempt`), while upfront damage remains useful.
+    Proc vetoes require confirmed aura evidence
     rather than a cast estimate. Always Show pins bypass refresh suppression.
   - Measured on Forever build 1.60.1.70888 on 2026-11-10: Corruption and Immolate supplied
     readable CDM active/inactive states in combat, including target-switch observations.
@@ -572,7 +579,7 @@ priority position with no gate, which is how the retail pipeline already fails s
      deduplicated by rank family (`ForeverPool`, `WithAdditions`);
    - `SpellQueue.LeadMode` = "mylist" when Assisted Combat is unavailable, so what we
      cannot time never leads;
-   - `known` gate evaluator; `swing` / `tick` pending phase 5 (`test_gate_groups.py`).
+   - `known` gate evaluator, `swing` later (`test_gate_groups.py`); `tick` was not built.
    Tests: `tools/test_forever_engine.py` (mutation-checked), `test_gate_groups.py`.
 5. `queued` and `swing` gates; confirm inherited gates with the open-question probes.
 6. Remaining classes' lists; regenerate the other `Data/` tables from the Forever CSVs.
