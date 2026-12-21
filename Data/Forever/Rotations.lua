@@ -2026,4 +2026,20 @@ RotationImport.RegisterForever({
   [1322605] = 1,  -- Shifting Power
   [1328617] = 144,  -- Lacerate
   [1328618] = 1,  -- Ferocious Bite
+}, {
+  -- Cast only while shapeshifted into one of those forms (Claw): outside them the queue
+  -- leaves these out even where the list names them.
+  779,  -- Swipe
+  1079,  -- Rip
+  1082,  -- Claw
+  1822,  -- Rake
+  5221,  -- Shred
+  5229,  -- Enrage
+  6785,  -- Ravage
+  6807,  -- Maul
+  22842,  -- Frenzied Regeneration
+  407995,  -- Primal Bite
+  1322605,  -- Shifting Power
+  1328617,  -- Lacerate
+  1328618,  -- Ferocious Bite
 })

@@ -83,10 +83,11 @@ local pushbackDamage = {}
 local directDamageEstimates = {}
 local leftOut = {}        -- "WARRIOR_F" -> tree -> { [rank-1 id] = true } the list drops
 local formMasks = {}      -- rank-1 id -> forms it can be cast in (bit form-1, ShapeshiftMask)
+local shapeOnly = {}      -- rank-1 id -> true: cast only while shapeshifted into one of those forms
 local BEAR_FORMS = { [5] = true, [8] = true }   -- Bear, Dire Bear (GetShapeshiftFormID)
 local CAT_FORM = 1
 
-function RotationImport.RegisterForever(classes, chains, abilities, damageCooldowns, damageEstimates, left, masks)
+function RotationImport.RegisterForever(classes, chains, abilities, damageCooldowns, damageEstimates, left, masks, shaped)
     if type(classes) ~= "table" then return end
     -- WoW Forever only. Without this, retail registered every Forever rank chain too, and the
     -- 131 rank-1 ids retail shares (Rend, Moonfire, Polymorph...) resolved through Forever's
@@ -115,6 +116,7 @@ function RotationImport.RegisterForever(classes, chains, abilities, damageCooldo
         leftOut[key] = byTree
     end
     for id, mask in pairs(masks or {}) do formMasks[id] = mask end
+    for _, id in ipairs(shaped or {}) do shapeOnly[id] = true end
     RotationImport.InvalidateLookup()
 end
 
@@ -1068,6 +1070,17 @@ local function CastableInForm(base)
     return bit.band(mask, 2 ^ (form - 1)) ~= 0
 end
 
+--- Does spellID need a shapeshift the player is not in now, no form included (Claw outside Cat
+--- Form)? Its form press is the press for now, so the attack is not offered yet. Unknown: false.
+function RotationImport.NeedsOtherShape(spellID)
+    local base = spellID and RotationImport.RankBase(spellID)
+    if not base or not shapeOnly[base] or not GetShapeshiftFormID then return false end
+    local ok, form = pcall(GetShapeshiftFormID)
+    if not ok or (issecretvalue and issecretvalue(form)) then return false end
+    if form == nil or form == 0 then return true end
+    return not CastableInForm(base)
+end
+
 --- Would casting spellID leave the form the player is in? Unknown: false.
 function RotationImport.LeavesForm(spellID)
     return spellID ~= nil and not CastableInForm(RotationImport.RankBase(spellID))
@@ -1114,7 +1127,8 @@ end
 
 function RotationImport.IsLeftOut(spellID, context)
     if not spellID then return false end
-    -- A listed entry is never left out; the reads below are for unlisted ids only.
+    if RotationImport.NeedsOtherShape(spellID) then return true end
+    -- Past that a listed entry is never left out; the reads below are for unlisted ids only.
     if RotationImport.GetEntry(spellID, context) ~= nil then return false end
     local base = RotationImport.RankBase(spellID)
     -- Unlisted and not castable in the current form: an unranked filler that breaks the form.

@@ -254,6 +254,11 @@ runtime.execute("""
 runtime.execute(data)
 classes = runtime.globals().classes
 damage = runtime.globals().pushbackDamage
+# Attacks only a shapeshift casts, left out of the queue in any other form: druid attacks, never a
+# stance ability, a stealth opener or a spell that needs no form.
+shape_only = {int(n) for n in re.findall(r"^  (\d+),", data[data.index("Cast only while shapeshifted"):], re.M)}
+assert {1082, 1822, 5221, 6807, 779} <= shape_only, shape_only
+assert not shape_only & {1680, 7384, 6572, 8676, 703, 1833, 5176, 8921, 770, 589}, shape_only
 assert damage[8042] == 6 and damage[8056] == 6 and damage[2136] == 8
 assert damage[120] is None and damage[8050] is None and damage[8921] is None, \
     "Ten-second cooldowns and DoTs are not pushback fillers"

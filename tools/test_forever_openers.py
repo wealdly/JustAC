@@ -2180,8 +2180,39 @@ def check_feral_caster_opener():
     print("Feral caster opener: Wrath, Moonfire, Bear Form, and Wrath without the mana passed")
 
 
+def check_cat_form_before_cat_attacks():
+    """The shipped cat list outside Cat Form: its attacks are left out (RotationImport.IsLeftOut),
+    so Cat Form leads, and waits there when its mana is short. Left in, Claw took its place."""
+    lua = create_runtime(real_gates=True)
+    lua.execute("""
+        CAT = {[1079]=true, [5221]=true, [1082]=true}
+        function Setup(inForm)
+            Reset(); specKey='DRUID_F'; hostile=true
+            entries = classes.DRUID_F.feral.st
+            pool = {768, 1079, 5221, 1082}
+            for id in pairs(CAT) do ranges[id] = true end
+            IsSpenderSpell = function() return true end   -- mana for the form, energy for the attacks
+            SpellQueue._ContinuousCost = function() return nil end
+            BlizzardAPI.IsUnitPowerBelow = function() return false end
+            BlizzardAPI.IsUnitHealthBelow = function() return false end
+            if inForm then filtered[768] = true else leftOut = {st = CAT} end
+            b.ctxEnemies, b.maxIcons, b.now = 1, 6, 100
+        end
+        function Order() return table.concat(Build(), ",") end
+    """)
+    for combat in ("true", "false"):
+        for starved in ("", "starved[768]=true"):
+            lua.execute(f"Setup(false); b.inCombat={combat}; {starved}")
+            assert lua.eval("Order()") == "768", ("out of form", combat, starved)
+            assert bool(lua.eval("sunkSet[768]")) == bool(starved), "the form waits only on its mana"
+        lua.execute(f"Setup(true); b.inCombat={combat}")
+        assert "1082" in lua.eval("Order()"), ("in Cat Form Claw is back", combat)
+    print("Cat Form before the cat attacks, with and without its mana, passed")
+
+
 if __name__ == "__main__":
     check_damage_racials()
+    check_cat_form_before_cat_attacks()
     check_tank_form_press()
     check_feral_caster_opener()
     check_target_setup_openers()

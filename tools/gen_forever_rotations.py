@@ -1634,6 +1634,20 @@ def _shapeshift_masks():
     return {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) & 0xffffffff for r in cfa.rows("SpellShapeshift")}
 
 
+STANCE_FORM = 0x1             # SpellShapeshiftForm Flags: a stance or stealth, not a change of shape
+CASTABLE_UNSHIFTED = 0x80000  # SpellMisc Attributes_2: castable in no form whatever its form mask (Wrath)
+
+
+@functools.lru_cache(maxsize=None)
+def _shape_only():
+    """Spell ids (string) cast only while shapeshifted into one of their mask's forms (Claw, Maul).
+    Not stance abilities or stealth openers: those keep the game's own verdict."""
+    stances = sum(1 << (int(r["ID"]) - 1) for r in cfa.rows("SpellShapeshiftForm") if int(r["Flags"]) & STANCE_FORM)
+    unshifted = {r["SpellID"] for r in cfa.rows("SpellMisc") if int(r["Attributes_2"]) & CASTABLE_UNSHIFTED}
+    return frozenset(sid for sid, mask in _shapeshift_masks().items()
+                     if mask and not mask & stances and sid not in unshifted)
+
+
 def form_only(sid, form):
     """Can sid be cast in this shapeshift form and no other (SpellShapeshift: Whirlwind in
     Berserker Stance)?"""
@@ -2460,6 +2474,10 @@ def main():
         "  -- out, an unlisted ability is not offered (casting it would leave the form), and a heal",
         "  -- comes after the defensives that work in the form.",
         *[f"  [{sid}] = {mask},  -- {names.get(str(sid), '?')}" for sid, mask in sorted(form_masks.items())],
+        "}, {",
+        "  -- Cast only while shapeshifted into one of those forms (Claw): outside them the queue",
+        "  -- leaves these out even where the list names them.",
+        *[f"  {sid},  -- {names.get(str(sid), '?')}" for sid in sorted(form_masks) if str(sid) in _shape_only()],
         "})",
         "",
     ])

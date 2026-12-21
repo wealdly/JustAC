@@ -575,6 +575,28 @@ def main():
     g.specKey = "DRUID_M"
     RI.InvalidateLookup()
     check(RI.IsLeftOut(8921, "st") is False, "Moonkin Form casts Moonfire")
+    # An ability only a real shapeshift casts (Claw) is out in any form that cannot cast it, no form
+    # included, though the list names it. Stance and stealth abilities are not in that data.
+    lua.execute("""
+        LibStub("JustAC-RotationImport").RegisterForever({ DRUID_P = {
+            default = "feral",
+            feral = { st = { {id=768,form=true,gates={}}, {id=1082,gates={}}, {id=8921,gates={}}, {id=1680,gates={}} } },
+        } }, { [1082] = {1082, 3029} }, {}, {}, {}, {},
+        { [1082] = 1, [8921] = 1073741824, [1680] = 262144 }, { 1082 })
+    """)
+    g.specKey = "DRUID_P"
+    for form, out, why in ((None, True, "no form"), (0, True, "no form, read as 0"), (3, True, "Travel Form"),
+                           (1, False, "Cat Form")):
+        g.form = form
+        RI.InvalidateLookup()
+        check(RI.IsLeftOut(1082, "st") is out and RI.IsLeftOut(3029, "st") is out, f"listed Claw, any rank: {why}")
+        check(RI.IsLeftOut(768, "st") is False, f"the form press itself stays: {why}")
+        check(RI.IsLeftOut(1680, "st") is False, f"a listed stance ability is left to the game's verdict: {why}")
+    g.form = None
+    check(RI.IsLeftOut(8921, "st") is False, "listed Moonfire needs no form")
+    lua.execute("savedFormID = GetShapeshiftFormID; GetShapeshiftFormID = function() error('denied') end")
+    check(RI.IsLeftOut(1082, "st") is False, "a form that cannot be read leaves nothing out")
+    lua.execute("GetShapeshiftFormID = savedFormID")
     # Back to the Feral druid in Bear Form for the cases below.
     g.specKey = "DRUID_F"
     g.groups = lua.eval("{ {groupID=3, displayName='Feral Combat'} }")
@@ -615,6 +637,24 @@ def main():
           "generated Fury data: every Hamstring rank is left out in every context")
     check(RI.IsLeftOut(23881, "st") is False and RI.IsLeftOut(999999, "st") is False,
           "a listed or unknown spell is not left out")
+    # The shipped druid data: a cat attack waits for its form. Rake, not Claw: the case above
+    # registered Claw by hand, and this must fail when the generated list does not arrive.
+    g.specKey = "DRUID_F"
+    g.groups = lua.eval("{ {groupID=3, displayName='Feral Combat'} }")
+    g.spent = lua.eval("{[3]=11}")
+    lua.execute("druidFormID, druidPlayerSpell = GetShapeshiftFormID, IsPlayerSpell")
+    lua.execute("GetShapeshiftFormID = function() return form end; IsPlayerSpell = function() return true end")
+    for form, out in ((None, True), (1, False)):
+        g.form = form
+        RI.InvalidateLookup()
+        check(RI.GetForeverTree() == "feral" and RI.GetEntry(1822, "st") is not None, "generated cat list installed")
+        check(RI.IsLeftOut(1822, "st") is out, f"generated Feral data: Rake left out = {out} in form {form}")
+        check(RI.IsLeftOut(768, "st") is False, f"generated Feral data: Cat Form stays, form {form}")
+    lua.execute("GetShapeshiftFormID, IsPlayerSpell = druidFormID, druidPlayerSpell")
+    g.specKey = "WARRIOR_F"
+    g.groups = lua.eval("{ {groupID=1, displayName='Fury'} }")
+    g.spent = lua.eval("{[1]=5}")
+    RI.InvalidateLookup()
     # Closed list: named means listed by the installed tree in some context, any rank.
     check(RI.IsNamed(23881) is True, "generated Fury data: Bloodthirst is named")
     check(RI.IsNamed(20230) is False, "generated Fury data: Retaliation is named nowhere")

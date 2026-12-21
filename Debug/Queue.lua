@@ -95,6 +95,12 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
         end
     else
         addon:Print("  Source: Blizzard rotation (no Custom Queue for this spec)")
+        local RI = LibStub("JustAC-RotationImport", true)
+        if RI and RI.NeedsOtherShape and RI.NeedsOtherShape(spellID) then
+            local pinned = SpellQueue.IsPinnedAlwaysShow and SpellQueue.IsPinnedAlwaysShow(spellID)
+            note(pinned and "needs a form you are not in: shown because Always Show pins it"
+                or "needs a form you are not in: left out until you shift, unless the list keeps its exact order")
+        end
     end
 
     -- The learned kill-time estimate for the current target (display only: no rule reads it).
