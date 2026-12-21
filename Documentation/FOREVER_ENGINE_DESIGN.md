@@ -262,7 +262,8 @@ An attack only a shapeshift casts (Claw, Maul: a form mask, no "castable unshift
 `SpellMisc`, no stance or stealth form in the mask) is left out in any form that cannot cast it, no
 form included, even where the list names it (`RotationImport.NeedsOtherShape`, 2026-12-21 report:
 Claw led outside Cat Form when mana was short of the shift). The form press leads; what needs no
-form (Faerie Fire) stays behind it, or leads while mana is short. It is drawn as the attack only when
+form (Faerie Fire) stays behind it, or leads while mana is short. Berserk's form need is only in its
+tooltip, so the generator pins it (`TOOLTIP_FORMS`); the burst cue asks the same question. It is drawn as the attack only when
 the macro on its key is read to shift and then cast it (`SpellQueue.GetShiftFace`).
 **Model** (2026-11-20, `behind` gear, `--other-lists`): a shield warrior on the Arms list was
 46% slower at 20 and 134% at 40; an Arms warrior on the Protection list was within 2% to
