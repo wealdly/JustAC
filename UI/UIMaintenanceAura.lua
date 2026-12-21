@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: engine-drawn timer and stack count for the defensive maintenance slot.
+-- JustAC: engine-drawn timer and stack count for the defensive maintenance slot. AuraClock also
+-- attaches it to held icons, for a self-buff's timer only (its entry carries just `aura`).
 --
 -- Everything here is drawn by the ENGINE off the real aura. We create the widgets, hand them
 -- to an aura container, and never write to them again: the container reads the (secret) aura
@@ -101,12 +102,11 @@ end
 --- that cannot do this simply behaves as it did before.
 ---
 --- An aura SLOT, not an aura group. A slot is Blizzard's own primitive for "at most one aura in
---- a stable location", which is exactly this button, and it has two properties a group does not:
---- its frame is created EAGERLY and handed back, so initializeFrame has already run (and already
---- reported success or failure) by the time we return; and slots take no part in the container's
---- flow layout, so we anchor the frame ourselves rather than inheriting a layout pass. A group
---- would instead create a lazy batch of ten frames on first sighting of the aura, leaving nine
---- spare buttons and no reliable moment to read the outcome.
+--- a stable location", which is exactly this button. Its one frame is created during AddAuraSlot
+--- and handed back, so initializeFrame has already run (and already reported success or failure)
+--- by the time we return; and slots take no part in the container's flow layout, so we anchor
+--- the frame ourselves rather than inheriting a layout pass. A group would instead build a
+--- batch of ten frames up front, leaving nine spare buttons and ten sets of widgets.
 local function Build(icon, entry, ov)
     -- GetWidth() is secret on nameplate-parented frames (see UIFrameFactory's cachedIconSize
     -- note) and one of the two maintenance slots lives on a nameplate, so never measure here.
@@ -196,7 +196,7 @@ local function Build(icon, entry, ov)
     -- ExpirationOnly, so a buff whose applications are separate aura instances shows the one
     -- about to fall off - "when do I lose a stack", which is exactly what the cast projection
     -- aims at by anchoring on the oldest application. Guarded: on a client without the enum the
-    -- default comparator also ends in expiration order, which is the same answer here.
+    -- default comparator applies, which ends in aura instance id order and ignores expiration.
     local sortMethod = type(AuraContainerSortMethod) == "table"
                        and AuraContainerSortMethod.ExpirationOnly or nil
     local ok = pcall(cont.AddAuraSlot, cont, "jacMaint", "HELPFUL|PLAYER", {

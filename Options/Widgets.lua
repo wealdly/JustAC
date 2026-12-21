@@ -28,7 +28,6 @@ local function notifyChange()
 end
 W.NotifyChange = notifyChange
 
--- Full nameplate-overlay cluster rebuild (most overlay tweaks need it).
 --- Mark an option that can make the queue WORSE, not merely different. Three places had
 --- grown their own wording for this, so one warning looked like three kinds of warning.
 --- Blizzard's own alert glyph, so nothing new ships with it.
@@ -37,6 +36,7 @@ function W.risky(name)
     return RISKY_GLYPH .. name
 end
 
+-- Full nameplate-overlay cluster rebuild (most overlay tweaks need it).
 function W.rebuildNPO(addon)
     local NPO = LibStub("JustAC-UINameplateOverlay", true)
     if NPO then NPO.Destroy(addon, true); NPO.Create(addon) end   -- a rebuild keeps the forced nameplate settings
@@ -197,9 +197,8 @@ function W.select(addon, path, opts) return scalar(addon, "select", path, opts) 
 -- file got them wrong more often than right - the game's own strings are the only source
 -- correct in every language, and they stay correct when Blizzard renames a spell.
 --
--- Keep the cited examples few and class-agnostic. A list of per-spec abilities is noise:
--- the reader plays one spec, so every name but theirs is filler. Three survive - Victory
--- Rush, Execute, Soothe - each the canonical example of its concept for any class.
+-- Keep the cited examples few, each a canonical example of its concept. A list of per-spec
+-- abilities is noise: the reader plays one spec, so every name but theirs is filler.
 --
 -- Returns a function, so names resolve when the tooltip is drawn rather than when the
 -- options table is built (spell data is not guaranteed loaded that early). Falls back to

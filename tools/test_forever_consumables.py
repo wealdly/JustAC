@@ -91,7 +91,7 @@ def main():
     own = lambda ids: lua.execute("owned = {" + ",".join(f"[{i}]=1" for i in ids) + "}"
                                   + '; LibStub("JustAC-SpellDB").MarkConsumableBagsDirty()')
 
-    own([159, 5350])          # Refreshing Spring Water (756), Conjured Water (756)
+    own([159, 5350])          # Refreshing Spring Water, Conjured Water: the same amount
     check(sdb.GetBestRecoveryItem("drink") == (5350, True), "conjured (free) before bought")
     own([1179, 5350])         # Ice Cold Milk restores more than Conjured Water
     check(sdb.GetBestRecoveryItem("drink") == (5350, True), "conjured first even when a bought drink restores more")
@@ -99,11 +99,13 @@ def main():
     check(sdb.GetBestRecoveryItem("drink") == (2288, True), "the best conjured one")
     own([159])
     check(sdb.GetBestRecoveryItem("drink") == (159, False), "a bought drink is not conjured")
-    own([159, 231778])        # + Mountain Spring Water (25,500, level 55)
+    own([159, 231778])        # + Mountain Spring Water (conjured, restores far more, level 55)
     lua.execute("usable = { [231778] = false }")
     check(sdb.GetBestRecoveryItem("drink")[0] == 159, "too high level to use: the best usable one instead")
     lua.execute("usable = {}")
-    check(sdb.GetBestRecoveryItem("drink")[0] == 231778, "the most restored per drink wins")
+    check(sdb.GetBestRecoveryItem("drink")[0] == 231778, "usable again: conjured before bought")
+    own([159, 1179])          # both bought
+    check(sdb.GetBestRecoveryItem("drink")[0] == 1179, "bought: the most restored per drink wins")
     own([117, 13935])         # Tough Jerky (plain) + Baked Salmon (Well Fed, restores far more)
     check(sdb.GetBestRecoveryItem("food")[0] == 117, "plain food before Well Fed food (keep that for the buff)")
     own([13935])
@@ -246,7 +248,7 @@ def main():
 
     # Food and drink amounts follow the client's own tooltip: the regeneration auras' base points
     # are per 5 seconds ("Restores $/5;s1 health per second"), so one use restores base / 5 x the
-    # duration (Refreshing Spring Water at launch: 42 -> 151 mana over 18 s).
+    # duration (Refreshing Spring Water: base 53 over 18 s is 190.8 mana).
     import csv
     import glob
     import re

@@ -5,7 +5,8 @@
 # curated Data/SpellCategories.lua buckets. Report-only - human judgment decides
 # what enters the curated lists. Re-run per patch.
 #
-# Categories in CooldownSetSpell: 0=Essential 1=Utility 2=TrackedBuff 3=TrackedBar.
+# Categories in CooldownSetSpell: 0=Essential 1=Utility 2=TrackedBuff 3=TrackedBar,
+# 4=GroupBuff, 5-8 spec-agnostic and equipment-slot rows (Enum.CooldownViewerCategory).
 # Only Essential/Utility entries are reported: they are castable cooldowns (the
 # analogue of our buckets). TrackedBuff/TrackedBar are aura displays - hundreds
 # of talent procs per class, wrong review queue for SpellCategories (pass
@@ -68,7 +69,7 @@ def main():
         cls = set_class.get(int(r["CooldownSetID"]))
         if not cls:
             continue
-        # 12.1 data has categories beyond the documented 0-3 - show the raw int
+        # CATEGORY names only 0-3; the others (see the header) show as the raw int
         cat_id = int(r["Category"] or 0)
         cat = CATEGORY.get(cat_id, f"cat{cat_id}")
         blizz.setdefault(cls, {}).setdefault(int(r["SpellID"]), set()).add(cat)

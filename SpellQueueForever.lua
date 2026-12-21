@@ -1,7 +1,9 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: WoW Forever context stages of the queue build: the pushback model,
--- the weapon filler comparison, the near-melee hint and the opt-in mana-efficiency finish.
+-- JustAC: WoW Forever context stages of the queue build: the pushback model, the enemy swing and
+-- arrival predictions, the flee signal, a pull by another, the weapon filler comparison, the
+-- near-melee hint, the opt-in mana-efficiency finish, the filler for a target holding its range,
+-- the slot 2 forecast, the next-swing lead and the charge look-ahead.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua, whose
 -- shared build state it captures once below. A separate file keeps SpellQueue.lua's main
 -- chunk under Lua 5.1's 200-local cap.
@@ -20,8 +22,6 @@ local UnitExists = UnitExists
 local UnitCanAttack = UnitCanAttack
 local UnitClassification = UnitClassification ---@diagnostic disable-line: undefined-global
 local UnitGUID = UnitGUID ---@diagnostic disable-line: undefined-global
-local UnitCastingInfo = UnitCastingInfo ---@diagnostic disable-line: undefined-global
-local UnitChannelInfo = UnitChannelInfo ---@diagnostic disable-line: undefined-global
 local UnitDetailedThreatSituation = UnitDetailedThreatSituation ---@diagnostic disable-line: undefined-global
 local UnitAffectingCombat = UnitAffectingCombat ---@diagnostic disable-line: undefined-global
 local wipe = wipe
@@ -173,8 +173,9 @@ end
 -- (basis 1) was within 0.3s only 2 times in 9, so basis 1 is recorded but not to be trusted.
 local FORESEE = { SWING_MIN = 1.0, SWING_MAX = 4.0, AGREE = 0.20, STALE = 0.5,
                   SPEED_MIN = 2, SPEED_MAX = 15, SAMPLE_GAP = 0.5, CROSS_MIN = 0.2, MELEE = 6.75 }
-local foresee = {}   -- swing: lastAt, gap, nextAt, basis, err, errBasis, scored
-local approach = {}  -- guid, within, at, sampleAt, speed, arriveAt, madeAt, err, lead, arrivedAt, swingAfter
+local foresee = {}   -- swing: lastAt, gap, nextAt, basis, absorbed, err, errBasis, scored
+-- guid, within, crossed, at, sampleAt, speed, arriveAt, madeAt, err, lead, arrivedAt, swingAfter
+local approach = {}
 -- The target's death: an ESTIMATE of a hidden value (threshold scope rule), needed to tell
 -- whether a press lands before the target dies. Two health lines (FORESEE.HEALTH_HIGH, HEALTH_LOW;
 -- the low one is the fight-ending line): the time between crossing them is how fast it is
@@ -418,7 +419,8 @@ function SpellQueue._TrackApproach(b)
     if within then approach.within = within end
 end
 
---- Combat ended: the swing timer followed and the scores of that fight are done with.
+--- Combat began or ended (SpellQueue.ResetPushback, called on both): the swing timer followed,
+--- the approach timed so far and the scores are done with.
 function SpellQueue._ResetForesight()
     wipe(foresee)
     wipe(approach)
@@ -562,8 +564,9 @@ end
 -- pushes a cast back, as before a pull, so the pre-pull opener still holds
 -- (SpellQueue._IsForeverOpener): without this the first slot switched from the opener (a
 -- warlock's Corruption) to the list's first instant the moment the pet's pull began combat, with
--- no press between. It ends at the player's first harmful cast, so a pet tanking the
--- whole fight never lets hardcasts jump the list. A buff or Life Tap between pulls is no attack.
+-- no press between. It ends at the player's first cast of any kind in combat (or a finished
+-- harmful one before it), so a pet tanking the whole fight never lets hardcasts jump the list.
+-- A buff or Life Tap between pulls is no attack.
 -- Unknown at a reload in combat, which counts as attacked.
 local attackedSinceFight = (InCombatLockdown ~= nil and InCombatLockdown() == true) or false
 
@@ -605,8 +608,9 @@ end
 -- The weapon the comparison chose against this target (in combat). It stays chosen while
 -- its moment-to-moment reads waver; target change, leaving combat or a real exclusion ends it.
 local weaponPhaseID
--- Mana was confirmed below the conserve threshold in this fight. It stays so until combat
--- ends, so a level hovering at the threshold does not flip the filler back and forth.
+-- Mana was confirmed below the conserve threshold against this target. It stays so until combat
+-- ends or the target changes (SpellQueue._ResetWeaponPhase), so a level hovering at the
+-- threshold does not flip the filler back and forth.
 local weaponManaLow
 
 function SpellQueue._ResetWeaponPhase()
@@ -960,7 +964,6 @@ function SpellQueue._PrepareWeaponFillers(rotationList, b)
     local below = PushbackRead(BlizzardAPI.IsUnitPowerBelow, "player", pct, Enum.PowerType.Mana)
     if below == true and b.inCombat then weaponManaLow = true end
     fillers.manaPlenty = below == false and not weaponManaLow
-    lastCtx.weaponManaPlenty = fillers.manaPlenty
     local hitRate = Hits.Rate(b.now)
     local regen = not fillers.manaPlenty and BlizzardAPI.GetBaselineManaRegen and BlizzardAPI.GetBaselineManaRegen()
     local bestToggle = ToggleAttack(best)
@@ -1074,7 +1077,8 @@ end
 
 -- A target that holds its range (a caster or an archer) is never slowed into melee, so an
 -- attack whose extra value is its slow (Frostbolt) is worth less than a stronger one that does
--- not slow (Fireball). Evidence only, per target (plain GUID on Forever), in combat: the target
+-- not slow (Fireball). Evidence only, per target (by GUID, measured plain in Forever's open world;
+-- a secret one is no evidence), in combat: the target
 -- casting while out of melee reach, or a lone target the threat read confirms is attacking the
 -- player still hitting them from out of reach after a few seconds. A hit alone is no evidence:
 -- another mob may have landed it. A target that reaches melee, or no evidence, keeps the list's
@@ -1082,15 +1086,11 @@ end
 local HOLD_RANGE_AFTER = 3
 local holdGUID, holdSince, holdConfirmed
 
-local CAST_READS = { UnitCastingInfo, UnitChannelInfo }
+-- From the cast events: the client keeps an enemy cast's name secret, in combat and out
+-- (measured on build 70245), so reading it would never see one.
 local function TargetCasting()
-    for _, read in ipairs(CAST_READS) do
-        if read then
-            local ok, name = pcall(read, "target")
-            if ok and name ~= nil and not BlizzardAPI.IsSecretValue(name) then return true end
-        end
-    end
-    return false
+    return BlizzardAPI.GetTargetCastInterruptState ~= nil
+        and BlizzardAPI.GetTargetCastInterruptState() == true
 end
 
 function SpellQueue._TargetHoldsRange(b)
@@ -1123,9 +1123,6 @@ local function WholeSpellDPS(id)
     return hit / cycle
 end
 
---- Against a target holding its range, the first slowing attack in the queue gives its place to
---- the strongest pool attack that does not slow and the list does not name (the list's own
---- order stands when it names both), ready, castable and in range now.
 --- A spell the tree names but does not itself rank in this context: no entry here, or one its
 --- own "known" condition bars for good (Fireball on the Frost list once Frostbolt is learned).
 --- An entry the list does rank keeps the list's order. The list stays closed: a spell the tree
@@ -1140,6 +1137,9 @@ local function Unranked(id, b)
     return RotationImport.IsBarredByKnown ~= nil and RotationImport.IsBarredByKnown(rec)
 end
 
+--- Against a target holding its range, the first slowing attack in the queue gives its place to
+--- the strongest pool attack that does not slow and the list does not rank here (Unranked; the
+--- list's own order stands when it ranks both), ready, castable and in range now.
 function SpellQueue._StageRangedFiller(b, rotationList)
     lastCtx.holdsRange, lastCtx.rangedSwap = nil, nil
     -- "Exactly as written" keeps the list's order, as every other ordering stage does.
@@ -1193,13 +1193,7 @@ function SpellQueue._StageRangedFiller(b, rotationList)
     lastCtx.rangedSwap = best
 end
 
---- Slot 2 forecasts the next press: what will lead once the player can act again after
---- pressing slot 1, which is after any GCD running now plus the longer of slot 1's cast and a
---- GCD. A spell waiting only on its cooldown that will be ready by then, and that the queue
---- ranks above slot 2's choice, takes slot 2; against a weapon in slot 2 it must also beat the
---- weapon by the comparison's own rule. Slot 1 is untouched. (2026-11-20 captures: slot 2
---- named the next press on 40 of 55 presses of slot 1; 9 misses were Mind Blast ending its
---- cooldown during Smite's cast while slot 2 showed the wand.)
+-- Sort keys for the slot 2 forecast (SpellQueue._StageNextPress).
 -- Both sides of the comparison are the walk's own sort keys (list rank within its context
 -- bucket, plus its penalties), never the bare list index. The weapon comparison is appended
 -- after every normal entry, so a score in it keys above any of theirs.
@@ -1257,6 +1251,13 @@ local function FreshTargetOpener(b)
     return best, bestAt
 end
 
+--- Slot 2 forecasts the next press: what will lead once the player can act again after
+--- pressing slot 1, which is after any GCD running now plus the longer of slot 1's cast and a
+--- GCD. A spell waiting only on its cooldown that will be ready by then, and that the queue
+--- ranks above slot 2's choice, takes slot 2; against a weapon in slot 2 it must also beat the
+--- weapon by the comparison's own rule. Slot 1 is untouched. (2026-11-20 captures: slot 2
+--- named the next press on 40 of 55 presses of slot 1; 9 misses were Mind Blast ending its
+--- cooldown during Smite's cast while slot 2 showed the wand.)
 function SpellQueue._StageNextPress(b)
     lastCtx.nextPressID = nil
     if not BlizzardAPI.IsForever() or SpellQueue._rotationIsCustom or b.contextOrder == "off"
@@ -1349,8 +1350,9 @@ end
 -- real melee reading confirms arrival, the target changes, or LANDING_WINDOW passes, the queue
 -- orders melee abilities as they will rank on arrival instead of reshuffling as we land.
 -- Ordering only: range tints still show the game's own reading. A target change is the
--- PLAYER_TARGET_CHANGED event (SpellQueue.OnTargetChanged), not a GUID comparison: in
--- instanced combat the target's GUID is secret, and the charge itself starts that combat.
+-- PLAYER_TARGET_CHANGED event (SpellQueue.OnTargetChanged), not a GUID comparison: the target's
+-- GUID can be secret in combat (plain in Forever's open world, unverified in instances), and the
+-- charge itself starts that combat.
 local landing = {}
 local LANDING_WINDOW = 3
 

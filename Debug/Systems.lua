@@ -689,7 +689,8 @@ function DebugCommands.InterruptDiagnostics(addon)
     --     so the signal is switched off at the source
     --   * look ~= "UNITFRAME" / showIcon=false -> a reskin, or the player turned the icon off
     -- Without the signal we fail OPEN to "interruptible", pick the kick, and the secret alpha
-    -- sink then hides it - a ding with no icon, and no CC offered.
+    -- sink then hides it: no icon, no CC offered, and no alert sound either (UIRenderer plays
+    -- it for a kick only when the cast is known to be interruptible).
     if CIT and CIT.DebugFindCastBar then
         local np = C_NamePlate and C_NamePlate.GetNamePlateForUnit
             and C_NamePlate.GetNamePlateForUnit("target", false)
@@ -721,9 +722,9 @@ function DebugCommands.InterruptDiagnostics(addon)
             tostring(icon:IsShown()), ProbeRead(function() return icon:GetAlpha() end),
             tostring(icon.spellID), tex and tostring(tex:IsShown()) or "no texture object",
             tex and ProbeRead(function() return tex:GetTexture() end) or "-"))
-        -- The soothe cue is a SEPARATE frame pinned over this icon at +16, so a slot left at a
-        -- non-zero alpha covers the kick/CC completely. Its slot alphas are secret once the
-        -- enrage sink has written them, hence ProbeRead rather than a bare GetAlpha.
+        -- The soothe cue is a SEPARATE frame pinned over this icon at +16, so anything a slot
+        -- paints covers the kick/CC. Its slots sit inside engine-owned container buttons and
+        -- inherit their secrecy, hence ProbeRead rather than a bare GetAlpha.
         local cue = icon.sootheCue
         if cue then
             local parts = {}
@@ -901,8 +902,10 @@ function DebugCommands.BurstDiagnostics(addon)
     local cueOn = profile and profile.burstCueGlow == true
     addon:Print("Cue glow: " .. (cueOn and "|cff00ff00ON|r" or "|cff888888off (default)|r"))
 
-    -- Effective trigger list: cue fires when one of these is visible in the queue
-    -- and off cooldown (ready-but-absent triggers get pinned to the tail).
+    -- Effective trigger list. In combat the cue fires when slot 1 is one of these, or when
+    -- one is ready and its burst is called for; that one is moved to, or inserted at,
+    -- position 2. READY alone is not enough: what calls for each kind of trigger, and what
+    -- vetoes it, is in SpellQueue._StageBurstCue.
     -- Source chain: profile override -> SimC sync anchors -> curated defaults.
     addon:Print("")
     local defaults, source
@@ -1088,12 +1091,10 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
         end
     end
 
-    -- TEMPORARY probe: Paladin Auras as maintained-buff candidates. A data audit
-    -- (2026-08-09) found 465/32223/183435 fit the maintained-group pattern, but
-    -- Auras are stance-style toggles - before adding a PALADIN group we must see
-    -- (a) whether the by-cast-id aura probe detects an active Aura (else the group
-    -- would false-nag every paladin), and (b) whether AC ever demands one (the
-    -- demand line above). Run with each Aura active in turn, and once with none.
+    -- Paladin Auras, Retail ids: a maintained group (SpellDB.CLASS_MAINTAINED_BUFFS) that
+    -- relies on the by-cast-id probe seeing the active Aura, validated in game for Devotion
+    -- Aura (465). Prints that read for each Aura beside the AC demand, for when the reminder
+    -- looks wrong: an active Aura that reads nil here is offered again and again.
     if class == "PALADIN" then
         addon:Print("---- paladin aura probe ----")
         addon:Print("  AC demand: api(any)=" .. (anyNext and SpellName(anyNext) or "|cff888888nil|r")
@@ -1150,10 +1151,11 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
         addon:Print("  health event activity: recent=" .. tostring(activity or false)
             .. " sustained=" .. tostring(sustained or false) .. " (sustained drives the offer)")
         DebugCommands.ThresholdDiagnostics(addon)
-        -- Fill-width probe: Blizzard's player frame sets its health fill from the
-        -- secret value engine-side. If the fill texture's LAID-OUT width reads as a
-        -- plain number, width/barWidth = exact health fraction even where UnitHealth
-        -- is secret - that would replace the activity heuristic outright.
+        -- Fill-width canary: Blizzard's player frame sets its health fill from the secret
+        -- value engine-side, and the fill's LAID-OUT width read secret too when probed
+        -- (12.0.7, 2026-07-05; see BlizzardAPI.GetPlayerHealthPercent), so SEALED is the
+        -- expected answer while UnitHealth is secret. A plain width there would be news:
+        -- width/barWidth would be the exact health fraction.
         local function FillRatio()
             local hb = PlayerHealthBar()
             if not hb then return "|cff888888no healthbar frame found|r" end
@@ -1180,7 +1182,7 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
 end
 
 --------------------------------------------------------------------------------
--- AoE-context probe
+-- Range probe
 --------------------------------------------------------------------------------
 --- /jac inspect range - settle which range API answers against the CURRENT target.
 --- AbilityInRange owns queue/UI reach: verified action slot, then spell fallback,
@@ -1422,11 +1424,11 @@ local lastMaintPayload = nil   -- change-only guard for MaintLogSample
 ---
 --- `dur` is the field that localises a swipe delay. The renderer can only draw a swipe once
 --- the duration object resolves, and that needs a bound instance - so:
----   inst=nil                -> the bind is late (bridge/exact-path problem)
----   inst set but dur=nil    -> bound to an instance with no duration object (wrong instance,
+---   inst=nil (dur=-)        -> the bind is late (bridge/exact-path problem)
+---   inst set but dur=0      -> bound to an instance with no duration object (wrong instance,
 ---                              or the aura went away)
 ---   inst set and dur=1      -> the data was ready and any remaining lag is the RENDERER
---- Emitted change-only by the caller, so these lines are transitions with real timestamps.
+--- Written change-only (see the end), so these lines are transitions with real timestamps.
 local function MaintLogSample()
     local MT = LibStub("JustAC-MaintenanceTracker", true)
     if not (MT and MT.GetState) then return end
@@ -1530,11 +1532,12 @@ end
 --      ability the player has not placed on a bar. `slot` below is nil every pass.
 --   2. CACHE STARVATION. ACTIONBAR_SLOT_CHANGED fires constantly in some situations, and
 --      every one of those FULL-WIPES spellSlotCache. The forward-override scan in
---      GetSpellHotkey - the only route that resolves an aura-driven transform - can only
+--      GetSpellHotkey - the route for a transform whose base spell sits in a macro - can only
 --      work by iterating that table, so a cache wiped faster than it warms resolves
 --      nothing. Watch `wipes` climbing and `slotEntries` staying near zero.
 --   3. REFRESH THROTTLE. Fixed 2026-11-27: the retry stamp is per spell now, so one keyless
---      spell no longer starves the others. `sinceRefresh` is kept as a canary for it.
+--      spell no longer starves the others. `sinceRefresh` is the last retry of ANY spell, so
+--      it stays low while an icon has no key; low is normal and no sign of this.
 --
 -- Run it WHILE the symptom is on screen. Run it again after the channel ends and diff the
 -- two: what CHANGES between them is the cause, and any single reading is just a snapshot.
@@ -1553,8 +1556,8 @@ function DebugCommands.HotkeyProbe(addon)
 
     local st = ABS.GetHotkeyCacheStats and ABS.GetHotkeyCacheStats()
     if st then
-        -- slotEntries near zero with a climbing wipe count IS cause 2; a healthy cache with
-        -- sinceRefresh pinned low is cause 3; a healthy cache and a stable count leaves 1.
+        -- slotEntries near zero with a climbing wipe count IS cause 2; a healthy cache and a
+        -- stable count leaves 1, whatever sinceRefresh says (see cause 3).
         addon:Print(string.format("cache: hotkeys=%d slots=%d valid=%s  wipes=%d"
             .. "  sinceWipe=%.1fs  sinceRefresh=%.2fs",
             st.hotkeyEntries, st.slotEntries, tostring(st.valid), st.wipes,
@@ -1852,10 +1855,13 @@ end
 --------------------------------------------------------------------------------
 -- /jac inspect buffs - verbose mirror of the pre-combat "party member is
 -- missing my raid buff" detection (PrecombatEngine.PartyMemberMissingBuff),
--- showing every gate's actual answer per member: the readable-boolean probes
+-- showing the gates' actual answers per member: the readable-boolean probes
 -- (nil = SECRET = member skipped), the aura-scan outcome, and where a secret
 -- spellId forced the fail-silent bail. Run it when the recast nudge seems
 -- wrong (nagging while everyone is buffed / silent while someone is not).
+-- NOT applied to the per-member verdict: the real check never nudges in a raid
+-- or while auras are restricted (both printed on the summary line), and skips a
+-- member who fails UnitCanAssist or UnitIsVisible (neither is read here).
 --------------------------------------------------------------------------------
 function DebugCommands.GroupBuffProbe(addon)
     -- No file-local BlizzardAPI in this file - resolve it, or every gated
@@ -1969,8 +1975,10 @@ function DebugCommands.GroupBuffProbe(addon)
                         unit, (okN and name) or "?", playerS, connS, deadS,
                         urS, srS, pq, scan, auras and #auras or "nil",
                         found and (" " .. found) or "", secretAt and (" @" .. secretAt) or ""))
-                    -- The real check's verdict for this member (new gates: NPCs excluded,
-                    -- spell-range preferred over unit-range, point query over bulk scan):
+                    -- Approximates the real check for this member (NPCs excluded, spell-range
+                    -- preferred over unit-range, point query over bulk scan). The gates the
+                    -- header lists are left out, and a point query that THROWS counts as
+                    -- buffed there but falls back to the bulk scan here:
                     local rangeOK = (srS == "T") or (srS ~= "F" and urS == "T")
                     local counted = playerS == "T" and connS == "T" and deadS == "F" and rangeOK
                     local missing = (pq == "ABSENT") or (pq ~= "n/a" and pq == "THROW" and scan == "MISSING")

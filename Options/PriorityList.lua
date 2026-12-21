@@ -15,9 +15,9 @@
 -- What it deliberately does NOT do itself: anything Ace or another module already owns.
 -- The rows, dragging and the settings strip are the ones every list uses
 -- (Options/ListWidget.lua); an ability's settings are the same controls its Abilities card
--- shows; and the name lookup, settings store, rank sort and baseline snapshot all come
+-- shows; and the name lookup, settings store, rank data and baseline snapshot all come
 -- from the modules that own them. What is left here is what only this list has: the
--- tabs, the pinned first slot and the two comparison columns.
+-- tabs, the pinned first slot, the two comparison columns and the sort by rank.
 local Type, Version = "JustACPriorityList", 1
 local AceGUI = LibStub and LibStub("AceGUI-3.0", true)
 if not AceGUI or (AceGUI:GetWidgetVersion(Type) or 0) >= Version then return end
@@ -44,7 +44,7 @@ local LOCK_TEXTURE = "Interface\\Buttons\\LockButton-Locked-Up"
 local ASSIST_ATLAS = "UI-HUD-RotationHelper-Inactive"
 local BUTTON_ATLAS, BUTTON_FRAME_ATLAS = ListWidget.BUTTON_ATLAS, ListWidget.BUTTON_FRAME_ATLAS
 local HasAtlas = ListWidget.HasAtlas
--- Everything on a row that is NOT the two text columns: number, icon, rank, the four
+-- Everything on a row that is NOT the two text columns: number, icon, rank, the two
 -- buttons and the gaps between them. What is left is split between name and
 -- condition, so a wider panel widens both instead of only one.
 local ROW_FIXED = 165
@@ -66,9 +66,6 @@ local function CustomQueueFor(profile)
     return SpellDB and SpellDB.GetCustomList and (SpellDB.GetCustomList(profile)) or nil
 end
 
---- Which source the QUEUE is using right now. Deliberately independent of `orderExact`:
---- "show my order literally" is a different question from "whose order", and folding both
---- into one profile field made ticking either silently move the other.
 --- Is there an imported priority for this spec? Without one the engine falls back to the
 --- pick-matching heuristic, so the theorycraft tab would show the game's own order under a
 --- name the queue is not using.
@@ -77,6 +74,9 @@ function PriorityList.HasSimc()
     return (RI and RI.HasRotation and RI.HasRotation()) or false
 end
 
+--- Which source the QUEUE is using right now. Deliberately independent of `orderExact`:
+--- "show my order literally" is a different question from "whose order", and folding both
+--- into one profile field made ticking either silently move the other.
 function PriorityList.LiveSource(profile)
     local cq = CustomQueueFor(profile)
     if cq and cq.enabled then return "custom" end
@@ -107,8 +107,8 @@ function PriorityList.SetLiveSource(addon, source)
     local cq = profile.customQueue[specKey]
     if source == "custom" then
         cq.enabled = true
-        -- Nothing edits contextOrder now the source select is gone, and a list left on
-        -- the old "ac" value ranks by the pick-matching heuristic with nothing saying so.
+        -- No other control edits contextOrder, and a list left on the "ac" the game's tab
+        -- writes below ranks by the pick-matching heuristic with nothing saying so.
         if PriorityList.HasSimc() then profile.contextOrder = "simc" end
     else
         cq.enabled = false
@@ -117,8 +117,9 @@ function PriorityList.SetLiveSource(addon, source)
     PriorityList.Changed(addon)
 end
 
---- Sort ids into priority order for a source, in place. The ONE ranker: the reset button
---- and the previews below both call it, so two copies cannot drift apart.
+--- Sort ids into priority order for a source, in place. The ONE ranker: the snapshot that
+--- seeds an empty list (Options/CustomQueue.lua) and the previews below both call it, so
+--- two copies cannot drift apart.
 function PriorityList.SortByPriority(ids, source)
     local RI = LibStub("JustAC-RotationImport", true)
     if not RI then return ids end
@@ -135,8 +136,9 @@ function PriorityList.SortByPriority(ids, source)
     end
     table.sort(ids, function(a, b)
         if key[a] ~= key[b] then return (key[a] or 999) < (key[b] or 999) end
-        -- Ties keep the incoming order. On Forever nothing is ranked, so every id ties and
-        -- the incoming order IS the player's action-bar order; sorting by id scrambled it.
+        -- Ties keep the incoming order. On Forever there is no game order to fall back on, so
+        -- all that the tree's list does not rank ties, and the pool's order there starts from
+        -- the player's action bars; sorting by id scrambled it.
         return pos[a] < pos[b]
     end)
     return ids
@@ -157,7 +159,7 @@ function PriorityList.StartFrom(addon, source)
     cq.spells = {}
     for i = 1, #rows do cq.spells[i] = rows[i].id end
     -- The baseline is the game's pool as it stands now, so the "new abilities since you
-    -- made this" notice keeps working. Same snapshot the reset button takes.
+    -- made this" notice keeps working. Same snapshot the Update My List button takes.
     local CustomQueue = LibStub("JustAC-OptionsCustomQueue", true)
     if CustomQueue and CustomQueue.SnapshotBaseline then CustomQueue.SnapshotBaseline(cq) end
     PriorityList.view = "custom"
@@ -229,7 +231,8 @@ end
 --- May the list tools OFFER this ability: seeding a list, merging, the new-abilities notice and
 --- the source previews? The same rules the automatic queue keeps its pool to: a class ability,
 --- not upkeep, no reserved (non-damage) role, and on Forever one the installed tree's list names,
---- or a weapon attack. A list's own entries are never judged by this; search adds anything.
+--- or a weapon attack. A list's own entries are never judged by this; search adds anything
+--- but upkeep (SpellSearch.AddSpellToList).
 local suggestRI, suggestDB   -- resolved on first use: both load before the options
 function PriorityList.IsSuggestable(spellID)
     if not spellID then return false end
@@ -263,16 +266,13 @@ function PriorityList.PruneUpkeep(addon)
     return dropped
 end
 
---- How many abilities a source holds, without the per-row name and icon lookups Rows()
---- does. Cheap enough to ask for all three sources on every refresh.
+--- How many abilities your own list holds, for its tab's label.
 function PriorityList.CountFor(addon)
     local cq = CustomQueueFor(addon and addon:GetProfile())
     return cq and cq.spells and #cq.spells or 0
 end
 
---- Where an ability sits in the GAME's own order, by id. nil when the game does not list
---- it at all. Upkeep is excluded so the positions match what the panel actually shows.
---- Where the abilities BEING SHOWN would sit in the game's own order. Ranking the same
+--- Where the abilities BEING SHOWN would sit in `order` (a source), by id. Ranking the same
 --- set both ways is the only comparison that means anything: measured against the whole
 --- pool, a short list reads as "everything moved up" when nothing moved at all.
 local function PositionsIn(shown, order)
@@ -286,7 +286,7 @@ local function PositionsIn(shown, order)
     return out
 end
 
---- The entries of one source: { id, name, icon, rank, cond, gameTimed, upkeep, move }.
+--- The entries of one source: { id, name, icon, rank, cond, upkeep, move }.
 function PriorityList.Rows(addon, source)
     local out = {}
     local profile = addon and addon:GetProfile()
@@ -391,8 +391,6 @@ function PriorityList.Rows(addon, source)
 end
 
 
---- Plain words for ONE gate, or nil when there are none to give. Recursive, because a
---- group phrases its members exactly as the list does and joins them with or / and.
 --- A resource condition in words. It used to print the raw comparison, tokens and all
 --- ("combo_points >= 5"), which was both the longest line in the column and the only
 --- one written in the data's language rather than the player's.
@@ -419,6 +417,8 @@ local function ResourcePhrase(g)
     return string.format(L["Priority " .. key], g.n, name)
 end
 
+--- Plain words for ONE gate, or nil when there are none to give. Recursive, because a
+--- group phrases its members exactly as the list does and joins them with or / and.
 local GatePhrase
 GatePhrase = function(g)
     local SpellSearch = LibStub("JustAC-OptionsSpellSearch", true)
@@ -657,8 +657,6 @@ end
 
 local Tooltip, MakeButton = ListWidget.Tooltip, ListWidget.MakeButton
 
---- One tab, in Blizzard's own options-tab art - the same three-slice the Ace tab container
---- uses, so the strip belongs to the panel instead of imitating it.
 local TAB_PAD = 22
 -- Left to right. Kept as a list because the strip re-chains whenever a tab hides.
 local TAB_ORDER = { "blizzard", "simc", "custom" }
@@ -1006,9 +1004,7 @@ local function Constructor()
     local function onPane(f) f:SetFrameLevel(body:GetFrameLevel() + 1) end
     ListWidget.Attach(widget, content)
 
-    -- Tab strip: the source the queue is using. Selecting a tab SWITCHES to it. There
-    -- is no separate commit step: the player opened this to change what the queue
-    -- does, and a preview that needed a second click made every edit look inert.
+    -- Tab strip: one tab per source, the live one dotted.
     local labels = {
         blizzard = L["Priority Tab Blizzard"],
         simc = L["Priority Tab Simc"],
@@ -1137,7 +1133,7 @@ local function Constructor()
     onPane(head)
     widget.head = head
 
-    -- Position-1 row, always present, never editable.
+    -- Position-1 row, never editable. Hidden with no game pick (Forever; see Refresh).
     local pin = CreateFrame("Frame", nil, frame)
     pin:SetHeight(PIN_H)
     pin:SetPoint("TOPLEFT", frame, "TOPLEFT", 5, -(TAB_H + HEAD_H + 4))

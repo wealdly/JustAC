@@ -126,7 +126,7 @@ def runtime(forever=True):
         SpellDB.GetForeverTotemSlot=function() end
         SpellDB.IsFrontalDot=function(id) return id==14914 end
         Enum={CooldownViewerCategory={Essential=0,Utility=1,TrackedBuff=2,TrackedBar=3}}
-        viewerShown=true;itemReads=0;auraReads=0;items={};auraActive=true
+        viewerShown=true;itemReads=0;auraReads=0;items={}
         -- Every requested spell has one distinct aura entry.
         local spells={14914,772,91001,91002,91003,20154,20164,20165,20166,20375,21082,1311649}
         local ids, info={},{}

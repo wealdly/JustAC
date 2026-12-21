@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Health Bar Module - Shows player health bar for low-health warning
+-- JustAC: Health Bar Module - Player, pet, target and resource bars beside the queue
 local UIHealthBar = LibStub:NewLibrary("JustAC-UIHealthBar", 9)
 if not UIHealthBar then return end
 
@@ -201,10 +201,10 @@ local ResizeBarToCount
 -- key, fill color, stacking offset, low-health pulse, dead overlay, pet-class gate)
 -- come from the BAR_KINDS entry; placement is delegated to ResizeBarToCount so the
 -- builder and the dynamic resizer cannot drift.
--- Create the health bar frame.
--- Two modes:
---   Defensives enabled  + defensives.showHealthBar → spans defensive cluster, floats ABOVE it
---   Defensives disabled + defensives.showHealthBar → spans offensive queue, sits at BAR_SPACING above mainFrame
+-- Three modes, each needing the kind's own toggle (kind.showKey):
+--   Detached            → spans the detached defensiveFrame
+--   Defensives enabled  → spans the defensive cluster, just beyond it on its configured side
+--   Defensives disabled → spans the offensive queue, BAR_SPACING off mainFrame on that same side
 local function BuildHealthBar(addon, kind)
     if not addon or not addon.db or not addon.db.profile then return nil end
     local profile = addon.db.profile
@@ -266,8 +266,7 @@ local function BuildHealthBar(addon, kind)
     AddBarBackground(statusBar)
 
     -- 4-strip tube bevel on OVERLAY so the engine never clobbers them.
-    -- Horizontal: symmetric alphas (bright band dead-centre on 6 px bar).
-    -- Vertical:   asymmetric (near-queue heavier) - bar is wide enough.
+    -- Symmetric alphas on both axes (bright band dead-centre on the 6 px bar).
     AddTubeBevel(statusBar, barIsHorizontal)
 
     if kind.lowHealthPulse then
@@ -341,7 +340,7 @@ function UIHealthBar.Update(addon)
     statusBar:SetValue(health)
 
     -- Low-health cue via the non-secret ~35% binary. Keep the green fill (high contrast
-    -- against the red background) and let a gentle pulse be the signal. Applied only on
+    -- against the dark background) and let a gentle pulse be the signal. Applied only on
     -- state transition; the pulse animates independently.
     local isLow = (BlizzardAPI and BlizzardAPI.GetLowHealthState and BlizzardAPI.GetLowHealthState()) or false
     if isLow ~= healthBarFrame.isLowHealth then
@@ -445,12 +444,8 @@ ResizeBarToCount = function(addon, frame, kind, visibleCount)
 
     if visibleCount <= 0 then
         -- No defensive icons visible → fall back to offensive queue dimensions/position
-        -- so the bar stays on screen (mirrors the non-defensive path in BuildHealthBar).
-        local firstIconScale = profile.firstIconScale or 1.0
-        local maxIcons       = profile.maxIcons or 4
-        local firstIconSize  = iconSize * firstIconScale
-
-        local queueDimension, offset = ComputeBarSpan(firstIconSize, iconSize, iconSpacing, maxIcons)
+        -- so the bar stays on screen. BuildHealthBar passes 0 to land here when defensives are off.
+        local queueDimension, offset = ComputeOffensiveSpan(profile)
 
         if orientation == "LEFT" or orientation == "RIGHT" then
             frame:SetSize(queueDimension, BAR_HEIGHT)
@@ -545,7 +540,7 @@ end
 --- Only operates when the bar is in defensive-dims mode (useDefensiveDims = true).
 --- When visibleCount is 0, the bar falls back to offensive-queue positioning so it
 --- remains visible even when defensive icons are hidden (e.g. "When Health Low" mode
---- at high health).
+--- at high health). Detached there is no such fallback: the bar hides with the cluster.
 --- @param addon table  The main addon object
 --- @param visibleCount number  Number of currently visible defensive icons (0 = fallback to offensive)
 function UIHealthBar.ResizeToCount(addon, visibleCount)
@@ -674,7 +669,7 @@ function UIHealthBar.UpdatePet(addon)
 
     -- UnitHealth("pet") is secret in 12.0 combat, but StatusBar:SetValue()
     -- accepts secret values and renders correctly (Blizzard handles internally).
-    -- The bar will show, just with unknown fill level - better than hiding it.
+    -- The fill on screen is right; only this code cannot read the level.
     local health = UnitHealth("pet")
     local maxHealth = UnitHealthMax("pet")
 
@@ -753,8 +748,10 @@ end
 -- StatusBar:SetValue accepts secrets - the proven health-bar pattern). A PRIMARY
 -- bar for the current displayed power, plus an optional SECONDARY bar for a spec's
 -- point resource (combo points / runes / chi / holy power / soul shards / arcane
--- charges / essence) as a fullness gauge - the count is secret in combat, but the
--- fill still renders. Both anchor to the outermost health bar, so they stack in
+-- charges / essence) as a fullness gauge, fed the same way. Those point counts read
+-- plain in combat, but runes read a constant 6, the total rather than the ready ones
+-- (2026-07-24; see DIRECT_POWER in BlizzardAPI/StateHelpers.lua), and this bar draws that
+-- same read. Both anchor to the outermost health bar, so they stack in
 -- EVERY health-bar mode (offensive / defensive-cluster / detached) and follow its
 -- resize. UnitPower/UnitPowerMax passthrough; UnitPowerType/PowerBarColor never secret.
 --------------------------------------------------------------------------------
@@ -816,10 +813,10 @@ end
 UIHealthBar.GetClassSecondary = GetClassSecondary  -- shared with the nameplate overlay
 
 -- Cached segment count for the secondary = readable UnitPowerMax (0 = resource absent
--- or unknown). Existence/segment-count only changes on a form/spec change (which fires
--- UNIT_DISPLAYPOWER, where the value is readable), so in combat - where max may be
--- secret - we reuse the cached count rather than fail-open and show a secondary bar for
--- a spec that has none (e.g. Balance Druid, Brewmaster Monk). Fail-CLOSED.
+-- or unknown). The player's own maximum is documented plain unless its power type is flagged
+-- always secret, so this normally reads live, on UNIT_DISPLAYPOWER / UNIT_MAXPOWER. If a read
+-- does come back secret we reuse the cached count rather than fail-open and show a secondary
+-- bar for a spec that has none (e.g. Balance Druid, Brewmaster Monk). Fail-CLOSED.
 -- Returns the segment count for `bar`, or `current` unchanged when max is secret.
 -- Shared with the nameplate overlay so the fail-closed rule lives in exactly one place.
 local function ResolveSegmentCount(bar, current)
@@ -1066,7 +1063,7 @@ local function UpdateOneResourceBar(frame)
     local power = UnitPower("player", frame.powerType)
     local maxPower = UnitPowerMax("player", frame.powerType)
     if not power or not maxPower then return end
-    -- Both are secret in combat; StatusBar renders them engine-side without us reading.
+    -- Current power can be secret in combat; StatusBar renders it engine-side without us reading.
     frame.statusBar:SetMinMaxValues(0, maxPower)
     frame.statusBar:SetValue(power)
 end
@@ -1152,7 +1149,7 @@ end
 -- vertical), a fixed BAR_SPACING gap from the queue. No defensive-cluster spanning,
 -- no detached mode, no per-count resize - it hugs the queue directly.
 -- UnitHealth("target") is secret in combat but StatusBar:SetValue accepts secrets;
--- UnitExists/UnitCanAttack gate visibility (NeverSecret OOC, secret-safe in combat).
+-- UnitExists/UnitCanAttack gate visibility (neither is documented to return secrets).
 -- ponytail: if defensive icons sit on SIDE2 (below a horizontal queue) this bar can
 -- overlap that cluster; defaults put defensives on SIDE1 (above), so it's clear in
 -- the common case. Add a SIDE2-aware offset only if users actually hit this.
@@ -1240,9 +1237,9 @@ local function PositionTargetBar(frame, mainFrame, profile)
     return barIsHorizontal
 end
 
--- Show the bar only for an existing, attackable target. UnitCanAttack can be
--- secret in combat - when unreadable, fall back to showing (a visible bar beats
--- hiding a valid target).
+-- Show the bar only for an existing, attackable target. UnitCanAttack is not documented
+-- to return secrets; should it ever be unreadable, fall back to showing (a visible bar
+-- beats hiding a valid target).
 local function ShouldShowTargetBar()
     if not UnitExists("target") then return false end
     local ok, canAttack = pcall(UnitCanAttack, "player", "target")
@@ -1273,7 +1270,7 @@ function UIHealthBar.CreateTargetHealthBar(addon)
     -- Docked to Blizzard's target frame: that frame carries the same health readout
     -- immediately beside the queue, so our bar would be a second copy of it. The
     -- option is greyed to match while docked. Note this also drops the execute-range
-    -- colour cue (ApplyExecuteColor below), which the target frame has no equivalent
+    -- colour cue (ApplyExecuteColor above), which the target frame has no equivalent
     -- for - undock, or re-enable the bar here, to get it back.
     if addon.targetframe_anchored then return nil end
     if not addon.mainFrame then return nil end

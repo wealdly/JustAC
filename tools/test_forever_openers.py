@@ -91,7 +91,6 @@ BlizzardAPI = {
         return not unusable[base] and not starved[base], starved[base] == true
     end,
     GetDisplaySpellID = function(id) return id end,
-    IsItemSpell = function() return false end,
     RunningAutoSwing = function() end,
     IsSpellLoCLocked = function(id) return locked[RI.RankBase(id)] == true end,
     IsSpellProcced = function(id) return procs[RI.RankBase(id)] == true end,
@@ -1423,8 +1422,9 @@ def check_instant_when_hit():
 
 
 def check_confirmed_offer():
-    """Hamstring's "main spender learned OR target dying" holds only when confirmed: its execute
-    alternative is required, so an unreadable target health is not dying."""
+    """A `w` entry's "spell learned OR target dying" holds only when confirmed: the execute
+    alternative is required, so an unreadable target health is not dying. The entry is made up
+    for the test: the shipped Hamstring no longer has the dying-target alternative."""
     lua = create_runtime(real_gates=True)
     lua.execute("""
         function GetTime() return 100 end

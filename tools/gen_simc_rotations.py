@@ -5,7 +5,8 @@
 # spec, to REFINE Blizzard's Assisted Combat fixed queue - reorder positions 2+ by
 # SimC priority rank and gate each entry by the conditions we can actually evaluate.
 # This is NOT a replacement queue: the ORDER and the secret-safe gates are the
-# product; resource/duration conditions delegate to AC (which reads the real state).
+# product; a condition we cannot read (remaining durations above all) delegates to AC,
+# which reads the real state. Resource and stack thresholds are gates (classify_atom).
 #
 # Per spec we emit up to three context lists matching JustAC's engaged-enemy tiers:
 #   st (1 target) / cleave (2) / aoe (3+).
@@ -14,8 +15,9 @@
 #
 # Pipeline per ActionPriorityLists/default/<class>_<spec>.simc:
 #   parse -> flatten the call graph per target tier (target-count gates decide which
-#   calls apply at k enemies; hero-tree/talent branches collapse in, IsPlayerSpell
-#   sorts them at runtime) -> resolve tokens to spell ids via tools/simc_bridge
+#   calls apply at k enemies; each line keeps the talents / hero tree it is for in `b`,
+#   and RotationImport drops the lines the build lacks)
+#   -> resolve tokens to spell ids via tools/simc_bridge
 #   (client-data universe + curated residue) -> classify each if= into secret-safe
 #   gates -> emit Data/SimcRotations.lua.
 #
@@ -335,13 +337,14 @@ def classify_atom(atom, resolve):
     if re.match(r'(spell_targets|active_enemies|desired_targets)', a):
         return None, False  # target count -> handled by the tier split
     if re.match(r'(talent|hero_tree|runeforge|set_bonus|equipped)\.', a):
-        return None, False  # build gate -> IsPlayerSpell handles it, not a runtime gate
+        # Not a combat gate: build_of lifts talent / hero_tree into `b`; gear atoms are ignored.
+        return None, False
     if re.match(r'(refreshable|ticking)$', a):
         return {"t": "dot", "own": True}, False
     # DISCRETE class resources (combo points, holy power, chi, shards, runes, essence, arcane
-    # charges) are readable at runtime WITHOUT a secret: Blizzard's own resource bar branches on
-    # the secret UnitPower in privileged code and leaves per-point `isActive` frame state behind
-    # (BlizzardAPI.GetClassResourcePoints). So these become real gates instead of delegating.
+    # charges) are readable at runtime WITHOUT a secret (BlizzardAPI.GetClassResourcePoints:
+    # UnitPower where the client flags the type never secret, else the per-point state of
+    # Blizzard's own resource bar). So these become real gates instead of delegating.
     # CONTINUOUS resources (energy, rage, mana, astral_power...) are bar-fill, not points, so
     # there is nothing plain to COUNT - but a THRESHOLD is testable engine-side, which is all
     # these comparisons need. Emitted as "power", distinct from the countable "resource" gates,
@@ -391,8 +394,8 @@ def group_member_ok(g):
     """Mirrors what the runtime can actually decide. A gate the runtime has no evaluator
     for is harmless at the top of a flat list, where it simply never blocks, but inside a
     group it is poison: the group's verdict would rest on members we cannot tell apart.
-    `cd` carries no subject at all, so an OR of two different cooldowns would emit two
-    identical members and claim to mean something."""
+    So a member about a spell or aura must name it: without an id, an OR of two different
+    cooldowns would be two identical members claiming to mean something."""
     t = g.get("t")
     if t in ("any", "all"):
         return all(group_member_ok(x) for x in g["g"])
@@ -443,9 +446,9 @@ def classify_if(expr, resolve):
     # SimC binds `&` tighter than `|`, so a depth-0 `|` makes the WHOLE expression a
     # disjunction and the atoms either side of it are ALTERNATIVES. split_and would hand
     # back atoms from opposite branches and we would emit them as jointly required - a
-    # condition the source never states. Delegate the line instead. A `|` inside parens
-    # is a different shape: `(a|b)&c` really does require c, and classify_atom already
-    # delegates the parenthesized atom on its own.
+    # condition the source never states. It becomes one `any` group instead, or delegates
+    # when a member cannot be read. A `|` inside parens is a different shape: `(a|b)&c`
+    # really does require c, and the bracket becomes a group beside it.
     if has_top_level_or(expr):
         gate, delegated = classify_expr(expr, resolve)
         if gate and not delegated:
@@ -929,10 +932,10 @@ def gate_lua(g):
         parts.append("ispct=true")
     if g.get("deficit"):
         parts.append("deficit=true")
-    # `own` marks a bare `refreshable`/`ticking` - the entry's OWN dot rather than a
-    # named one. It was being dropped, flattening those gates to a bare {t="dot"}
-    # with no subject at all; the runtime does not consume it yet, but the data
-    # should say what the classifier meant. (Found by the schema guard below.)
+    # `own` marks a gate about the entry's OWN spell (`refreshable`, `combo_strike`).
+    # make_entry swaps it for the spell's id (bind_own), so shipped data never carries it;
+    # it is still serialized so one that slips through shows, instead of a gate with no
+    # subject at all.
     if g.get("own"):
         parts.append("own=true")
     # `tgt` marks a gate that asks about the TARGET rather than the player (a SimC

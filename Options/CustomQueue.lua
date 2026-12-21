@@ -160,8 +160,8 @@ local function SnapshotRotation(addon, specKey)
         end
     end
     -- The game hands its pool over in spell-id order, which reads as nonsense in a list the
-    -- user is about to reorder (Eviscerate at step 8, poisons at 2-4) and IS the order with
-    -- Context Ordering off. Seed it as a priority instead: theorycraft rank, then the game's
+    -- user is about to reorder (Eviscerate at step 8, poisons at 2-4) and IS the order when
+    -- Order is not set to adapt. Seed it as a priority instead: theorycraft rank, then the game's
     -- own step order; ties keep the pool's order. Unranked entries (utility) fall to the bottom.
     if PL and PL.SortByPriority then PL.SortByPriority(cq.spells, "simc") end
 
@@ -396,8 +396,8 @@ function CustomQueue.CreateTabArgs(addon)
                         order = 11.8,
                         width = "full",
                         -- The list draws itself (Options/PriorityList.lua): one 26px row per
-                        -- ability, the position-1 row the game owns, and a lock on every
-                        -- entry only the game can time. Falls back to nothing rather than
+                        -- ability and the position-1 row the game owns; a row's tooltip says
+                        -- when only the game can time it. Falls back to nothing rather than
                         -- killing the panel if the widget did not register.
                         dialogControl = (function()
                             local AceGUI = LibStub("AceGUI-3.0", true)

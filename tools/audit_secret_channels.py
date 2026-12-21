@@ -12,9 +12,11 @@ object. That is computable offline, exhaustively, from the shipped documentation
 this script prints the candidates and `/jac inspect channels` measures them. Neither
 half is trustworthy alone: the documentation says where to look, the client says what is.
 
-Confirmed by the one channel we already ship: Cooldown:SetCooldownFromDurationObject
-declares NO SecretArgumentsAddAspect at all (stamps nothing), while IsShown guards on
-Shown - an empty intersection, which is exactly why reading IsShown() works.
+The example that worked: Cooldown:SetCooldownFromDurationObject declares NO
+SecretArgumentsAddAspect at all (stamps nothing), while IsShown guards on Shown - an empty
+intersection, and reading IsShown() was plain. Retail 12.1.7 closed it (measured in combat
+2026-12-02, build 71240: IsShown() comes back secret) while these docs did not change, so a
+docs diff can miss a closure. See Documentation/SECRET_VALUE_READINESS_PROBE.md.
 
 WHAT THIS CANNOT FIND is the second survival mechanism, because it is semantic rather
 than declared: COLLAPSE TO ABSENCE. C_StringUtil.TruncateWhenZero returns an empty
@@ -25,8 +27,9 @@ for "returns an empty string" style behaviour - the --absence pass below does th
 
 MEASURED VERDICT (in-game sweep, 19 cells, 2026-08-12): every candidate GAP was sealed -
 text shape, bar geometry, texture readback, alpha. Taint follows DERIVATION whatever the
-annotations claim. The two channels that work are therefore not oversights but doors left
-open on purpose, so `--doors` (the AllowedWhenTainted list) is the output that actually
+annotations claim. The two channels that worked then (Retail 12.1.7 closed one, see above)
+were therefore not oversights but doors left open on purpose, so `--doors` (the
+AllowedWhenTainted list) is the output that actually
 earns its keep: snapshot it, diff it after each patch, read the additions.
 
 Usage:
@@ -73,12 +76,11 @@ def scan(path):
         if tainted:
             doors.append(name)
 
-        # A SINK is a WRITER, not merely a function that accepts a secret. Keying on
-        # `AllowedWhenTainted` was wrong and dropped the one channel we actually ship:
+        # A SINK is a WRITER, not merely a function that accepts a secret:
         # SetCooldownFromDurationObject is AllowedWhenUntainted, because a DurationObject
         # is an object CONTAINING secrets rather than a secret value, so we may pass it.
-        # The `tainted` flag is kept and printed - it says whether a RAW secret fits
-        # through - but it does not decide what counts as a sink.
+        # The `tainted` flag says whether a RAW secret fits through. main() prints only
+        # sinks that have it, so object-taking sinks like that one are NOT in the report.
         if re.match(r'^(Set|Add)', name):
             sinks.append((name, adds if adds is not None else set(), tainted))
             doc = re.search(r'Documentation = \{([^}]*)\}', body)
@@ -126,10 +128,10 @@ def main():
         # secret never touches (SetTexture -> GetRotation). Relatedness is semantic and no
         # annotation carries it.
         #
-        # So report the SINKS, not pairs. The interesting shape is exactly the one our own
-        # working channel has: a raw secret may be passed (*), and the call stamps NO aspect
-        # - a secret went in and nothing was sealed on the way. Whatever property that sink
-        # drives is then worth reading back, and there are few enough to check by hand.
+        # So report the SINKS, not pairs. The interesting shape: a raw secret may be passed,
+        # and the call stamps NO aspect - a secret went in and nothing was sealed on the way.
+        # Whatever property that sink drives is then worth reading back, and there are few
+        # enough to check by hand.
         open_sinks = [(n, t) for (n, a, t) in sinks if t and not a]
         if not open_sinks:
             continue
@@ -151,8 +153,8 @@ def main():
     if args.doors:
         # THE thing to diff across patches, and after a full in-game sweep the reason is
         # settled: measured 2026-08-12, every candidate GAP was sealed - text shape, bar
-        # geometry, texture readback, alpha, all secret. The two channels that work are not
-        # holes we found, they are doors Blizzard left open deliberately (TruncateWhenZero is
+        # geometry, texture readback, alpha, all secret. The two channels that worked then were
+        # not holes we found but doors Blizzard left open deliberately (TruncateWhenZero is
         # literally documented "if the integer is zero, returns an empty string" AND marked
         # AllowedWhenTainted - that is an offered zero test, not an oversight).
         # So new capability arrives as a NEW SANCTIONED PRIMITIVE, not as a gap someone

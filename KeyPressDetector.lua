@@ -42,7 +42,7 @@ local iconsToFlash = {}
 local HOTKEY_GRACE_PERIOD = 0.20
 
 -- Mouse button polling: detect down-transitions for flash matching.
--- OnKeyDown doesn't fire for mouse buttons, so we poll IsMouseButtonDown each frame.
+-- OnKeyDown doesn't fire for mouse buttons, so we poll IsMouseButtonDown (~30Hz, below).
 -- Buttons 1-2 (left/right) are excluded: they fire constantly and are almost never
 -- bound to combat spells. Buttons 3-5 cover middle-click and side buttons.
 -- Gaming mice with extra buttons (6+) typically remap them to keyboard keys in driver
@@ -213,8 +213,6 @@ function KPD.Create(addon)
 
     local frame = CreateFrame("Frame", "JustACKeyPressFrame", UIParent)
     addon.keyPressFrame = frame
-    -- SetPropagateKeyboardInput is PROTECTED in combat (9.1.5+); the keyboard hook
-    -- arms together with it further down - see ArmKeyboardHook.
 
     ---------------------------------------------------------------------------
     -- Keyboard detection (global via SetPropagateKeyboardInput)
@@ -251,8 +249,7 @@ function KPD.Create(addon)
 
     ---------------------------------------------------------------------------
     -- Mouse button detection (poll IsMouseButtonDown for down-transitions)
-    -- OnKeyDown never fires for mouse buttons, so we detect state transitions
-    -- each frame. Throttled to ~30Hz - max 33ms detection latency, which is
+    -- Throttled to ~30Hz - max 33ms detection latency, which is
     -- imperceptible for flash feedback (human reaction time ~150-300ms).
     ---------------------------------------------------------------------------
     local mouseUpdateAccum = 0

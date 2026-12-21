@@ -620,8 +620,6 @@ def prompts():
     return bad
 
 
-# Several new buffs make one prompt: learned together, learned while it is open, or learned while
-# a reload is still on offer (that offer is folded in and comes back after the answer).
 # What counts as a buff JustAC reads: one hidden entry per reader, matched the way the tracker
 # matches (cast or aura as listed, aura at rank base, every id field of the entry).
 def used_rule():
@@ -698,6 +696,8 @@ def used_rule():
     return bad
 
 
+# Several new buffs make one prompt: learned together, learned while it is open, or learned while
+# a reload is still on offer (that offer is folded in and comes back after the answer).
 def one_prompt():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)

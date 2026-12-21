@@ -140,7 +140,7 @@ def main():
         prior = 8 if spell in (5019, 75, 6603) else 3
         return (damped * (count + prior) - prior) / count
 
-    def fight(session, casts=(), shots=0, spells=None, update_after=True, swings=0, off=0, after=(),
+    def fight(session, casts=(), shots=0, spells=None, swings=0, off=0, after=(),
               swing_time=2.0):
         """One fight: casts, shots and melee swings, the meter notifying `session` in combat, then
         the end. `after` are casts during the fight (a next-swing attack lands with its swing).
@@ -167,8 +167,7 @@ def main():
                 "{spellID=%d, totalAmount=%d}" % (s, d) for s, d in spells)))
         g.inCombat = False
         lua.execute('C_Timer = nil; Fire("PLAYER_REGEN_ENABLED")')
-        if update_after:
-            lua.execute('Fire("DAMAGE_METER_COMBAT_SESSION_UPDATED", 0, %d)' % session)
+        lua.execute('Fire("DAMAGE_METER_COMBAT_SESSION_UPDATED", 0, %d)' % session)
 
     # Unmeasured: paper stands.
     check(ratio(5019) is None and ratio(585) is None, "nothing measured: no ratio")
@@ -236,7 +235,7 @@ def main():
     check(abs((ratio(5019) or 0) - (90 * 0.7 + 180) / (100 * 0.7 + 200)) < 1e-9,
           ("a new wand is priced at its own sheet damage", ratio(5019)))
 
-    # Wand skill five points higher: the earlier misses no longer apply.
+    # Wand skill six points higher (five is enough): the earlier misses no longer apply.
     lua.execute("skills[228] = { rank = 36, modifier = 0, maxRank = 50 }")
     fight(22, shots=10, spells=[(75, 200)])
     check(abs((ratio(5019) or 0) - 1.0) < 1e-9, ("a higher wand skill starts afresh", ratio(5019)))

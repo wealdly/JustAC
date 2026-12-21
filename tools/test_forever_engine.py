@@ -152,6 +152,20 @@ def main():
     check(RI.GetForeverTree() == "fury", "most points spent wins")
     check(RI.GetEntry(23881, "st") is not None and RI.GetEntry(78, "st") is None,
           "only the installed tree's entries resolve")
+    # A localized client names its trees in its own language: the skill line id decides. English
+    # names still work where the id is unknown.
+    for groups, want, why in (
+            ("{ {groupID=1, skillLineID=26, displayName='Waffen'}, {groupID=2, skillLineID=256, displayName='Furor'} }",
+             "fury", "German names"),
+            ("{ {groupID=1, skillLineID=26, displayName='Оружие'}, {groupID=2, skillLineID=256, displayName='Неистовство'} }",
+             "fury", "Cyrillic names"),
+            ("{ {groupID=1, skillLineID=9001, displayName='Arms'}, {groupID=2, skillLineID=9002, displayName='Fury'} }",
+             "fury", "unknown ids fall back to the name")):
+        g.groups = lua.eval(groups)
+        RI.InvalidateLookup()
+        check(RI.GetForeverTree() == want, "%s (got %s)" % (why, RI.GetForeverTree()))
+        choices = RI.PlayStyleChoices()
+        check([c.key for c in choices.choices.values()] == ["arms", "fury"], "%s: both trees offered" % why)
     # A tree whose own attacks need gear the player is not wearing is skipped: points say what
     # the player is building, gear says how they fight. Unreadable gear rules nothing out.
     g.groups = lua.eval("{ {groupID=1, displayName='Arms'}, {groupID=2, displayName='Fury'}, "

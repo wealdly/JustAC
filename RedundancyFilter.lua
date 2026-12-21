@@ -72,8 +72,9 @@ local WEAPON_ENCHANT_SPELLS = SpellDB and SpellDB.WEAPON_ENCHANT_SPELLS or {}
 -- even in combat on player/party/raid units. When the aura API reports a field
 -- as "secret" for one of these spells, we can safely pcall-access it - the data
 -- is guaranteed readable and the pcall verifies that guarantee holds.
--- This allows resolution of NEW auras gained during combat (no instance-map entry)
--- without waiting for the next out-of-combat refresh.
+-- That resolved NEW auras gained during combat until 12.1.0 made the aura lists themselves
+-- secret there (see OnUnitAuraUpdate). The table also names the upkeep buffs the queue holds
+-- back in combat (IsSpellRedundant step 2, IsUpkeepSpell), so its entries still matter.
 --------------------------------------------------------------------------------
 local NEVER_SECRET_AURA_SPELLS = {
     -- Raid buffs merge in from SpellDB.RAID_BUFF_SPELLS below (single source);
@@ -81,16 +82,16 @@ local NEVER_SECRET_AURA_SPELLS = {
     [369459] = true,  -- Source of Magic (Evoker)
     [462854] = true,  -- Skyfury
     [381741] = true,  -- Blessing of the Bronze (DH)
-    [381746] = true,  -- Blessing of the Bronze (DK)
-    [381748] = true,  -- Blessing of the Bronze (Druid)
-    [381750] = true,  -- Blessing of the Bronze (Hunter)
-    [381751] = true,  -- Blessing of the Bronze (Mage)
-    [381752] = true,  -- Blessing of the Bronze (Monk)
-    [381753] = true,  -- Blessing of the Bronze (Paladin)
-    [381754] = true,  -- Blessing of the Bronze (Priest)
-    [381756] = true,  -- Blessing of the Bronze (Rogue)
-    [381757] = true,  -- Blessing of the Bronze (Shaman)
-    [381758] = true,  -- Blessing of the Bronze (Warlock)
+    [381746] = true,  -- Blessing of the Bronze (Druid)
+    [381748] = true,  -- Blessing of the Bronze (Evoker)
+    [381750] = true,  -- Blessing of the Bronze (Mage)
+    [381751] = true,  -- Blessing of the Bronze (Monk)
+    [381752] = true,  -- Blessing of the Bronze (Paladin)
+    [381753] = true,  -- Blessing of the Bronze (Priest)
+    [381754] = true,  -- Blessing of the Bronze (Rogue)
+    [381756] = true,  -- Blessing of the Bronze (Shaman)
+    [381757] = true,  -- Blessing of the Bronze (Warlock)
+    [381758] = true,  -- Blessing of the Bronze (Warrior)
     [474754] = true,  -- Symbiotic Relationship
     -- Rogue poisons merge in from SpellDB.ROGUE_POISON_CAST_IDS below (cast = buff IDs)
     -- Shaman Imbuements
@@ -169,8 +170,9 @@ local function ForceReadString(tbl, field)
     return nil
 end
 
--- Pandemic window: allow recast when aura has less than 30% duration remaining
--- This matches WoW's pandemic mechanic where refreshing extends duration
+-- Share of the duration left at which an entry of an OLD trusted cache stops counting as up
+-- (PruneTrustedCacheExpiration). Not the recast test: that is RefreshWindow below, which also
+-- caps the share by the likely fight length.
 local PANDEMIC_THRESHOLD = 0.30
 -- expirationTime is cached out of combat as a plain Lua number (GetTime() timestamp),
 -- so remaining = expirationTime - GetTime() is valid arithmetic even in combat.
@@ -196,41 +198,41 @@ local AURA_CACHE_DURATION = 0.5
 -- Out-of-combat trusted cache (persists into combat to handle long-duration buffs)
 -- When we check auras out of combat and they're valid, cache them longer
 -- Trust them in combat even if aura API returns secrets (handles 50min poisons, etc)
--- Invalidated by UNIT_AURA events, so safe to keep for extended duration
+-- UNIT_AURA wipes it only out of combat; in combat an entry leaves by its saved expiry or a seen removal
 local trustedOutOfCombatCache = {}
 local lastTrustedCacheTime = 0
-local TRUSTED_CACHE_RECENT_THRESHOLD = 300  -- Cache younger than 5 min uses exact expiration; older uses 80% threshold
+local TRUSTED_CACHE_RECENT_THRESHOLD = 300  -- Cache younger than 5 min uses exact expiration; older drops at 30% left
 local nextExpirationCheck = 0  -- Throttle expiration checking to once per 5 seconds
 local EXPIRATION_CHECK_INTERVAL = 5
 
 --------------------------------------------------------------------------------
 -- Aura Instance ID Mapping (12.0 Combat-Safe Aura Detection)
--- auraInstanceID is NeverSecret in 12.0 - it's always readable even in combat.
--- We build a map of instanceID → spellID out of combat (when spellId is readable),
--- then use it in combat to resolve secret spellId fields back to real values.
--- UNIT_AURA addedAuras/removedAuraInstanceIDs keep the map current during combat.
+-- We build a map of instanceID → spellID out of combat (when spellId is readable)
+-- and answer from it in combat, each entry aged out by its saved expiry.
+-- UNIT_AURA addedAuras/removedAuraInstanceIDs keep the map current only while they read
+-- plain: in 12.0 they and auraInstanceID stayed readable in combat, 12.1.0 made them
+-- secret there (see OnUnitAuraUpdate).
 --------------------------------------------------------------------------------
 local instanceToSpellMap = {}   -- auraInstanceID → spellID
 local instanceToNameMap = {}    -- auraInstanceID → spell name
-local instanceToTimingMap = {}  -- auraInstanceID → {duration, expirationTime, count, halfwayThreshold}
+local instanceToTimingMap = {}  -- auraInstanceID → {duration, expirationTime, count, refreshThreshold, readAt}
 
---- Build the timing record every aura cache stores, including the pandemic threshold as an
---- ABSOLUTE timestamp. The subtraction has to happen here, at capture time, because in
---- combat duration/expirationTime are secret and cannot be read or subtracted - only the
---- already-computed threshold can be compared against `now` later.
---- Uses PANDEMIC_THRESHOLD (0.30 - WoW carries leftover time over when a periodic effect
---- is refreshed at or below 30% remaining), the same figure IsInPandemicWindow uses.
+--- Build the timing record every aura cache stores. Its numbers are read while the aura is
+--- readable and are plain from then on, so they can be compared with `now` in combat, when a
+--- fresh read of the same aura is secret or refused.
+--- refreshThreshold is the time at which PANDEMIC_THRESHOLD of the duration is left. Only
+--- PruneTrustedCacheExpiration reads it; IsInPandemicWindow uses RefreshWindow instead.
 local function BuildAuraTiming(dur, exp, count)
     dur, exp = dur or 0, exp or 0
-    local halfwayThreshold
+    local refreshThreshold
     if dur > 0 and exp > 0 then
-        halfwayThreshold = exp - (dur * PANDEMIC_THRESHOLD)
+        refreshThreshold = exp - (dur * PANDEMIC_THRESHOLD)
     end
     return {
         duration = dur,
         expirationTime = exp,
         count = count or 1,
-        halfwayThreshold = halfwayThreshold,
+        refreshThreshold = refreshThreshold,
         readAt = GetTime(),   -- when this reading was taken (IsInPandemicWindow)
     }
 end
@@ -319,8 +321,9 @@ end
 --- Flush the aura instance ID maps.
 --- Called on ENCOUNTER_START and CHALLENGE_MODE_START because WoW 12.0.5
 --- re-randomizes auraInstanceID values at encounter entry, invalidating any
---- pre-built instance→spell mappings.  The maps are rebuilt immediately from
---- the next batch of UNIT_AURA addedAuras events.
+--- pre-built instance→spell mappings.  The next full scan with auras readable
+--- refills them (addedAuras reads secret in combat since 12.1.0); until then, in
+--- combat, the trusted out-of-combat snapshot answers.
 function RedundancyFilter.FlushInstanceMaps()
     wipe(instanceToSpellMap)
     wipe(instanceToNameMap)
@@ -506,8 +509,8 @@ local function IsMountSpell(spellID)
         and C_MountJournal.GetMountFromSpell(spellID) ~= nil
 end
 
--- Prune expired activations only when aura API is reliable; otherwise retain activations conservatively
--- Also checks non-aura detection methods (forms, stealth, pets) which work in combat
+-- Prune expired activations, only while auras are readable; while they are secret every entry is kept
+-- Form, stealth, pet and mount state is asked first, then the aura cache
 function RedundancyFilter.PruneExpiredActivations()
     if not next(inCombatActivations) then return end
 
@@ -554,21 +557,16 @@ function RedundancyFilter.PruneExpiredActivations()
             end
         end
         
-        -- Method 5: Aura API (only when accessible, not blocked by secrets)
+        -- Method 5: Aura API (auras are readable here, see the early return)
         if not shouldKeep then
-            if auraAPIAvailable and RefreshAuraCache then
-                local auras = RefreshAuraCache()
-                if auras and auras.byID and not auras.hasSecrets then
-                    -- Aura data is reliable - check if buff still active
-                    if auras.byID[spellID] then
-                        shouldKeep = true  -- Aura still present
-                    end
-                else
-                    -- Aura data unreliable - keep activation (conservative)
-                    shouldKeep = true
+            local auras = RefreshAuraCache()
+            if auras and auras.byID and not auras.hasSecrets then
+                -- Aura data is reliable - check if buff still active
+                if auras.byID[spellID] then
+                    shouldKeep = true  -- Aura still present
                 end
             else
-                -- Aura API blocked - keep activation (conservative)
+                -- Aura data unreliable - keep activation (conservative)
                 shouldKeep = true
             end
         end
@@ -617,7 +615,7 @@ end
 
 --- Prune expired entries from the trusted out-of-combat cache.
 --- Throttled to once every EXPIRATION_CHECK_INTERVAL seconds.
---- Uses conservative 80% threshold for old caches, exact expiration for recent ones.
+--- An old cache drops an entry at 30% of its duration left (PANDEMIC_THRESHOLD), a recent one at its expiry.
 local function PruneTrustedCacheExpiration(now)
     if now < nextExpirationCheck then return end
     nextExpirationCheck = now + EXPIRATION_CHECK_INTERVAL
@@ -631,7 +629,7 @@ local function PruneTrustedCacheExpiration(now)
     for spellID, info in pairs(auraInfo) do
         local shouldInvalidate = false
         if useConservativeThreshold then
-            if info.halfwayThreshold and now >= info.halfwayThreshold then
+            if info.refreshThreshold and now >= info.refreshThreshold then
                 shouldInvalidate = true
             end
         else
@@ -677,9 +675,6 @@ local function MergeTrustedCacheFallback(now)
     end
 end
 
---- Expiry of a player aura from the last complete out-of-combat scan, and when that scan was
---- taken: plain numbers saved before combat, never a live read. nil for none, a permanent
---- aura, one already past, or one seen removed during this combat.
 --- When this spell's aura (any Forever rank) was last seen removed, or nil. A removal is seen
 --- only while the removed-instance list reads plain and the instance was mapped to the spell.
 function RedundancyFilter.GetAuraRemovedAt(spellID)
@@ -695,6 +690,9 @@ function RedundancyFilter.GetAuraRemovedAt(spellID)
     return latest
 end
 
+--- Expiry of a player aura from the last complete out-of-combat scan, and when that scan was
+--- taken: plain numbers saved before combat, never a live read. nil for none, a permanent
+--- aura, one already past, or one seen removed during this combat.
 function RedundancyFilter.GetTrustedAuraExpiry(spellID)
     local infos = trustedOutOfCombatCache.auraInfo
     local info = spellID and infos and infos[spellID]
@@ -704,7 +702,7 @@ function RedundancyFilter.GetTrustedAuraExpiry(spellID)
     return exp, lastTrustedCacheTime
 end
 
--- Build cache of current player auras (by spellID, name, and icon)
+-- Build cache of current player auras (by spellID and by name)
 -- Now also stores duration and expiration time for pandemic window checks
 -- 12.0: Uses auraInstanceID mapping to resolve secret values in combat
 RefreshAuraCache = function()
@@ -748,7 +746,7 @@ RefreshAuraCache = function()
     
     if aurasAreSecret then
         -- Populate from instance maps maintained by OnUnitAuraUpdate (addedAuras/removedAuraInstanceIDs).
-        -- This avoids 40 pcall(GetAuraDataByIndex) calls that would all return secret fields.
+        -- No scan here: since 12.1.0 the aura list calls throw for addon code while auras are secret.
         local now = GetTime()
         for instanceID, spellID in pairs(instanceToSpellMap) do
             local timing = instanceToTimingMap[instanceID]
@@ -767,9 +765,9 @@ RefreshAuraCache = function()
         cachedAuras.hasSecrets = true
     -- Auras readable: full scan (also refreshes the instance maps for the next combat)
     elseif BlizzardAPI.GetAuras then
-        -- One batch call instead of up to 40 index reads. The table and its length
-        -- are plain even in combat; only the fields below are secret, so the
-        -- per-aura secret handling is unchanged. GetAuras absorbs the throw risk
+        -- One batch call instead of up to 40 index reads. Only reached while auras are
+        -- readable (the call is refused otherwise since 12.1.0); a single field can
+        -- still be secret, so each is checked below. GetAuras absorbs the throw risk
         -- (compound tokens, hotfixes) and falls back to the index loop itself.
         local complete
         playerAuras, complete = BlizzardAPI.GetAuras("player", "HELPFUL")
@@ -881,7 +879,7 @@ RefreshAuraCache = function()
     if not inCombat and cachedAuras.complete then
         -- Reuse the snapshot's subtables when it has them, and share the timing records: a
         -- record is never written after BuildAuraTiming, so a copy per buff per scan bought
-        -- nothing (the pre-calculated halfwayThreshold rides along, safe to compare in combat).
+        -- nothing (the pre-calculated refreshThreshold rides along, safe to compare in combat).
         local trusted = trustedOutOfCombatCache
         local trustedByID, trustedByName, trustedInfo = trusted.byID, trusted.byName, trusted.auraInfo
         if trustedByID and trustedByName and trustedInfo then
@@ -932,14 +930,6 @@ RefreshAuraCache = function()
     return cachedAuras
 end
 
--- A cast remembered as "buff still up". Aura removals never reach us in combat, so the
--- memory needs its own way out besides the game's pick (NoteSpellRecommended): a spell the
--- game never recommends - a barrier, Rune Tap, a racial on a custom list - otherwise read
--- "already active" until combat ended, long after the buff broke. The spell's OWN cooldown
--- is that way out: once it has finished, the cooldown no longer holds the spell back and
--- the memory must not either. Spells with no cooldown (raid buffs, forms) stay latched.
--- ponytail: a buff that outlasts its cooldown (a 60s barrier on a 25s cooldown) is re-offered
--- early; key on the aura's static duration if that shows in play.
 -- One buff-window read per spell per frame: the latch is asked twice per spell in a build
 -- (HasBuffBySpellID, IsInPandemicWindow) and every queue build after the grace.
 local windowDownAt, windowDown = {}, {}
@@ -953,6 +943,15 @@ local function BuffWindowSaysDown(spellID, now)
     return down
 end
 
+-- A cast remembered as "buff still up". Aura removals are secret in combat since 12.1.0,
+-- so the memory needs its own way out besides the game's pick (NoteSpellRecommended): a spell the
+-- game never recommends - a barrier, Rune Tap, a racial on a custom list - otherwise read
+-- "already active" until combat ended, long after the buff broke. The spell's OWN cooldown
+-- is that way out: once it has finished, the cooldown no longer holds the spell back and
+-- the memory must not either. Spells with no cooldown (raid buffs, forms) stay
+-- latched, except on WoW Forever (see the buff window check below).
+-- ponytail: a buff that outlasts its cooldown (a 60s barrier on a 25s cooldown) is re-offered
+-- early; key on the aura's static duration if that shows in play.
 local function ActivationLive(spellID)
     local at = inCombatActivations[spellID]
     if not at then return false end
@@ -996,7 +995,7 @@ local function GetAuraInfo(spellID)
     return auras.auraInfo and auras.auraInfo[spellID]
 end
 
--- Check if aura is within pandemic window (last 30% of duration)
+-- Check if aura is within its refresh window (RefreshWindow, or a periodic heal's refresh lead)
 -- Returns true if aura should be allowed to refresh
 local function IsInPandemicWindow(spellID)
     local info = GetAuraInfo(spellID)
@@ -1171,7 +1170,7 @@ end
 --------------------------------------------------------------------------------
 
 -- Check if pet is alive (exists AND not dead)
--- 12.0: UnitIsDead result may be secret for non-player units
+-- The API docs do not mark UnitIsDead's result as secret; the secret check below is only a guard
 local function IsPetAlive()
     if not UnitExists("pet") then return false end
     -- UnitIsDead returns true if unit is dead, false if alive
@@ -1188,7 +1187,6 @@ end
 
 --------------------------------------------------------------------------------
 -- Rogue Poison Detection (out of combat; in combat step 2 suppresses poisons outright)
--- This avoids querying aura state which may return secret values
 --------------------------------------------------------------------------------
 
 -- Poison CAST spell IDs (what C_AssistedCombat recommends) are single-sourced from
@@ -1202,7 +1200,7 @@ local ROGUE_POISON_BUFF_IDS = {
     [2823] = true,   -- Deadly Poison
     [8679] = true,   -- Wound Poison
     [315584] = true, -- Instant Poison
-    [381637] = true, -- Atrophic Poison
+    [381637] = true, -- Atrophic Poison (non-lethal)
     -- Non-Lethal Poisons (aura IDs from whitelist)
     [3408] = true,   -- Crippling Poison
     [5761] = true,   -- Numbing Poison
@@ -1254,10 +1252,7 @@ end
 -- Weapon Enchant Detection (for Shaman Imbues)
 --------------------------------------------------------------------------------
 
--- Minimum time remaining to consider weapon enchant "active" (in milliseconds)
--- 10 seconds = 10000 ms - if less than this, allow refresh
-
--- Shaman weapon imbue cast IDs (1 hour duration) are single-sourced from
+-- Weapon imbue cast IDs (shaman imbues, paladin rites, Forever's imbue ranks) are single-sourced from
 -- SpellDB.WEAPON_ENCHANT_SPELLS (captured at the top of this file).
 
 -- Check if a spell is a weapon enchant application spell (Shaman imbue)
@@ -1292,7 +1287,8 @@ end
 
 --------------------------------------------------------------------------------
 -- Main Redundancy Check
--- isDefensiveCheck: optional flag to skip DPS-relevance filter (for defensive spell selection)
+-- isDefensiveCheck: set for defensive spell selection; skips the checks meant for the offensive queue
+-- (already offered as a pre-combat buff, creature type, DPS relevance)
 --------------------------------------------------------------------------------
 
 -- Returns redundant, reason. The reason (a constant string, diagnostics only -
@@ -1447,8 +1443,8 @@ function RedundancyFilter.IsSpellRedundant(spellID, profile, isDefensiveCheck)
     end
 
     -- Cooldown/usability filtering is SpellQueue's (BlizzardAPI.IsSpellUsable / IsSpellReady):
-    -- Position 1 doesn't get usability filtering (shows what Blizzard recommends)
-    -- Positions 2+ get filtered by SpellQueue before reaching RedundancyFilter
+    -- PassesSpellFilters asks usability before it gets here; PassesRotationFilters does not, so a
+    -- spell on cooldown can be moved back in the queue instead of dropped
     
     -- Incomplete aura data: hasSecrets is the authoritative indicator (set whenever the
     -- cache was built from the instance maps rather than a full readable scan).
@@ -1470,8 +1466,8 @@ function RedundancyFilter.IsSpellRedundant(spellID, profile, isDefensiveCheck)
             -- Check if we have any trusted pre-combat data to validate against
             local hasTrustedData = trustedOutOfCombatCache.byID and next(trustedOutOfCombatCache.byID)
             
-            -- Only filter non-DPS spells if we have trusted data OR are doing defensive checks
-            -- If no trusted data and not defensive, fail-open (allow spell through) to avoid false negatives
+            -- Never for defensive checks, and otherwise only with trusted data: without a
+            -- pre-combat snapshot, fail-open (allow spell through) to avoid false negatives
             if not isDefensiveCheck and not IsDPSRelevant(spellID) then
                 if hasTrustedData then
                     -- Have pre-combat snapshot - safe to filter non-DPS spells

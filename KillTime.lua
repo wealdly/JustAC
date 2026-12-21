@@ -38,8 +38,7 @@ local INSIGNIFICANT_SHARE = 0.25   -- a quarter of an even kill
 local ENGAGED_CAP = 16
 local REGULAR = { normal = true, rare = true, trivial = true, minus = true }
 
-KillTime.SIGMA, KillTime.PRIOR_SECONDS, KillTime.MIN_SAMPLES = SIGMA, PRIOR_SECONDS, MIN_SAMPLES
-KillTime.INSIGNIFICANT_SHARE = INSIGNIFICANT_SHARE
+KillTime.SIGMA, KillTime.PRIOR_SECONDS = SIGMA, PRIOR_SECONDS
 
 local function IsSecret(v)
     return BlizzardAPI and BlizzardAPI.IsSecretValue and BlizzardAPI.IsSecretValue(v) or false

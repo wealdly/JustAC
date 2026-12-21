@@ -113,7 +113,9 @@ local defaults = {
         contextOrder = "simc",            -- "off" | "ac" (match Blizzard's pick) | "simc" (theorycraft priority; falls back to "ac" without spec data)
         orderSinkCooldowns = true,        -- Push on-cooldown abilities to the end of the queue
         efficiencyMode = DefaultEfficiencyMode(), -- off | solo (open world) | always (PvE)
-        prioritizeOwnTargets = false,  -- hold burst/DoTs on untagged or others' mobs not on you
+        -- Mobs not attacking you: ones others tagged don't count as extra targets. Forever also
+        -- holds long cooldowns on those and on untagged mobs, and DoTs on the tagged ones.
+        prioritizeOwnTargets = false,
         efficiencyManaThreshold = 40,
         efficiencyRecoverySeconds = 10,
         blacklistedSpells = {},            -- Per-spec spell blacklist: blacklistedSpells["WARRIOR_1"] = {[spellID] = true}
@@ -146,9 +148,9 @@ local defaults = {
         ccBreakMacro = "",                 -- Macro name to suggest for form-escapable CC ("" = none)
         showPetHealCue = true,             -- Pet-heal reminder in the Sustain slot (pet classes)
         petHealThreshold = 50,             -- Pet health % that arms the pet-heal cue (10-90)
-        -- Blizzard Cooldown Manager integration (opt-in)
         -- Minimap button (LibDBIcon owns the shape: hide + minimapPos + lock, per profile)
         minimap = { hide = false },
+        -- Blizzard Cooldown Manager integration (opt-in)
         cooldownManagerEnable = false,     -- Let JustAC manage Cooldown Manager viewer visibility
         hideCdmEssential = false,          -- Hide the Essential Cooldowns viewer
         hideCdmUtility = false,            -- Hide the Utility Cooldowns viewer
@@ -202,7 +204,7 @@ local defaults = {
             enabled = true,
             threatCues = IsForeverClient(), -- Forever only: the Threat button (threat drop / taunt / threat boost)
             emergencyPotionChoice = 0, -- Emergency healing potion pick (0 = automatic/highest)
-            position = "SIDE1",       -- SIDE1 (health bar side) or SIDE2 (legacy saved "LEADING" reads as SIDE1)
+            position = "SIDE1",       -- SIDE1 (health bar side) or SIDE2 (a legacy saved "LEADING" shows as SIDE1 in the options, but UIFrameFactory still lays it out its own way)
             showHealthBar = true,    -- Display compact health bar above main queue
             showPetHealthBar = true, -- Display compact pet health bar (pet classes only)
             showTargetHealthBar = true, -- Display compact target health bar opposite the player/pet bars (hostile targets only)
@@ -338,7 +340,8 @@ local function MigrateBlacklist(profile, charData)
         end
     end
 
-    -- Normalize per-spec blacklist tables (SavedVariables may load numeric keys as strings).
+    -- Normalize per-spec blacklist tables: any ID stored as a string becomes a number (the
+    -- client itself saves and loads numeric keys as numbers).
     -- Preserve the entry value as-is - `true` (all positions) or `{ fixedQueue = true }`
     -- (positions 2+ only) - and keep both spells (positive IDs) and items (negative IDs).
     for specKey, spellTable in pairs(profile.blacklistedSpells) do
@@ -356,8 +359,8 @@ local function MigrateBlacklist(profile, charData)
 end
 
 local function MigrateHotkeyOverrides(profile, charData)
-    -- Normalize profile.hotkeyOverrides (SavedVariables serialize numeric keys as
-    -- strings). Negative IDs are items - they must survive normalization; the old
+    -- Normalize profile.hotkeyOverrides (IDs stored as strings become numbers, empty
+    -- entries go). Negative IDs are items - they must survive normalization; the old
     -- `> 0` filter silently dropped every item override on login.
     if profile.hotkeyOverrides then
         local normalized = {}
@@ -416,7 +419,7 @@ local function MigrateLegacySettings(profile)
         -- own wait (Wait until below: Never keeps one button live).
         profile.defensives.hideEmergencyUntilLow = nil
     end
-    -- Migrate legacy hotkey show/hide settings → per-queue textOverlays.hotkey.show (one-time)
+    -- Migrate the legacy hotkey show/hide setting → central textOverlays.hotkey.show (one-time)
     -- Main queue: showOffensiveHotkeys → textOverlays.hotkey.show
     -- NOTE: defensives.showHotkeys is deliberately dropped, not migrated - it was a
     -- separate per-category toggle that no longer exists. Merging it into the unified
@@ -648,7 +651,7 @@ local function MigrateOverlayGlowMode(profile)
     npo.showGlow = nil
 end
 
--- SavedVariables serialize numeric keys as strings; normalize on load.
+-- Brings the current profile up to date: at login, on every profile change and on a spec change.
 -- Calls migration helpers in dependency order; each is a no-op if already migrated.
 function JustAC:NormalizeSavedData()
     local charData = self.db and self.db.char
@@ -705,8 +708,8 @@ function JustAC:OnInitialize()
 
     self.db.RegisterCallback(self, "OnProfileChanged", "RefreshConfig")
     self.db.RegisterCallback(self, "OnProfileCopied", "RefreshConfig")
-    -- Reset: AceDB restores profile defaults itself; character data (blacklist,
-    -- spec profiles) is intentionally preserved - a refresh is all that's needed.
+    -- Reset: AceDB restores profile defaults itself, the blacklist and hotkey overrides
+    -- included; character data (spec profiles) is kept - a refresh is all that's needed.
     self.db.RegisterCallback(self, "OnProfileReset", "RefreshConfig")
     self.db.RegisterCallback(self, "OnProfileDeleted", "OnProfileDeleted")
 
@@ -811,16 +814,17 @@ function JustAC:OnEnable()
             local handler = UNIT_EVENT_HANDLERS[event]
             if handler then self[handler](self, event, ...) end
         end)
-        -- RegisterUnitEvent allows max two units; target health (health bar only)
-        -- gets its own frame.
+        -- Target health (health bar only) gets its own frame. Two units a frame is this
+        -- file's habit, not a known limit: the client registers three in one call.
         self.targetHealthFrame = CreateFrame("Frame")
         self.targetHealthFrame:SetScript("OnEvent", function(_, event, unit)
             self:OnHealthChanged(event, unit)
         end)
         -- Party health: edge triggers for the group-heal pass. The PAYLOAD IS
-        -- NEVER READ - the handler only marks the defensive queue dirty, and the
-        -- rebuild asks Blizzard's alert manager who is low. Two frames because
-        -- RegisterUnitEvent takes at most two units each.
+        -- NEVER READ - the handler only marks the defensive queue dirty when the alert
+        -- manager's low count moves, and the rebuild counts who is low itself
+        -- (DefensiveEngine GetAllyLowCounts: threshold gates first, the alert manager as
+        -- fallback). Two frames of two units; one frame for all four has not been tried here.
         -- EDGE, not event: UNIT_HEALTH on four party members is a near-continuous
         -- stream in group combat, and dirtying on every event ran the full
         -- defensive rebuild at the update-loop cap instead of its 0.5s combat
@@ -885,7 +889,8 @@ function JustAC:OnEnable()
     -- ── Auras + form state ─────────────────────────────────────────────────────────
     self:RegisterEvent("UPDATE_SHAPESHIFT_FORM", "OnShapeshiftFormChanged")
     self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", "OnShapeshiftFormsRebuilt")  -- GetShapeshiftForm() returns nil until this fires
-    -- Throttle to prevent flicker from buff-based spell overrides
+    -- When OnUnitAura last cleared the aura cache and, in combat, asked for an immediate
+    -- queue update (at most every 0.1s)
     self.lastAuraInvalidation = 0
 
     -- ── Assisted combat signals + proc glows ───────────────────────────────────────
@@ -992,13 +997,6 @@ function JustAC:InitializeCaches()
     if BlizzardAPI and BlizzardAPI.RefreshDebugMode then
         BlizzardAPI.RefreshDebugMode()
     end
-
-    -- Rebuild item-spell cache after short delay to cover cold item data on login
-    self:ScheduleTimer(function()
-        if BlizzardAPI and BlizzardAPI.RefreshItemSpellCache then
-            BlizzardAPI.RefreshItemSpellCache()
-        end
-    end, 3)
 end
 
 function JustAC:OnCVarUpdate(event, cvarName, value)
@@ -1142,7 +1140,7 @@ function JustAC:RefreshConfig()
     if UIRenderer and UIRenderer.RefreshSetIndicator then UIRenderer.RefreshSetIndicator(self) end
     -- Minimap icon holds a reference to the profile's minimap table; re-point it.
     self:SetupMinimapButton()
-    -- Blacklist/spec profiles are character-specific; hotkey overrides travel with the profile
+    -- Defensive and gap-closer lists live on the profile, so the new one may need its defaults
     self:InitializeDefensiveSpells()
     -- Burst-trigger overrides live on the profile; the spec key alone doesn't
     -- move on a profile switch, so wipe the cache explicitly.
@@ -1338,9 +1336,9 @@ function JustAC:SetPaused(paused)
 end
 
 function JustAC:LoadModules()
-    -- Each module already resolved its own inter-module deps at load time.
-    -- This function resolves them into JustAC.lua's own local upvalues,
-    -- which can't be done at file-load time because JustAC.lua loads last.
+    -- Resolves the modules into JustAC.lua's own local upvalues. JustAC.lua loads last,
+    -- so all of them are registered by now. Until OnInitialize calls this the upvalues
+    -- are nil. Only some missing modules are reported below; the others just stay nil.
     UIRenderer = LibStub("JustAC-UIRenderer", true)
     UIFrameFactory = LibStub("JustAC-UIFrameFactory", true)
     UIAnimations = LibStub("JustAC-UIAnimations", true)
@@ -1494,15 +1492,14 @@ function JustAC:UpdateSpellQueue()
     -- Suppress the queue where nothing can be pressed (UpdateAlternateControlState).
     -- Our rotation spells are meaningless in these states; render an empty queue
     -- so all icons hide cleanly through the normal renderer path.
-    -- Suppress while in alternate control - but RE-POLL first, because the flag can be
-    -- STALE: the exit event can fire while the vehicle APIs still answer "in vehicle"
-    -- for a beat (observed: released from Mchimba's coffin in King's Rest -
-    -- UNIT_EXITED_VEHICLE re-read the state too early, the flag stuck true, and the
-    -- addon stayed hidden until /reload). Events remain the fast path; the poll is the
-    -- self-healing floor: three C reads per tick, only while suppressed, and a false
-    -- answer falls straight through to a normal build THIS tick. In combat this loop
-    -- always runs; out of combat any player aura change marks the queue dirty, so
-    -- recovery still happens promptly.
+    -- RE-POLL first, because the flag can be STALE: the exit event can fire while the
+    -- vehicle APIs still answer "in vehicle" for a beat (observed: released from
+    -- Mchimba's coffin in King's Rest - UNIT_EXITED_VEHICLE re-read the state too early,
+    -- the flag stuck true, and the addon stayed hidden until /reload). Events remain the
+    -- fast path; the poll is the self-healing floor: a few C reads per tick, only while
+    -- suppressed, and a false answer falls straight through to a normal build THIS tick.
+    -- In combat this loop always runs; out of combat OnUpdateTick keeps its slow pass
+    -- while suppressed, and the periodic defensive pass there marks the queue dirty.
     -- The pause is read here as well: a profile switch can bring it without an event.
     if (self.playerInAlternateControl or self.db.profile.isManualMode) and self:RecheckAlternateControl() then
         if SpellQueue.NoteQueueBlank then
@@ -1515,9 +1512,11 @@ function JustAC:UpdateSpellQueue()
         return
     end
 
-    -- Always build queue to keep caches warm (redundancy filter, aura tracking, etc.)
-    -- even when frame is hidden - this ensures instant response when frame becomes visible
-    -- Renderer will skip expensive operations (hotkey lookups, icon updates) when hidden
+    -- Built even when the renderer hides the panel (displayMode, hideIn): the nameplate
+    -- overlay shares this queue, and the panel then answers at once when it shows again.
+    -- The renderer skips the damage icons' work (hotkey lookups, icon updates) while hidden.
+    -- A queue hidden by its own visibility rules (EvaluateQueueVisibility: combat only,
+    -- hostile target, mounted) is not built and comes back empty.
     local currentSpells = SpellQueue.GetCurrentSpellQueue and SpellQueue.GetCurrentSpellQueue() or {}
     if UIRenderer and UIRenderer.RenderSpellQueue then
         UIRenderer.RenderSpellQueue(self, currentSpells)
@@ -1580,8 +1579,9 @@ function JustAC:PLAYER_ENTERING_WORLD()
 end
 
 --- Re-resolve interrupt spell list from SpellDB.
---- In combat, IsSpellAvailable() may return false due to 12.0 secret restrictions,
---- which would wipe a previously good list. Defer to PLAYER_REGEN_ENABLED instead.
+--- Deferred to PLAYER_REGEN_ENABLED in combat, so an IsSpellAvailable() that wrongly answers
+--- false there cannot wipe a good list. UNVERIFIED that it can: the known checks it uses carry
+--- no secrecy flag in either client's API docs.
 function JustAC:RefreshInterruptSpells()
     if UnitAffectingCombat("player") then
         self.interruptRefreshPending = true
@@ -1648,7 +1648,7 @@ function JustAC:OnCombatEvent(event)
             SpellQueue.InvalidateRotationCache()
             self:ForceUpdateAll()
         end
-        -- UnitCreatureType() is readable again out of combat; refresh for next pull
+        -- The target's GUID can be secret in combat: read its NPC ID and type again now
         if BlizzardAPI and BlizzardAPI.RefreshTargetCreatureType then
             BlizzardAPI.RefreshTargetCreatureType()
         end
@@ -1726,9 +1726,9 @@ function JustAC:OnSpecChange(event, unit)
         local target = self.db.char.specProfiles[newSpec]
 
         if target == "DISABLED" then
-            -- One-line breadcrumb, once per spec per character: the first-run
-            -- default disables healer specs silently, which reads as "addon
-            -- broken" to anyone who installed it on a healer.
+            -- One-line breadcrumb, once per spec per character: earlier versions
+            -- disabled healer specs silently at first run, and on a character that
+            -- still carries that stored state it reads as "addon broken".
             if GetSpecializationRole(newSpec) == "HEALER" then
                 self.db.char.healerHintShown = self.db.char.healerHintShown or {}
                 if not self.db.char.healerHintShown[newSpec] then
@@ -1901,7 +1901,8 @@ function JustAC:OnUnitAura(event, unit, updateInfo)
 
     -- 12.0: Pass updateInfo to RedundancyFilter for incremental instance map updates
     -- This captures addedAuras (new aura identity) and removedAuraInstanceIDs (cleanup)
-    -- BEFORE cache invalidation, so the map is current when RefreshAuraCache runs
+    -- BEFORE cache invalidation, so the map is current when RefreshAuraCache runs.
+    -- Since 12.1.0 both lists are secret in combat, and OnUnitAuraUpdate skips them there.
     if RedundancyFilter and RedundancyFilter.OnUnitAuraUpdate then
         RedundancyFilter.OnUnitAuraUpdate(updateInfo)
     end
@@ -1958,9 +1959,10 @@ local function ProcessActionBarChanges(self, inCombat)
     if inCombat then
         spellQueueDirty = true
     else
-        -- Forever: the rotation pool IS the action bars (no Assisted Combat), so a
-        -- rearranged bar is a changed pool. OOC only, already throttled, and the
-        -- re-query rebuilds setup only when the list really changed (macro-icon churn).
+        -- Forever: the rotation pool is built from the action bars as well as the
+        -- spellbook (no Assisted Combat; BlizzardAPI.GetRotationSpells), so a rearranged
+        -- bar can change it. OOC only, already throttled, and the re-query rebuilds
+        -- setup only when the list really changed (macro-icon churn).
         if SpellQueue and SpellQueue.InvalidateRotationCache
            and BlizzardAPI and BlizzardAPI.HasGamePick and not BlizzardAPI.HasGamePick() then
             SpellQueue.InvalidateRotationCache(true)
@@ -1998,7 +2000,7 @@ end
 function JustAC:OnSpecialBarChanged()
     if ActionBarScanner and ActionBarScanner.OnSpecialBarChanged then ActionBarScanner.OnSpecialBarChanged() end
     -- Bonus-bar paging (Druid Cat/Bear, etc.) remaps the action slots, so the
-    -- slot-usability cache and its slot->tracked-spell reverse map must refresh -
+    -- slot-usability cache and the list of spells on the bars must refresh -
     -- OnShapeshiftFormChanged relies on this co-firing handler to do it.
     if BlizzardAPI and BlizzardAPI.InvalidateSlotUsabilityCache then
         BlizzardAPI.InvalidateSlotUsabilityCache()
@@ -2058,7 +2060,8 @@ end
 --- WoW 12.0.5: aura instance IDs are re-randomized on encounter/M+ start.
 --- Flush all instance→spell maps so stale IDs don't cause IsSpellRedundant()
 --- to incorrectly suppress spells after the re-randomization.
---- The maps are rebuilt immediately from the next UNIT_AURA addedAuras batch.
+--- The maps refill from UNIT_AURA addedAuras where that list is readable (since 12.1.0 it is
+--- secret in combat), else from the next out-of-combat aura scan.
 function JustAC:OnEncounterStart()
     if RedundancyFilter and RedundancyFilter.FlushInstanceMaps then
         RedundancyFilter.FlushInstanceMaps()
@@ -2120,8 +2123,9 @@ function JustAC:OnTargetChanged()
         GapCloserEngine.ClearRangeState()
     end
     -- Refresh per-target creature type cache for CC immunity detection.
-    -- UnitCreatureType is secreted in combat; RefreshTargetCreatureType clears the
-    -- cache on every target switch and only populates it when the value is readable.
+    -- RefreshTargetCreatureType clears the per-target state on every target switch, then
+    -- fills in what is readable. The target's type reads in combat too (verified on 12.0.7);
+    -- its GUID may be secret there.
     -- (Target cast state is NOT reset here: StateHelpers' own PLAYER_TARGET_CHANGED
     -- handler resets it and probes the new target's cast; a second reset here could
     -- run after that probe and erase a cast already in progress.)
@@ -2137,7 +2141,7 @@ function JustAC:OnTargetChanged()
     -- Invalidate rotation cache so Blizzard is re-queried for the new target
     -- (prevents stale spells from previous target persisting). keepSetupIfUnchanged:
     -- the rotation is spec-level, so when the refetched list is identical the heavy
-    -- setup half (pins / tracking / seeding) is skipped instead of rerun per swap.
+    -- setup half (Always Show pins, Hold Until dials) is skipped instead of rerun per swap.
     if SpellQueue and SpellQueue.InvalidateRotationCache then
         SpellQueue.InvalidateRotationCache(true)
     end
@@ -2239,9 +2243,6 @@ function JustAC:OnPetChanged(event, unit)
 end
 
 function JustAC:OnEquipmentChanged(event, slot, hasCurrent)
-    if BlizzardAPI and BlizzardAPI.RefreshItemSpellCache then
-        BlizzardAPI.RefreshItemSpellCache()
-    end
     if BlizzardAPI and BlizzardAPI.ClearAvailabilityCache then BlizzardAPI.ClearAvailabilityCache() end
     -- Forever: gear can pick another list (a shield tree needs its shield). RotationImport
     -- decides, and holds a change made in combat until the fight ends.
@@ -2268,8 +2269,8 @@ function JustAC:OnBagUpdate()
     end
 end
 
--- Arms the self-lockout hold (Weakened Soul): only the cast's target identity is read here,
--- and only for spells with a SpellDB.SELF_LOCKOUTS entry. See DefensiveEngine.
+-- Arms DefensiveEngine's hold on a defensive just cast: a self-lockout (Weakened Soul), a pure
+-- heal over time, or a debuff that weakens the enemy. See DefensiveEngine.NoteSpellcastSent.
 function JustAC:OnSpellcastSent(event, unit, target, castGUID, spellID)
     if unit ~= "player" then return end
     if DefensiveEngine and DefensiveEngine.NoteSpellcastSent then
@@ -2311,7 +2312,7 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
     if PE and PE.NoteClassBuffApplied then PE.NoteClassBuffApplied(spellID) end
 
     -- Record maintained-DoT applications so the queue can sink them while the
-    -- debuff is live on the target (identity from our own NeverSecret cast). Forever records
+    -- debuff is live on the target (identity from our own cast, whose id reads plain). Forever records
     -- out of combat too: a pull opens with the DoT before combat starts, and with no game pick
     -- to re-surface it, that opener went untimed (leaving combat resets the tracker).
     if (UnitAffectingCombat("player") or (BlizzardAPI and BlizzardAPI.IsForever()))
@@ -2353,8 +2354,8 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
         -- Notify CC-failure learning: if the target was mid-cast, check shortly after
         -- whether that cast actually stopped.
         -- Guard: skip for pure interrupt spells (Kick, Wind Shear, etc.) - they apply a lockout
-        -- but no CC mechanic, so the failure check would always fire and permanently mark
-        -- the target as CC-immune, suppressing CC fallbacks (e.g. Blind after Kick).
+        -- but no CC mechanic, so they are no attempt of their own (the SENT handler ignores
+        -- them too) and must not re-arm the check for a CC tried just before.
         if BlizzardAPI and BlizzardAPI.NotifyCCCastOnTarget
             and not (SpellDB and SpellDB.IsInterruptTypeSpell(spellID)) then
             BlizzardAPI.NotifyCCCastOnTarget(spellID)
@@ -2362,18 +2363,18 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
     end
 
     -- Cast completed - dirty flags ensure next OnUpdate tick rebuilds both queues.
-    -- No deferred timer needed; the natural OnUpdate cadence provides sufficient
-    -- settle time (~30-50ms) for game state to update after the cast.
+    -- That is the next frame, with no settle time: what the game updates later (auras,
+    -- cooldowns) comes with its own event, or with the next poll in combat.
     self:ForceUpdateAll()
 end
 
--- OOC only: PrecombatEngine hides its suggestions while a cast/channel is running, so an extra
--- click can't cancel the channel (wasting the food) or burn a second consumable. That guard is
--- only as fast as the next queue rebuild - and out of combat that is the 0.25s idle cycle, which
--- would leave the icon clickable for up to half a second after the cast begins, exactly the
--- double-click window the guard exists to close. Rebuild on the transition instead (and on stop,
--- so an interrupted channel brings the suggestion straight back). In combat the pre-combat
--- system is inactive, so we skip the extra rebuilds entirely.
+-- OOC only: the click layers over the defensive icons are disarmed while a cast/channel is
+-- running (PrecombatEngine.IsBusyApplying), so an extra click can't cancel the channel (wasting
+-- the food) or burn a second consumable. The suggestions stay on screen. A press checks the
+-- guard again itself, but what the icon shows follows the defensive rebuild, which out of combat
+-- can be OOC_DEFENSIVE_IDLE_INTERVAL away. Rebuild on the transition instead (and on stop, so an
+-- interrupted channel arms the click again promptly). In combat the pre-combat system is
+-- inactive, so we skip the extra rebuilds entirely.
 local function MarkPrecombatGuardDirty()
     if not UnitAffectingCombat("player") then defensiveQueueDirty = true end
 end
@@ -2433,8 +2434,8 @@ function JustAC:OnPlayerChannelChanged(event, unit, castGUID, spellID)
     if event == "UNIT_SPELLCAST_CHANNEL_START" and SpellQueue and SpellQueue.NotePlayerCast then
         SpellQueue.NotePlayerCast(spellID, true)
     end
-    -- OOC the loop only ticks when dirty: without this the channel grey-out/fill
-    -- doesn't paint (or clear) until some other event happens to fire.
+    -- OOC a clean loop idles at 0.25s. Dirty is held through a channel, so this keeps
+    -- the loop at its faster dirty rate while the grey-out/fill paints and clears.
     self:MarkQueueDirty()
     MarkPrecombatGuardDirty()
 end
@@ -2444,7 +2445,7 @@ function JustAC:OnCooldownUpdate()
 end
 
 --- Marks queues dirty and ensures the next OnUpdate tick processes immediately.
---- All rendering goes through the unified OnUpdate loop (no synchronous renders).
+--- Never renders by itself: the OnUpdate loop does that.
 --- Multiple calls per frame are idempotent - setting dirty flags is a no-op when already set.
 function JustAC:ForceUpdate(includeDefensives)
     spellQueueDirty = true
@@ -2463,8 +2464,9 @@ end
 -- The always-available way in. The panel's own menu is deliberately gone while it is
 -- locked or click-through, and the slash command is not something every player will
 -- discover, so this is the affordance that can never be hidden by the panel's own
--- state. Built on the two standard libraries so minimap-button collectors and the
--- game's addon compartment pick it up for free; the LDB object is registered ONCE
+-- state. Built on the two standard libraries so minimap-button collectors pick it up
+-- for free (the game's addon compartment would need showInCompartment in the minimap
+-- table, which we do not set); the LDB object is registered ONCE
 -- (LDB refuses a duplicate name), the icon is registered against the PROFILE's
 -- minimap table so hide/position/lock travel with the profile, and a profile switch
 -- re-points the icon at the new table via Refresh.
@@ -2572,7 +2574,8 @@ end
 
 --- Lock/unlock the panel and say so. ONE owner for the panel's menu and the minimap's, so the
 --- announcement cannot drift between them.
---- Locking removes the only way to move the panel, so it is always announced out loud.
+--- A locked panel can be dragged only in the game's Edit Mode, so locking is always announced
+--- out loud.
 function JustAC:TogglePanelLock()
     local profile = self:GetProfile()
     local UIFF = UIFrameFactory or LibStub("JustAC-UIFrameFactory", true)   -- live: see the minimap OnClick note
@@ -2631,11 +2634,13 @@ end
 --------------------------------------------------------------------------------
 -- Update Cycle Architecture
 --
--- All rendering is driven by a single OnUpdate loop. No synchronous rendering
--- occurs in event handlers - they only set dirty flags and reset the timer.
+-- The spell queue is rendered only by a single OnUpdate loop: event handlers set dirty
+-- flags and reset the timer. The defensive queue is the exception: a player or pet health
+-- event rebuilds and renders it directly (OnHealthChanged, at most once per 0.1s).
 --
 -- Tier 1 (spell queue):     combat: CVar rate clamped to 0.03-0.05s (20-33Hz);
---                           OOC: event-dirty at max(CVar, 0.1s), else idle
+--                           OOC: event-dirty or hostile target at max(CVar, 0.1s),
+--                           else on each idle wake while a queue is on screen
 -- Tier 2 (widget refresh):  UIFrameFactory.COOLDOWN_UPDATE_INTERVAL (0.08s, ~12Hz)
 --                           inside the render pass - CD swipes, charges, hotkey re-lookup
 -- Tier 3 (defensive rebuild): event-dirty (health/aura/cooldown/usability/cast events),
@@ -2737,7 +2742,8 @@ local function OnUpdateTick(_, elapsed)
     JustAC.updateTimeLeft = updateRate
 
     -- Combat keeps polling (Blizzard doesn't provide reliable rotation-change events).
-    -- Out of combat, skip queue rebuild/render unless an event marked it dirty.
+    -- Out of combat, rebuild when an event marked it dirty, with a hostile target, or while
+    -- a queue is on screen (below).
     -- The mid-channel hold lives in SpellQueue.GetCurrentSpellQueue (content freezes,
     -- rendering continues so the channel grey-out/fill paints). Rendering must NOT be
     -- skipped here while channeling - that was how the channeled spell kept looking
@@ -2776,13 +2782,13 @@ local function OnUpdateTick(_, elapsed)
         if not channeling then spellQueueDirty = false end
     end
 
-    -- Only update defensive cooldowns if dirty or periodic check
+    -- In combat the defensive rebuild follows the offensive one; out of combat it ran above.
     if inCombat and updateDefensives then
         -- Full queue rebuild (not just cooldown swipes) so "always" and "combatOnly"
         -- modes surface new icons promptly when cooldowns expire. Clear the dirty
         -- flag only when the rebuild actually ran: DefensiveEngine's 0.1s throttle
-        -- can skip this call (e.g. the first frame after combat exit), and eating
-        -- the flag then deferred the rebuild to the 1s idle cycle.
+        -- can skip this call, and eating the flag then would defer the rebuild to
+        -- the next periodic one.
         if JustAC:OnHealthChanged(nil, "player") ~= false then
             defensiveQueueDirty = false
             lastFullUpdate = now

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Blizzard API Module - entry point, version detection and LibStub registration.
+-- JustAC: Blizzard API Module - entry point, secret-value primitives, action bar usability
+-- and LibStub registration.
 -- Public functions are defined in the BlizzardAPI\ submodules, loaded immediately
 -- after this file in JustAC.toc: CooldownTracking, SecretValues, SpellQuery, StateHelpers.
 --
@@ -13,8 +14,10 @@
 local BlizzardAPI = LibStub:NewLibrary("JustAC-BlizzardAPI", 37)
 if not BlizzardAPI then return end
 
--- 12.x only (JustAC.toc pins Interface 120100): no version conditionals anywhere in
--- the addon. A client API that is missing is a bug to fix, not a branch to keep.
+-- Retail 12.x and WoW Forever (JustAC.toc lists both interfaces): no build-number
+-- conditionals anywhere in the addon. A verified difference between the two clients goes
+-- through IsForever / HasGamePick (SpellQuery.lua) or a capability check. An API missing on
+-- both clients is a bug to fix, not a branch to keep.
 
 --------------------------------------------------------------------------------
 -- Secret Value Primitives
@@ -48,10 +51,11 @@ end
 --------------------------------------------------------------------------------
 -- Live Secrecy Gates (12.0.7+)
 --------------------------------------------------------------------------------
--- C_Secrets predicates are plain booleans that flip exactly at combat edges in
--- every context (validated in-game 12.0.7: open world, dungeon, delve). Prefer
--- these over InCombatLockdown() as the "is this data readable" signal - they
--- stay correct if Blizzard changes which contexts are restricted.
+-- C_Secrets predicates are plain booleans. They flipped exactly at combat edges where
+-- checked (in-game 12.0.7: open world, dungeon, delve); the client's docs also restrict
+-- auras and cooldowns during an encounter, challenge mode or PvP match, not checked here.
+-- Prefer these over InCombatLockdown() as the "is this data readable" signal: they cover
+-- those contexts and stay correct if Blizzard changes which ones are restricted.
 
 local C_Secrets_ShouldCooldownsBeSecret = C_Secrets and C_Secrets.ShouldCooldownsBeSecret
 local C_Secrets_ShouldAurasBeSecret     = C_Secrets and C_Secrets.ShouldAurasBeSecret

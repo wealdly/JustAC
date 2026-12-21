@@ -24,7 +24,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "Data", "Forever", "Defaults.lua")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import check_forever_apl as cfa  # noqa: E402
+from gen_spell_cooldowns import off_gcd_ids  # noqa: E402
 
+GLOBAL_COOLDOWN_CATEGORY = "133"   # SpellCategory "Global"
 CLASSES = ["warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid"]
 
 # --- per-class lists (order matters where the table is a priority) ---------------------
@@ -125,8 +127,9 @@ BURST = {
 TOPOFF = {"rogue": [], "priest": ["renew", "lesser_heal"], "paladin": ["flash_of_light", "holy_light"],
           "druid": ["rejuvenation", "regrowth"], "shaman": ["lesser_healing_wave", "healing_wave"]}
 # Maintained buffs (read by class): (group names, default name, raidWide).
-# ponytail: rogue poisons left out until a rogue probe shows whether they apply an aura or a
-# weapon enchant on Forever (the wrong path nags forever).
+# Rogue poisons are left out: on Forever the class spell only makes the poison item, and using
+# the item puts a temporary enchant on the weapon (client data: effects 24 and 360). They apply
+# no aura to the player, so an aura group here would nag forever.
 # Short combat buffs require an explicit preparation policy: missing-only reminders
 # before combat, with their ordinary combat rotation retained.
 MAINTAINED = {
@@ -325,8 +328,8 @@ def class_block(var, table):
 
 
 # Talent trees whose sim list is a tank's. The queue is a damage queue there too; the runtime
-# reads this only where a threat-building press earns its place for a tank and not for anyone
-# else (Sunder Armor on an ordinary solo target). Shared with gen_forever_rotations.
+# reads this only as the last sign that the player is the tank (SpellDB.IsPlayerTank: the
+# Threat button, and Sunder Armor in a group). Shared with gen_forever_rotations.
 TANK_TREES = {"warrior": ["protection"], "druid": ["feral_bear"], "paladin": ["protection"]}
 # Talent trees whose physical hits repay one armor reduction on an ordinary target at once
 # (Arms, 2026-11-18 simulation: up to 8 to 9% faster kills at levels 24 to 30), once one of the
@@ -395,8 +398,6 @@ def tree_gear(rot):
 PROC_DONE_MELEE = 0x4 | 0x10
 PROC_TAKEN = 0x8 | 0x20 | 0x80 | 0x200 | 0x800 | 0x2000 | 0x8000 | 0x20000 | 0x80000 | 0x100000
 PROC_TRIGGER_AURA, DUMMY_AURA = "42", "4"
-PET_TARGET = "5"   # TARGET_UNIT_PET
-ALLY_TARGET = "21"   # TARGET_UNIT_TARGET_ALLY
 TEMP_ENCHANT_EFFECTS = {"54", "360"}   # ENCHANT_ITEM_TEMPORARY (Forever imbues use 360)
 ENCHANT_COMBAT_SPELL, ENCHANT_EQUIP_SPELL = "1", "3"
 
@@ -647,7 +648,7 @@ def main():
                  .replace('"', "") + ", healing = " + lua({f"[{i}]": True for i in sorted(healing)})
                  .replace('"', "") + ", cc = " + lua({f"[{i}]": True for i in sorted(cc)}).replace('"', "") + " }")
     for sid, role in sorted(roles.items()):
-        if role in ("protection", "mitigation"):
+        if role == "protection":
             lines.append(f"CATEGORIES.defensive[{sid}] = true")
 
     # Channeled spells: every learnable class ability whose SpellMisc flags it channeled.
@@ -782,8 +783,7 @@ def main():
             or armor_debuff(effects.get(str(sid), []))):
         lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
-    # Spells that carry the caster to the target, every rank: while one is in flight the queue
-    # orders melee abilities as they will rank on arrival.
+    # Area damage that comes only over time, every rank (see AREATRIGGER_EFFECT).
     lines.append("local AREA_DOTS = {")
     for sid in sorted(class_ids - channeled):
         fx = effects.get(str(sid), [])
@@ -793,6 +793,8 @@ def main():
                 and not any(e["Effect"] in DAMAGE_EFFECTS for e in fx)):
             lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
+    # Spells that carry the caster to the target, every rank: while one is in flight the queue
+    # orders melee abilities as they will rank on arrival.
     lines.append("local LANDS_AT_TARGET = {")
     for sid in sorted(sid for sid in class_ids
                       if any(e["Effect"] == CHARGE_EFFECT for e in effects.get(str(sid), []))):
@@ -842,7 +844,8 @@ def main():
     # What a cast does to threat, every rank: "tank" (puts on the effectively-tank aura),
     # "taunt" (on the target), "groupTaunt" (every enemy around: Challenging Shout, a long
     # cooldown kept for a whole pack), "drop" (sheds threat) or "boost" (bonus threat). The
-    # first that applies wins, in that order. Data for the Threat button; the queue reads none.
+    # first that applies wins, in that order. Data for the Threat button; the damage queue reads
+    # "boost" alone (SpellQueue HoldAutomaticBurst: whether Sunder Armor waits for a long fight).
     def is_taunt(e):
         return e["Effect"] == TAUNT_EFFECT or (e["Effect"] == APPLY_AURA_EFFECT and e["EffectAura"] == TAUNT_AURA)
     threat_order = {}
@@ -1068,6 +1071,28 @@ def main():
         lines.append(f"    [{sid}] = {type_masks[sid]},  -- {names.get(str(sid), '?')}")
     lines.append("}")
 
+    # Spells that start no global cooldown. Retail's list is wrong for ids both clients share
+    # (Kick, Recklessness and Barkskin have one here), so this one replaces it.
+    learnable = {int(r["Spell"]) for r in cfa.rows("SkillLineAbility")}
+    for r in cfa.rows("TraitDefinition"):
+        learnable |= {int(r[k] or 0) for k in ("SpellID", "VisibleSpellID", "OverridesSpellID")}
+    off_gcd = off_gcd_ids(cfa.rows, learnable)
+    # Riposte has no StartRecoveryTime, but its category cooldown is in the global category: the
+    # same global cooldown written another way.
+    in_global = {r["SpellID"] for r in cfa.rows("SpellCategories")
+                 if r["DifficultyID"] == "0" and r["Category"] == GLOBAL_COOLDOWN_CATEGORY}
+    off_gcd -= {int(r["SpellID"]) for r in cfa.rows("SpellCooldowns")
+                if r["DifficultyID"] == "0" and r["SpellID"] in in_global
+                and int(r["CategoryRecoveryTime"] or 0) > 0}
+    for sid in (3045, 2973, 2139, 5217):   # Rapid Fire, Raptor Strike, Counterspell, Tiger's Fury
+        assert sid in off_gcd, f"expected {sid} to be off-GCD"
+    for sid in (1766, 1719, 1953, 75, 14251):   # Kick, Recklessness, Blink, Auto Shot, Riposte
+        assert sid not in off_gcd, f"{sid} must NOT be flagged off-GCD"
+    lines.append("local OFF_GCD = {")
+    for sid in sorted(off_gcd):
+        lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
+    lines.append("}")
+
     if res.missing:
         print("UNRESOLVED - not learnable on Forever:\n  " + "\n  ".join(sorted(set(res.missing))))
         sys.exit(1)
@@ -1165,6 +1190,8 @@ def main():
         "if SpellDB.RegisterPureHots then SpellDB.RegisterPureHots(PURE_HOTS) end",
         "if SpellDB.RegisterCreatureTypes then SpellDB.RegisterCreatureTypes(CREATURE_TYPES) end",
         "if SpellDB.RegisterSlowingAttacks then SpellDB.RegisterSlowingAttacks(SLOWING_ATTACKS) end",
+        "local CooldownData = LibStub(\"JustAC-CooldownData\", true)",
+        "if CooldownData and CooldownData.RegisterOffGCD then CooldownData.RegisterOffGCD(OFF_GCD) end",
         "for id, share in pairs(FRONTAL_DOTS) do SpellDB.FRONTAL_DOTS[id] = share end",
         "for id in pairs(NEXT_SWING) do SpellDB.NEXT_SWING_SPELLS[id] = true end",
         "for id in pairs(STARTS_ATTACK) do SpellDB.STARTS_AUTO_ATTACK[id] = true end",

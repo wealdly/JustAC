@@ -307,8 +307,8 @@ def audit_decode(path=None):
 
 
 def self_check():
-    # The one measured fact this rests on: live Devourer returned these five, and the DB2
-    # list must contain them (superset) plus Voidblade, which live dropped.
+    # The one measured fact this rests on: live Devourer returned five of the DB2 list's seven
+    # spells. Four of those are checked here, plus Voidblade, which live dropped.
     devourer = {sid for _, sid, _ in rotations().get("DEMONHUNTER_3", [])}
     live = {473662, 473728, 1217605, 1226019}
     assert live <= devourer and 1245412 in devourer, "spec-key mapping or step join is broken"

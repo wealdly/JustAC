@@ -342,7 +342,7 @@ def main():
             out = os.path.join(tempfile.mkdtemp(prefix="jac_sweep_"), "report.md")
             cmd = [sys.executable, os.path.join(HERE, "forever_sim_bench.py"), "--sim", args.sim, "--class", cls,
                    "--tree", tree, "--levels", args.levels, "--gear", "behind", "--batches", "1",
-                   "--iterations", str(args.iterations), "--justac-only", "--any-level", "--gaps=0", "--out", out]
+                   "--iterations", str(args.iterations), "--justac-only", "--gaps=0", "--out", out]
             if args.cli:
                 cmd += ["--cli", args.cli]
             proc = subprocess.run(cmd, capture_output=True, text=True)

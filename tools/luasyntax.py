@@ -17,10 +17,11 @@ reaching a file-scope local charges every enclosing function on the way up,
 and the counter models that.
 
 Approximation, deliberate: locals are flattened to function scope, so
-declaration order and block shadowing are ignored. That can only OVER-count,
-and only in code that references a name before its local declaration (a global
-read in real Lua) - a pattern this codebase's file-locals-at-top style never
-produces. Overcounting is the safe direction for a gate.
+declaration order and block shadowing are ignored. It OVER-counts code that
+references a name before its local declaration (a global read in real Lua).
+It UNDER-counts when a block-local reuses the name of an outer local that the
+same function also reads: the outer one is then not charged. Only the real
+Lua 5.1 compile below catches that case, so keep lupa installed.
 
 It ALSO counts the main chunk's locals. Lua 5.1 caps every function at 200 locals, and a
 file's main chunk is a function, so each file-level `local` (and `local function`) counts;

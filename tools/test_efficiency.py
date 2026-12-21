@@ -301,7 +301,6 @@ def check_attack_equipment():
     lua.execute("""
         JustAC={}
         refreshed={}
-        BlizzardAPI.RefreshItemSpellCache=function() refreshed.items=true end
         BlizzardAPI.ClearAvailabilityCache=function() refreshed.availability=true end
         SpellQueue={InvalidateRotationCache=function() refreshed.rotation=true end}
         SpellSearch={InvalidateSpellbookCache=function() refreshed.search=true end}
@@ -316,7 +315,7 @@ def check_attack_equipment():
     lua.execute(core[start:end])
     lua.execute("""
         JustAC:OnEquipmentChanged('PLAYER_EQUIPMENT_CHANGED',18,false)
-        assert(refreshed.items and refreshed.availability and refreshed.rotation and refreshed.tree
+        assert(refreshed.availability and refreshed.rotation and refreshed.tree
             and refreshed.search and refreshed.queues and refreshed.macros and refreshed.hotkeys)
     """)
     print("efficiency: shared equipment checks reject unequipped ranged attacks, including cached availability and weapon swaps")
@@ -657,7 +656,6 @@ def main():
         function UnitCanAttack() return true end
         function TargetPointCap() end
         function wipe(t) for k in pairs(t) do t[k]=nil end end
-        DYING_TARGET_PCT=20
         BlizzardAPI={
             IsSecretValue=function(v) return v==secret end,
             IsForever=function() return forever end,

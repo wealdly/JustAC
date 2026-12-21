@@ -122,7 +122,6 @@ setmetatable(_G, { __index = function() return Stub end })
 """
 
 # JustAC.lua's defaults table, run on its own so get() reads what a fresh profile reads.
-DEFAULTS_START = "local defaults = {"
 DEFAULTS_END = "\nfunction JustAC:DebugPrint("
 
 
@@ -275,8 +274,6 @@ def walk(lua, node, trail, out, key="", hidden_above=False, advanced_above=False
         db_global.showAdvanced = True
         if not ok:
             value = None
-    elif node.type == "multiselect":
-        value = None
     out[(trail, key)] = {
         "trail": trail, "key": key, "type": t,
         "name": clean(resolve(lua, node, "name")) or key,

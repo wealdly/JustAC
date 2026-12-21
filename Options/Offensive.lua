@@ -28,8 +28,8 @@ end
 -- Offensive queue CONTENT (what abilities the rotation surfaces). Cross-surface (affects the
 -- standard queue and the nameplate overlay alike), so it lives with the other offensive
 -- content tools here rather than a per-surface display panel.
--- Rendered as an inline group at the TOP of the Offensive "General" sub-tab, above the
--- custom-priority (Custom Queue) controls it now shares that tab with.
+-- Rendered as an inline group at the bottom of the Offensive "General" sub-tab, under the
+-- custom-priority (Custom Queue) controls it shares that tab with.
 local function queueContentGroup(addon)
     return {
         type = "group",
@@ -155,8 +155,8 @@ function Offensive.CreateTabArgs(addon)
 
     -- "General" sub-tab = the queue-content toggles + the custom-priority (Custom Queue)
     -- controls, merged into one panel (the Defensives tab leads with a General sub-tab
-    -- the same way). We reuse the Custom Queue tab as the base and inject the content group
-    -- at the top; the arg KEY stays "customQueue" so UpdateCustomQueueOptions still resolves it.
+    -- the same way). We reuse the Custom Queue tab as the base and add the content group below
+    -- its list and ordering; the arg KEY stays "customQueue", which Options/Core.lua's paths use.
     local generalTab = (CustomQueue and CustomQueue.CreateTabArgs) and CustomQueue.CreateTabArgs(addon)
     if generalTab then
         generalTab.name = L["General"]

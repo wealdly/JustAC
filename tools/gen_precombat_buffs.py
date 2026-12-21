@@ -2,13 +2,12 @@
 # by item class/subclass (not name), resolves the persistent buff aura each one grants
 # (following trigger chains for food), decodes the stat, and emits a source-aware table.
 #
-#   python tools/gen_precombat_buffs.py            # all expansions
-#   python tools/gen_precombat_buffs.py > out.lua  # inspect without writing
+#   python tools/gen_precombat_buffs.py   # all expansions; always overwrites the data file
 #
 # Re-run each major patch after refreshing the CSVs in Documentation/wow_spell_csv/
 # (includes SpellEquippedItems - the weapon-subclass restriction masks).
-# The generator owns the bulk (bag consumables, source="item"); toys (source="toy") and
-# class self-buffs (source="spell") are hand-added in the data file below the marker.
+# The generator owns the whole file. Curated extras go in FOOTER below, never in the data
+# file: a re-run replaces it.
 import csv, glob, os, sys
 from collections import defaultdict
 
@@ -17,8 +16,8 @@ ROOT = os.path.dirname(HERE)
 CSV_DIR = os.path.join(ROOT, "Documentation", "wow_spell_csv")
 OUT = os.path.join(ROOT, "Data", "PrecombatBuffs.lua")
 
-# item class/subclass -> our category. Subclass 8 (Item Enhancement) holds BOTH augment
-# runes and weapon enchants, split by name below.
+# item class/subclass -> our category. Subclass 8 (Other) holds BOTH augment runes and
+# weapon enchants, split by name below.
 SUBCLASS = {"3": "flask", "5": "food", "8": "enh"}
 
 # Aura types that mean "this spell grants a stat" (so the spell IS the buff we detect).
@@ -111,7 +110,7 @@ def stat_of(aura, misc):
 
 def resolve_buff(sid, se, depth=0, seen=None):
     """Return (buffSpellID, stat) for the persistent aura a use-spell grants, or None.
-    Direct stat aura -> that spell is the buff; otherwise follow one trigger level."""
+    Direct stat aura -> that spell is the buff; otherwise follow up to two trigger levels."""
     seen = seen or set()
     if sid in seen or sid == "0":
         return None
@@ -310,9 +309,9 @@ HEADER = """\
 -- discovered by item class/subclass and their persistent buff aura is resolved from the
 -- effect chain; `buff` is the aura spellID the addon checks for, `stat` is what it grants.
 --
--- Source-aware: generated entries are bag items (source defaults to "item"). Toys
--- (source = "toy") and class self-buffs (source = "spell") are hand-added below the
--- HAND-CURATED marker and are preserved across regeneration only if you keep them there.
+-- Source-aware: generated entries are bag items (source defaults to "item"). Curated extras
+-- are in the HAND-CURATED block, which is written from FOOTER in the generator: edit it
+-- there, since a re-run replaces this whole file.
 local SpellDB = LibStub("JustAC-SpellDB", true)
 if not SpellDB or not SpellDB.RegisterPrecombatBuffs then return end
 -- Retail items, ids and durations: WoW Forever loads Data/Forever/Consumables.lua instead.
@@ -324,10 +323,9 @@ FOOTER = """\
 })
 
 -- ──────────────────────────── HAND-CURATED (not generated) ────────────────────────────
--- Curated extras the per-class generator above doesn't cover: aura-discovered utility
--- categories (xp foods, duration-filtered to 20m+) plus toys and class self-buffs. All flow
--- through the same detect+overlay pipeline via `source`. This block is part of the generator
--- template, so a re-run preserves it verbatim - edit it here.
+-- Curated extras the generated lists above don't cover: utility categories (xp items,
+-- duration-filtered to 20m+), through the same detect+overlay pipeline. This block is FOOTER
+-- in tools/gen_precombat_buffs.py: edit it there, or the next run overwrites the change.
 if SpellDB.RegisterPrecombatBuffsExtra then
     SpellDB.RegisterPrecombatBuffsExtra({
         -- (Speed foods/flasks - the Speed *secondary stat*, rating bit 13 - are generated
@@ -342,11 +340,9 @@ if SpellDB.RegisterPrecombatBuffsExtra then
         { category = "xp", id = 254693, buff = 1258529 },     -- Distilled Knowledge of Timeways (120m)
         { category = "xp", id = 209997, buff = 423860 },      -- Distilled Knowledge of Timeways (120m)
 
-        -- XP / leveling toys (source = "toy": owned via PlayerHasToy, used via /usetoy)
-        -- { category = "xp", id = <toyItemID>, buff = <auraSpellID>, source = "toy" },
-
-        -- Class self-buffs (source = "spell": known via IsSpellKnown, cast via type=spell)
-        -- { category = "classBuff", id = <spellID>, buff = <auraSpellID>, source = "spell" },
+        -- Bag items only: source = "toy" / "spell" entries register, but
+        -- PrecombatEngine.GetMissingBuffItems never queues them. Class self-buffs live in
+        -- SpellDB.CLASS_MAINTAINED_BUFFS.
     })
 end
 """

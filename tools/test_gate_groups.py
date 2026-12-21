@@ -5,10 +5,11 @@
 # GateVerdict is the one place a gate's true / false / cannot-tell answer is decided, and
 # the group half of it is pure logic: no combat state, just how an unknown member moves
 # through an `any` or an `all`. That half is worth failing a commit over, so it runs here
-# rather than only via /jac inspect. The leaves stay out of scope - they read the live game
-# and cannot be faked honestly - so the cases below use the two leaves that need nothing:
-# a stealth gate (one stubbed global) and a dot gate, the one type the queue deliberately
-# cannot answer.
+# rather than only via /jac inspect. The group cases use two leaves that need next to nothing:
+# a stealth gate (one stubbed global) and a dot gate, which cannot tell unless something says
+# the DoT should not be started. The other leaves run on stubbed reads: that shows what a leaf
+# makes of an answer (unreadable included), not what the live game answers. The burst hold,
+# cooldown readiness and tank lift checks next to them load their own functions.
 #
 # Run: python tools/test_gate_groups.py
 
@@ -20,8 +21,8 @@ from wow_stubs import LuaRuntime
 
 SRC = Path(__file__).resolve().parent.parent / "SpellQueue.lua"
 
-# Only the two leaves the cases use need stubbing. Lua resolves globals at call time, so a
-# branch the cases never reach needs nothing behind it.
+# The reads behind the leaves, stubbed; later cases add to them or replace them. Lua resolves
+# globals at call time, so a branch the cases never reach needs nothing behind it.
 PRELUDE = """
 SpellQueue = SpellQueue or {}
 stealthed = false
@@ -65,9 +66,11 @@ def extract(name, text):
 # generated data without a branch in GateVerdict is a gate that silently does nothing -
 # which is how a cooldown condition sat inert for as long as it did.
 #
-# `dot` is here for a measured reason, not an unfinished one. Answering it needs a live
-# aura instance on the target, and 12.1.0 closed every route to one in combat. Measured
-# in game 2026-09-22, Feral, bleeds up on the target the whole time:
+# `dot` is here for a measured reason, not an unfinished one. GateVerdict names the type only
+# to block a DoT that should not be started (DotWontStart, no game pick); whether the DoT is up
+# it never answers. Answering that on Retail needs a live aura instance on the target, and
+# 12.1.0 closed every route to one in combat. Measured in game 2026-09-22, Feral, bleeds up on
+# the target the whole time:
 #
 #   instance list      works out of combat (an id, and the duration object answers
 #                      "below 30% left" outright) - DENIED in combat
@@ -79,9 +82,10 @@ def extract(name, text):
 # The duration object itself is NOT restricted - only every handle to one is. Zero
 # confirmed instances in 38 samples. Do not re-litigate without an API change.
 UNEVALUATED = {"dot"}
-# Forever gate types whose evaluator is still to come: `tick` needs an energy-tick model the
-# probes have not yet shown is measurable. Until then it answers "no opinion" and never
-# blocks, the documented fail-open direction - listed so it is a decision, not drift.
+# Forever gate types with no evaluator: `tick` (time to the next energy tick) needs an
+# energy-tick model the probes have not yet shown is measurable. No shipped list carries one
+# today; one that did would answer "no opinion" and never block, the documented fail-open
+# direction - listed so it is a decision, not drift.
 PENDING = {"tick"}
 DATA = (Path("SimcRotations.lua"), Path("Forever") / "Rotations.lua")
 
@@ -555,7 +559,8 @@ def main():
         assert run('return GateVerdict({t="group"}, ctx)') is expected, grouped
         assert run('return GateVerdict({t="group",neg=true}, ctx)') is (not expected), grouped
         signal_cases += 2
-    # Being hit (Fire Blast's "a cast would not finish as planned"): our own hits, never unknown.
+    # Being hit (Fire Blast's "a cast would not finish as planned"): the fallback on our own hits,
+    # never unknown. The window test asked first (SpellQueue._CastWouldBeHit) is in test_foresight.py.
     lua.execute("beingHit = nil; SpellQueue._BeingHit = function() return beingHit end")
     for hit, expected in ((True, True), (False, False), (None, False)):
         lua.globals().beingHit = hit
@@ -634,7 +639,7 @@ def main():
 
     ON = '{t="stealth"}'            # holds only while stealthed
     OFF = '{t="stealth",neg=true}'  # holds only while NOT stealthed
-    UNK = '{t="dot",id=1}'          # no evaluator at all: the canonical unknown
+    UNK = '{t="dot",id=1}'          # nothing says it should not start: the canonical unknown
     cases = [
         # stealthed, gate, expected
         (True,  'any', [ON, UNK],   True,  "one member holding settles an `any`"),

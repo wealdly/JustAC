@@ -10,7 +10,10 @@
 > handled; `[stance]`, `[known]`, `[equipped]`/`[worn]` and `[nomod]` are read, while
 > `[mounted]`, `[outdoors]`, target and combat conditions are ignored when picking a key
 > (`EvaluateConditions`); the Ravage/Ferocious Bite hardcode is gone and
-> `GetSpellAndOverride` adds the base spell instead.
+> `GetSpellAndOverride` adds the base spell instead; the main parse (`GetMacroSpellInfo`) is
+> cached by slot, spell and spec, on purpose without form (a form change wipes the cache), and
+> the override cache is cleared by events, not every 30 seconds; `/jac testmacro` and
+> `/jac macrostats` do not exist (`/jac inspect hotkeys` shows why an icon has no keybind).
 
 ---
 

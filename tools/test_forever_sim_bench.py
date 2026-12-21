@@ -196,7 +196,6 @@ def main():
                 assert tcfg["loadout"] in bench.LOADOUTS[cls], (cls, tree)
             source = tcfg.get("source_preset")
             assert not source or (Path(bench.PRESETS) / source).is_file(), (cls, tree, source)
-    # Trees the simulator only has at its level brackets say so.
     # No tree is limited to the simulator's bracket levels any more: the local simulator changes
     # give every class the rank its level has (tools/forever-sim-patches).
     assert not any("levels" in cfg or any("levels" in tree for tree in cfg["trees"].values())

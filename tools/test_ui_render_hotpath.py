@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
 # Same-queue defensive overlay refresh reuses static icon metadata but keeps live visuals current.
+# Also Attack's icon and hotkey, the out-of-range hotkey colour, the position hold, the form warning
+# and the aura clock diagnostics.
 #
 # Run: python tools/test_ui_render_hotpath.py
 

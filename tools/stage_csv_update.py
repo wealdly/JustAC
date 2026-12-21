@@ -8,15 +8,15 @@ stage:   copy the live CSV folder to <folder>.staging, download the target build
 accept:  verify staging again, keep the live folder as <folder>.previous (replacing an older
          one), move staging live, report the Forever talent changes against the levelling
          orders (audit_forever_talents.py), run that client's generators and show the Data/
-         impact.
+         impact. For Forever, gen_forever_killtime.py is not among them: run it by hand.
 discard: delete the staging folder.
 
 Run: python tools/stage_csv_update.py forever <wowf-build>
      python tools/stage_csv_update.py retail [build] [--product wow|wowt]
      python tools/stage_csv_update.py <client> --accept
      python tools/stage_csv_update.py <client> --discard
-Forever has no build auto-detection: pass the discovered wowf build. Generators need both
-clients' snapshots for gen_cc_breakers.py. Never accept a staging folder that failed checks.
+Forever has no build auto-detection: pass the discovered wowf build. gen_cc_breakers.py and
+gen_form_breaks.py read both clients' snapshots. Never accept a staging folder that failed checks.
 """
 import argparse
 import shutil

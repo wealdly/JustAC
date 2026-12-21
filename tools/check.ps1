@@ -2,7 +2,8 @@
 # tools/check.ps1 - Lua static-analysis gate for JustAC.
 #
 # Prefers luacheck (undefined globals + unused locals + syntax); falls back to a
-# luaparser syntax-only check; prints install steps if neither is present.
+# luaparser check (syntax and Lua 5.1 compile limits, no globals); prints install
+# steps if neither is present.
 # Run this before committing a non-trivial Lua change or before a /reload - it
 # catches the brace/paren and typo'd-global errors that otherwise only surface as
 # an addon that fails to load in-game.
@@ -11,7 +12,9 @@
 #   tools/check.ps1                     # whole addon (per .luacheckrc)
 #   tools/check.ps1 SpellQueue.lua ...  # specific files
 #
-# Exit: 0 clean, 1 warnings/errors found, 2 no checker available.
+# Exit: 0 clean, nonzero otherwise. 1 is luacheck warnings, a compile-limit or locale
+# finding, or any failure in the luaparser fallback. luacheck's own code passes through,
+# so 2 is a luacheck error (syntax) as well as "no checker available".
 
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Files)
 $ErrorActionPreference = 'Stop'

@@ -42,14 +42,13 @@ local ERR_RETRY_SECONDS = 60       -- a failed slow read is retried at least thi
 local ONCE = math.huge             -- fixed for the session (build, class)
 local SLOW_KEYS_SHOWN = 3
 
--- Recorders that still run their own ticker. A session step of the same name replaces one
--- (see DebugCommands.SessionSteppers). One already running by hand is left to its owner.
--- (The maintenance, pick and top-off recorders and Research's change-only audit samplers are
--- session steps now.) The mob and pet profiles are event-armed flags, so ownership by instance
--- cannot tell a hand restart from the session's own arming for them.
 -- The core change-only recorders (MAINT, PICK and TOPOFF rows). No research question asks for
 -- their rows, so a focused session leaves them out; Research's own steps narrow themselves.
 local CORE_STEPS = { maintLog = true, pickLog = true, topoff = true }
+-- Recorders outside the session's clock: the mob and pet profiles, armed on their own events.
+-- A session step of the same name replaces one (see DebugCommands.SessionSteppers). One already
+-- running by hand is left to its owner, but their state is a plain flag, so stopping cannot
+-- tell a hand restart from the session's own arming.
 local LEGACY_LOGGERS = {
     { "MobProfileProbe", "_mobProfileOn", start = "arm" },
     { "PetProfileProbe", "_petProfileOn", start = "arm" },
@@ -244,8 +243,8 @@ function DebugCommands.StopDiagnostics(addon, arg)
     s.signalReads, s.signalEvent, s.signalCleanup = nil, nil, nil
     local logOnly = LogProxy(addon)
     local quiet = QuietProxy(addon)
-    -- Stop only the instance this session started: one the player stopped and restarted by
-    -- hand meanwhile is theirs.
+    -- Stop only what this session armed. The profiles' state is a flag, not an instance, so
+    -- one the player stopped and armed again by hand meanwhile is stopped too.
     for _, logger in ipairs(LEGACY_LOGGERS) do
         local name, state = logger[1], logger[2]
         local instance = s.loggerInstances and s.loggerInstances[name]
@@ -985,7 +984,6 @@ function DebugCommands.StartDiagnostics(addon, arg)
         s.frame:RegisterUnitEvent(event, "target")
     end
     if s.signalEvent then
-        s.frame:RegisterUnitEvent("UNIT_COMBAT", "player")
         for _, event in ipairs({"ACTION_RANGE_CHECK_UPDATE", "SPELL_RANGE_CHECK_UPDATE",
             "UI_ERROR_MESSAGE", "DAMAGE_METER_COMBAT_SESSION_UPDATED",
             "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",
@@ -1084,10 +1082,9 @@ function DebugCommands.StartDiagnostics(addon, arg)
         -- The audit battery once, at the start: the one-shot snapshots that have no standing
         -- check yet. Taken when the player starts the capture, never during play.
         if DebugCommands.RunProbeBattery then DebugCommands.RunProbeBattery(logOnly, "BASELINE", true) end
-        -- The passive recorders that still run their own ticker, each armed for the session
+        -- The passive recorders on their own events (LEGACY_LOGGERS), each armed for the session
         -- unless a session step replaces it or one already runs by hand. The mob and pet
-        -- profiles keep their own tables (the offline simulator reads them). Ownership is by
-        -- instance, so stop leaves a restarted one alone.
+        -- profiles keep their own tables (the offline simulator reads them).
         local quiet = QuietProxy(addon)
         s.ownedLoggers, s.loggerInstances = {}, {}
         for _, logger in ipairs(LEGACY_LOGGERS) do

@@ -224,7 +224,7 @@ function Controls.Item(addon, itemID, onChange)
 end
 
 -- "Wait until below": a defensive shows greyed out, marked WAIT, until health drops under
--- the level picked. The engine fails safe (DefensiveEngine WaitSetting): it waits only on a
+-- the level picked. The engine fails safe (DefensiveEngine EntryWaits): it waits only on a
 -- DEFINITE reading, so the tooltip has to say the setting can silently stop holding.
 local WAIT_STEPS = { 90, 80, 70, 60, 50, 40, 30, 20 }
 

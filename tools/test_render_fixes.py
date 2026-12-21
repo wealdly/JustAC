@@ -245,6 +245,30 @@ def test_undrawable_entry_is_not_a_suggestion() -> None:
     print("Defensive row: an entry that cannot be drawn yet leaves no empty placeholder row")
 
 
+def test_empty_slot_drops_the_wait() -> None:
+    """A slot that showed WAIT and then empties must lose the timer icon and tag."""
+    body = block("local function RenderQueueIcon(", "\n-- Reused ctx tables for RenderSpellQueue")
+    start = body.rindex("\n    else\n        ClearExecuteCue(icon)")
+    empty = body[start + len("\n    else\n"):body.rindex("\n    end\nend")]
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        cleared = 0
+        function ClearExecuteCue() end
+        function ClearIconState(icon) cleared = cleared + 1; icon.spellID, icon.isWaitingSpell = nil, nil end
+        function Empty(icon, ctx)
+    """ + empty + """
+        end
+        local function Icon(t) t.IsShown = function() return true end; return t end
+        local wait = Icon({ isWaitingSpell = true })
+        Empty(wait, {})
+        assert(cleared == 1 and not wait.isWaitingSpell, "the wait is cleared")
+        Empty(wait, {})
+        assert(cleared == 1, "an already empty slot is left alone")
+        Empty(Icon({ spellID = 5 }), {})
+        assert(cleared == 2, "a spell is cleared as before")
+    """)
+
+
 def test_interaction_mode_reapplied_after_rebuild() -> None:
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute("""
@@ -554,6 +578,7 @@ def main() -> None:
     test_casting_feedback_is_one_toggle()
     test_sustain_slot_on_empty_queue()
     test_undrawable_entry_is_not_a_suggestion()
+    test_empty_slot_drops_the_wait()
     test_interaction_mode_reapplied_after_rebuild()
     test_defensive_glow_arbitrated_once()
     test_cast_bar_rearms_per_cast()

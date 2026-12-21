@@ -239,7 +239,7 @@ function MacroParser.InvalidateMacroCache()
 end
 
 --- Drop cached parses for a single action slot (ACTIONBAR_SLOT_CHANGED).
---- Cache keys are "slot_spellID_spec". spellOverrideCache is untouched:
+--- Every cache key starts "slot_spellID_". spellOverrideCache is untouched:
 --- a slot change can't alter spell overrides.
 function MacroParser.InvalidateMacroSlot(slot)
     slotCandidates[slot] = nil
@@ -312,7 +312,7 @@ local function DoesSpellMatch(spellPart, targetSpells)
     return false
 end
 
--- Shared macro-line walk for AnalyzeMacroExecutionFlow and ParseMacroForSpell.
+-- Shared walk over a macro's cast lines, for everything here that asks which spell a line casts.
 -- Invokes callback once per spell command line with the line's clauses pre-split:
 --   entries[i] = { entry = raw clause text, spellPart, conditionGroups }
 -- The command is the line's first word, as the client reads it, so text that merely mentions
@@ -519,18 +519,17 @@ end
 local function EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
     local modifiers = {}
     local allConditionsMet = true
-    local formMatched = false
     local requiresModifier = false
 
     if not conditionString or conditionString == "" then
-        return true, modifiers, false, false
+        return true, modifiers, false
     end
 
     for condition in conditionString:gmatch("[^,]+") do
         local trimmed = GetLowercase(condition:match("^%s*(.-)%s*$"))
 
         if trimmed:match("^mod") then
-            local modType = trimmed:match("^mod:?(.*)") or "any"
+            local modType = trimmed:match("^modifier:?(.*)") or trimmed:match("^mod:?(.*)")
             if modType == "" then modType = "any" end
             modifiers.mod = modType
             requiresModifier = true  -- Mark clause as modifier-dependent for keybind detection
@@ -601,7 +600,6 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm, any
                 -- bare [form] / [stance] = any form active
                 match = (currentForm ~= 0)
             end
-            if match then formMatched = true end
             if not match then allConditionsMet = false; break end
 
         elseif trimmed:match("^noknown:") then
@@ -633,7 +631,7 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm, any
         end
     end
 
-    return allConditionsMet, modifiers, formMatched, requiresModifier
+    return allConditionsMet, modifiers, requiresModifier
 end
 
 -- Simulating one press, against an enemy and out of stealth (a shift leaves it): the conditions
@@ -739,7 +737,7 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                     -- modifier decides, so [mod:shift][] is a plain press of the key.
                     conditionsMet = false
                     for _, conditionString in ipairs(conditionGroups) do
-                        local groupMet, groupMods, _, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
+                        local groupMet, groupMods, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
                         groupMet = groupMet and not stopped(groupReq and groupMods.mod)
                         if groupMet and (not conditionsMet or not groupReq) then
                             conditionsMet = true
@@ -944,7 +942,9 @@ function MacroParser.GetMacroSpellInfo(slot, targetSpellID, targetSpellName)
         return nil
     end
 
-    -- Cache by spec only - form/stealth/combat affect spell cast, not keybind
+    -- The parse also depends on the current form, worn gear and learned spells. None is in the
+    -- key: a change of any wipes this cache (InvalidateMacroCache). Stealth, combat and target
+    -- are not read.
     local currentSpec = SafeGetSpecialization()
     local cacheKey = slot .. "_" .. targetSpellID .. "_" .. currentSpec
 

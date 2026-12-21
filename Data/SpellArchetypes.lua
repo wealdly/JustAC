@@ -3,7 +3,8 @@
 -- JustAC: Spell archetype data (GENERATED -- do not edit by hand).
 -- Source: wago.tools DB2 build 12.1.7.71586. Regenerate with tools/gen_archetypes.sh.
 -- Player class damage spells grouped by archetype; value = range; comment = name.
--- Indirect-damage spells (triggered/cloned) are intentionally absent (neutral).
+-- (via N) = shape taken from N, the spell it triggers or its same-named payload. A spell
+-- with no clear shape, or an inherited one with no clear range, is absent (neutral).
 -- Plus builder/spender roles: spender = costs an accumulator resource, builder =
 -- generates one (ENERGIZE). Fuel resources (mana/rage/focus/energy/runes) excluded.
 local SpellDB = LibStub("JustAC-SpellDB", true)

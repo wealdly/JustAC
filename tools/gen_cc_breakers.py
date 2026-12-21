@@ -9,12 +9,13 @@
 # So the whole table is discoverable rather than curated - no hand-maintained list to rot
 # when Blizzard retunes an ability.
 #
-# Loss-of-control DATA is readable in combat (C_LossOfControl.GetActiveLossOfControlData
-# carries no SecretWhen* flag; only the ByUnit variant is restricted), so the runtime side
-# needs no secret-value handling at all - unlike the aura work this sits beside.
+# Loss-of-control data may be secret: both clients' API docs flag
+# C_LossOfControl.GetActiveLossOfControlData SecretWhenLossOfControlRestricted, so the
+# runtime offers nothing on a secret locType (MaintenanceTracker MechanicsFromLoC).
 #
 # Items are included: a PvP medallion is often the only stun break a spec owns. Items reach
-# their spells through ItemXItemEffect -> ItemEffect -> SpellID.
+# their spells through ItemXItemEffect -> ItemEffect -> SpellID. The runtime skips these rows:
+# MaintenanceTracker.GetCCBreak offers only entries whose itemID is 0.
 #
 # Inputs (same folder, wago.tools CSV exports):
 #   SpellEffect.csv        - EffectAura 77 rows carry the mechanic in EffectMiscValue_0

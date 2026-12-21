@@ -93,19 +93,16 @@ local function Eval(v)
     return v
 end
 
---- `body` adds a second line. `hook` is for a frame that already has an OnEnter of its
---- own - Ace's widgets use theirs for the highlight, so replacing it would trade one
---- cue for the other.
-function ListWidget.Tooltip(frame, text, body, hook)
+--- Replaces the frame's own OnEnter / OnLeave. Not for Ace's widgets: they use theirs for
+--- the highlight, so replacing it would trade one cue for the other.
+function ListWidget.Tooltip(frame, text)
     if not frame then return end
-    local bind = hook and frame.HookScript or frame.SetScript
-    bind(frame, "OnEnter", function(self)
+    frame:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(text, 1, 1, 1, 1, true)
-        if body then GameTooltip:AddLine(body, 0.82, 0.78, 0.70, true) end
         GameTooltip:Show()
     end)
-    bind(frame, "OnLeave", function() GameTooltip:Hide() end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 local Tooltip = ListWidget.Tooltip
 
@@ -741,17 +738,18 @@ function ListWidget.Reset(w)
 end
 
 --- Lay out one row per entry from `y` down, with the open entry's settings under it.
---- rows[i] = { id, name, icon, num, right, rightColor, tipName, controls }, where
---- `controls` is a function returning the entry's control descriptions - built only for
---- the entry that is open. `each(row, data, i)` fills any extra columns. Returns the y
---- below the last thing drawn and whether a settings strip is showing.
+--- rows[i] = { id, name, icon, num, right, rightColor, wait, controls }, where `wait` is
+--- kept on the row for the widget's own tooltip and `controls` is a function returning the
+--- entry's control descriptions - built only for the entry that is open.
+--- `each(row, data, i)` fills any extra columns. Returns the y below the last thing drawn
+--- and whether a settings strip is showing.
 function ListWidget.PlaceRows(w, rows, y, editable, each)
     local open = ListWidget.selected[w.listKey]
     local detailShown = false
     for i = 1, #rows do
         local data = rows[i]
         local row = ListWidget.AcquireRow(w, i)
-        row.index, row.id, row.tipName = i, data.id, data.tipName or data.name
+        row.index, row.id, row.tipName = i, data.id, data.name
         row.wait = data.wait
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", w.content, "TOPLEFT", 5, y)

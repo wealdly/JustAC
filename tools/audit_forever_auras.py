@@ -14,7 +14,9 @@ Then the cross-checks that matter for the queue:
   1. list gates (Data/Forever/Rotations.lua) on a buff/debuff id whose cast applies its aura
      under another id: the gate reads an aura that never appears;
   2. abilities whose aura id differs from the cast id at all (the Bloodrage shape), with
-     whether the Cooldown Manager can see the aura id.
+     whether the Cooldown Manager can see the aura id;
+  3. generated aura tables (Data/Forever/Defaults.lua) keyed by a cast id, any rank, whose
+     aura has another id: a read by the cast id would miss it.
 
 Read-only. Run: python tools/audit_forever_auras.py [--all]
 """

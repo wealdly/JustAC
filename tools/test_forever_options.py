@@ -4,8 +4,8 @@
 # against a stand-in options table: listed options are hidden (not greyed, no note added
 # to the tooltip), a second pass changes nothing, a path that does not resolve is
 # recorded, and with a game pick (retail) nothing is touched. Whether each listed PATH
-# still exists in the real table is the in-game half: debug mode prints any path that
-# stopped resolving. Also pins the other Retail-only rows hidden on Forever.
+# still exists in the real table is the in-game half: `/jac inspect secrecy forever` prints
+# any path that stopped resolving. Also pins the other Retail-only rows hidden on Forever.
 #
 # Run: python tools/test_forever_options.py
 import sys
@@ -114,7 +114,7 @@ def check_preparation_layout():
         assert stealth.hidden() is True
         lua.execute('LibStub("JustAC-PrecombatEngine").STEALTH_REMINDER.ROGUE=savedRogue')
         # Druid: Prowl is Feral only. Retail keys on spec index 2; WoW Forever keys on the
-        # installed talent tree (cat or bear), whatever spec index the client reports.
+        # character's talent tree, whatever form list is followed or spec index is reported.
         g.playerClass = "DRUID"
         cases = ([(1, "feral", True), (None, "feral", True), (1, "feral_caster", False),
                   (2, "balance", False), (1, None, False)] if forever else

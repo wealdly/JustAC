@@ -206,7 +206,7 @@ end
 
 -- Bind the secure action for `icon` onto `layer` (out of combat only) using the item/spell
 --- attributes by spell ID or an unlocked bag slot. The action type is bound to "type1" so only left-click
--- resolves a secure action (a left-click-only macro turned out not to activate reliably);
+-- resolves a secure action (a "[button:1]" condition in a macro did not activate reliably);
 -- right-click falls through to the PostClick forwarder above. The data attributes stay
 -- unsuffixed - secure lookup falls back from "spell1"/"item1" to "spell"/"item".
 --
@@ -257,11 +257,9 @@ ArmLayer = function(layer, icon, busy)
         -- Recuperate: a damage tick interrupts the heal-over-time while the 30s
         -- "active" aura (and its animation) keeps running, and the stale aura
         -- blocks a plain re-cast. Chain cancel + re-cast into the one click.
-        -- (Fallback if macro chaining ever regresses on these layers: WoW counts
-        -- click-DOWN and click-UP as two distinct hardware events, each allowed
-        -- its own secure action - RegisterForClicks("AnyDown","AnyUp") with
-        -- type1="cancelaura" on the press and typerelease1="spell" on the
-        -- release performs both from a single click. See
+        -- (If macro chaining ever regresses here, debug the macro: splitting the two
+        -- over the press and the release is not available, because a mouse click on
+        -- this button resolves one phase only and typerelease1 is not consulted. See
         -- Documentation/CLICK_HARDWARE_EVENTS.md.)
         layer:SetAttribute("type1", "macro")
         layer:SetAttribute("macrotext", "/cancelaura " .. recupName .. "\n/cast " .. recupName)
@@ -463,7 +461,8 @@ local function WithdrawStale()
     end
 end
 
---- Called after the queues render, and on combat-end / login.
+--- Called after each defensive-row pass (UIRenderer.ShowDefensiveIcons / HideDefensiveIcons) and
+--- after a weapon-enchant click. Combat end and login go through Init's event frame instead.
 function PrecombatOverlay.Refresh()
     -- Strictly an out-of-combat feature: in combat, do nothing and schedule
     -- nothing - the old reschedule here span a no-op timer closure ~10x/sec for

@@ -80,7 +80,7 @@ local function BuildSharedPanel(addon)
                 onSet = function() addon:ForceUpdateAll() end,
                 disabled = fullyDisabled,
             }),
-            -- Icon Labels (shared show/scale/color/anchor + nameplate font scales)
+            -- Icon Labels (show, font scale and modifier emphasis, shared by every surface)
             -- injected below by Labels.AddLabelArgs at orders 30+. Which keybind the hotkey
             -- label names (keyboard or gamepad, and the gamepad glyphs) leads that section.
             inputPreference = W.select(addon, "inputPreference", {

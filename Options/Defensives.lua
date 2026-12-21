@@ -37,7 +37,8 @@ local function GreyAllWhen(node, pred, skip)
 end
 
 -- Pre-combat buff options -------------------------------------------------------------
--- categories[cat]: false = off, a stat string = preference, nil = auto (optimal/recency).
+-- categories[cat]: false = off, a stat string = preference, nil = auto (optimal/recency),
+-- true = on (xp, recovery). healthRecovery also takes a spell ID or "items".
 local PB_STAT_ORDER = { "off", "auto", "haste", "crit", "mastery", "versatility" }
 
 local function pbCategories(addon)
@@ -106,10 +107,10 @@ local function pbStatSelect(addon, cat, name, order, withSpeed)
     }
 end
 
--- Off / Auto dropdown for categories with no stat choice (augment rune, weapon enchant, xp,
--- speed). The Auto option is labelled with the winning bag item. `defaultOff` flips the
--- default so xp/speed stay off until chosen (stored as an explicit truthy value, since a nil
--- would revert to the AceDB `false` default).
+-- Off / Auto dropdown for categories with no stat choice (augment rune, weapon enchant, scroll,
+-- xp, and WoW Forever's flask and food). The Auto option is labelled with the winning bag item.
+-- `defaultOff` flips the default so xp stays off until chosen (stored as an explicit truthy
+-- value, since a nil would revert to the AceDB `false` default).
 local function pbOnOffSelect(addon, cat, name, order, defaultOff, desc, width)
     return {
         type = "select", name = name, order = order, desc = desc, sorting = { "off", "auto" },
@@ -281,7 +282,7 @@ function Defensives.CreateTabArgs(addon)
         order = 5,
         childGroups = "tab",
         args = {
-            -- ── SUB-TAB 1: GENERAL (the lists, queue behavior, the Sustain slot) ──
+            -- ── SUB-TAB 1: GENERAL (the lists, group help, the Sustain slot) ──
             -- Laid out like the Offensive tab's General: the priority first, under the same
             -- spec header, then the settings that act on it.
             general = {
@@ -716,6 +717,8 @@ function Defensives.CreateTabArgs(addon)
                                     pbApply(addon)
                                 end,
                             },
+                            -- WoW Forever only: recovery (food, drink, bandages between pulls) has no
+                            -- retail data behind it.
                             healthRecovery = ClientOnly(pbRecoverySelect(addon, "healthRecovery",
                                 L["Health Recovery Items"], 4, L["Health Recovery Items desc"]), true),
                             manaRecovery = ClientOnly(pbRecoverySelect(addon, "manaRecovery",
@@ -781,8 +784,7 @@ function Defensives.CreateTabArgs(addon)
                                 or pbStatSelect(addon, "food", L["Food Buff"], 11, true),
                             -- Retail only: WoW Forever has no augment runes.
                             augmentRune = ClientOnly(pbOnOffSelect(addon, "augmentRune", L["Augment Rune"], 12, false), false),
-                            -- WoW Forever only: scrolls stack with elixirs there, and recovery (food,
-                            -- drink, bandages between pulls) has no retail data behind it.
+                            -- WoW Forever only: scrolls stack with elixirs there.
                             scroll = ClientOnly(pbOnOffSelect(addon, "scroll", L["Scroll"], 12.5, false), true),
                             weaponEnchant = pbOnOffSelect(addon, "weaponEnchant", L["Weapon Enchant"], 13, false),
                             -- Retail only: WoW Forever registers no XP items.

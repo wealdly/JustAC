@@ -242,10 +242,7 @@ function StandardQueue.CreateTabArgs(addon)
                             end
                             addon:UpdateFrameSize()
                         end,
-                        disabled = function()
-                            if panelDisabled(addon) then return true end
-                            return InCombatLockdown() and (addon.db.profile.targetFrameAnchor or "DISABLED") ~= "DISABLED"
-                        end,
+                        disabled = function() return layoutDisabled(addon) end,
                     },
                     -- The primary placement question, so it leads Icon Layout and comes
                     -- before Queue Layout (whose choices it constrains).
@@ -499,9 +496,6 @@ function StandardQueue.CreateTabArgs(addon)
                             return not canShow or clickthrough()
                         end,
                     }),
-                    -- (Hold Emergency Heals moved to Defensives -> Defensive Queue: it is queue
-                    -- CONTENT behaviour and applies to the nameplate overlay too, so it did not
-                    -- belong on a standard-queue display panel.)
                     -- INDEPENDENT FRAME (20-29) - detach defensives to their own draggable
                     -- frame. The toggle carries the name; no header.
                     defensiveDetached = W.toggle(addon, "defensives.detached", {

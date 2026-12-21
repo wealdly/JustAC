@@ -4,7 +4,7 @@
 # them against the curated SpellDB.CLASS_TOPOFF_HEALS list. Report-only - human
 # judgment decides what enters the curated list. Re-run per patch.
 #
-# Candidate signal: a class spell with a direct-heal effect on a friendly/self
+# Candidate signal: a class spell with a direct or periodic heal on a friendly/self
 # target, no/short cooldown (<= 30s from SpellCooldowns data), and a cost in a
 # resource that regenerates out of combat (mana/energy/focus or free). Excludes
 # hostile-target heals (Death Strike style) and long-cooldown combat heals.
@@ -63,7 +63,8 @@ def main():
         if cls:
             spell_class[int(row["Spell"])] = cls
 
-    # Direct-heal effects on friendly/self targets; disqualify hostile-target rows
+    # Direct or periodic heals on friendly/self targets. `hostile` disqualifies a spell with an
+    # enemy-target effect, and also one whose heal has any other target (party, area, chain)
     heals, hostile = set(), set()
     for row in read_csv(find("SpellEffect")):
         if int(row["DifficultyID"] or 0) != 0:

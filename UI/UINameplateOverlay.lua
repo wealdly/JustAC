@@ -68,7 +68,7 @@ local overlayPowerTrailPending  = false   -- a catch-up UpdatePowerBar is schedu
 local lastOverlayHealthUpdate    = 0  -- throttle stamp for UpdateHealthBar
 local lastOverlayPetHealthUpdate = 0  -- throttle stamp for UpdatePetHealthBar
 local currentNameplate = nil  -- nameplate frame we're currently anchored to
-local savedCCAnchors   = nil  -- saved Blizzard CC frame anchors for restoration
+local savedCCAnchors   = nil  -- which Blizzard frames we moved (restored to hardcoded anchors)
 local interruptIcon    = nil  -- single interrupt reminder icon ("position 0")
 -- CVars the overlay forces while it is active, and the value it forces each to.
 local FORCED_CVARS = {
@@ -268,7 +268,7 @@ local function CreateOverlayIcon(iconSize, profile)
 
     -- Nameplate-specific Masque registration (overlay group; skip if InCombatLockdown
     -- since GetSize() returns a secret value, causing Masque to misbehave).
-    -- Icons created in combat use the default Masque skin; next OOC Destroy+Create applies it.
+    -- Icons created in combat keep our own look, unskinned, until the next OOC Destroy+Create.
     local MasqueGroup = (not InCombatLockdown()) and GetMasqueOverlayGroup and GetMasqueOverlayGroup()
     if MasqueGroup then
         MasqueGroup:AddButton(button, {
@@ -457,8 +457,9 @@ local UpdateOneOverlayPowerBar = UIHealthBar and UIHealthBar.UpdateOneResourceBa
 -- CC frame displacement
 -- Blizzard's CrowdControlListFrame and LossOfControlFrame anchor to the RIGHT
 -- side of the health bar, which overlaps with our icon clusters when they sit
--- on that same side.  We save their original anchors, re-anchor them relative
--- to our icons, and restore the originals on detach / destroy.
+-- on that same side.  We re-anchor them past our icons, but to the nameplate and never
+-- to the icons (see PlaceCCListFrames), and put Blizzard's own anchors back, hardcoded
+-- (see RestoreBlizzardCCAnchor), on detach / destroy.
 -- ─────────────────────────────────────────────────────────────────────────────
 local CC_GAP = 4  -- px between our icons and displaced CC frames
 local BLIZZARD_AURA_HEIGHT = 25   -- NamePlateConstants.AURA_ITEM_HEIGHT
@@ -540,8 +541,8 @@ end
 -- The engine renders enemy important/stealable buffs - ENRAGE among them - in the
 -- nameplate BuffListFrame. We reposition it to sit as "position 0" of the DEFENSIVE
 -- queue (the mirror of the interrupt icon on the offensive queue) and restore it on
--- detach. This is the only secret-safe enrage signal available: the engine renders it,
--- we only move the frame - we never read the aura.
+-- detach. Secret-safe because the engine renders it: we only move the frame and never
+-- read the aura. (UISootheCue shows enrage by another route, an aura container.)
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Where the defensive row meets the nameplate, captured while AnchorToNameplate lays the
 -- row out. PositionEnrageIndicator needs it to anchor against the NAMEPLATE rather than
@@ -580,7 +581,7 @@ end
 -- Position the BuffListFrame as position 0 of the defensive queue, scaled to the queue
 -- icon size so it reads as part of the defensive column.
 --   "down" → inline above defIcons[1]        "up" → inline below defIcons[1]
---   "out"  → perpendicular pop-out above the health/resource stack (stackTop), so the
+--   "out"  → perpendicular pop-out above the health/resource stack (stackOut), so the
 --            enrage never overlaps those bars.
 --
 -- Anchored to the nameplate, never to defIcons[1] - even though the icon is what we're
@@ -653,8 +654,8 @@ local function PositionEnrageIndicator(npo, expansion)
             buffFrame:SetPoint("TOP", anchorFrame, defRowAnchor.edge,
                 cx * perPx, -(half + spacing) * perPx)
         else
-            -- "down" and "out": the indicator's BOTTOM sits above icon 1, or above the stack
-            -- when one is measured (dx/dy are zero when stackTop IS icon 1, so they agree).
+            -- "down" and "out": the indicator's BOTTOM sits above icon 1, or for "out" above the
+            -- bar stack when one is laid out (dx/dy are zero without one, so the two agree).
             buffFrame:SetPoint("BOTTOM", anchorFrame, defRowAnchor.edge,
                 (cx + dx) * perPx, (half + dy + spacing) * perPx)
         end
@@ -800,9 +801,9 @@ local function PlaceCCListFrames(expansion)
     end
 end
 
---- Save original CC anchors and re-anchor relative to our icon cluster. The CC lists
---- move only when a row of ours sits on the right; the badge and raid marker on the
---- left are handled either way.
+--- Record the Blizzard frames we are about to move, then move them clear of our icon
+--- cluster. The CC lists move only when a row of ours sits on the right; the badge and
+--- raid marker on the left are handled either way.
 local function DisplaceCCFrames(nameplate, anchor, expansion, showDefensives, iconSize)
     -- Always restore previous displacement first
     RestoreCCFrames()
@@ -899,10 +900,12 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Internal: SetPoint all cluster elements to a live nameplate frame.
 -- Uses a chain-anchor approach:
---   ROOT elements (healthBar, dpsIcons[1], defIcons[1]) anchor to the nameplate.
+--   ROOT elements (dpsIcons[1], defIcons[1]) anchor to the nameplate.
 --   Subsequent icons in each cluster chain off the previous icon.
 -- When the nameplate moves, the entire cluster follows automatically.
--- Health bar (when shown) floats above the nameplate for all anchor directions.
+-- The health bars are only unanchored and hidden here. RenderDefensives anchors the player
+-- bar to defIcons[1], above the row ("out") or beside the column ("up"/"down"), and stacks
+-- the pet bar on it.
 -- ─────────────────────────────────────────────────────────────────────────────
 local function AnchorToNameplate(nameplate, anchor, iconSize, showDefensives, expansion, iconSpacing, npo)
     -- anchor:            "LEFT" or "RIGHT" - which side of the nameplate
@@ -1089,8 +1092,8 @@ function UINameplateOverlay.Create(addon)
 
     -- Tank maintenance slot: the defensive row's "position 0", exactly as the interrupt icon
     -- is the DPS row's. Built whenever defensives are shown rather than gated on spec here -
-    -- spec can change without rebuilding the overlay, and the renderer hides it for anyone
-    -- without a maintenance buff.
+    -- spec can change without rebuilding the overlay, any spec can use it (crowd-control escape,
+    -- pet heal, emergency heal), and the renderer hides it while nothing claims it.
     if maxDef > 0 then
         maintenanceIcon = CreateOverlayIcon(iconSize, profile)
         -- Same blue "running out" swipe the standard-queue slot gets: it is the same button on
@@ -1154,7 +1157,6 @@ function UINameplateOverlay.Create(addon)
         local qTex = questIndicator:CreateTexture(nil, "ARTWORK")
         qTex:SetAllPoints(questIndicator)
         qTex:SetAtlas("QuestNormal", false)
-        questIndicator.texture = qTex
         questIndicator:Hide()
     end
 
@@ -1299,8 +1301,8 @@ function UINameplateOverlay.UpdateAnchor(addon)
     if displayMode ~= "overlay" and displayMode ~= "both" then return end
     if #dpsIcons == 0 then return end
 
-    -- Only show overlay on targets the player can actually attack (excludes
-    -- friendly players, friendly/neutral NPCs, and non-damageable units)
+    -- Only show overlay on targets the player can actually attack (excludes friendly
+    -- players and NPCs and non-attackable units; an attackable neutral mob does count)
     local nameplate = UnitCanAttack("player", "target") and C_NamePlate.GetNamePlateForUnit("target", false) or nil
     if nameplate then
         currentNameplate = nameplate
@@ -1505,10 +1507,11 @@ function UINameplateOverlay.Render(addon, spellIDs)
     end
 end
 
---- Update defensive icon display from the same queue computed in OnHealthChanged.
+--- Update defensive icon display from the overlay's own queue, which
+--- DefensiveEngine.OnHealthChanged builds with the overlay's display mode and icon count.
 --- Delegates directly to UIRenderer.ShowDefensiveIcon / HideDefensiveIcon so
 --- defensive icons on the overlay have full feature parity with the main panel
---- (hotkeys, proc glow, assisted glow, fade animations).
+--- (hotkeys, glows, visual states).
 function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMetadata)
     if not currentNameplate then return end
     if #defIcons == 0 then return end
@@ -1702,8 +1705,9 @@ function UINameplateOverlay.RenderDefensives(addon, defensiveQueue, useCachedMet
     -- stack extent captured above. Latch the count only on SUCCESS - a failed
     -- placement (restricted frame) retries next pass instead of never attaching
     -- for the rest of the fight.
-    -- ponytail: a pet/power bar appearing without a count change won't re-nudge it -
-    -- force via lastEnrageCount = -1 (as UpdatePowerColor does for the health bar).
+    -- ponytail: a secondary resource bar appearing or going on a form change won't re-nudge
+    -- it - UpdatePowerColor resets only lastDefVisibleCount. Pet changes do
+    -- (InvalidateBarLayout); force it the same way, via lastEnrageCount = -1.
     if visibleCount > 0 then
         if visibleCount ~= lastEnrageCount then
             if PositionEnrageIndicator(npo, npo.expansion or "down") then
@@ -1779,7 +1783,7 @@ end
 --- Update the player health bar fill value and colour.
 --- Fill: StatusBar:SetValue() accepts Blizzard secret values natively.
 --- Colour: fixed bright green base, tinted orange/red at low health using
---- GetPlayerHealthPercentSafe() so it works even when values are secret (12.0+).
+--- GetPlayerHealthPercentSafe(). While health is secret (12.0+) there is only orange.
 function UINameplateOverlay.UpdateHealthBar()
     if not healthBar then return end
 
@@ -1791,8 +1795,9 @@ function UINameplateOverlay.UpdateHealthBar()
     lastOverlayHealthUpdate = hbNow
 
     -- Drive fill from raw UnitHealth - secret-safe, tracks continuously.
-    -- Truthiness only: UnitHealthMax can be secret in combat and a `> 0`
-    -- comparison throws. StatusBar accepts secret values directly.
+    -- Truthiness only: UnitHealth is secret in combat, where a comparison throws
+    -- (UnitHealthMax is documented plain for the player and the pet). StatusBar
+    -- accepts secret values directly.
     local health    = UnitHealth("player")
     local maxHealth = UnitHealthMax("player")
     if health and maxHealth then
@@ -1847,7 +1852,7 @@ function UINameplateOverlay.UpdatePetHealthBar()
         return
     end
 
-    -- Truthiness only: UnitHealthMax can be secret in combat (see UpdateHealthBar).
+    -- Truthiness only: UnitHealth is secret in combat (see UpdateHealthBar).
     local health    = UnitHealth("pet")
     local maxHealth = UnitHealthMax("pet")
     if health and maxHealth then
@@ -1860,7 +1865,7 @@ function UINameplateOverlay.UpdatePetHealthBar()
 end
 
 --- Update resource-bar fill values (throttled, mirrors UpdateHealthBar's cadence).
---- UnitPower/UnitPowerMax are secret in combat but StatusBar:SetValue accepts them.
+--- UnitPower can be secret in combat but StatusBar:SetValue accepts it.
 function UINameplateOverlay.UpdatePowerBar(addon)
     if not overlayPowerBar then return end
     local profile = addon and addon:GetProfile()

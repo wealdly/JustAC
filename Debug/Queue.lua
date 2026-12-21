@@ -490,9 +490,9 @@ end
 -- DoT Tracker Diagnostics
 --------------------------------------------------------------------------------
 --- Dumps the maintained-DoT tracking state for the current target: which tracked
---- DoTs are considered live (sunk), whether presence is confirmed via the aura
---- instance bridge or the post-cast window, and the pandemic-refresh countdown.
---- Every value is non-secret (our own cast timing + NeverSecret instance IDs).
+--- DoTs are considered live (sunk), the source of that verdict and how good it is
+--- (DotTracker's EVIDENCE table), and the pandemic-refresh countdown.
+--- Every value is plain: DotTracker's own state plus SpellDB's static durations (est=).
 function DebugCommands.DotDiagnostics(addon)
     local DotTracker = LibStub("JustAC-DotTracker", true)
     local SpellDB = LibStub("JustAC-SpellDB", true)
@@ -602,7 +602,9 @@ function DebugCommands.GateDiagnostics(addon, arg)
         addon:Print("|cffffff00AC pick implies window up:|r " .. table.concat(names, ", "))
     end
 
-    -- Self-buff windows (engine-truth via duration-object probe).
+    -- Self-buff windows (IsBuffWindowActive) without a gate's own duration: a gate can fall
+    -- back to our cast plus that duration, so it can read a buff as up that shows "--" here.
+    -- ACTIVE can be an estimate; /jac why <spell> names the evidence for its buff gates.
     local stList = RI.GetRotation and RI.GetRotation("st")
     local snap = stList and BAPI and BAPI.GetBuffWindowSnapshot and BAPI.GetBuffWindowSnapshot(stList)
     if snap and #snap > 0 then
@@ -870,11 +872,10 @@ end)
 --------------------------------------------------------------------------------
 -- Evaluate one list's SimC gates live, for /jac inspect gates.
 -- The verification tool for the threshold layer feeding the rotation: every entry
--- carrying an EVALUABLE gate is listed with the gate's inputs and the verdict the
--- queue acts on, so a wrong gate is visible instead of quietly reordering things.
+-- carrying gates is listed with each gate's inputs and the verdict the queue acts
+-- on, so a wrong gate is visible instead of quietly reordering things.
 -- "-"/nil anywhere means unevaluable, which always fails OPEN (never blocks).
--- Countable resource gates are listed but not evaluated here - they need the live
--- point count the queue passes in.
+-- Countable resource gates are evaluated with the live point count, as in the queue.
 --------------------------------------------------------------------------------
 function DebugCommands.SimcGateProbe(addon, ctx)
     local RI   = LibStub("JustAC-RotationImport", true)

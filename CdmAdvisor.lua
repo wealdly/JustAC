@@ -12,6 +12,9 @@
 --     removes themselves is never offered again;
 --   * never in combat, never while the Cooldown Manager settings are open (its own copy of
 --     the layout would overwrite ours on save, and ours theirs).
+-- All of these hold for Add / RemoveAdded. "Track every hidden buff" and the prompts, further
+-- down, run on Retail too and keep only the first and last: they work in a layout of JustAC's
+-- own, so the player's is not edited, and there the target is always Tracked Buffs.
 -- The write is C_CooldownViewer.SetLayoutData: a plain C call storing the saved-layout string,
 -- which Blizzard's own code loads on the next /reload - no JustAC code runs inside the
 -- Cooldown Manager, so nothing there is tainted. Format
@@ -45,7 +48,7 @@ local function Record()
     local r = c.cdm
     r.added = r.added or {}       -- layoutKey -> { [cooldownID] = category }
     r.declined = r.declined or {} -- [cooldownID] = true: the player removed one we added
-    r.asked = r.asked or {}       -- [spellID] = true: already offered in the prompt
+    r.asked = r.asked or {}       -- [spellID] = true: added by Add; nothing reads it (prompts use r.seen)
     return r
 end
 
@@ -228,8 +231,6 @@ local function LayoutKey(tag, id) return tostring(tag) .. ":" .. tostring(id) en
 
 -- ── Status ──────────────────────────────────────────────────────────────────
 
---- Reconcile the record with the layout: an addition the player moved or removed is theirs now
---- (declined - never offered again). Returns the decoded data, active layout and its key.
 local MAX_LAYOUTS = 5         -- per character (CooldownViewerSettingsLayoutManager GetMaxLayoutsForType)
 local SAVE_FORMAT_VERSION = 5 -- a first-ever save (DataStoreSerialization GetCurrentSaveFormatVersion)
 
@@ -403,11 +404,12 @@ local function Write(data)
     return true
 end
 
---- A spec on the unsaved default layout: create a layout named JustAC (numbered if the name is
---- taken) and make it this spec's active one - the default plus our additions, nothing of the
---- player's lost, and Default is one click away in the Cooldown Manager. The same shape
---- Blizzard writes for a new layout (SerializeLayouts): a name, an id one past the largest, an
---- empty override table. Returns data, layout, key, or nil and why not.
+--- Store `layout` as a new one named `baseName` (numbered if the name is taken) and make it this
+--- spec's active one: an empty table for a spec on the unsaved default (CreateLayout: the default
+--- plus our additions), or a copy of the active layout (PlanTrackHidden). Nothing of the player's
+--- is lost, and the old layout is one click away in the Cooldown Manager. The same shape Blizzard
+--- writes for a new layout (SerializeLayouts): a name and an id one past the largest.
+--- Returns data, layout, key, id, name, or nil and why not.
 local function NewLayout(data, tag, baseName, layout)
     if not tag then return nil, L["CDM state unavailable"] end
     data = data or { SAVE_FORMAT_VERSION }
@@ -973,10 +975,10 @@ local function EnableCooldownManager(hide)
 end
 
 --- A prompt's answer: with `enable` turn the Cooldown Manager on first (and with `hide` make its
---- panels invisible), then add `only` (a cooldownID set), or every hidden buff JustAC reads.
-local function AddUsed(enable, hide, only)
+--- panels invisible), then add every hidden buff JustAC reads.
+local function AddUsed(enable, hide)
     if enable and not EnableCooldownManager(hide) then return end
-    CdmAdvisor.RunTrackHidden(only or "used")
+    CdmAdvisor.RunTrackHidden("used")
 end
 
 local function NeverAsk() CdmAdvisor.SetMode("manual") end

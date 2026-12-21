@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-# Pet rez/summon spell blacklist filtering on both defensive display surfaces.
+# Pet reminders: rez/summon blacklist filtering on both defensive display surfaces, pet status,
+# petless-by-choice auras and the aura reads behind them, the slot 1 recovery pick, the rez's place
+# in the row and out-of-combat feeding. Also defensives short of rage or energy keeping their place
+# (short of mana they sink), and SpellQueue._StageFinalize: when Attack is dropped and which
+# ability's key it shows.
 #
 # Run: python tools/test_pet_blacklist.py
 

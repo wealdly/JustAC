@@ -125,13 +125,9 @@ def main():
     run('SL.Remove(addon, SL.Get("defensive"), POTION)')
     check(True, run("return potionRemoved"), "defensive: removing the potion is remembered")
 
-    # Your own offensive list: kept while unused, and the Abilities tab told why.
+    # Your own offensive list: kept while unused.
     run('profile.customQueue = { SPEC = { enabled = false, spells = { 7 } } }')
     check("7", run('return csv(SL.Get("custom").resolve(addon))'), "custom: an unused list still reads")
-    check("Custom Priority Disabled", run('return SL.Get("custom").inactive(addon)'),
-          "custom: ...and says it is not in use")
-    run("profile.customQueue.SPEC.enabled = true")
-    check(None, run('return SL.Get("custom").inactive(addon)'), "custom: in use says nothing")
 
     # Layout: the gap list's box already carries its title, so no inner header repeats it;
     # Help Your Group shows a line, not a blank pane, while its list is empty.
@@ -150,7 +146,7 @@ def main():
 
     for line in bad:
         print(line)
-    total = 20 + restores
+    total = 19 + restores
     print("spell lists: %d case(s), %d failure(s)" % (total, len(bad)))
     return 1 if bad else 0
 

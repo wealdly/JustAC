@@ -4,8 +4,8 @@
 --
 -- Each list says where it lives, how to make it editable, what to refresh after an edit,
 -- what can go in it and what an entry's settings are. The list tabs mount the same plain
--- list widget (below) for each, the Abilities tab's "which lists is this in" rows read the
--- same descriptions, and nothing else knows how any one list is stored.
+-- list widget (below) for each, the Abilities tab's line naming the lists that hold an
+-- ability reads the same descriptions, and nothing else knows how any one list is stored.
 --
 -- The offensive priority list is the exception: it has tabs, a pinned first slot and
 -- comparison columns, so it draws itself (Options/PriorityList.lua). It is still listed
@@ -291,7 +291,6 @@ end
 --   spellsOnly                     no items (the add search looks at the spellbook only)
 --   ordered                        false when position means nothing
 --   available()                    false hides the list for this character
---   inactive(addon)                why the list is not in use right now, or nil
 --   resolve / ensure / after       read, edit, refresh (see the file header)
 --   controls(addon, entry, onChange)  that entry's settings, or nil
 --   wait(addon, entry)             that entry's "wait until below", for the row to show
@@ -305,13 +304,6 @@ local LISTS = {
         resolve = function(addon)
             local cq = CustomList(addon:GetProfile())
             return cq and cq.spells
-        end,
-        -- Kept while the queue is not using your list: the Abilities tab says so rather
-        -- than offering to edit a list that changes nothing.
-        inactive = function(addon)
-            local cq = CustomList(addon:GetProfile())
-            if cq and cq.enabled then return nil end
-            return L["Custom Priority Disabled"]
         end,
         ensure = function(addon)
             local profile = addon:GetProfile()
@@ -418,8 +410,8 @@ SpellLists.IndexOf = IndexOf
 function SpellLists.Get(key) return BY_KEY[key] end
 
 --- A read-only VIEW drawn with the same widget - the Abilities tab's index, say. Kept out of
---- LISTS on purpose: everything that walks LISTS (the membership rows, "clear everywhere")
---- is about lists a player edits, and a view is worked out from the stores each time.
+--- LISTS on purpose: what walks LISTS (the Abilities tab's line naming the lists that hold
+--- an ability) is about lists a player edits, and a view is worked out from the stores each time.
 --- Beyond the list fields a view can have:
 ---   decorate(addon, entry, row)   adjust a row before it is drawn
 ---   click(addon, entry)           what a left click on a row does

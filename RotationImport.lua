@@ -2,16 +2,20 @@
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: alternate rotation source.
 --
--- Consumes imported action priority lists (flattened, per context) and hands the
--- queue a spell list for positions 2+. Each entry may carry secret-safe GATES
--- (buff-window / cooldown / dot / execute / health / last cast / power / resource / stack /
--- stealth) classified offline by tools/gen_simc_rotations.py; SpellQueue evaluates them in
--- GateVerdict (dot is informational, read by the diagnostics). Which lines apply at all is
--- decided here, once per talent change, from the talents and hero tree each line is for.
--- This module reads no combat state, so it is safe under 12.0 secret values.
+-- Consumes imported action priority lists (per context) and hands the queue a spell list:
+-- positions 2+ behind the game's pick, slot 1 as well on WoW Forever, which has no pick.
+-- Each entry may carry secret-safe GATES (buff window, cooldown, health, power, stacks...)
+-- classified offline by tools/gen_simc_rotations.py and tools/gen_forever_rotations.py;
+-- SpellQueue's GateVerdict evaluates them and is the authority on the gate types (only a
+-- top-level "known" gate is also read here, see BarredByKnown). Which SimC lines apply at
+-- all is decided here, once per talent change, from the talents and hero tree each line is for.
+-- On retail this module reads no combat state, so it is safe under 12.0 secret values. The
+-- Forever tree pick does read state: worn gear and, for druids, form, combat, power, target
+-- range and the group tank signal, where an unknown answer never counts as confirmed.
 --
 -- Data is registered by Data/SimcRotations.lua (from SimulationCraft's GPL-3.0
--- action priority lists; provenance in that file and tools/simc-apl/).
+-- action priority lists; provenance in that file and tools/simc-apl/) and by
+-- Data/Forever/Rotations.lua (RegisterForever).
 
 local RotationImport = LibStub:NewLibrary("JustAC-RotationImport", 2)
 if not RotationImport then return end
@@ -152,6 +156,18 @@ function RotationImport.HighestKnownRank(id)
     end
     return nil
 end
+
+-- The skill line of each talent tree, from the Forever client's SkillLine table. The game shows
+-- tree names in the player's language, so the name alone matches only on an English client.
+local TREE_SKILL_LINES = {
+    [6] = "frost", [8] = "fire", [26] = "arms", [38] = "combat", [39] = "subtlety",
+    [50] = "beast_mastery", [51] = "survival", [56] = "holy", [78] = "shadow",
+    [134] = "feral", [163] = "marksmanship", [184] = "retribution", [237] = "arcane",
+    [253] = "assassination", [256] = "fury", [257] = "protection", [267] = "protection",
+    [354] = "demonology", [355] = "affliction", [373] = "enhancement", [374] = "restoration",
+    [375] = "elemental", [573] = "restoration", [574] = "balance", [593] = "destruction",
+    [594] = "holy", [613] = "discipline",
+}
 
 --- "Beast Mastery" -> "beast_mastery".
 local function TreeSlug(name)
@@ -342,9 +358,12 @@ local function FirstPlayable(trees, specKey)
     return nil
 end
 
---- The tree's key for one of the game's talent groups, or nil when the data has no such tree.
-local function TreeKey(trees, displayName)
-    local slug = TreeSlug(displayName)
+--- The tree's key for one of the game's talent groups (a TraitGroupDisplayInfo), or nil when the
+--- data has no such tree. The English name is the fallback for a skill line not listed above.
+local function TreeKey(trees, display)
+    local bySkill = TREE_SKILL_LINES[display.skillLineID or 0]
+    if bySkill and trees[bySkill] then return bySkill end
+    local slug = TreeSlug(display.displayName)
     local first = slug and slug:match("^[^_]+")   -- "feral_combat" -> "feral"
     if slug and trees[slug] then return slug end
     if first and trees[first] then return first end
@@ -371,9 +390,10 @@ end
 --- class default. Early points in a shield tree while fighting with a two-hander stay on a
 --- damage list; a shield puts the same character on the shield list.
 --- Every tree's list is a damage list in that talent style (tools/gen_forever_rotations.py).
---- @return the tree's key; why ("chosen", "points", "gear" or "default"); for "gear", the tree
---- with the most points that the worn gear rules out; whether it opens in caster form; and the key
---- picked before the player's form had its say.
+--- @return the tree's key; why ("chosen", "points", "gear", "form" or "default"); for "gear" and
+--- "form", the tree the worn gear or an unlearned form rules out (the one with the most points,
+--- else the class default); whether it opens in caster form; and the key picked before the
+--- player's form had its say.
 local function PickTree(trees, specKey, automatic, displays, spent)
     local best, bestSpent = nil, 0
     local most, mostSpent = nil, 0
@@ -385,7 +405,7 @@ local function PickTree(trees, specKey, automatic, displays, spent)
         for _, d in ipairs(displays or {}) do
             local n = spent and spent[d.groupID]
             if type(n) == "number" and not (issecretvalue and issecretvalue(n)) and n > 0 then
-                local key = TreeKey(trees, d.displayName)
+                local key = TreeKey(trees, d)
                 if key then
                     local playable, why = Playable(trees, specKey, key)
                     if n > mostSpent then most, mostSpent, mostWhy = key, n, why end
@@ -484,7 +504,8 @@ function RotationImport.GetChosenTree()
     return trees and ChosenTree(trees, specKey) or nil
 end
 
---- The Forever tree currently installed for this character, or nil (diagnostics).
+--- The Forever tree currently installed for this character (after the form had its say, see
+--- GetTalentTree), or nil.
 function RotationImport.GetForeverTree()
     local specKey = CurrentSpecKey()
     Rot(specKey)
@@ -506,7 +527,8 @@ end
 ---   chosen     the tree chosen, or nil for automatic
 ---   automatic  the name of the tree automatic would follow now
 ---   following  the name of the tree followed now; reason why ("chosen", "points", "gear",
----              "default"); ruledOut the name of the tree the gear ruled out, for "gear";
+---              "form", "default"); ruledOut the name of the tree the worn gear or an
+---              unlearned form ruled out, for "gear" and "form";
 ---              bearForm true when it is the Feral tree's Bear Form list, catForm true when
 ---              another tree follows the cat list for being in Cat Form
 --- The bear and caster-form lists are the Feral tree: one choice, one name.
@@ -518,7 +540,7 @@ function RotationImport.PlayStyleChoices()
     displays = displays or {}
     local choices, names = {}, {}
     for _, d in ipairs(displays) do
-        local key = TreeKey(trees, d.displayName)
+        local key = TreeKey(trees, d)
         if key and not names[key] then
             names[key] = d.displayName
             choices[#choices + 1] = { key = key, name = d.displayName }
@@ -710,10 +732,6 @@ local function EntriesFor(context)
     return (type(list) == "table") and list or nil
 end
 
---- Gated entries for the current spec + context, filtered to spells the player
---- knows/has talented (IsPlayerSpell is static -> secret-safe). nil if none.
---- Diagnostic accessor: the runtime reaches entries through GetEntry instead.
---- @param context string|nil - "st" (default) | "aoe"
 --- Does a top-level "known" condition of this entry fail? That is the spellbook, not the fight:
 --- it cannot clear until the list is read again, so the entry is left out, not shown as a wait
 --- that never ends (Fireball on the Frost list once Frostbolt is learned). Read as the queue's
@@ -738,6 +756,10 @@ function RotationImport.IsBarredByKnown(entry)
     return type(entry) == "table" and BarredByKnown(entry)
 end
 
+--- Gated entries for the current spec + context, filtered to spells the player knows at any
+--- rank and not barred by a "known" condition (static reads -> secret-safe). nil if none.
+--- Diagnostic accessor: the runtime reaches entries through GetEntry instead.
+--- @param context string|nil - "st" (default) | "cleave" | "aoe"
 function RotationImport.GetRotationGated(context)
     local list = EntriesFor(context)
     if not list then return nil end
@@ -765,11 +787,13 @@ function RotationImport.GetRotation(context)
     return out
 end
 
---- Spell ids the SimC data could ADD to the pool for the current spec: every line for the
---- spell, in every context, is one the addon can evaluate itself (not delegated). A
---- delegated line means "only Blizzard's pick knows when", and inserting that would be
---- suggesting an ability with no idea whether this is its moment - which is also what keeps
---- out the movement abilities SimC weaves for damage. Static per spec, so built once.
+--- Spell ids the imported data could ADD to the pool for the current spec and build. With a
+--- game pick (retail): the spell's merged entry (Resolve: the flag of its first line for this
+--- build) is one the addon can evaluate itself, not delegated, in every context. A delegated
+--- entry means "only Blizzard's pick knows when", and inserting that would be suggesting an
+--- ability with no idea whether this is its moment - which is also what keeps out the movement
+--- abilities SimC weaves for damage. Without a pick (Forever) delegated entries are offered
+--- too, see below. Cached until the build changes (InvalidateLookup).
 function RotationImport.GetInsertable()
     local SpellDB = LibStub("JustAC-SpellDB", true)
     local specKey = CurrentSpecKey()
@@ -834,8 +858,10 @@ end
 -- Refiner lookup: rank + gates for AC's fixed-queue spells.
 -- The queue hands us AC's rotation spell ids; we return the SimC priority RANK
 -- (list index, lower = higher priority) and the entry's secret-safe gates. Ids are
--- matched directly AND by talent-base id (BlizzardAPI.ResolveSpellID) so AC's ids
--- line up with the SimC data ids across override chains.
+-- matched directly AND by one common form (baseID) so AC's ids line up with the SimC
+-- data ids across override chains. Despite the name, that form is rank 1 for a spell with
+-- a Forever rank chain and otherwise the current override (BlizzardAPI.ResolveSpellID),
+-- not the base spell.
 --------------------------------------------------------------------------------
 local BlizzardAPI
 local function baseID(id)
@@ -915,14 +941,13 @@ end
 -- and released at a stage. `empower` on an entry is SimC's chosen stage for that line.
 -- It is data, never a gate: it does not decide whether to press, only how long to hold.
 --
--- Answered WITHOUT a context argument on purpose. The tier IS context-sensitive in
--- principle - Eternity Surge picks its stage by target count - so instead of plumbing the
--- queue's context down to the icon for one spell, a tier is reported only when every
--- context list naming the spell agrees on it. That is the same fail direction the
--- generator already takes when SimC's own lines disagree, and it means the number on the
--- icon is right or absent, never wrong. Today exactly one entry in the whole dataset is
--- ambiguous this way (Devastation's Eternity Surge: tier 1 at single target, undecidable
--- in AoE because SimC's thresholds there are talent-dependent), so the cost is one hint.
+-- Answered WITHOUT a context argument on purpose: the queue's context is not plumbed down
+-- to the icon, so a tier is reported only when every context list naming the spell agrees
+-- on it. That is the same fail direction Resolve and the generator already take when
+-- SimC's own lines disagree, and it means the number on the icon is right or absent, never
+-- wrong. The cost: in the shipped data Fire Breath (all three Evoker specs) and Eternity
+-- Surge show no tier, because their stage varies with target count or between lines.
+-- Consumption and Upheaval do.
 local function BuildEmpower(specKey)
     local rot = Resolved(specKey)
     if not rot then return nil end
@@ -945,8 +970,8 @@ local function BuildEmpower(specKey)
             end
         end
     end
-    -- Mirror onto talent-base ids, exactly as the rank lookup does, so AC's ids line up
-    -- across override chains. Collected first and written after: inserting keys into a
+    -- Mirror onto each id's common form (baseID), exactly as the rank lookup does, so AC's ids
+    -- line up across override chains. Collected first and written after: inserting keys into a
     -- table while pairs() is walking it is undefined in Lua.
     local mirrored
     for id, tier in pairs(m) do
@@ -987,7 +1012,8 @@ end
 -- A missing context tier falls back to a broader/base one.
 local CTX_FALLBACK = { st = { "st" }, cleave = { "cleave", "aoe", "st" }, aoe = { "aoe", "st" } }
 
---- { rank, gates, delegated } for spellID in the current spec + context, or nil.
+--- { rank, gates, delegated, w, tank, form } for spellID in the current spec + context, or nil
+--- (the last three come only from the Forever generator; tank is a rank, w and form are flags).
 --- @param context string|nil "st" (default) | "cleave" | "aoe"
 function RotationImport.GetEntry(spellID, context)
     if not spellID then return nil end
@@ -1055,10 +1081,6 @@ function RotationImport.IsNamed(spellID)
     return false
 end
 
---- Does the installed Forever tree deliberately keep spellID out at this context: a class
---- ability its list drops (generated data) and does not name here (a copy may bring it back to
---- some contexts)? Unlisted, it would still reach the queue as an unranked filler. Plain static
---- data; a nil test for classes without any.
 --- Could spellID be cast in the form the player is in, by its form mask? false only when the
 --- player is shapeshifted into a form the spell's mask confirmably leaves out (Moonfire in Bear
 --- Form: casting it leaves the form and costs a global cooldown to shift back).
@@ -1125,6 +1147,10 @@ function RotationImport.AttacksBeforeForm(context, out)
     return out
 end
 
+--- Should an unlisted spellID stay out of the queue at this context: it cannot be cast in the
+--- player's form, or it is a class ability the installed Forever tree's list drops (generated
+--- data) and does not name here (a copy may bring it back to some contexts)? Otherwise it
+--- would still reach the queue as an unranked filler. Off Forever: always false.
 function RotationImport.IsLeftOut(spellID, context)
     if not spellID then return false end
     if RotationImport.NeedsOtherShape(spellID) then return true end

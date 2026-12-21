@@ -154,8 +154,6 @@ L["Linked: %s"] = "Vinculado: %s"
 L["Clear Link"] = "Limpar"
 L["Clear Link desc"] = "Remover a aura vinculada"
 
--- Defensive thresholds
-
 -- Defensive display options
 L["Show Health Bars"] = "Mostrar barras de vida"
 L["Bars"] = "Barras"
@@ -414,7 +412,6 @@ L["Only Suggest For Real Gaps desc"] = "Sugere uma aproximação só quando o al
 
 -- Abilities tab: card sections, index rows, Done/Reset
 L["Item Settings"] = "Configurações do item"
-L["Custom Priority Disabled"] = "Minha lista não está em uso"
 L["Remove Customizations confirm"] = "Remover todas as personalizações de %s?"
 
 -- Situational sets (keybind-toggled ability groups)

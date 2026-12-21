@@ -81,7 +81,8 @@ local function SafeAuraList(unit, filter)
     return nil, false
 end
 
--- Top-off "between pulls" reminder fires below this (exact read, OOC only) - toggle-gated.
+-- Top-off "between pulls" reminder: the threshold when the caller passes none. Judged by an
+-- exact read, or by the threshold gate while health is secret. Out of combat, toggle-gated.
 local RECUPERATE_HEALTH_PCT = 60
 -- Emergency floor: at/below this (the never-secret low-health vignette) the heal ALWAYS
 -- shows, regardless of the top-off toggle - a critical-health survival cue.
@@ -312,8 +313,8 @@ function PrecombatEngine.GetMissingBuffs(settings)
     return out
 end
 
---- Just the bag-item IDs to insert at the front of the defensive queue, in category order
---- (bag items only; toys/spells are handled elsewhere). Out of combat only.
+--- Just the bag-item IDs for the defensive queue, in category order, then the recovery food,
+--- drink or bandage. A toy or spell entry is skipped (none is registered). Out of combat only.
 ---
 --- Cached for a short window: the defensive queue rebuilds up to ~10x/s, but this scans
 --- every buff item (GetItemCount) + aura state, which only changes on bag/aura/gear events.
@@ -463,7 +464,6 @@ function PrecombatEngine.AddRecoveryConjures(out, settings)
     for i = 1, #conjures do out[#out + 1] = conjures[i] end
 end
 
---- Drop the cache so the next query recomputes immediately (call on options changes).
 local preparationAuraCache = {}
 local targetDebuffIDs = {}
 local targetDebuffAt, targetDebuffGUID, targetDebuffKnown = -1, nil, false
@@ -475,6 +475,8 @@ function PrecombatEngine.InvalidateTargetDebuffs()
     wipe(targetDebuffIDs)
 end
 
+--- Drop every cached answer so the next query recomputes at once: options changes, the player's
+--- auras, a buff or weapon enchant just applied, a buff refused.
 function PrecombatEngine.ClearCache()
     cachedItemsAt = -1
     cachedClassBuffsAt = -1
@@ -534,8 +536,8 @@ end
 -- group we find the option that's currently ACTIVE and re-suggest it once it is close enough
 -- to lapsing to be worth a recast; if none is up we fall back to the group's default. Only
 -- spells the player knows (IsPlayerSpell) surface, so it self-gates by class. Out of combat
--- only; cached. Shares the flat refresh window with the consumable categories (IsLapsing);
--- preparation groups use a bounded OOC refresh window, never the upkeep window.
+-- only; cached. Shares one refresh window with the consumable categories (RefreshWindow);
+-- preparation groups use it too, behind PreparationRefreshSpell's stricter checks.
 --
 -- One override on all of that: when the assisted-combat rotation expresses its own pick
 -- within a group (see ACPickInGroup), that pick WINS - over the default, over the queue
@@ -634,9 +636,9 @@ end
 -- Highest-priority member of `group` that the current rotation/fixed queue wants, or nil.
 -- Fallback pick when a maintained buff is missing entirely and the rotation list gave no
 -- answer (ACPickInGroup above is the preferred source): offer the poison the fixed queue
--- is actually trying to apply instead of a blind default. Best-effort only - position 1
--- of the queue is Blizzard's 12.0 secret suggestion, which can't be compared (a raw `==`
--- throws), so secret entries are skipped. Returns the known group constant (never a queue
+-- is actually trying to apply instead of a blind default. Best-effort only - a secret
+-- entry can't be compared (a raw `==` throws), so any are skipped; out of combat, the only
+-- place this runs, the entries read plain. Returns the known group constant (never a queue
 -- value) and only one the player knows, so it can NEVER suppress the reliable default
 -- fallback at the call site.
 local function HighestQueuedInGroup(group)
@@ -667,14 +669,15 @@ local function ReadableBool(v)
     return v and true or false
 end
 
--- Does `unit` carry any of `auraIDs` as a HELPFUL aura? Reads the unit's aura list directly -
+-- Does `unit` carry any of `auraIDs` as a HELPFUL aura? Asks the unit itself by aura id (its
+-- aura list only where that call is missing) -
 -- deliberately NOT BlizzardAPI.IsAuraActive, which serves the player-only RedundancyFilter
 -- cache when it's warm and would report every party member as buffed.
 -- `auraIDs` is a LIST because a buff need not apply its own cast id - some trigger a
 -- per-class sub-aura instead, and matching only the cast id would report a fully buffed
 -- player as missing forever.
 -- Fail-SILENT: an unreadable (secret) spellId means we can't prove the buff is missing, so
--- we report "has it". Note this bails on the FIRST unreadable entry rather than skipping it:
+-- we report "has it". The list walk bails on the FIRST unreadable entry, never skipping it:
 -- skipping could walk past the buff itself and produce a false "missing" cue. The cost is
 -- that the party check goes quiet wherever auras are secret - the right trade for a feature
 -- whose only failure mode would otherwise be nagging about a buff that is already up.
@@ -721,8 +724,8 @@ end
 -- Party only (party1-4): raid scale would be up to 39 unit scans per refresh and would
 -- cue constantly for people out of range or freshly resurrected, so raids are skipped
 -- outright. Dead / disconnected / out-of-range members are excluded so every cue is one
--- the player can act on immediately. Note UnitInRange is ~40yd while these buffs reach
--- further - the mismatch errs toward silence, never toward a false cue.
+-- the player can act on immediately. Range is the buff's own; the UnitInRange fallback is
+-- ~40yd while these buffs reach further, which errs toward silence, never a false cue.
 local function PartyMemberMissingBuff(castID, auraIDs)
     -- An unknown group context means we can't establish there's a party to check, so
     -- offer nothing.
@@ -967,7 +970,7 @@ local function PreparationReady(spellID)
         and BlizzardAPI.IsSpellReady and BlizzardAPI.IsSpellReady(spellID) == true
 end
 
-local maintenanceTracker   -- loads after this file: looked up on first use, then kept
+local maintenanceTracker   -- looked up on first use, then kept
 
 local function PreparationAuraActive(group)
     local now = GetTime()
@@ -1109,8 +1112,8 @@ function PrecombatEngine.ShouldEmphasizePreparation(spellID)
 end
 
 --- The entry's spec gate. WoW Forever has one spec per class, so Feral there is the
---- character's talent tree (RotationImport picks it from points spent), not spec index 2, and not
---- the list followed for being in Cat or Bear Form.
+--- character's talent tree (RotationImport.GetTalentTree: the Play Style choice, else points
+--- spent and gear), not spec index 2, and not the list followed for being in Cat or Bear Form.
 local function StealthSpecMatches(entry)
     if not entry.spec then return true end
     if SpellDB and SpellDB.IsForever and SpellDB.IsForever() then
@@ -1154,7 +1157,7 @@ local function StealthReminderSpell()
     local entry = STEALTH_REMINDER[select(2, UnitClass("player"))]
     if not entry or not StealthSpecMatches(entry) then return nil end
     if SpellDB and SpellDB.IsForever and SpellDB.IsForever() and not AboutToOpen(entry.spell) then return nil end
-    -- OverridesKnown: Subterfuge replaces Stealth (1784 -> 115191), and a replaced base
+    -- includeOverrides (true): Subterfuge replaces Stealth (1784 -> 115191), and a replaced base
     -- spell can read as unknown to IsPlayerSpell. Casting the base id still casts the override.
     local known = IsPlayerSpell(entry.spell)
         or C_SpellBook.IsSpellInSpellBook(entry.spell, Enum.SpellBookSpellBank.Player, true)
@@ -1166,7 +1169,7 @@ end
 ---   and imbues are unaffected - only the health top-off reminder honors this flag.
 --- @param topoffPct number|nil  the player's top-off threshold percent. Passed in rather
 ---   than read here for the same reason as offerTopoff: this module never touches the
----   profile. nil falls back to the default 80% threshold.
+---   profile. nil falls back to RECUPERATE_HEALTH_PCT.
 --- @param offerStealth boolean|nil  include the stealth reminder (precombatBuffs.stealth).
 function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerStealth, settings)
     local now = GetTime()
@@ -1185,8 +1188,8 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
         return cachedClassBuffs
     end
     local out = {}
-    -- Which spell (if any) this pass offered as the health top-off, so the renderer can tell it
-    -- apart from the poisons/imbues alongside it and drive its alpha from the health curve.
+    -- Which spell (if any) this pass offered as the health top-off, so the defensive queue can
+    -- place it ahead of the consumables and the click layer can aim it at the player.
     -- Cleared on RECOMPUTE only: an early return from the cache above must keep the value that
     -- produced that cache, or the cue would blink off for the rest of the cache window.
     PrecombatEngine.offeredTopoffHeal = nil
@@ -1408,7 +1411,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
         -- is a precombat offer. The registry item carries no discriminating field, so:
         --   * passives are refused outright;
         --   * heals and HoTs belong to health-gated recovery, not buff upkeep;
-        --   * anything with a real cooldown is refused - a buff you keep up between
+        --   * a base cooldown over a minute is refused - a buff you keep up between
         --     pulls has none, a group save has minutes. GetSpellBaseCooldown is plain
         --     out of combat, which is the only place this block runs.
         for i = 1, #engineBuffs do
@@ -1444,10 +1447,10 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
             out[#out + 1] = ohImbue
         end
     end
-    -- Recuperate (cross-class OOC self-heal): a maintained buff whose "missing"
-    -- condition is health-based instead of aura-expiry - offer it while the player
-    -- is below the comfortable threshold and its heal-over-time isn't running.
-    -- (1231411 also applies its own 30s active aura, hence the second probe.)
+    -- Health top-off (the class's own cheap heal, else the cross-class Recuperate): a
+    -- maintained buff whose "missing" condition is health-based instead of aura-expiry -
+    -- offer it while the player is below the comfortable threshold and its
+    -- heal-over-time isn't running (GetReadyRecoveryHeal).
     -- A procced heal (free instant Regrowth and the like) is the better way to
     -- top up after combat and already surfaces with its proc glow - step aside.
     local function HasProccedHeal()
@@ -1543,9 +1546,9 @@ end
 -- queue is capped at maxIcons, so "we would like to offer this" is not the same claim. An
 -- icon carries isPrecombatBuff only while shown out of combat by the pre-combat path (the
 -- renderer clears it on hide), and IsVisible answers false when an ancestor is hidden.
--- Only spells are asked about: the consumable offers are items, which never reach the DPS
--- queue. Reads one frame behind the DPS build, which is the safe direction - a buff that
--- has just lapsed is listed in both for one pass, never dropped from both.
+-- Only spells are matched: an item a custom damage list also shows (-itemID there) stays in
+-- both, as the defensive queue intends. Reads one frame behind the DPS build, which is the safe
+-- direction - a buff that has just lapsed is listed in both for one pass, never dropped from both.
 function PrecombatEngine.IsOfferedNow(spellID, profile)
     if not spellID or not PrecombatEngine.IsOfferingNow(profile) then return false end
     local icons = DefensiveIcons()

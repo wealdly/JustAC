@@ -79,12 +79,12 @@ end
 --------------------------------------------------------------------------------
 -- Duration-object boolean probe (secret-safe readiness)
 --------------------------------------------------------------------------------
---- /jac inspect threshold durprobe [spell] - verify the scratch-Cooldown IsShown() technique:
---- feed a DurationObject (real cooldown / self-buff aura) into a hidden Cooldown
---- frame and read IsShown() as a plain, branchable boolean. The remaining TIME stays
---- secret, but the active/inactive boolean is readable - which is all a gate needs.
---- Run it in combat with a cooldown down and a self-buff up to confirm both read
---- correctly; this boolean is the foundation the SimC gate layer will branch on.
+--- /jac inspect threshold durprobe [spell] - read a cooldown every way the addon can: a
+--- DurationObject fed to a hidden Cooldown frame (IsShown()), the duration threshold gate,
+--- the game's own flags, and JustAC's verdict built on them. IsShown() used to be a plain,
+--- branchable boolean; Retail 12.1.7 returns it SECRET in combat and a branch on it throws,
+--- so production asks the gate and the flags there (SECRET_VALUE_READINESS_PROBE.md).
+--- Run it in combat with a cooldown down and a self-buff up, and compare with the bars.
 function DebugCommands.DurationProbe(addon, arg)
     local BAPI = LibStub("JustAC-BlizzardAPI", true)
     if not (C_Spell and C_Spell.GetSpellCooldownDuration) then
@@ -93,8 +93,8 @@ function DebugCommands.DurationProbe(addon, arg)
     end
 
     -- Reusable Cooldown frame under a HIDDEN holder (never renders). Its shown state
-    -- is driven by SetCooldownFromDurationObject, so IsShown() is a plain boolean =
-    -- "cooldown/aura active" without ever reading the secret remaining time.
+    -- is driven by SetCooldownFromDurationObject, so IsShown() = "cooldown/aura active".
+    -- It can come back secret (Retail 12.1.7 in combat): never branch on it unchecked.
     local scratch = DebugCommands._durScratch
     if not scratch then
         local holder = CreateFrame("Frame", nil, UIParent)
@@ -176,10 +176,10 @@ function DebugCommands.DurationProbe(addon, arg)
             secrecy ~= nil and ("  secrecy=" .. tostring(secrecy)) or ""))
     end
 
-    -- Direct method sweep (68887 audit): the docs claim IsActive/IsZero/HasStarted/
-    -- HasExpired/HasSecretValues return PLAIN booleans even on a secret-backed
-    -- duration object. If IsActive() reads plain in combat and agrees with the
-    -- scratch probe, it supersedes the scratch-Cooldown technique entirely.
+    -- Direct method sweep (68887 audit). Only HasSecretValues is contracted never secret;
+    -- IsActive/IsZero/HasStarted/HasExpired just have no secrecy note on their return, which
+    -- proves nothing (IsZero was measured secret in combat, 2026-02-25). If IsActive() reads
+    -- plain in combat and agrees with the bars, it supersedes the scratch-Cooldown technique.
     local function methodSweep(label, durObj, scratchResult)
         if durObj == nil then
             addon:Print("  " .. label .. ": |cff888888no duration object|r")
@@ -248,7 +248,8 @@ end
 --- /jac inspect secrecy - the empirical answer to "can we read X in combat?".
 --- Reading source tells us what SHOULD be secret; it has twice been wrong in our favour
 --- (the scratch-Cooldown IsShown() readiness probe and the class-resource point read are
---- both unintended engine behaviour that no amount of source reading would have predicted).
+--- both unintended engine behaviour that no amount of source reading would have predicted),
+--- and against us too (Retail 12.1.7 closed the first with no change in the API docs).
 --- So: actually call each candidate and measure it.
 ---
 --- Three columns, because they can DISAGREE and the disagreement is the interesting part:
@@ -472,7 +473,7 @@ end
 -- /jac inspect validate - one-shot sweep of every load-bearing API read. The combat-edge
 -- comparison it used to arm is now the standard capture's `canary` key, read at every edge
 -- and compared by the analyzer.
--- Every probe is classified: ok:<value> | secret | SEALED (threw) | nil | absent.
+-- Every probe prints as its plain value, <secret>, SEALED (it threw) or nil.
 -- Nothing is written or branched on a secret; reads are pcall-guarded.
 --------------------------------------------------------------------------------
 
@@ -482,19 +483,10 @@ end
 -- C_Secrets surface is unchanged, so this guard should stay quiet across it.
 local SECRETS_SURFACE_COUNT = 27
 
---- @return string class the diff key - what a CHANGE between snapshots means
 --- @return string display the coloured cell
-local function ValidateClassify(fn)
-    local status, text, v = ProbeRead(fn, 24)
-    local cell = ProbeColour(status) .. (status == "err" and "SEALED" or text) .. "|r"
-    if status == "err" then return "SEALED", cell end
-    if status == "nil" then return "nil", cell end
-    if status == "secret" then return "secret", cell end
-    -- Booleans are state, not noise: track the VALUE so a predicate flipping
-    -- false->true in combat shows in the diff. Numbers (cooldown clocks etc.)
-    -- churn constantly - class-only for those.
-    if type(v) == "boolean" then return "ok:" .. text, cell end
-    return "ok", cell
+local function ValidateCell(fn)
+    local status, text = ProbeRead(fn, 24)
+    return ProbeColour(status) .. (status == "err" and "SEALED" or text) .. "|r"
 end
 
 -- First spell on the action bars that is a real ability: not Attack or an auto-repeat
@@ -540,8 +532,8 @@ local function BuildValidateProbes()
     local slot = ValidateProbeSlot()
     local CS = C_Secrets
 
-    -- Secrecy predicates (full documented surface, correct args). Plain booleans
-    -- by contract; any class other than ok/absent here is itself a finding.
+    -- Secrecy predicates (most of the documented surface, not all of it). The docs mark
+    -- none of their returns secret; a secret or SEALED cell here is itself a finding.
     if type(CS) == "table" then
         add("secrets.HasSecretRestrictions", function() return CS.HasSecretRestrictions() end)
         add("secrets.ShouldAurasBeSecret", function() return CS.ShouldAurasBeSecret() end)
@@ -588,17 +580,9 @@ local function BuildValidateProbes()
     -- present plate's hostility and threat are the raw reads; engagedCount is the addon's
     -- count built on them (a secret read silently counts as zero, so watch both).
     local function FirstPlate()
-        -- The session's one cached nameplate pass when it exists (fields plain or nil).
-        if Common.PlateScan then
-            for _, plate in ipairs(Common.PlateScan() or {}) do
-                if plate.exists == true then return plate.unit end
-            end
-            return nil
-        end
-        for i = 1, 40 do
-            local unit = "nameplate" .. i
-            local exists = UnitExists(unit)
-            if not IsSecret(exists) and exists then return unit end
+        -- The session's one cached nameplate pass (fields plain or nil).
+        for _, plate in ipairs(Common.PlateScan() or {}) do
+            if plate.exists == true then return plate.unit end
         end
         return nil
     end
@@ -649,8 +633,7 @@ local function BuildValidateProbes()
         return a and a.spellId
     end)
     -- Live fronts for the static SelfAuras/AuraStacks tables (SpellDB accessors).
-    -- maxStacks probes a KNOWN stacking aura (Ironfur): the API throws (SEALED)
-    -- for spells without a stacking record - verified 2026-07-05 with Cat Form.
+    -- maxStacks probes a KNOWN stacking aura (Ironfur).
     add("aura.isSelfBuffAPI", function() return C_Spell.IsSelfBuff(sid) end)
     -- Lives in C_Spell, NOT C_UnitAuras. Probing the wrong namespace called a nil field, and
     -- the resulting error was recorded as "the API throws" - a false negative. Verify before
@@ -711,9 +694,6 @@ local function BuildValidateProbes()
         local B = LibStub("JustAC-BlizzardAPI", true)
         return B and B.IsLossOfControlActive and B.IsLossOfControlActive()
     end)
-    -- A bar-swapping debuff reports NO loss-of-control entry, so loc.gate above stays false
-    -- while every ability is uncastable. This is the read that catches it, and the lockout
-    -- gate is what keeps the queue from being filtered away in that state.
     -- Important-cast channels. C_Spell.IsSpellImportant is the engine's own "lethal if not
     -- interrupted" flag and is AllowedWhenTainted, but an NPC's cast spell id is expected to
     -- be secret in combat, which would make the verdict secret too - display-only. These
@@ -721,7 +701,8 @@ local function BuildValidateProbes()
     --   cast.importantVerdict - the verdict itself, from the target's cast id
     --   castbar.importantAnim - Blizzard's flash animation: SetPlaying(secret) is a DIFFERENT
     --                           laundering channel from SetShown, and the shape that worked
-    --                           for the scratch-Cooldown readiness probe. Best hope.
+    --                           for the scratch-Cooldown readiness probe until Retail
+    --                           12.1.7 closed that one. Best hope.
     --   castbar.importantShown - predicted SECRET: Blizzard uses SetShown(expr), which the
     --                           resource sweep established does not launder.
     -- Both castbar reads need the target's own nameplate up AND Blizzard's
@@ -743,6 +724,9 @@ local function BuildValidateProbes()
     add("castbar.importantShown", function()
         return TargetCastBar().ImportantCastIndicator:IsShown()
     end)
+    -- A bar-swapping debuff reports NO loss-of-control entry, so loc.gate above stays false
+    -- while every ability is uncastable. These bar reads catch it, and the lockout gate is
+    -- what keeps the queue from being filtered away in that state.
     add("bar.override", function() return HasOverrideActionBar() end)
     add("bar.vehicle", function() return HasVehicleActionBar() end)
     add("lockout.gate", function()
@@ -855,10 +839,10 @@ local function BuildValidateProbes()
         return (c:Evaluate(0.4) >= 1 and c:Evaluate(0.6) < 1) and "ok" or "BROKEN"
     end)
     add("tech.zeroGate", function()
-        -- The zero-gate, end to end on PLAIN numbers: truncate-when-zero collapses 0
-        -- to nil and leaves a non-zero alone, and a FontString hands the result back
-        -- readable. Both halves must hold - this is what turns a secret into a
-        -- branchable boolean everywhere in the addon.
+        -- The zero-gate, end to end on PLAIN numbers: truncate-when-zero turns 0 into an
+        -- empty string and leaves a non-zero alone, and a FontString reads empty text back
+        -- as nil (measured, not contracted). Both halves must hold - this is what turns a
+        -- secret into a branchable boolean everywhere in the addon.
         if not (C_StringUtil and C_StringUtil.TruncateWhenZero) then return "no API" end
         local fs = DebugCommands._validateFS
         if not fs then
@@ -873,9 +857,9 @@ local function BuildValidateProbes()
     end)
     add("tech.zeroGatePlain", function()
         -- The addon's own wrapper on its PLAIN fast path (0 is zero). Only proves the
-        -- module loaded and the fast path is sane; the secret-widget path needs a live
-        -- secret, which durcurve exercises. Disagreeing with the raw check above
-        -- localises a break to our code rather than the client.
+        -- module loaded and the fast path is sane; tech.zeroGateSecret below covers the
+        -- secret-widget path. Disagreeing with the raw check above localises a break to
+        -- our code rather than the client.
         return BAPI and BAPI.IsSecretZero and BAPI.IsSecretZero(0)
     end)
     add("tech.zeroGateSecret", function()
@@ -1042,7 +1026,7 @@ local function PrintValidateSnapshot(addon)
     end
     for _, p in ipairs(BuildValidateProbes()) do
         local key, fn = p[1], p[2]
-        local _, disp = ValidateClassify(fn)
+        local disp = ValidateCell(fn)
         local group, rest = key:match("^([^.]+)%.(.+)$")
         if group ~= curGroup then
             flush()

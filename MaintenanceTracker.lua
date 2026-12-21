@@ -8,28 +8,34 @@
 --   2. HOW LONG?  - secret. We never learn it. Instead we hand the aura's DurationObject
 --      to a Cooldown widget and the ENGINE draws the exact swipe. Display, never a read.
 --
--- Both need the aura's auraInstanceID, and getting it is the whole problem: in combat
--- aura.spellId is SECRET, so we cannot simply scan the buff list for our spell. Two paths,
--- tried in order:
+-- Asking about the aura ourselves needs its auraInstanceID, and getting it is the whole
+-- problem: in combat aura.spellId is SECRET, so we cannot simply scan the buff list for our
+-- spell. (Two things work without one: the aura container in UI/UIMaintenanceAura.lua draws
+-- the swipe, and EntryState falls back to the buff viewer's plain active flag and, for
+-- `project` entries, to our own casts.) Three paths, tried in order:
+--   a0) Blizzard's Cooldown Manager, when the player tracks the buff on a panel that is shown.
 --   a) direct lookup by spell id - works out of combat (spellId is plain there), and in
---      combat too IF this particular aura is not secreted. Cheap, so it is tried first.
+--      combat too IF this particular aura is not secreted.
 --   b) the cast->instance bridge, the same trick DotTracker uses: our own cast id from
 --      UNIT_SPELLCAST_SUCCEEDED reads plain for the PLAYER (the event is
 --      SecretWhenUnitSpellCastRestricted, which exempts us - it is NOT NeverSecret, and a
 --      per-spell AlwaysSecret override can still apply, so keep the IsSecretValue guard and
---      do not generalise this to another unit), auraInstanceID is plain, and
---      IsAuraFilteredOutByInstanceID(unit, id, "HELPFUL|PLAYER") is a readable bool. So
+--      do not generalise this to another unit), and
+--      IsAuraFilteredOutByInstanceID(unit, id, "HELPFUL|PLAYER") says which are ours. So
 --      after we cast the maintenance spell, the next player buff instance that is OURS is
---      the one we just applied. Identity without ever reading spellId.
+--      the one we just applied. Identity without ever reading spellId. Since 12.1.0 the
+--      UNIT_AURA lists are secret and that filter call is refused while auras are secret,
+--      so the bridge only binds where auras are readable.
 --
--- Removal is authoritative: UNIT_AURA's removedAuraInstanceIDs tells us the buff dropped,
--- so the "down" state is observed rather than guessed from a timer we cannot read.
+-- Removal is authoritative where it can be read: UNIT_AURA's removedAuraInstanceIDs tells us
+-- the buff dropped. In 12.1.0 combat the UNIT_AURA lists are secret, so neither that nor the
+-- bridge has anything to read; "down" then comes mostly from the Cooldown Manager's buff
+-- viewer or, for `project` entries, from our own applications running out.
 --
--- Fail direction: when we cannot identify the instance we report UNKNOWN, not "down". A
--- false "down" would glow the button and tell a tank to re-press a buff they already have,
--- which is worse than showing nothing - so unknown renders the icon with no swipe and no
--- glow. That state is bounded, never indefinite: it lasts only while a cast is still waiting
--- on the bridge (BRIDGE_WINDOW), after which the pending flag is expired rather than leaked.
+-- Fail direction: with no evidence either way we report UNKNOWN, not "down". A false "down"
+-- would glow the button and tell a tank to re-press a buff they already have, which is worse
+-- than showing nothing - so unknown never glows for upkeep. It has no time limit: an entry
+-- that neither projects nor sits on a shown viewer can stay unknown for a whole fight.
 local MaintenanceTracker = LibStub:NewLibrary("JustAC-MaintenanceTracker", 9)
 if not MaintenanceTracker then return end
 
@@ -46,10 +52,10 @@ local ipairs = ipairs
 local BRIDGE_WINDOW = 2.0
 
 -- Fraction of the buff's duration during which we say "refresh it NOW". Matches DotTracker's
--- PANDEMIC_LEAD and WoW's own 30% carry-over convention. This exists because glowing only
--- once the buff is GONE fires after mitigation has already lapsed - useless for a buff whose
--- entire job is to be permanently up. Estimated from cast time + static duration, since the
--- real remaining time is secret; the swipe beside it stays engine-exact.
+-- Retail PANDEMIC_LEAD and WoW's own 30% carry-over convention. This exists because glowing
+-- only once the buff is GONE fires after mitigation has already lapsed - useless for a buff
+-- whose entire job is to be permanently up. LiveVerdict asks the engine when it holds the live
+-- instance of a non-stacking buff, else estimates from cast time + duration.
 local REFRESH_LEAD = 0.30
 
 -- Projection runs slightly short of the book duration. The projected clock starts when the
@@ -63,9 +69,10 @@ local PROJECTION_SAFETY = 0.25
 -- Per-entry `lead` (SECONDS before decay) overrides the fraction where a spec wants a specific
 -- window rather than a proportion - Ironfur's 7s means 30% is barely 2s of warning, too tight to
 -- react to while tanking. Seconds are also what a player reasons in ("give me ~3s").
--- Both paths run off lastCastAt + a static duration, because the real remaining time is secret.
--- That estimate DRIFTS if a talent extends the buff (e.g. a +2s Ironfur talent): the cue then
--- fires early. The engine-exact swipe beside it is the ground truth if the two disagree.
+-- The player's own setting (UserLead) overrides both. Without a live instance, and always for
+-- stacking entries, the window is measured from lastCastAt + EffectiveDuration. That estimate
+-- DRIFTS if a talent extends the buff (e.g. a +2s Ironfur talent) and the longer duration was
+-- never learned: the cue then fires early.
 
 -- PER-ENTRY state, keyed by aura id. A spec can list more than one buff (the shape allows it;
 -- today every spec lists one), and each needs its own instance binding, cast clock and drop
@@ -105,9 +112,10 @@ end
 --                     evidence justifies "down" and a glow. Without this, "never bound" and
 --                     "confirmed dropped" were indistinguishable and both glowed - measured in
 --                     game telling a tank to re-press an Ironfur that was already up.
---   bindExact       - TRUE only from a by-spell-id lookup (proof of identity); FALSE when the
---                     bridge guessed, which is not proof. Gates the STACK COUNT, because a
---                     wrong number is actionable misinformation for a tank.
+--   bindExact       - TRUE only from FindInstanceExact (Cooldown Manager or by-spell-id lookup,
+--                     proof of identity); FALSE when the bridge guessed, which is not proof.
+--                     Gates the bound aura's swipe and STACK COUNT, because a wrong number is
+--                     actionable misinformation for a tank.
 --   learnedDuration - the real duration read off a live instance, since talents extend these.
 --   cooldownIDs     - every Cooldown Manager id mapping to this spell.
 --   casts           - `project` entries only: one timestamp per application, oldest first. This
@@ -119,8 +127,8 @@ end
 local diag = { batches = 0, ambiguous = 0, bound = 0, lastCandidates = 0, maxCandidates = 0 }
 function MaintenanceTracker.GetBridgeDiag() return diag end
 
---- Is this instance one of OUR helpful auras? Engine-evaluated from the NeverSecret
---- instance id, so it stays readable in combat - unlike aura.spellId.
+--- Is this instance one of OUR helpful auras? Engine-evaluated from the instance id.
+--- Refused while auras are secret (RequiresUnitAuraAccess, 12.1.0): that reads as not ours.
 local function IsOurs(instanceID)
     local fn = C_UnitAuras and C_UnitAuras.IsAuraFilteredOutByInstanceID
     if not (fn and instanceID) then return false end
@@ -203,7 +211,8 @@ end
 --------------------------------------------------------------------------------
 -- Cast projection (`project` entries)
 --------------------------------------------------------------------------------
--- MEASURED 2026-07-25 (Guardian, in combat, /jac inspect maintlog at 10/s): 94 casts of
+-- MEASURED 2026-07-25 (Guardian, in combat, sampled at 10/s; the recorder is now the MAINT
+-- rows of /jac inspect start): 94 casts of
 -- Ironfur produced 94 DISTINCT auraInstanceIDs, and older ids were still alive after newer
 -- ones appeared (id 2216 seen, then 2204 again). These buffs do not refresh one aura - each
 -- application is its own instance with its own expiry. A tracker that holds ONE instance
@@ -252,7 +261,7 @@ local function ClearProjection(s)
 end
 
 --- Does this Cooldown Manager record belong to our entry? Match the WHOLE
---- associated id set against BOTH our ids: 4 of the 5 specs have cast ~= aura, so
+--- associated id set against BOTH our ids: 3 of the 5 specs have cast ~= aura, so
 --- matching on one id alone would silently miss them.
 -- WoW Forever ranks: the Cooldown Manager may name a different rank than the entry; both meet
 -- at rank 1 (RankBase is the id itself on retail).
@@ -369,7 +378,8 @@ local function ResolveCooldownIDs(entry)
     return found
 end
 
---- Path (a0), the only source of EXACT identity in combat: Blizzard's Cooldown Manager.
+--- Path (a0), the only source of EXACT identity in combat for an aura that is secret there:
+--- Blizzard's Cooldown Manager.
 --- Its viewer runs UNTAINTED, so it may legally read the secret aura.spellId, match it against
 --- a tracked cooldown, and cache the answer as a plain frame field. We read that materialized
 --- number - never the secret. Confirmed in game: bridge bound 744/749 while this returned the
@@ -452,8 +462,9 @@ end
 --- Utility items isActive means "tracked/known" and reads true regardless of the aura.
 local BUFF_VIEWER_NAMES = { "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
 
--- Categories an AURA entry starts in. WoW Forever lets a spell's cooldown entry be moved into
--- Tracked Buffs too (measured: Rend's Essential entry sitting there beside its aura entry),
+-- Categories an AURA entry starts in. On WoW Forever a spell's cooldown entry can sit in
+-- Tracked Buffs too (measured: Rend's Essential entry beside its aura entry; build not
+-- recorded, and the settings UI of 1.60.1.71542 no longer allows that move),
 -- and that item's isActive need not mean "the aura is up" - so a lookup that must answer
 -- about the aura (auraOnly) trusts only entries whose own default is one of these.
 local auraCategories
@@ -617,8 +628,9 @@ local function ApplyViewerAlpha(viewer, hide)
     --
     -- DO NOT "fix" this by calling viewer:SetTooltipsShown(). It is the obvious answer, it is
     -- Blizzard's own API, and it is catastrophic here: it assigns self.tooltipsShown on the
-    -- viewer, and CooldownViewer.lua:1768 reads that field back inside RefreshData on every item
-    -- acquire. A field written by addon code carries our taint into RefreshData, and under 12.0
+    -- viewer, and CooldownViewerMixin:OnAcquireItemFrame reads that field back for every item
+    -- RefreshLayout acquires, just before it calls RefreshData. A field written by addon code
+    -- carries our taint into RefreshData, and under 12.0
     -- TAINTED EXECUTION CANNOT READ SECRET VALUES - so Blizzard's own aura reads start throwing.
     -- Measured: ~1350 errors in one fight ("attempt to compare a secret number value (execution
     -- tainted by 'JustAC')" from GetAuraData / RefreshTotemData / NeedsAddedAuraUpdate).
@@ -646,7 +658,8 @@ end
 
 --- Turn Blizzard's Cooldown Manager on or off at the CVar level. This is the ONE thing that
 --- genuinely gates the whole system, and it is a game-wide setting - so it is only ever driven
---- from an explicit opt-in toggle, never implicitly. Out of combat only: CVar writes can be
+--- by the player's click (the options toggle, or a button of the CdmAdvisor prompts), never
+--- implicitly. Out of combat only: CVar writes can be
 --- refused mid-combat, and a silent failure there would be worse than not trying.
 --- @return boolean applied
 --- @return string|nil reason
@@ -768,16 +781,6 @@ function MaintenanceTracker.ApplyViewerVisibility(profile)
     end
 end
 
---- Drop a bridge request that is never going to be answered. pendingCastAt is cleared on a
---- successful bind, but a cast can produce no bindable aura at all - then GetState would
---- answer "unknown" forever instead of "down", and the glow never fires. Time it out.
-local function ExpireStalePendingCast(entry)
-    local s = S(entry)
-    if s and s.pendingCastAt and (GetTime() - s.pendingCastAt) > BRIDGE_WINDOW then
-        s.pendingCastAt = nil
-    end
-end
-
 --- Still live? An instance id we hold is only meaningful while the engine still knows it.
 --- true: the instance is on the player; false: the game confirms it is not; nil: unknown. The
 --- read requires unit aura access (RequiresUnitAuraAccess) and is refused while auras are
@@ -841,17 +844,15 @@ function MaintenanceTracker.OnCastSucceeded(spellID)
     return true
 end
 
--- A bridge candidate: one of our own buffs. auraInstanceID is documented NeverSecret, but
--- guard anyway: these get compared against trackedInstance later, and the cost of being wrong
--- is a throw. File-level: as closures these were allocated on every player aura event.
+-- A bridge candidate: one of our own buffs. auraInstanceID is secret while auras are, since
+-- 12.1.0, so the guard is required: these get compared against trackedInstance later, and a
+-- secret there throws. File-level: as closures these were allocated on every player aura event.
 local function IsBridgeCandidate(id)
     return not IsSecret(id) and type(id) == "number" and IsOurs(id)
 end
 
---- Player aura change. Binds a pending cast to its new instance, and clears the tracked
---- instance the moment the engine says it was removed.
---- @return boolean changed - true when the up/down state may have flipped (redraw)
---- Per-entry half of OnPlayerAuraUpdate. Every buff the spec maintains gets its own binding,
+--- Per-entry half of OnPlayerAuraUpdate: binds a pending cast to its new instance, and clears
+--- the tracked instance when the engine says it was removed. Every buff gets its own binding,
 --- cast clock and drop evidence - blending them would let one buff's removal clear another's
 --- instance.
 --- @return boolean changed
@@ -860,12 +861,10 @@ local function UpdateEntry(entry, updateInfo)
     if not s then return false end
     local changed = false
 
-    ExpireStalePendingCast(entry)
-
     -- Removal first: authoritative "it dropped".
     -- 12.1.0: the payload lists are secret in combat, so unwrap before iterating -
     -- ipairs() on a secret throws. Unreadable means we lose the authoritative drop
-    -- for that tick and fall back to the duration-based expiry below.
+    -- for that tick, and EntryState decides (instance read, buff viewer, projection).
     local removed = updateInfo and Unsecret(updateInfo.removedAuraInstanceIDs)
     if removed and s.trackedInstance then
         for _, id in ipairs(removed) do
@@ -888,7 +887,7 @@ local function UpdateEntry(entry, updateInfo)
         -- So: bind only when the batch offers exactly ONE candidate. Two or more is genuinely
         -- ambiguous, and this module's fail direction is to stay UNKNOWN (icon, no swipe, no
         -- glow) rather than state a confident wrong number. pendingCastAt is deliberately left
-        -- set so a later, cleaner batch can still bind before ExpireStalePendingCast drops it.
+        -- set so a later, cleaner batch can still bind inside BRIDGE_WINDOW.
         local only, count = nil, 0
         local added = Unsecret(updateInfo.addedAuras)
         if added then
@@ -1035,8 +1034,9 @@ function MaintenanceTracker.GetProjectedStacks(entry)
     return casts and #casts or 0
 end
 
---- Was the current instance resolved by spell id (proof), or guessed by the bridge?
---- Gates the stack count: the engine renders the true number, but only off the right instance.
+--- Was the current instance resolved by an exact path (FindInstanceExact), or guessed by the
+--- bridge? Gates the bound aura's swipe and stack count: the engine renders the true values, but
+--- only off the right instance.
 --- @param entry table|nil - defaults to the entry the slot is currently showing
 --- @return boolean
 function MaintenanceTracker.IsBindExact(entry)
@@ -1045,9 +1045,9 @@ function MaintenanceTracker.IsBindExact(entry)
     return (s and s.trackedInstance ~= nil and s.bindExact) or false
 end
 
---- Diagnostics only: the id -> category map production actually joins on, and the
---- matcher behind it. Exported so the probe reports on production's answer rather
---- than a second copy that can drift from it.
+--- Diagnostics and tests only: the id -> category map production actually joins on, and
+--- the per-record rule it must agree with. Production indexes the catalog (CatalogIndex)
+--- and never calls Matches; tools/test_forever_tracked.py holds the two together.
 MaintenanceTracker.ResolveCooldownIDs = ResolveCooldownIDs
 MaintenanceTracker.MatchesCooldownInfo = Matches
 
@@ -1084,8 +1084,9 @@ local function LiveVerdict(entry, s, instanceID)
     -- the static book number, not a cast-time anchor - which retires every failure
     -- mode this function has had: a stale learned duration firing the cue seconds
     -- early, and a static number a talent had lengthened.
-    -- Falls through on nil rather than guessing, so a client where the technique is
-    -- unavailable behaves exactly as it did before.
+    -- Falls through on nil rather than guessing. Since 12.1.0 that is the normal case in
+    -- combat: the duration read is refused while auras are secret (GetAuraDurationObject),
+    -- so there the cast-time projection below decides.
     -- NOT for stacking entries. Those put every application in its OWN instance, so
     -- the one we hold is a single stack's clock, not the buff's - reading it would
     -- announce "refresh" while other stacks are still healthy. That is precisely the
@@ -1107,8 +1108,8 @@ local function LiveVerdict(entry, s, instanceID)
         end
     end
 
-    -- Fallback: the cast-time projection. Unchanged, and still the only answer for
-    -- projected/stacking entries, which reach here with no instance.
+    -- Fallback: the cast-time projection. The only answer for stacking entries (skipped above
+    -- even when they hold an instance) and whenever no instance or engine answer is available.
     if s.lastCastAt then
         local elapsed = GetTime() - s.lastCastAt
         local fireAt = lead and (effDur - lead)
@@ -1128,7 +1129,6 @@ local function EntryState(entry)
     local s = S(entry)
     if not (entry and s) then return "none", nil, nil end
     local trackedInstance = s.trackedInstance
-    ExpireStalePendingCast(entry)
 
     local alive = trackedInstance and InstanceAlive(trackedInstance)
     if alive == true then
@@ -1136,8 +1136,9 @@ local function EntryState(entry)
         -- covers the refresh case, where the recast never produced an addedAuras entry to
         -- bind against because the aura was updated rather than added.
         s.pendingCastAt = nil
-        -- Single funnel for the drop flag: every bind path (cast, bridge, direct reseed) ends
-        -- up here holding a live instance, so clearing it once here beats four call sites.
+        -- A live instance disproves an earlier drop, whichever path bound it. A cast
+        -- (OnCastSucceeded), the exact re-lookup and the viewer's "active" below clear the flag
+        -- themselves.
         s.observedDrop = false
         -- Buff is live - but "live" is not the same as "leave it alone". Once it is inside
         -- its refresh window the answer is press it again, so distinguish the two. Only when
@@ -1148,7 +1149,7 @@ local function EntryState(entry)
         -- up perpetually and pressing early throws away buff time you may not get back. For
         -- those, skip the early "refresh" cue entirely and only signal once it has actually
         -- dropped - re-press then, if a charge happens to be banked. The pre-warning only makes
-        -- sense for a resource dump (Ironfur, Marrowrend) where an early press costs nothing.
+        -- sense for a resource dump (Ironfur, Ignore Pain) where an early press costs little.
         return LiveVerdict(entry, s, trackedInstance), entry, trackedInstance
     end
     -- Refused (auras secret): keep the binding and let the rest of the ladder answer.
@@ -1271,8 +1272,8 @@ end
 --- noise, so an unpressable entry sinks below a pressable one whatever its state.
 local function Urgency(entry, state)
     -- IsSpellReady is CHARGE-AWARE: a charge spell counts as ready while any charge remains,
-    -- even with another recharging underneath. IsSpellOnCooldown alone reports that recharge
-    -- as "on cooldown" and would sink a Shield Block the player can actually press.
+    -- even with another recharging underneath. It also counts a cooldown that ends with the
+    -- GCD as ready, which IsSpellOnCooldown does not.
     local ready = true
     if BlizzardAPI and BlizzardAPI.IsSpellReady then
         ready = BlizzardAPI.IsSpellReady(entry.cast) and true or false
@@ -1292,9 +1293,6 @@ local function Urgency(entry, state)
     return 4                                   -- "up" with time left: nothing to say
 end
 
--- Store on EVERY exit, not just the timestamp: setting `t` alone made the second call
--- in a frame hit the cache and return nils, blanking the slot. Module-level: as an
--- inline closure this allocated once per rendered frame while the slot was live.
 -- Sound cue: an EDGE, not a level - "it just dropped", played once. Detected here, where
 -- the pick is computed once per frame, so the main panel and the nameplate overlay (which
 -- both draw this slot) cannot each play it. A previous state older than a second is
@@ -1331,6 +1329,9 @@ function MaintenanceTracker.NoteSlotShown()
     slotShownAt = GetTime()
 end
 
+-- Store on EVERY exit, not just the timestamp: setting `t` alone made the second call
+-- in a frame hit the cache and return nils, blanking the slot. Module-level: as an
+-- inline closure this allocated once per rendered frame while the slot was live.
 local function MemoPick(now, state, entry, inst)
     CueSound(state, now, entry)
     pickCache.t, pickCache.state, pickCache.entry, pickCache.inst = now, state, entry, inst
@@ -1373,10 +1374,10 @@ end
 --------------------------------------------------------------------------------
 -- Crowd-control break: what can I press to get out of THIS?
 --------------------------------------------------------------------------------
--- Unlike everything else in this file, none of it is secret. C_LossOfControl's index-based
--- reads carry no SecretWhen* flag (only the ByUnit variant is restricted), so the type of CC
--- on the player, its spell and its duration are all plainly readable in combat. No bridge, no
--- instance binding, no exact-bind gate - the engine simply answers.
+-- No bridge, no instance binding, no exact-bind gate: C_LossOfControl is asked directly. The
+-- count and the duration object carry no secrecy flag, but the entry itself, and with it the
+-- type of CC, is documented as secret since Retail 12.1.7 and the WoW Forever launch
+-- (MechanicsFromLoC): then no escape is offered.
 --
 -- locType is a cstring from the engine; SpellMechanic ids are what the breaker data is keyed
 -- on, so this maps between them. Several types share a mechanic set on purpose (a fear break
@@ -1413,7 +1414,7 @@ end
 
 --- The CC currently on the player that we can actually do something about.
 --- @return number|nil spellID to press
---- @return number|nil itemID non-zero when an item grants it
+--- @return number|nil itemID always 0: breakers granted by an item are skipped
 --- @return any|nil durationObject the CC's remaining time, for the swipe
 function MaintenanceTracker.GetCCBreak()
     local LOC = C_LossOfControl

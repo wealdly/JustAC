@@ -33,7 +33,8 @@
 --   SOFTWARE.
 --
 -- Trees marked pin: are JustAC hand pins (tools/simc-apl-forever/).
--- Keys: <CLASS>_F -> tree -> st / cleave / aoe (omitted = same as the next wider tier).
+-- Keys: <CLASS>_F -> tree -> st / cleave / aoe (no aoe = same as st; no cleave = same as
+-- aoe, or as st without one).
 -- Ids are rank 1; rankChains lists every rank so the runtime can show the highest known.
 
 local RotationImport = LibStub("JustAC-RotationImport", true)
@@ -1667,8 +1668,9 @@ RotationImport.RegisterForever({
   [1328618] = 0,  -- Ferocious Bite
 }, {
   -- Exact rank -> average base damage, per-level gain, spell/max level, SP coefficient, school,
-  -- then 1 when a damage over time follows the hit, and that
-  -- damage over time's full-duration base, per-level gain and SP coefficient when known.
+  -- then 1 when a damage over time follows (or, with base 0, is) the hit, and that damage over
+  -- time's full-duration base, per-level gain, SP coefficient, seconds, measure-only flag, tick
+  -- period and ramp flag when known (field by field: BlizzardAPI/CooldownTracking.lua).
   [116] = {19,0.2,4,8,0.407,5},
   [133] = {18,0.2,1,5,0.429,3,1,2,0,0,4,0,2},
   [143] = {32,0.3,6,10,0.571,3,1,3,0,0,6,0,2},

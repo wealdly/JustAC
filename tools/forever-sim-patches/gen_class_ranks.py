@@ -3,7 +3,10 @@
 """Every rank of every learnable ability of a class, from the client spell tables, written
 into a simulator checkout as sim/<class>/level_ranks_generated.go.
 
-    python tools/forever-sim-patches/gen_class_ranks.py --sim <simulator checkout> [--class rogue,druid,hunter,warlock]
+    python tools/forever-sim-patches/gen_class_ranks.py --sim <simulator checkout> [--class rogue,druid]
+
+Without --class it writes every class. The patched simulator does not build with only rogue, druid,
+hunter and warlock: its mage, priest and shaman code reads these tables too.
 
 The simulator defines some classes' abilities only at levels 25, 40, 50 and 60. With these
 tables the class code can pick the rank a character of any level has (core.RankAtLevel) and

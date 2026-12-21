@@ -175,7 +175,7 @@ assert Conv({}, self_id=8075).conv(cmp("OpLe", {"totemRemainingTime": {"totemTyp
 pace = Conv({})
 assert pace.conv({"cmp": {"op": "OpGe", "lhs": {"currentMana": {}}, "rhs": {"math": {
     "op": "OpMul", "lhs": {"remainingTime": {}}, "rhs": {"const": {"val": "35"}}}}}}) == {"t": "unconfirmed"}
-# The shipped bar pool (Data/Forever/Rotations.lua, last table): combat abilities in, utility out.
+# The shipped bar pool (Data/Forever/Rotations.lua, third table): combat abilities in, utility out.
 import re  # noqa: E402
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 data = open(os.path.join(root, "Data", "Forever", "Rotations.lua"), encoding="utf-8").read()
@@ -226,10 +226,6 @@ for tree in ("beast_mastery", "marksmanship", "survival"):
     assert ids == [1978, 75], (tree, ids)
 # Backstab precedes Sinister Strike when usable, but follows each tree's main builder.
 rogue = data[data.index('["ROGUE_F"] = {'):data.index('["SHAMAN_F"] = {')]
-import check_forever_apl as cfa  # noqa: E402
-from gen_forever_rotations import rank1  # noqa: E402
-
-rogueChains, _ = cfa.class_chains(cfa.CLASS_MASK["rogue"])
 for tree, main_builder in (("combat", None), ("subtlety", 16511),
                            ("assassination", rank1(rogueChains["mutilate"]))):
     block = rogue[rogue.index(tree + " = {"):]
@@ -294,9 +290,9 @@ for context in ("st", "cleave", "aoe"):
     ids = ids_of(classes.MAGE_F.frost[context])
     assert ids[0] != 11426 and ids[-2:] == [11426, 5019], (context, "absorb shield trails damage, wand last")
 # Every tree is a damage list in its talent style: tank lists drop threat and mitigation.
-for cls, tree, gone in (("WARRIOR_F", "protection", {71, 1160}),                # Defensive
-                        ("PALADIN_F", "protection", set()),                     # (Holy Shield stays: mana, damage)
-                        ("DRUID_F", "feral_bear", {99})):                       # Holy Shield; Demo Roar
+for cls, tree, gone in (("WARRIOR_F", "protection", {71, 1160}),  # Defensive Stance, Demoralizing Shout
+                        ("PALADIN_F", "protection", set()),       # (Holy Shield stays: mana, damage)
+                        ("DRUID_F", "feral_bear", {99})):         # Demoralizing Roar
     for context in ("st", "cleave", "aoe"):
         ids = ids_of(classes[cls][tree][context]) if classes[cls][tree][context] else []
         assert not gone & set(ids), (cls, tree, context, "threat and mitigation leave tank lists")

@@ -10,7 +10,8 @@
 -- replaces the old hand-ordered per-class lists. Entry fields:
 --   kind   = "interrupt" (pure lockout kick, works on bosses) | "cc" (filtered vs bosses)
 --   mech   = CC mechanic, for the reliability tier (DB2 SpellCategories.Mechanic):
---            12 stun, 9 silence, 14 incapacitate, 2 disorient, 5 fear; nil for kicks.
+--            12 stun, 9 silence, 14 incapacitate, 2 disorient, 10 asleep (Seduction,
+--            Mesmerize), 5 fear; nil for kicks.
 --            Trigger-based CCs report mech 0 in DB2; hand-set here to the real mechanic.
 --   reach  = "ranged" (reach read live via IsSpellInRange) | "pbaoe" (centered/cone)
 --   radius = yards, pbaoe only (DB2 SpellRadius); reach proxied vs melee range
@@ -36,8 +37,9 @@ SpellDB.RegisterInterruptAbilities({
     [211881] = { kind="cc", mech=12, reach="ranged", pri=3 },           -- Fel Eruption
     [1234195]= { kind="cc", mech=12, reach="ranged", pri=4 },           -- Void Nova (hero talent)
     -- Sigils land after an arm delay (~2s, less with Quickened Sigils), so they only beat a
-    -- long cast. pbaoe/8: the sigil drops at your feet without Precise Sigils, and this fails
-    -- CLOSED, which is the right way round for a 90s/120s cooldown.
+    -- long cast. pbaoe/8 is narrower than their real reach (ground-targeted at 30yd in 12.1.7
+    -- client data; Precise Sigils puts them on the target): it fails CLOSED, which is the right
+    -- way round for a 90s/120s cooldown.
     [202137] = { kind="cc", mech=9,  reach="pbaoe", radius=8, pri=5 },  -- Sigil of Silence
     [207684] = { kind="cc", mech=2,  reach="pbaoe", radius=8, pri=6 },  -- Sigil of Misery
     -- Druid
@@ -95,23 +97,13 @@ SpellDB.RegisterInterruptAbilities({
     [46968]  = { kind="cc", mech=12, reach="pbaoe", radius=10, pri=3 }, -- Shockwave
     [5246]   = { kind="cc", mech=5,  reach="ranged", pri=4 },           -- Intimidating Shout (fear)
 
-    -- Racials. Cross-class (race-gated); IsSpellAvailable filters by race, and for
-    -- Arcane Torrent it also auto-picks the player's per-resource variant. pri=9 keeps
-    -- them after class abilities within the same reliability tier (racial = fallback).
+    -- Racials. Cross-class (race-gated); IsSpellAvailable filters by race. pri=9 keeps them after
+    -- class abilities within the same reliability tier (racial = fallback). Arcane Torrent is not
+    -- here: 12.1.7 client data gives it a dispel and a resource gain, nothing that stops a cast.
     [20549]  = { kind="cc", mech=12, reach="pbaoe", radius=8, pri=9 },  -- War Stomp (Tauren)
     [107079] = { kind="cc", mech=14, reach="ranged", pri=9 },           -- Quaking Palm (Pandaren)
     [255654] = { kind="cc", mech=12, reach="ranged", pri=9 },           -- Bull Rush (Highmountain) [+knockback]
     [287712] = { kind="cc", mech=12, reach="ranged", pri=9 },           -- Haymaker (Kul Tiran) [+knockback]
-    -- Arcane Torrent (Blood Elf) - AoE silence; one per-resource variant per class.
-    [28730]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (mana)
-    [25046]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (energy)
-    [50613]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (runic power)
-    [69179]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (rage)
-    [80483]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (focus)
-    [129597] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (chi)
-    [155145] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (holy power)
-    [202719] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (fury)
-    [232633] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (insanity)
 })
 
 -- Enrage dispels ("soothe" family). Shown as a sink-gated green cue over the interrupt

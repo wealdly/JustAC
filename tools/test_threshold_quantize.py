@@ -4,8 +4,8 @@
 
 Every distinct threshold builds and caches its own curve, so the helper rounds each one to the
 nearest 5%. Loads the real NormalizePct from BlizzardAPI/StateHelpers.lua, and checks that every
-named threshold constant and every source gate percent already sits on the ladder or moves by at
-most 2.5 points.
+`local NAME_PCT = number` line in the root Lua files already sits on the ladder. Not checked:
+two constants declared on one line, constants in subfolders, and generated source gates.
 
 Run: python tools/test_threshold_quantize.py
 """
@@ -29,7 +29,7 @@ def main():
         got = normalize(pct)
         assert got == want, (pct, got, want)
     assert normalize(None) is None and normalize(float("nan")) is None, "no threshold, no curve"
-    # Every named threshold constant in the addon already sits on the 5% ladder.
+    # Every `local NAME_PCT = number` line in the root Lua files already sits on the 5% ladder.
     constants = {}
     for path in ROOT.glob("*.lua"):
         for name, value in re.findall(r"local (\w*_PCT)\s*=\s*(\d+(?:\.\d+)?)\b", path.read_text(encoding="utf-8")):

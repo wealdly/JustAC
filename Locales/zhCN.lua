@@ -154,8 +154,6 @@ L["Linked: %s"] = "已关联: %s"
 L["Clear Link"] = "清除"
 L["Clear Link desc"] = "移除关联的光环"
 
--- Defensive thresholds
-
 -- Defensive display options
 L["Show Health Bars"] = "显示生命条"
 L["Bars"] = "状态条"
@@ -414,7 +412,6 @@ L["Only Suggest For Real Gaps desc"] = "仅当目标在几步之外时才推荐�
 
 -- Abilities tab: card sections, index rows, Done/Reset
 L["Item Settings"] = "物品设置"
-L["Custom Priority Disabled"] = "我的列表当前未使用"
 L["Remove Customizations confirm"] = "移除 %s 的所有自定义？"
 
 -- Situational sets (keybind-toggled ability groups)

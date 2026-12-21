@@ -28,7 +28,6 @@ MODULES = {
 PRELUDE = """
 local now = 0
 function GetTime() return now end
-function _SetTime(t) now = t end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 local libs = {}
 LibStub = setmetatable({

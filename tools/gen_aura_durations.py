@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-# Generates Data/AuraDurations.lua from client data CSV exports.
+# NOT SHIPPED: nothing loads Data/AuraDurations.lua, and the update tools skip this
+# generator. Kept as a fallback (Documentation/SECRET_VALUE_READINESS_PROBE.md).
 #
-# Static base aura durations (ms) for local buff-window tracking: runtime aura
-# APIs are secret in combat, so we time our own buff windows from our own casts
-# and read the window LENGTH from this table. Mirrors gen_spell_cooldowns.py.
+# Static base aura durations (ms), for timing buff windows from our own casts should
+# the runtime need one table of window lengths again. Mirrors gen_spell_cooldowns.py.
 #
 # Inputs (Documentation/wow_spell_csv, wago.tools CSV exports):
 #   SpellMisc.csv       - per-spell DurationIndex (base difficulty)

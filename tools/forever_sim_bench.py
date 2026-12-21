@@ -207,9 +207,9 @@ CLASSES = {
     },
     "warlock": {
         "proto_class": "ClassWarlock",
-        # No demon by default: the simulator only has demon stats for owner levels 25, 40, 50
-        # and 60, and at any other level the demon has none and never acts. --pet names one for
-        # those levels. No armour spell and no weapon stone: the same for every arm.
+        # The demon comes from DEFAULT_PET or --pet, not from here. Upstream has demon stats only
+        # for owner levels 25, 40, 50 and 60; the local changes (tools/forever-sim-patches) add
+        # the others. No armour spell and no weapon stone: the same for every arm.
         "spec": ("warlock", {"options": {"summon": "NoSummon"}}),
         "race": "RaceHuman",
         "engagement": "caster",
@@ -230,10 +230,9 @@ CLASSES = {
             "demonology": {"sim_preset": "ui/warlock/apls/forever_pact.apl.json",
                            "source_preset": "warlock/dps/demonic_pact.apl.json",
                            "talents": "011-0005003231220301351-0550005003", "main_tree": 1,
-                           "caveats": ["This build plays around its demon, and the default here is no demon (the "
-                                       "simulator's demons only act at owner levels 25, 40, 50 and 60). Without one "
-                                       "the pet's brand never lands, so Searing Pain is cast over and over: run it "
-                                       "with --pet at one of those levels."]},
+                           "caveats": ["This build plays around its demon (an imp unless --pet names another). With "
+                                       "--pet none the pet's brand never lands, so Searing Pain is cast over and "
+                                       "over: such a run is no evidence for the list."]},
             "destruction": {"sim_preset": "ui/warlock/apls/forever_shadow_and_flame.apl.json",
                             "source_preset": "warlock/dps/destruction_conflag.apl.json",
                             "talents": "25500000035--055030510310035", "main_tree": 2},
@@ -264,10 +263,9 @@ RACIALS = {
     1259821: "Eureka! (racial) is not implemented in the simulator",
     20572: "Blood Fury is a racial of a race this character is not",
 }
-# The simulator defines some classes' core attacks only at these levels (a map indexed by the
-# character's level: every rogue builder and finisher, the feral druid's Shred, Maul and Swipe,
-# the hunter's melee attacks). At any other level they do not exist and a run would be auto
-# attacks alone, so such a tree is refused outside them.
+# Upstream, the simulator defines some classes' core attacks only at these levels (a map indexed
+# by the character's level). The local changes give those attacks at every level; what is still
+# bracket-only is found by bracket_only() and named in the report of a run at another level.
 BRACKET_LEVELS = (25, 40, 50, 60)
 WAND_SHOOT = ("Shoot is not a cast here: with a wand equipped the local wand attack fires by itself whenever "
               "the character is neither casting nor in a global cooldown")
@@ -340,8 +338,9 @@ CLASSES.update({
     },
     "hunter": {
         "proto_class": "ClassHunter",
-        # No pet by default: the simulator's hunter pet has one fixed set of stats (a level 60
-        # pet) at every owner level. --pet names a family for a level 60 run.
+        # The pet comes from DEFAULT_PET or --pet, not from here. Upstream the hunter pet has one
+        # fixed set of stats (a level 60 pet) at every owner level; the local changes
+        # (tools/forever-sim-patches) scale it by level.
         # petAttackSpeed: a 2.0 s swing, the ordinary Classic pet (ASSUMED for the default cat). Left
         # out, the simulator's option reads as its first value, a 1.0 s swing (Broken Tooth).
         "spec": ("hunter", {"options": {"petType": "PetNone", "petUptime": 1, "petAttackSpeed": "Two"}}),
@@ -349,8 +348,8 @@ CLASSES.update({
         "pets": {"option": "petType", "none": "PetNone",
                  "names": ["Cat", "WindSerpent", "Wolf", "Bat", "Bear", "Owl", "Boar", "CarrionBird", "Crab",
                            "Crocolisk", "Gorilla", "Hyena", "Raptor", "Scorpid", "Spider", "Tallstrider", "Turtle"],
-                 "note": "the pet's body scales linearly with level from the simulator's level 60 values (local change, "
-                         "an assumption)"},
+                 "note": "the pet's attributes follow the Classic server table by level and its hit is linear in level "
+                         "(local change; not measured on WoW Forever)"},
         "race": "RaceNightElf",
         "engagement": "ranged",
         "class_id": 3,
@@ -546,18 +545,19 @@ CLASSES.update({
 # What a tree may set in place of its class's value.
 TREE_OVERRIDES = ("spec", "spec_for_level", "engagement", "weapon", "armor", "stat_weights", "suffix", "wand", "ranged")
 
-# How a class meets a solo target. The simulator has no movement or kiting model for
-# targets, so a profile is only: how far the character stands, and whether the target's
-# hits land on the character (which pushes casts back) from the first second.
+# How a class meets a solo target. The simulator has no kiting model for targets, so a
+# profile is only: how far the character stands, and whether the target's hits land on the
+# character (which pushes casts back), from its arrival under the pull model (PULL_MODEL) and
+# from the first second without it.
 #   distance   yards from the target (None: melee range). A "near" gate is tested against it.
-#   target_attacks_player   False: the target's swing does no damage and is only the clock
-#                           kill time is measured with.
+#   target_attacks_player   False: the target's swing does no damage and only serves as the
+#                           second kill-time clock (see summarize).
 ENGAGEMENTS = {
     "melee": {"in_front": True, "target_attacks_player": True, "distance": None,
               "note": "stands in front of the target and is hit from the first second"},
     "caster": {"in_front": True, "target_attacks_player": True, "distance": 20,
-               "note": "casts from 20 yards; the target is on the character from the first second (no approach "
-                       "time, the pessimistic end) and every hit that lands can push a cast back"},
+               "note": "casts from 20 yards; the target walks up under the pull model (with --no-pull-model it is on "
+                       "the character from the first second) and then every hit that lands can push a cast back"},
     "caster_free": {"in_front": True, "target_attacks_player": False, "distance": 20,
                     "note": "casts from 20 yards and is never hit (a pet holds the target, or it is feared): "
                             "no pushback, the optimistic end"},
@@ -1147,10 +1147,7 @@ def rank_tables(sim, cls, client_levels=False):
     required level per rank. Only for a class whose simulator code registers every rank under
     its own id; the warrior code keeps one id per spell at every level and must not get this."""
     out = []
-    client = {}
-    for r in client_rows("SpellLevels"):
-        if r["SpellID"].isdigit() and r.get("DifficultyID", "0") == "0":
-            client[int(r["SpellID"])] = int(r["BaseLevel"] or 0)
+    client = client_spell_levels()
     files = []
     for base, _, names in os.walk(os.path.join(sim, "sim", cls)):
         if os.path.basename(base).startswith("_"):
@@ -1309,7 +1306,7 @@ class IdMap:
         self.chains = chains
         self.harvest = harvest_sim_ids(sim, cls)
         self.literals = source_literals(sim, cls)
-        self.tables = (rank_tables(sim, cls, bool(self.cfg.get("rank_by_chain") or self.cfg.get("rank_by_client")))
+        self.tables = (rank_tables(sim, cls, bool(self.cfg.get("rank_by_chain")))
                        + [tuple(t) for t in self.cfg.get("rank_tables", [])])
         # Ranks the simulator keeps in struct tables: a list chain with two or more of its ids
         # named there is a rank family too, with the client's own level for each rank.
@@ -1826,8 +1823,8 @@ def talent_points(sim, cls, build):
     return out
 
 
-# Talents a levelling build takes before anything else, per class: (tree, index in the talent string,
-# ranks). Wand Specialization is the priest's and mage's first two points in the levelling guides
+# Talents a levelling build takes before anything else, by name (talent_position finds each in the
+# class's trees). Wand Specialization is the priest's and mage's first two points in the levelling guides
 # (Documentation/forever-guides: "Wand Specialization 2/2 first"), while the simulator's presets
 # are level 60 builds that reach it last or never: a level 13 priest had none.
 LEVELLING_FIRST = ["Wand Specialization"]
@@ -1963,8 +1960,6 @@ RETIRED_ITEM = re.compile(r"^(Deprecated|DEPRECATED|Monster - |TEST|Test |OLD |\
 
 class ItemPool:
     def __init__(self, sim, cls):
-        import csv
-        import glob
         import gzip
         self.cfg = CLASSES[cls]
         with gzip.open(os.path.join(sim, "sim", "planner", "items.json.gz"), "rt", encoding="utf-8") as handle:
@@ -2462,9 +2457,10 @@ def build_request(cls, level, talents, gear, scenario, creatures, rotation, iter
     raid = {"parties": [{"players": [player]}]}
     if eng.get("distance") is not None:
         player["distanceFromTarget"] = eng["distance"]
-    # The target always swings at the character: its swing count is the clock kill time is
-    # read from. When the engagement says it never hits, the swing does no damage, and a
-    # hit for no damage causes no pushback in the simulator (sim/core/cast.go).
+    # The target always swings at the character: its swing count checks the simulator's own kill
+    # time, and stands in for it in an unpatched build (summarize). When the engagement says it
+    # never hits, the swing does no damage, and a hit for no damage causes no pushback in the
+    # simulator (sim/core/cast.go).
     hits = eng["target_attacks_player"]
     target.update({"minBaseDamage": dps * ASSUMPTIONS["target_swing_speed"] / 1.17 if hits else 0,
                    "damageSpread": ASSUMPTIONS["target_damage_spread"] if hits else 0,
@@ -2924,8 +2920,7 @@ def main():
     ap.add_argument("--class", dest="cls", default="warrior", choices=sorted(CLASSES))
     ap.add_argument("--tree", default="arms")
     ap.add_argument("--context", default="st", choices=("st", "cleave", "aoe"))
-    ap.add_argument("--levels", help="comma-separated character levels (default 20,40; 25,40,60 for a tree the "
-                                     "simulator only has at levels %s)" % ", ".join(str(x) for x in BRACKET_LEVELS))
+    ap.add_argument("--levels", default="20,40", help="comma-separated character levels (default 20,40)")
     ap.add_argument("--gear", default="average",
                     help="comma-separated gear setups: %s, or file:<character json>. Every result row names its setup"
                          % ", ".join(GEAR_SETUPS))
@@ -2946,8 +2941,8 @@ def main():
                     "(default: the class's own)")
     ap.add_argument("--pet", help="default: imp for a warlock, cat for a hunter from level 10 (an assumption). "
                                   "Warlock demon (none, imp, voidwalker, succubus, felhunter) or hunter pet family "
-                                  "(cat, wolf, boar, ...). Pet and demon stats between the simulator's level brackets "
-                                  "are interpolated (local change, an assumption)")
+                                  "(cat, wolf, boar, ...). Pet and demon attributes follow the Classic server table "
+                                  "by level (local change; not measured on WoW Forever)")
     ap.add_argument("--wand", help="wand item id from the simulator's database, or 'none' (default: the crafted "
                                    "uncommon wand the level can equip)")
     ap.add_argument("--stance", choices=sorted(STANCE_FORMS), help="warrior stance at the pull (default: the tree's own)")
@@ -3002,9 +2997,6 @@ def main():
                     help="start every fight at time zero with the target already swinging (the simulator's own "
                          "start), instead of at the player's first landed attack with the target and a pet having to "
                          "close the distance")
-    ap.add_argument("--any-level", action="store_true",
-                    help="run a tree at a level the simulator lacks its core attacks for (the coverage sweep, "
-                         "tools/forever_sim_sweep.py, does this to show what is missing)")
     ap.add_argument("--justac-only", action="store_true",
                     help="run the generated list (and --draft) alone: no simulator preset, source preset or cooldown arm")
     ap.add_argument("--gaps", help="comma-separated level gaps (target level minus player level, e.g. --gaps=-3,-2,-1,0,1,2): "
@@ -3076,13 +3068,6 @@ def main():
     if stance:
         cfg["spec"] = (cfg["spec"][0], {"options": dict(cfg["spec"][1].get("options", {}), stance="WarriorStance" + stance)})
     form = stance or tree_cfg.get("form")
-    allowed_levels = tree_cfg.get("levels") or cfg.get("levels")
-    if not args.levels:
-        args.levels = "25,40,60" if allowed_levels else "20,40"
-    refused = [x for x in args.levels.split(",") if allowed_levels and int(x) not in allowed_levels]
-    if refused and not args.convert_only and not args.any_level:
-        raise SystemExit("--levels %s: the simulator has %s %s's core attacks only at levels %s"
-                         % (",".join(refused), cls, args.tree, ", ".join(str(x) for x in allowed_levels)))
     loadout_name = args.loadout or tree_cfg.get("loadout")
     loadout = None
     if loadout_name:
@@ -3272,7 +3257,8 @@ def main():
             "target, the slow-payoff hold, the major-cooldown hold (the class's burst cooldowns wait for an elite, "
             "several enemies or a target three or more levels above, however long the fight lasts; slow payoffs wait "
             "%d s) and the dying-target and fast-fight rules for new damage "
-            "over time. Not modelled: the weapon filler comparison, On the Move, the rest of the "
+            "over time. The weapon filler comparison is modelled against a wand only (see each level's weapon stage). "
+            "Not modelled: that comparison against Auto Shot or melee, On the Move, the rest of the "
             "spellbook pool (learned abilities no list names) and every group rule (the bench fights alone)."
             % data["long_fight"])
     say("- Every fight starts with every cooldown ready, in every arm. The presets press theirs at once on any target; "

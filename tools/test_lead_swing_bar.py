@@ -2,9 +2,10 @@
 # Copyright (C) 2024-2026 wealdly
 """Swing bars on queue icons, and slot 1 for a next-swing attack.
 
-Loads the real swing block of RenderQueueIcon from UI/UIRenderer.lua: only a queued next-swing
-attack (Heroic Strike pressed, waiting on the swing) shows the swing bar; leading but not
-queued, it shows none. Then the real swing-press stage from SpellQueueForever.lua.
+Loads the real swing block of RenderQueueIcon from UI/UIRenderer.lua: a next-swing attack shows
+the swing bar only once queued (Heroic Strike pressed, waiting on the swing); leading but not
+queued, it shows none. The same block gives a running Attack, Auto Shot or wand its own swing;
+no case here covers that. Then the real swing-press stage from SpellQueueForever.lua.
 
 Run: python tools/test_lead_swing_bar.py
 """

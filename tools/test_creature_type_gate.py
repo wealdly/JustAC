@@ -25,10 +25,12 @@ def main():
         bit = { band = function(a, b) return a & b end, lshift = function(a, n) return a << n end }
         targetType = nil
         BlizzardAPI = { GetTargetCreatureTypeID = function() return targetType end }
-        local masks = { [879] = 36, [5614] = 36 }
+        masks = { [879] = 36, [5614] = 36 }
         local db = { GetCreatureTypeMask = function(id) return masks[id] end }
         function LibStub(name) if name == "JustAC-SpellDB" then return db end end
-    """ + source[start:end])
+    """)
+    gate = source[start:end]
+    lua.execute(gate)
     valid = lua.eval("BlizzardAPI.IsSpellTypeValidForTarget")
     for target, spell, want, why in (
         (UNDEAD, 879, True, "Exorcism on Undead"),
@@ -42,6 +44,14 @@ def main():
     ):
         lua.globals().targetType = target
         assert valid(spell) is want, (why, valid(spell))
+
+    # Forever's own data limits Repentance to Humanoids; the Retail mask must not widen it.
+    lua.execute("masks[20066] = 64")
+    lua.execute(gate)
+    valid = lua.eval("BlizzardAPI.IsSpellTypeValidForTarget")
+    for target, want in ((HUMANOID, True), (UNDEAD, False), (DEMON, False), (BEAST, False)):
+        lua.globals().targetType = target
+        assert valid(20066) is want, ("Repentance on Forever", target)
 
     defaults = (ROOT / "Data" / "Forever" / "Defaults.lua").read_text(encoding="utf-8")
     block = re.search(r"^local CREATURE_TYPES = \{\n(.*?)^\}", defaults, re.M | re.S).group(1)

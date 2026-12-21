@@ -36,10 +36,13 @@ the first version of this tool reported "0 missing" while three such keys were a
 from every locale, and one of them threw in game minutes later. A tool that quietly
 skips what it cannot check is worse than no tool, because the PASS is read as proof.
 
-So check 4 finds those lookups and reports them as UNVERIFIABLE with file:line. It
-does not fail the build - it cannot know whether they resolve - but it refuses to let
-a clean run imply coverage it does not have. Each one needs a human to confirm every
-value the expression can take has a key.
+So check 4 reports lookups whose key is a bare expression, L[key], as UNVERIFIABLE with
+file:line. It does not fail the build - it cannot know whether they resolve. Each one
+needs a human to confirm every value the expression can take has a key.
+
+Check 4 does NOT list a key concatenated onto a literal prefix, L["Burst Source " .. source]:
+the pattern (DYN) skips anything that starts with a quote. Grep for those by hand; their
+keys show up only as advisory UNUSED entries.
 """
 import argparse
 import glob

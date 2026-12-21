@@ -8,7 +8,8 @@
 # gen_archetypes.sh picks the lexicographically first file per table while the
 # Python generators pick the last - a mixed folder silently joins across
 # builds. This script downloads the full new build first, diffs, then removes
-# the old build atomically before regenerating.
+# the old build before regenerating. Not atomic: a failed download leaves both
+# builds in the folder until a re-run, so refresh through stage_csv_update.py.
 #
 # The table list is self-maintaining: whatever <Table>.<build>.csv files exist
 # in the folder define what gets pulled. To track a new table, download it once
@@ -18,8 +19,9 @@
 #   build      target build (e.g. 12.1.0.68412); default = latest for --product
 #   --product  wago product line for build auto-detection: wow (retail, default) or wowt (PTR)
 #   --skip-gen download + diff + swap only; don't run generators
-#   --keep-old keep the previous build's CSVs after a successful swap
-#   --dir      override the CSV folder (testing)
+#   --keep-old keep the previous build's CSVs after a successful swap (only with --skip-gen:
+#              the generators would join across both builds)
+#   --dir      override the CSV folder; the generators still read their own default folders
 
 import argparse
 import csv
@@ -40,7 +42,7 @@ UA = {"User-Agent": "JustAC-data-pipeline (github)"}
 # Be a good wago.tools citizen: space out requests, back off once on failure.
 # Build-versioned files are immutable, so nothing is ever fetched twice (the
 # resume check skips files already on disk), and a same-build run exits before
-# any request. A full refresh is ~27 requests once per patch cycle.
+# any table is requested. A full refresh is one request per table, once per patch cycle.
 THROTTLE_SECS = 1.5
 RETRY_WAIT_SECS = 10
 
@@ -186,9 +188,9 @@ def main():
         print("skipped generators (--skip-gen)")
         return
     print("\n== generators")
-    # gen_aura_durations.py is retained for reference but its output is not shipped
-    # (durations are secret in combat; the readiness probe superseded it). Running it
-    # would drop an untracked Data/AuraDurations.lua that nothing loads.
+    # gen_aura_durations.py is retained as a fallback but its output is not shipped
+    # (buff gates carry their own window length: gen_simc_rotations.py AURA_SECS). Running
+    # it would drop an untracked Data/AuraDurations.lua that nothing loads.
     skip = {"gen_aura_durations.py"}
     for gen in sorted(REPO.glob("tools/gen_*.py")):
         if gen.name in skip:
