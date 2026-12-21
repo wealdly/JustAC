@@ -208,6 +208,7 @@ read_globals = {
   "UnitIsUnit",
   "UnitLevel",
   "UnitName",
+  "UnitNameUnmodified", "RegionalUniqueNamesEnabled", "GetRealmName", "CopyTable",
   "UnitPercentHealthFromGUID",
   "UnitPower",
   "UnitRace",
