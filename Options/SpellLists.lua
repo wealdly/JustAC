@@ -4,8 +4,8 @@
 --
 -- Each list says where it lives, how to make it editable, what to refresh after an edit,
 -- what can go in it and what an entry's settings are. The list tabs mount the same plain
--- list widget (below) for each, the Abilities tab's "which lists is this in" rows read the
--- same descriptions, and nothing else knows how any one list is stored.
+-- list widget (below) for each, the Abilities tab's line naming the lists that hold an
+-- ability reads the same descriptions, and nothing else knows how any one list is stored.
 --
 -- The offensive priority list is the exception: it has tabs, a pinned first slot and
 -- comparison columns, so it draws itself (Options/PriorityList.lua). It is still listed
@@ -418,8 +418,8 @@ SpellLists.IndexOf = IndexOf
 function SpellLists.Get(key) return BY_KEY[key] end
 
 --- A read-only VIEW drawn with the same widget - the Abilities tab's index, say. Kept out of
---- LISTS on purpose: everything that walks LISTS (the membership rows, "clear everywhere")
---- is about lists a player edits, and a view is worked out from the stores each time.
+--- LISTS on purpose: what walks LISTS (the Abilities tab's line naming the lists that hold
+--- an ability) is about lists a player edits, and a view is worked out from the stores each time.
 --- Beyond the list fields a view can have:
 ---   decorate(addon, entry, row)   adjust a row before it is drawn
 ---   click(addon, entry)           what a left click on a row does

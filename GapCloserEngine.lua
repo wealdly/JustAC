@@ -51,7 +51,8 @@ local lastFiredTime = -1e9
 -- only offer when the target is PROVEN beyond this (or unprovable: probe coverage
 -- varies by spec, and unknown fails OPEN so thin toolboxes keep their gap closers).
 local GAP_CLOSER_NEAR_YARDS = 10
--- Probe-hole fallback for the near band. Only ONE 10yd probe exists in all of
+-- Probe-hole fallback for the near band. On Forever the reference items and the interaction
+-- read answer 10yd for every class. On Retail only ONE 10yd probe exists in all of
 -- Data/RangeReferences.lua, so for most melee the 5-10yd question is UNANSWERABLE:
 -- a rogue's ladder is 5yd melee probes then Blind at 15, which proves "within 15"
 -- but never "within 10" - so one step outside melee read as unknown, failed open,
@@ -107,7 +108,7 @@ local function StanceMacroReach(resolvedID)
 end
 
 --- Evaluate a single gap-closer candidate: resolve → dedup → known → not passive →
---- not blacklisted → ready → in range.  Returns resolvedID, baseID on success,
+--- not blacklisted → ready → castable → in range.  Returns resolvedID, baseID on success,
 --- or nil if the spell doesn't pass all gates.
 --- The gap-closer list is curated (user-configured or SpellDB defaults), so
 --- the availability gate is "does the player know this spell" - filtering out
@@ -127,15 +128,14 @@ local function TryGapCloserCandidate(spellID, addedSpellIDs)
         return nil
     end
 
-    -- Known check: filter out spells the player doesn't have (untalented defaults). Use
-    -- IsSpellKnown (form-independent), NOT IsSpellAvailable (castability) - the latter wrongly
-    -- rejects a known gap-closer that isn't instantly castable (e.g. a Druid's form-gated
-    -- Wild Charge). Cooldown is handled separately below; range by the checkRange gate.
+    -- Known check: filter out spells the player doesn't have (untalented defaults). A
+    -- spellbook read (C_SpellBook.IsSpellInSpellBook), so it says nothing about whether the
+    -- spell can be cast now: cooldown, castability and range each have a gate of their own below.
     if IsSpellInBook and not (IsSpellInBook(spellID) or IsSpellInBook(resolvedID)) then return nil end
 
-    -- Passive backstop. This gate deliberately uses IsSpellKnown rather than
-    -- IsSpellAvailable (see above) - but that also skips IsSpellAvailable's built-in
-    -- passive refusal, and IsSpellKnown answers true for a known passive. Every other
+    -- Passive backstop. The gate above reads the spellbook directly rather than through
+    -- IsSpellAvailable, so it skips IsSpellAvailable's built-in passive refusal, and the
+    -- spellbook read answers true for a known passive. Every other
     -- suggestion path has that refusal somewhere; this was the one that did not, so a
     -- passive id added to the gap-closer list would have rendered an unpressable icon.
     if BlizzardAPI.IsPassiveSpell and BlizzardAPI.IsPassiveSpell(resolvedID) then return nil end
@@ -262,10 +262,10 @@ function GapCloserEngine.InFlight()
 end
 
 --- Returns the first usable gap-closer spell ID for the current spec, or nil.
---- "Usable" = known (IsSpellKnown), not blacklisted, not on a real cooldown
---- (IsSpellReady), and - for the melee-range gate - in range (IsSpellInRange).
---- No castability/usability check: fail-closed rejects valid spells in combat
---- (secret values), fail-open adds nothing for a curated list.
+--- "Usable" = in the spellbook, not blacklisted, not on a real cooldown (IsSpellReady),
+--- not confirmed uncastable for a reason other than its cost (IsSpellUsable, fail-open:
+--- an unreadable answer keeps the closer), and not confirmed out of its own range
+--- (AbilityInRange). See TryGapCloserCandidate.
 --- Returns: resolvedID, baseID  (resolvedID is the talent-overridden form;
 ---   baseID is the original list entry, e.g. Roll vs Chi Torpedo). For a closer behind a stance
 ---   macro: the stance press, baseID, the closer, and the macro's key (StanceMacroReach).
@@ -339,7 +339,7 @@ function GapCloserEngine.GetGapCloserSpell(addon, addedSpellIDs)
         -- Hide-debounce timestamp (this poll and ClearRangeState are its only writers).
         lastOutOfRangeTime = now
         -- No show debounce: display gap closer immediately when out of range.
-        -- A show debounce would cause slot 2 to blink (rotation spell fills it
+        -- A show debounce would cause slot 1 to blink (rotation spell fills it
         -- during the debounce window, then gets displaced by the gap closer).
     else
         -- Hide debounce: hold the icon briefly after returning to range
@@ -366,11 +366,6 @@ function GapCloserEngine.GetGapCloserSpell(addon, addedSpellIDs)
     return nil
 end
 
---- Returns true if the given spellID is ANY known gap-closer for the current spec.
---- Checks both the user's configured list AND the SpellDB defaults, plus their
---- active talent overrides.  This ensures that even if a user removes a spell
---- from their personal list, Blizzard suggesting it at position 1 still suppresses
---- our gap-closer injection at position 2.
 -- Scan a spell list for a match (base ID or talent override). Module-level:
 -- defining it inside IsGapCloserSpell allocated a closure per call, and SpellQueue
 -- calls that up to twice per build.
@@ -383,6 +378,11 @@ local function ListContains(list, spellID)
     return false
 end
 
+--- Returns true if the given spellID is ANY known gap-closer for the current spec.
+--- Checks both the user's configured list AND the SpellDB defaults, plus their
+--- active talent overrides.  This ensures that even if a user removes a spell
+--- from their personal list, Blizzard suggesting it at position 1 still suppresses
+--- our own injection there (My List Leads excepted: see SpellQueue._StageGapCloser).
 function GapCloserEngine.IsGapCloserSpell(addon, spellID)
     if not spellID or spellID == 0 then return false end
 

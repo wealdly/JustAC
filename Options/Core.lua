@@ -7,7 +7,7 @@ if not Options then return end
 local AceConfigDialog = LibStub("AceConfigDialog-3.0", true)   -- silent: Initialize degrades without it
 local L = LibStub("AceLocale-3.0"):GetLocale("JustAssistedCombat")
 
--- Sub-module references (resolved lazily)
+-- Sub-module references, resolved once: this file loads after every other Options file (TOC)
 local General       = LibStub("JustAC-OptionsGeneral", true)
 local Display       = LibStub("JustAC-OptionsDisplay", true)
 local Offensive     = LibStub("JustAC-OptionsOffensive", true)
@@ -498,7 +498,8 @@ local function HandleSlashCommand(addon, input)
 
     elseif command == "enable" then
         -- Un-disable the current spec (clears the "DISABLED" spec-profile
-        -- sentinel; healer specs get it by default at first run).
+        -- sentinel: "(Disabled)" on the Profiles page, or what earlier versions
+        -- wrote for healer specs at first run).
         local spec = C_SpecializationInfo.GetSpecialization()
         if not spec then
             addon:Print("No specialization active.")
@@ -565,8 +566,8 @@ end
 -- Initialization - called from JustAC:OnInitialize
 -------------------------------------------------------------------------------
 function Options.Initialize(addon)
-    -- FIRST, before anything that can fail: the minimap button drives `/jac` commands
-    -- (lock, pause, reset) through this, and those are the rescue actions - they must
+    -- FIRST, before anything that can fail: the minimap button's menu drives `/jac toggle`
+    -- and `/jac reset` through this, and those are the rescue actions - they must
     -- work precisely when the options table below did NOT build. HandleSlashCommand
     -- has no dependency on that table.
     Options.RunSlashCommand = function(input) HandleSlashCommand(addon, input) end
@@ -633,7 +634,7 @@ function Options.Initialize(addon)
     end
 
     AceConfig:RegisterOptionsTable("JustAssistedCombat", addon.optionsTable)
-    -- Wide enough that a three-tab row (Display, Defensives) stays under the
+    -- Wide enough that a three-tab row (Display, Offensive) stays under the
     -- tab widget's 75%-of-width fill threshold - past it, AceGUI stretches every
     -- tab in the row to fill the panel instead of fitting them to their text.
     -- Tall enough that the heavier pages open with their lower boxes in view, capped
@@ -647,8 +648,8 @@ function Options.Initialize(addon)
     local blizFrame = AceConfigDialog:AddToBlizOptions("JustAssistedCombat", "JustAssistedCombat")
 
     -- Blizzard's Settings panel is the THIRD way in, and the only one that opens the
-    -- options table directly: the slash command and the right-click both rebuild the
-    -- dynamic lists (abilities, defensives, gap closers, burst triggers, custom queue)
+    -- options table directly: the slash command and the right-click both seed the defensive
+    -- and gap-closer lists and rebuild the dynamic parts (RefreshAllDynamic)
     -- immediately before showing anything, and Settings did neither. It got whatever the
     -- one startup rebuild below produced - and that runs inside OnInitialize, on
     -- ADDON_LOADED, before the player's spellbook and spec are known. The lists that are

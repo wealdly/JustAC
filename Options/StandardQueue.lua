@@ -499,9 +499,6 @@ function StandardQueue.CreateTabArgs(addon)
                             return not canShow or clickthrough()
                         end,
                     }),
-                    -- (Hold Emergency Heals moved to Defensives -> Defensive Queue: it is queue
-                    -- CONTENT behaviour and applies to the nameplate overlay too, so it did not
-                    -- belong on a standard-queue display panel.)
                     -- INDEPENDENT FRAME (20-29) - detach defensives to their own draggable
                     -- frame. The toggle carries the name; no header.
                     defensiveDetached = W.toggle(addon, "defensives.detached", {

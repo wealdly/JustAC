@@ -123,10 +123,6 @@ local function TargetsGroup(index, groupCount)
     return false
 end
 
--- One scan serves the queue and the diagnostics. `out`, when given, receives per-plate
--- reasons: plates, hostile, threat (player on the list), widened (Forever: counted through
--- pet/party threat or targeting), others (plainly in combat, not counted: another fight)
--- and unknown (a hostile or present plate with an unreadable read).
 --- "Prioritize Your Own Targets": another player's mob (tapped by someone outside your group)
 --- that is not attacking you does not count toward multi-target decisions. Unknown reads count.
 local function OthersMobNotOnMe(unit)
@@ -135,6 +131,11 @@ local function OthersMobNotOnMe(unit)
     return BlizzardAPI.SafeUnitIsUnit ~= nil and BlizzardAPI.SafeUnitIsUnit(unit .. "target", "player") == false
 end
 
+-- One scan serves the queue and the diagnostics. `out`, when given, receives per-plate
+-- reasons: plates, hostile, threat (player on the list), widened (Forever: counted through
+-- pet/party threat or targeting), others (not counted: plainly in combat in another fight,
+-- or skipped by OthersMobNotOnMe) and unknown (a hostile or present plate with an unreadable
+-- read).
 local function ScanEngaged(out)
     local n = 0
     local addon = BlizzardAPI.GetAddon and BlizzardAPI.GetAddon()
@@ -294,11 +295,12 @@ end
 --------------------------------------------------------------------------------
 -- Important casts nearby (secret-safe danger cue)
 --------------------------------------------------------------------------------
--- C_Spell.IsSpellImportant is the engine's own "lethal if not interrupted" flag, and it is
+-- C_Spell.IsSpellImportant is the engine's own "important" flag (its docs name a spell that is
+-- lethal if not interrupted as one example, not the definition), and it is
 -- AllowedWhenTainted, so we may call it - and may hand it a secret spell id. What comes back
 -- inherits that secrecy, so the verdict can never be read or branched on. It does not have to
 -- be: each nearby caster's verdict is poured straight into one region's alpha, and if ANY
--- region lights up, something lethal is being cast. The compositor performs the OR that Lua
+-- region lights up, something important is being cast. The compositor performs the OR that Lua
 -- cannot, which is the whole reason this works without a branchable boolean.
 --
 -- Deliberately independent of Blizzard's own indicator: that one is gated on the cast bar's
@@ -361,10 +363,6 @@ local function GetRedundancyFilter()
     return cachedRedundancyFilter or nil
 end
 
--- Check defensive spell usability in one call (avoids repeated API lookups)
--- Returns: isUsable, isRedundant, isProcced
--- isUsable = spell is known AND NOT redundant (buff already active).
--- Cooldown gating is handled by the caller via IsSpellReady / IsSpellUsable.
 -- Resolve a display/override spellID to its castable base - shared impl in
 -- BlizzardAPI/CooldownTracking (loads earlier in the .toc).
 local ResolveBaseSpellID = BlizzardAPI.ResolveBaseSpellID
@@ -420,6 +418,12 @@ function BlizzardAPI.IsSpellLoCLocked(spellID)
     return v == true
 end
 
+-- Check defensive spell usability in one call (avoids repeated API lookups)
+-- Returns: isUsable, isRedundant, isProcced
+-- isUsable = known, castable (a pure resource shortfall still counts; the check is skipped
+-- under an ability lockout) AND NOT redundant (RedundancyFilter's verdict, such as a buff
+-- already active, or a totem slot that is occupied or unreadable).
+-- Cooldown gating is handled by the caller via IsSpellReady / IsSpellUsable.
 function BlizzardAPI.CheckDefensiveSpellState(spellID, profile)
     if not spellID or spellID == 0 then
         return false, false, false
@@ -466,7 +470,8 @@ function BlizzardAPI.CheckDefensiveSpellState(spellID, profile)
     -- Check if procced (instant/free cast available)
     local isProcced = BlizzardAPI.IsSpellProcced(spellID)
 
-    -- Check redundancy (buff already active - reliable, based on UnitBuff not cooldown)
+    -- Check redundancy (already active, by RedundancyFilter's form, aura and pet state;
+    -- not a cooldown read)
     local RedundancyFilter = GetRedundancyFilter()
     local isRedundant = RedundancyFilter and RedundancyFilter.IsSpellRedundant(spellID, profile, true) or false
     if isRedundant then
@@ -589,17 +594,6 @@ end
 
 local C_Spell_IsSpellInRange = C_Spell and C_Spell.IsSpellInRange
 
---- Tri-state range read: true (in range), false (confirmed out of range), nil (unknown -
---- no range requirement, no valid target, API absent, or an unreadable return). The ONE
---- owner for two facts every caller used to hand-roll, four copies strong:
----   * The unit argument is REQUIRED despite the docs calling it optional. The no-unit
----     form answers nil - measured twice (Data/RangeReferences.lua probe notes,
----     CastInterruptTracker.IsReachable), and the copy that omitted it read nil as
----     "in range" and silently lost the red range state. That drift is why this exists.
----   * The return is guarded against being secret. The docs say plain bool; the guard is
----     belt-and-braces each copy carried anyway, now paid for once.
---- Callers keep their own fail direction - that part differs deliberately per site
---- (a wasted press is cheap for a kick, expensive for a placed cooldown).
 local nextSwingSpells   -- SpellDB.NEXT_SWING_SPELLS, resolved on first use (false = none)
 
 function BlizzardAPI.IsMeleeSwingSpell(spellID)
@@ -612,6 +606,17 @@ function BlizzardAPI.IsMeleeSwingSpell(spellID)
     return (nextSwingSpells and nextSwingSpells[spellID]) and true or false
 end
 
+--- Tri-state range read: true (in range), false (confirmed out of range), nil (unknown -
+--- no range requirement, no valid target, API absent, or an unreadable return). The ONE
+--- owner for two facts every caller used to hand-roll, four copies strong:
+---   * C_Spell.IsSpellInRange must always be passed a unit, despite the docs calling it
+---     optional (here it defaults to "target"). The no-unit form answers nil - measured
+---     twice, and the copy that omitted it read nil as "in range" and silently lost the
+---     red range state. That drift is why this exists.
+---   * The return is guarded against being secret. The docs say plain bool; the guard is
+---     belt-and-braces each copy carried anyway, now paid for once.
+--- Callers keep their own fail direction - that part differs deliberately per site
+--- (a wasted press is cheap for a kick, expensive for a placed cooldown).
 function BlizzardAPI.SpellInRange(spellID, unit)
     if not spellID then return nil end
     -- Attack and next-swing abilities can read "in range" at any distance on Forever.
@@ -685,8 +690,10 @@ end
 --- Caveat kept deliberately, because it is not fixable from here: DetermineFlashState
 --- returns FULLSCREEN from `inCombat` + the screenEdgeFlash CVar + GetUIPanel("fullscreen")
 --- with NO health condition, so a true reading is "the vignette is up", which is USUALLY
---- but not always low health. It is still the only binary that survives combat secrecy,
---- and it is consumed as the last rung of a ladder that has already tried better sources.
+--- but not always low health. The threshold gates below are the better source in combat:
+--- decisions ask those first and use this as the last rung. Read directly only for display
+--- (the UIHealthBar pulse, the nameplate health bar's tint) and for the flat estimate in
+--- GetPlayerHealthPercentSafe.
 function BlizzardAPI.GetLowHealthState()
     local frame = LowHealthFrame ---@diagnostic disable-line: undefined-global
     if not frame then return false end
@@ -695,8 +702,11 @@ function BlizzardAPI.GetLowHealthState()
 end
 
 --------------------------------------------------------------------------------
--- Ally-low detection (party1-4) - the ONLY branchable "an ally needs healing"
--- signal in 12.0.
+-- Low-health count (player and party1-4) from Blizzard's own party health alert. The
+-- threshold gates below answer "an ally needs healing" directly
+-- (GetPartyBelowCount) and are asked first; this is the fallback when they cannot
+-- answer, and what the party-health edge trigger in JustAC.lua and
+-- IsHealingUnneeded read.
 --
 -- Blizzard's combat audio-alert manager watches player+party1-4 and, in its own
 -- UNTAINTED code, inserts/removes a plain Lua table KEY per unit exactly when
@@ -715,7 +725,8 @@ end
 --   * The addon does not enable the feature here; a managed setup toggle owns
 --     that. Feature off -> the manager clears its table -> count 0 -> callers
 --     see "nobody low", which is the correct fail-open direction.
---   * party1-4 only; there is no raid equivalent.
+--   * The player and party1-4 only; there is no raid equivalent. The player counts as
+--     one of the low units.
 --------------------------------------------------------------------------------
 
 --- Number of watched units currently below the alert threshold (0 when the
@@ -755,9 +766,10 @@ function BlizzardAPI.IsUnitLow(unit)
 end
 
 --- True when the ally-low signal is actually running (feature enabled with a
---- non-zero threshold). Callers use this to distinguish "nobody is hurt" from
---- "we cannot see who is hurt" - the emergency tier stays dark for the latter
---- rather than pretending the group is healthy.
+--- non-zero threshold). Distinguishes "nobody is hurt" from "we cannot see who is
+--- hurt": GetPartyLowCount answers 0 for both. IsHealingUnneeded needs this to be
+--- true before it trusts a 0, so it never calls a group healthy that it cannot see;
+--- the group-heal status text in the options reads it too.
 function BlizzardAPI.IsPartyLowAvailable()
     local api = C_CombatAudioAlert ---@diagnostic disable-line: undefined-global
     if not (api and api.IsEnabled) then return false end
@@ -822,12 +834,14 @@ end
 -- between two FLAT segments - unambiguous under interpolation, and its 0.2% width
 -- is far finer than any threshold a feature sets.
 --
--- SCOPE RULE, deliberate: these answer QUESTIONS, never values. Asking one
--- threshold to make a decision is what the engine's curve mechanism is for;
--- chaining many to binary-search the hidden number back out is precisely what
--- the secret-value system exists to prevent, would break our legitimate uses
--- when it got patched, and is not something this addon does. There is no
--- "what percent is it" function here, and there should not be one.
+-- SCOPE RULE, deliberate: thresholds start from QUESTIONS a feature acts on. A
+-- bounded estimate built from a few of them is allowed only when a decision needs
+-- one ("THE SCOPE RULE" in Documentation/SECRET_VALUE_THRESHOLD_GATES.md owns the
+-- conditions). An open-ended sweep, or a binary search for the hidden number run
+-- every frame, is precisely what the secret-value system exists to prevent, would
+-- break our legitimate uses when it got patched, and is not something this addon
+-- does. There is no function here that turns a secret into a percentage, and there
+-- should not be one.
 --------------------------------------------------------------------------------
 
 -- ONE curve cache for the whole addon, keyed by domain and threshold: a curve has
@@ -837,11 +851,11 @@ end
 local thresholdCurves, thresholdCurveCount = {}, 0
 local THRESHOLD_CURVE_CAP = 64   -- distinct thresholds; real use is under a dozen
 
---- Normalize a requested percentage into a cache key: 0.1% resolution, clamped in
---- range, NaN rejected. Quantizing bounds the curve cache and lifts the memo hit
---- rate when generated data (SimC absolute->percent conversion) yields long
---- fractions that differ meaninglessly.
--- Thresholds are quantized to the nearest 5%: each distinct value builds and caches its own
+--- Normalize a requested percentage into a cache key: nearest 5%, clamped in range,
+--- NaN rejected. Quantizing bounds the curve cache and lifts the memo hit rate when
+--- generated data (SimC absolute->percent conversion) yields long fractions that
+--- differ meaninglessly.
+-- Why 5%: each distinct value builds and caches its own
 -- engine curve, and one shared 5% ladder keeps that set small (user-facing controls use 10%
 -- steps). The finest a health or power question can ask is therefore 5 points; converted
 -- source gates move by at most 2.5 (energy 59 -> 60, 79 -> 80).
@@ -1024,8 +1038,9 @@ end
 --- How many party members are below `pct` health, read DIRECTLY. Returns nil if
 --- any member cannot be answered, so callers can fall back to the alert-key path
 --- rather than acting on a partial count.
---- Direct beats the alert keys on every axis: no accessibility CVar, exact
---- thresholds instead of 10% steps, and it works past party4.
+--- Direct beats the alert keys: no accessibility CVar, and 5% threshold steps
+--- instead of 10%. It asks party1-4 only: like the alert keys it leaves out other raid
+--- groups, and unlike them it leaves out the player.
 function BlizzardAPI.GetPartyBelowCount(pct)
     local n = 0
     for i = 1, 4 do
@@ -1212,8 +1227,8 @@ end
 --- or above the last", or nil if any gate could not answer.
 --- Costs one gate per boundary tested (it short-circuits at the first hit), so
 --- keep the list short and DECISION-shaped: boundaries should come from what a
---- feature does differently, never from wanting resolution. There is
---- deliberately no "what percent is it" call anywhere in this file.
+--- feature does differently, never from wanting resolution. See the SCOPE RULE
+--- above.
 function BlizzardAPI.GetHealthBand(unit, boundaries)
     if type(boundaries) ~= "table" then return nil end
     for i = 1, #boundaries do
@@ -1262,7 +1277,7 @@ end
 --
 -- Two facts that had to be measured rather than assumed, both settled:
 --   * EvaluateRemainingPercent's domain is the 0-1 FRACTION - the same as
---     UnitHealthPercent - so the percentage curves below are shared with them.
+--     UnitHealthPercent - so the percentage curves above are shared with them.
 --   * The result is SECRET for a cooldown in combat and PLAIN for a non-secret
 --     aura. Costs nothing: IsSecretZero has a plain fast path, so one call covers
 --     both. Callers must still never read the number - see the SCOPE RULE above;
@@ -1317,9 +1332,10 @@ function BlizzardAPI.IsDurationBelowSeconds(durObj, seconds)
     return DurationBelow(durObj, "EvaluateRemainingDuration", GetSecondsCurve(seconds))
 end
 
---- The duration object for a live aura instance, or nil. Verified in combat
---- 2026-08-10: the spellID->instanceID hop is NOT blocked, so callers that already
---- track an instance (MaintenanceTracker, DotTracker) can go straight here.
+--- The duration object for a live aura instance, or nil. GetAuraDuration requires unit
+--- aura access (RequiresUnitAuraAccess, since 12.1.0) and throws while auras are secret,
+--- so in combat this is normally nil even with a valid instance id in hand. nil is no
+--- answer: callers (MaintenanceTracker, DotTracker, UIRenderer) keep their own fallback.
 function BlizzardAPI.GetAuraDurationObject(unit, auraInstanceID)
     if not (unit and auraInstanceID and C_UnitAuras and C_UnitAuras.GetAuraDuration) then
         return nil
@@ -1341,9 +1357,12 @@ function BlizzardAPI.UnitHasAbsorb(unit)
 end
 
 --- Is this aura at or above `threshold` stacks? The engine renders the count
---- ONLY at/above the threshold (nil below it), so the nil-vs-string answer is
---- itself the boolean - the count is never read, and `~= nil` on a secret
---- string is a type-mismatch short-circuit (field-proven safe, no compare).
+--- ONLY at/above the threshold, and this takes any non-nil answer as "at or above":
+--- the count is never read, and `~= nil` on a secret string is a type-mismatch
+--- short-circuit (field-proven safe, no compare).
+--- UNVERIFIED: both clients' API docs say an EMPTY STRING, not nil, comes back below
+--- the threshold. If so, this reads true at any count while auras are readable.
+--- The call is refused while auras are secret (RequiresUnitAuraAccess, 12.1.0).
 function BlizzardAPI.AuraStacksAtLeast(unit, auraInstanceID, threshold)
     local fn = C_UnitAuras and C_UnitAuras.GetAuraApplicationDisplayCount
     if not (fn and unit and auraInstanceID and threshold) then return nil end
@@ -1470,10 +1489,11 @@ function BlizzardAPI.IsPrimaryPowerCapped()
     return ok and playing == true
 end
 
---- Engine-classified "unit currently has a crowd-control aura". The instance-ID
---- list is plain and countable in combat (validated 2026-07-24, incl. on a delve
---- boss), and CROWD_CONTROL is the engine's own classification - no curated list.
---- Fail-open: any doubt reads as "not CC'd".
+--- Engine-classified "unit currently has a crowd-control aura". CROWD_CONTROL is the
+--- engine's own classification - no curated list. Answers only while auras are readable:
+--- GetUnitAuraInstanceIDs carries RequiresUnitAuraAccess since 12.1.0, so under aura
+--- secrecy (combat) the call fails and this reads false. The in-combat validation of
+--- 2026-07-24 predates that. Fail-open: any doubt reads as "not CC'd".
 function BlizzardAPI.IsUnitCrowdControlled(unit)
     if not (C_UnitAuras and C_UnitAuras.GetUnitAuraInstanceIDs) then return false end
     local ok, t = pcall(C_UnitAuras.GetUnitAuraInstanceIDs, unit, "HARMFUL|CROWD_CONTROL")
@@ -1509,8 +1529,8 @@ end
 
 --------------------------------------------------------------------------------
 -- Target CC Immunity Detection
--- Shared by UIRenderer and UINameplateOverlay so both panels always agree.
--- Refreshed on PLAYER_TARGET_CHANGED and PLAYER_REGEN_ENABLED.
+-- Asked by CastInterruptTracker, whose result both panels read, so they always agree.
+-- Refreshed on PLAYER_TARGET_CHANGED, PLAYER_REGEN_ENABLED and world entry.
 -- Live read first (readable for resolved targets since 12.0.7); the name cache is a hedge.
 --------------------------------------------------------------------------------
 
@@ -1582,7 +1602,7 @@ end
 local storedTargetTypeID = nil
 
 -- Persistent, bounded name -> npcID cache, same shape and cap as the type cache above.
--- UnitGUID is secret in combat, so a mid-fight target swap otherwise loses the mob's
+-- UnitGUID can be secret in combat, and a mid-fight target swap then loses the mob's
 -- identity outright - and with it every chance to apply what we already learned about that
 -- mob type. UnitName stays readable (the type cache above already leans on this), and a name
 -- is enough to look up what was recorded while the GUID WAS readable.
@@ -1604,7 +1624,7 @@ local function LookupNameNPCID(name)
 end
 
 -- Instance-level CC immunity cache (keyed by NPC ID from GUID).
--- UnitGUID() is SECRET in combat, so the NPC ID comes from a target acquired out of
+-- UnitGUID() can be secret in combat; the NPC ID then comes from a target acquired out of
 -- combat, the readable-name inference mid-combat, or the combat-exit backfill.  When a CC
 -- failure is detected and the NPC ID is known, that mob TYPE is remembered for
 -- the rest of the instance - all future mobs with the same NPC ID are suppressed
@@ -1646,7 +1666,7 @@ BlizzardAPI.NpcIDFromGUID = ExtractNPCID
 -- when the engine says "Immune" outright - so the ordinary case (the CC resolves, or is
 -- quietly ignored, and the cast rolls on) taught us nothing and CC kept being offered.
 -- Do not re-add a UnitIsCrowdControlled poll. The combat log, which would answer this
--- directly via SPELL_MISS, is a hard-blocked data source in 12.0 (see DebugCommands).
+-- directly via SPELL_MISS, is a hard-blocked data source in 12.0 (see Debug/Validation.lua).
 local ccImmuneMechs = {}            -- [mech] = source; what the current target shrugged off
 
 -- Assigned further down, once the target-cast state it reads exists; called from
@@ -1832,11 +1852,13 @@ function BlizzardAPI.GetTargetCreatureTypeID()
 end
 
 -- spellID -> allowed-creature-type bitmask (bit (typeID-1) set = type allowed), from
--- SpellTargetRestrictions.TargetCreatureType. Only the type-restricted subset of the CC
--- spells we actually suggest; every other suggested CC is a universal stun (no entry =
--- no restriction). Regenerate per patch by intersecting INTERRUPT_ABILITIES cc
--- spells with non-zero TargetCreatureType. Verified: 118 = Dragonkin/Demon/Giant/Undead/
--- Humanoid (blocks Beast/Elemental/Mechanical/Critter).
+-- SpellTargetRestrictions.TargetCreatureType. An entry here wins over the client's own data
+-- (SpellDB.GetCreatureTypeMask, Forever only, where Repentance is 64); a spell in neither is
+-- never dropped. Incomplete: of the Retail CC spells we suggest, Seduction (6358) and
+-- Mesmerize (115268) are restricted too (64 = Humanoid only) and are not listed.
+-- Regenerate per patch by intersecting INTERRUPT_ABILITIES cc spells with non-zero
+-- TargetCreatureType. Retail's 118 = Dragonkin/Demon/Giant/Undead/Humanoid (blocks
+-- Beast/Elemental/Mechanical/Critter).
 local CC_TYPE_MASK = {
     [20066] = 118,   -- Repentance
 }
@@ -1910,8 +1932,9 @@ function BlizzardAPI.ResetCCFailureLearning()
 end
 
 --- Diagnostics only: which signal condemned the current target, or nil.
---- One of "unit-combat" (engine combat feedback), "ui-error" (cast rejected
---- outright), "cast-continued" (the CC did not stop the cast), or "npc-cache".
+--- "<source>@mech<N>", the source one of "unit-combat" (engine combat feedback),
+--- "ui-error" (cast rejected outright), "cast-continued" (the CC did not stop the
+--- cast), "npc-cache" (this zone) or "npc-db" (earlier sessions).
 function BlizzardAPI.GetCCImmuneSignal()
     return ccImmuneSignal
 end
@@ -1956,13 +1979,14 @@ end
 --- Secret-safe UnitIsUnit. UnitIsUnit is annotated SecretWhenUnitComparisonRestricted and
 --- returns a BOOL, so its result can be a secret boolean - and boolean-testing a secret
 --- boolean THROWS ("attempt to perform boolean test on a secret boolean value"), it does not
---- merely return the wrong answer. Two triggers, per SecretPredicatesDocumentation:
----   • compound unit tokens (eg. "boss1target") - ALWAYS secret, on any map
----   • any comparison while on an addon-restricted map - i.e. instanced content
+--- merely return the wrong answer. Per SecretPredicatesDocumentation this only applies on an
+--- addon-restricted map (instanced content). There it depends on the tokens, and compound ones
+--- (eg. "boss1target") are always secret; elsewhere they can read plain (nameplateNtarget did
+--- on Forever, see ScanAttackers).
 --- `default` is returned whenever the answer cannot be read, so each caller states its own
 --- fail direction explicitly rather than inheriting a silent one.
---- @param default boolean value to return when the comparison is unreadable
---- @return boolean
+--- @param default boolean|nil value to return when the comparison is unreadable
+--- @return boolean|nil
 function BlizzardAPI.SafeUnitIsUnit(unit1, unit2, default)
     if not (unit1 and unit2 and UnitIsUnit) then return default end
     -- Ask the engine first: this predicate exists precisely because these go secret.
@@ -1987,10 +2011,10 @@ end
 --- every addon-restricted map - i.e. every instance - so it reads "not a boss"
 --- exactly where bosses live. It stays as a fallback for builds without
 --- UnitIsBossMob; an unreadable comparison counts as "not a boss".
---- Fail-open in both directions it is used: CC immunity loses a boss check, and
---- the wasted-cooldown guard declines to suppress. Never the reverse - a mob
---- wrongly called a boss would let CC through; a boss wrongly called trash would
---- suppress cooldowns during a real execute phase, which is far worse.
+--- For CC immunity that fails open (CC stays on offer). For the wasted-cooldown guard
+--- (IsFightEnding) it does not: a boss wrongly called trash can have cooldowns sunk
+--- during a real execute phase. For these two uses that is far worse than a mob wrongly
+--- called a boss, which loses its CC suggestion and the guard.
 -- The answer costs up to eight API calls and many queue stages ask it every build, so it is
 -- kept until the target changes, combat starts or ends, or an encounter assigns boss frames.
 local targetBossMemo
@@ -2123,7 +2147,7 @@ end
 --- any interrupt/CC cooldown is a waste.  All APIs used here are NeverSecret
 --- in 12.0 combat (verified 2026-02-24).
 ---
---- Design: fail-open.  If anything errors, assume target IS worth interrupting.
+--- Only a confirmed attackable target qualifies: a failed or secret UnitCanAttack is false.
 function BlizzardAPI.IsTargetInterruptWorthy()
     local ok, canAttack = pcall(UnitCanAttack, "player", "target")
     if not ok then
@@ -2135,8 +2159,8 @@ function BlizzardAPI.IsTargetInterruptWorthy()
     -- Not worth a 15-24s kick cooldown.
     if UnitClassification("target") == "minus" then return false end
     -- Minions are pets, totems, treants, guardians.  UnitIsMinion() is
-    -- NeverSecret and covers the same ground as the secreted
-    -- UnitCreatureType() Mechanical/Totem check - but works IN combat.
+    -- NeverSecret, so it works in combat; UnitCreatureType() can be secret
+    -- (see the creature-type notes above).
     if UnitIsMinion and UnitIsMinion("target") then return false end
     return true
 end
@@ -2145,7 +2169,7 @@ end
 -- Player & Pet Health
 --------------------------------------------------------------------------------
 
--- UnitHealth/UnitHealthMax are SECRET in 12.0 combat - returns nil when secret.
+-- UnitHealth is SECRET in 12.0 combat (the player's UnitHealthMax is not) - returns nil then.
 function BlizzardAPI.GetPlayerHealthPercent()
     if not UnitExists("player") then return nil end
 
@@ -2169,8 +2193,8 @@ function BlizzardAPI.GetPlayerHealthPercent()
 end
 
 -- Pet health IS secret in 12.0 combat (PvE and PvP). Returns nil when secret.
--- This means pet heals only trigger out of combat. Pet rez/summon uses
--- GetPetStatus() instead, which relies on UnitIsDead/UnitExists (not secret).
+-- Diagnostics only: the pet-heal cue asks IsUnitHealthBelow("pet", pct), which can answer in
+-- combat. Pet rez/summon uses GetPetStatus(), which relies on UnitIsDead/UnitExists (not secret).
 function BlizzardAPI.GetPetHealthPercent()
     if not UnitExists("pet") then return nil end
 
@@ -2195,7 +2219,7 @@ end
 
 -- Returns pet status string: "dead", "missing", "alive", or nil (unknown).
 -- UnitExists and UnitIsDead are NOT secret - reliable in combat
--- Pet health IS secret in combat - use GetPetHealthPercent() for best-effort health
+-- Pet health IS secret in combat - use IsUnitHealthBelow("pet", pct) for a threshold answer
 function BlizzardAPI.GetPetStatus()
     local ok, exists = pcall(UnitExists, "pet")
     if not ok then geterrorhandler()(exists); return nil end
@@ -2245,7 +2269,8 @@ end
 -- health is below max and go silent at full - the payload stays secret in 12.0.7
 -- restricted contexts, but the event FIRING is itself readable information.
 -- Stamped by the UNIT_HEALTH handler in JustAC.lua (real events only, not the
--- synthetic periodic rebuild calls).
+-- synthetic periodic rebuild calls). Read by diagnostics only: even a sustained run
+-- says "below full", not "below the top-off threshold", so no offer uses it.
 -- IMPORTANT (probe-verified on a druid at full health): in secret-restricted
 -- zones the client can't compare health values, so UNIT_HEALTH also fires for
 -- NO-CHANGE server snapshots - lingering HoTs and slow passives (Ysera's Gift,
@@ -2278,15 +2303,11 @@ function BlizzardAPI.HasSustainedPlayerHealthActivity()
     return avgGap <= MAX_AVG_TICK_GAP
 end
 
--- Post-combat bridge window: a short OOC grace period right after leaving combat. Its ONLY
--- job is to cover the few-second delay before out-of-combat health regen starts ticking -
--- once regen is flowing, HasSustainedPlayerHealthActivity (an airtight below-full signal,
--- since health never regenerates at full) carries the top-off reminder and drops it the
--- moment you hit full. So this stays SHORT: long enough to overlap the onset of a sustained
--- regen run, no longer (a longer window would keep the reminder up after a no-damage pull).
--- Combat state is never secret, so the window itself is fully reliable. This is the
--- "after" half of the post-combat phase (GetCombatPhase); its length was set for health
--- regen onset, not for how fast combat resources drain.
+-- Post-combat window: a short OOC grace period right after leaving combat, the "after" half
+-- of the post-combat phase (GetCombatPhase). Combat state is never secret, so the window
+-- itself is fully reliable. Its length was set to cover the onset of out-of-combat health
+-- regen for the top-off reminder, not for how fast combat resources drain; the top-off now
+-- asks a health threshold instead (PrecombatEngine) and does not use it.
 local POSTCOMBAT_WINDOW_SECS = 10
 local combatEndedAt = -1e9
 function BlizzardAPI.NotePlayerLeftCombat()
@@ -2338,9 +2359,10 @@ function BlizzardAPI.GetCombatPhase()
     return "precombat", nil
 end
 
--- Returns (percent, isEstimate). Out of combat: the exact percent, false. In combat
--- UnitHealth() is secret, so the LowHealthFrame binary (~35% line) stands in: 30 when
--- low, 100 otherwise, with isEstimate = true.
+-- Returns (percent, isEstimate). Where health reads plain: the exact percent, false. Where
+-- it is secret (in combat, and often out of it: see GetPlayerHealthPercent) the
+-- LowHealthFrame binary (~35% line) stands in: 30 when low, 100 otherwise, with
+-- isEstimate = true.
 function BlizzardAPI.GetPlayerHealthPercentSafe()
     local exactPct = BlizzardAPI.GetPlayerHealthPercent()
     if exactPct then
@@ -2393,8 +2415,9 @@ end
 --     that START as non-interruptible (grey bar), which do NOT fire the
 --     transition events. In combat the field may be secret (fail-open then).
 --
---  3. Cast bar visual inspection in CastInterruptTracker (BorderShield / .Shield) as
---     a final fallback when the above are inconclusive.
+--  3. Cast bar visual inspection in CastInterruptTracker when the above are
+--     inconclusive. In combat its working check is the bar's hidden spell icon;
+--     BorderShield reads secret.
 --
 -- Reset on: PLAYER_TARGET_CHANGED, UNIT_SPELLCAST_STOP, CHANNEL_STOP,
 --           UNIT_SPELLCAST_FAILED, UNIT_SPELLCAST_INTERRUPTED
@@ -2429,8 +2452,9 @@ local UnitCastingInfo  = UnitCastingInfo  ---@diagnostic disable-line: undefined
 local UnitChannelInfo  = UnitChannelInfo  ---@diagnostic disable-line: undefined-global
 local castEventFrame = nil
 
--- Resolve a notInterruptible flag. In 12.0 combat this is genuinely UNRESOLVABLE: every
--- candidate signal is a secret value or silent. Verified via /jac inspect castdiag (12.0.7):
+-- Resolve a notInterruptible flag. In 12.0 combat this is UNRESOLVABLE here: each signal below
+-- is a secret value or silent. The one readable signal is the hidden icon on an untainted
+-- Blizzard cast bar, read in CastInterruptTracker. Verified via /jac inspect castdiag (12.0.7):
 --   • UnitCastingInfo notInterruptible / cast barType - secret (IsInterruptable() errors
 --     when compared under our taint, on Blizzard's own frames too)
 --   • the cast spellID from UNIT_SPELLCAST_START - secret (so no spell-keyed lookup)
@@ -2657,10 +2681,10 @@ end
 
 --- Returns (isCasting, isInterruptible, isKnown)
 ---  isCasting:       true if a cast/channel event is active on the target
----  isInterruptible: true if the last INTERRUPTIBLE/NOT_INTERRUPTIBLE event
----                   said it was interruptible (fail-open default)
----  isKnown:         true if the state was set by a definitive event
----                   (false = initial cast start, event hasn't fired yet)
+---  isInterruptible: what the last INTERRUPTIBLE/NOT_INTERRUPTIBLE event or a plain
+---                   notInterruptible read said (true, fail-open, when unknown)
+---  isKnown:         true if one of those two settled it (false = no cast, or the
+---                   read was secret and no such event has fired since)
 function BlizzardAPI.GetTargetCastInterruptState()
     return targetCastActive, targetCastInterruptible, targetCastInterruptKnown
 end
@@ -2676,9 +2700,10 @@ end
 -- These FORWARD a possibly-secret value into a Blizzard widget method that consumes it
 -- for display without revealing it to us (the method is marked SecretArguments =
 -- "AllowedWhenTainted"). We never read or branch on the value - the engine renders it.
--- The complete set of such sinks: SetAlphaFromBoolean / SetVertexColorFromBoolean (secret
--- booleans) and SetCooldownFromDurationObject (secret durations). This is how the addon can
--- reflect a secret bool visually (interruptibility, range, usability) without resolving it.
+-- For a secret boolean we use SetAlphaFromBoolean / SetVertexColorFromBoolean. That is how the
+-- addon can reflect one visually (interruptibility, range, usability) without resolving it.
+-- Secret numbers and text have others (SetAlpha, SetText, StatusBar SetValue); a duration goes
+-- through SetCooldownFromDurationObject, whose object is not itself a secret argument.
 
 --- Drive region:SetAlphaFromBoolean from a (possibly secret) boolean, safely.
 ---   secret bool → forwarded to the sink (pcall-guarded; falls back to nilAlpha on error)
@@ -2722,20 +2747,22 @@ end
 --------------------------------------------------------------------------------
 -- Discrete class resources (combo points, holy power, chi, shards, runes, ...)
 --------------------------------------------------------------------------------
--- EXACT count without reading a secret. Blizzard's own resource bar branches on the secret
--- UnitPower in PRIVILEGED code - `point:SetActive(i <= count)` (DruidComboPointBar.lua) - and
--- leaves the answer behind as ordinary frame state (`point.isActive`), which reads back plain
--- for an addon. Same idiom as the scratch-Cooldown IsShown() readiness probe: let the engine do
--- the comparison, then read the frame state it produced. Confirmed in combat
--- (3 combo points -> 3 actives); the capture's `power.classPoints` canary re-reads the count.
+-- Two readers. A direct UnitPower read comes first where the power type is flagged NeverSecret
+-- (DIRECT_POWER below). The point-widget reader described here is the fallback, and the only
+-- route for Death Knight runes. Blizzard's own resource bar branches on the count in PRIVILEGED
+-- code - e.g. `point:SetActive(i <= comboPoints)` (DruidComboPointBar.lua) - and leaves the
+-- answer behind as ordinary frame state (`point.isActive`), which read back plain in combat
+-- (3 combo points -> 3 actives). The capture's `power.classPoints` canary re-reads the count
+-- through whichever reader answers.
 --
--- SAFETY - why a hidden bar is never read: ClassResourceBarMixin:Setup UNREGISTERS
--- UNIT_POWER_FREQUENT / UNIT_MAXPOWER / UNIT_POWER_POINT_CHARGE the moment the bar hides, so a
--- hidden bar's isActive is FROZEN at its last value (combo points persist out of cat form while
--- the bar is gone - a stale read would be confidently wrong). Only a SHOWN bar is trusted;
--- everything else returns nil = UNKNOWN so callers fall back to delegation rather than act on
--- stale data. `isActive` is a Blizzard-internal field, not an API, so every read is guarded and
--- any secret or missing value collapses the whole read to nil.
+-- SAFETY - why an unregistered bar is never read: ClassResourceBarMixin:Setup UNREGISTERS
+-- UNIT_POWER_FREQUENT / UNIT_MAXPOWER / UNIT_POWER_POINT_CHARGE when it takes the bar down, so
+-- that bar's isActive is FROZEN at its last value (combo points persist out of cat form while
+-- the bar is gone - a stale read would be confidently wrong). Only a bar still registered for
+-- its event is trusted, shown or not (BarIsLive); everything else returns nil = UNKNOWN so
+-- callers fall back to delegation rather than act on stale data. `isActive` is a
+-- Blizzard-internal field, not an API, so every read is guarded and any secret or missing value
+-- collapses the whole read to nil.
 -- One def per class, expanded below into one RESOURCE_BARS entry per frame name.
 -- `frames` are probed in order:
 --   1. The 12.x Personal Resource Display builds its OWN class frame from the standard class
@@ -2779,7 +2806,7 @@ local RESOURCE_BAR_DEFS = {
 --- Resolve a frame by global name, or by a dotted path off a global ("A.b.c").
 --- The Personal Resource Display's class bar has NO global: SetupClassBar creates it with
 --- FrameUtil.CreateFrame(nil, ...) - a nil name arg - so it is only ever reachable as
---- PersonalResourceDisplayFrame.classFrame. The old entry named a global "PersonalResourceDisplayFrame.classFrame"
+--- PersonalResourceDisplayFrame.classFrame. The old entry named a global "prdClassFrame"
 --- that has never existed (zero occurrences in the entire UI source), so the PRD source -
 --- listed FIRST precisely because it survives a replacement unit-frame addon - silently
 --- never resolved and every class fell through to the player-frame bar. Fail-safe, and
@@ -2887,9 +2914,9 @@ end
 -- GetPowerTypeSecrecy - if Blizzard ever unflags a type this falls back to the point-widget
 -- reader below instead of reading a secret. Avoids the widget path's frozen-hidden-bar
 -- hazard and its per-class field/enum mapping entirely.
--- DEATHKNIGHT deliberately absent: UnitPower's ready-rune semantics are unverified in-game,
--- and a wrong-but-plain number would mislead gates; runes keep the widget reader until a DK
--- session probes it (/jac inspect secrecy frames prints the raw read).
+-- DEATHKNIGHT deliberately absent: UnitPower read a constant 6 in combat (2026-07-24), total
+-- runes rather than ready ones, and a wrong-but-plain number would mislead gates; runes keep
+-- the widget reader (/jac inspect secrecy frames, a Research probe, prints the raw read).
 local DIRECT_POWER = {
     DRUID       = { pt = 4,  res = "combo_points" },
     ROGUE       = { pt = 4,  res = "combo_points" },

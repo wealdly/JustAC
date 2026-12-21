@@ -7,8 +7,8 @@ if not DebugCommands then return end
 --------------------------------------------------------------------------------
 -- Shared probe primitives.
 --
--- Every probe in this file has to answer the same first question - "did that read
--- come back plain, secret, absent, or blocked?" - and the whole point of the file
+-- Every probe in the Debug files has to answer the same first question - "did that read
+-- come back plain, secret, absent, or blocked?" - and the whole point of the probes
 -- is that those answers stay trustworthy when the client changes underneath us. So
 -- there is ONE definition of each, and the probes format it rather than re-deriving
 -- it. Copies drift, and a probe that disagrees with the next probe about what
@@ -144,7 +144,7 @@ local function PlayerHealthBar()
         or FramePath("PlayerFrame", "healthbar")
 end
 
---- The nameplate cast bar, resolved the way PRODUCTION resolves it. Every probe below used
+--- The nameplate cast bar, resolved the way PRODUCTION resolves it. The cast probes used
 --- to hardcode `np.UnitFrame.castBar`, which 12.x emptied by nesting the bar under
 --- CastBarsContainer - so the probes reported "no cast bar" on a client that has one, and
 --- would have blamed a third-party addon for a path change. A probe that re-derives a frame

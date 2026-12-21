@@ -21,10 +21,11 @@ local Unsecret      = BlizzardAPI.Unsecret
 --------------------------------------------------------------------------------
 -- Cooldown state (12.0+ secret values)
 --------------------------------------------------------------------------------
--- NO local cooldown model, flat or charge. Everything a decision or a swipe needs is an
--- engine read that stays plain in combat: GetSpellCooldown().isActive / isOnGCD, the
--- ignore-GCD duration object (IsSpellOnCooldown), and the duration object itself for the
--- swipe. The old cast-timed model (tooltip-parsed durations, per-category tracking, resync
+-- NO tracked cooldown model, flat or charge. Decisions and swipes use engine reads:
+-- GetSpellCooldown().isActive / isOnGCD (plain in combat), the ignore-GCD duration object
+-- (IsSpellOnCooldown), and the duration object itself for the swipe. The one last resort, for
+-- when no engine read can answer, is EstimatedCooldownLeft: our own cast plus the base cooldown.
+-- The old cast-timed model (tooltip-parsed durations, per-category tracking, resync
 -- on combat exit, pick-oracle expiry) had drifted down to one reader - a swipe fallback that
 -- already had the engine path behind it - and could only ever disagree with the engine.
 --
@@ -59,7 +60,8 @@ function BlizzardAPI.ResolveBaseSpellID(spellID)
     return SpellDB and SpellDB.GetBaseSpell and SpellDB.GetBaseSpell(spellID) or nil
 end
 
--- Static base cooldown/charge data generated from client data (Data/SpellCooldowns.lua).
+-- Static base cooldown/charge data generated from the Retail client's data
+-- (Data/SpellCooldowns.lua). Read on Forever too, where a shared spell id can differ.
 -- Unlike every runtime CD API, it can't be secreted - the only source that works
 -- for a spell first seen mid-combat (battle res, first engage after login).
 local staticCooldownData
@@ -188,8 +190,8 @@ end
 -- buffs exist and can I cast them" and curation keeps answering "what does it look
 -- like once applied".
 --
--- Cached until SPELLS_CHANGED-ish staleness: the answer only moves on talent or
--- spec changes, and the call allocates a table per invocation.
+-- Cached for GROUP_BUFF_CACHE_SECONDS, and flushed on SPELLS_CHANGED: the answer only
+-- moves on talent or spec changes, and the call allocates a table per invocation.
 --------------------------------------------------------------------------------
 local groupBuffCache, groupBuffCacheAt = nil, -1
 local GROUP_BUFF_CACHE_SECONDS = 5
@@ -685,13 +687,6 @@ function BlizzardAPI.GetDirectSpellHit(spellID, baseline, wholeSpell)
     return Measured(spellID, PaperSpellHit(spellID, baseline, wholeSpell))
 end
 
---- Baseline direct spell DPS, not a simulator: excludes talents, crit and target mitigation.
---- baseline=true uses the explicitly captured pre-combat stats, not live combat stats.
---- A hit followed by a damage over time (e[7]) counts the part of it that runs during one cycle.
---- Per cycle: the cast time, but never less than the global cooldown the spell triggers
---- (measured from our own casts, BlizzardAPI.GetSpellGCD), so an instant has a DPS too. With no
---- GCD measured yet a cast-time spell falls back to its cast time (an upper bound below one GCD)
---- and an instant stays unknown. An explicit castSeconds is used as given.
 --- A spell's current cast time in plain seconds (0 for an instant), or nil when unreadable.
 --- Read fresh: a proc that makes the spell instant, or haste, changes it.
 function BlizzardAPI.GetCastSeconds(spellID)
@@ -702,6 +697,10 @@ function BlizzardAPI.GetCastSeconds(spellID)
     return info.castTime / 1000
 end
 
+--- Per cycle: the cast time, but never less than the global cooldown the spell triggers
+--- (measured from our own casts, else the last GCD seen: BlizzardAPI.GetSpellGCD), so an instant
+--- has a DPS too. With no GCD seen yet a cast-time spell falls back to its cast time (an upper
+--- bound on its DPS below one GCD) and an instant stays unknown (nil). Returns cycle, cast time.
 function BlizzardAPI.GetSpellCycleSeconds(spellID)
     local cast = BlizzardAPI.GetCastSeconds(spellID)
     if not cast then return nil end
@@ -728,6 +727,11 @@ function BlizzardAPI.GetPeriodicRefreshLead(spellID, stacking)
     return lead
 end
 
+--- Direct spell DPS, not a simulator: the paper damage leaves out talents, crit and target
+--- mitigation, and the result is scaled by what the spell measured (Measured).
+--- baseline=true uses the explicitly captured pre-combat stats, not live combat stats.
+--- A hit followed by a damage over time (e[7]) counts the part of it that runs during one cycle.
+--- Per cycle of GetSpellCycleSeconds, unless an explicit castSeconds is given.
 function BlizzardAPI.GetDirectSpellDPS(spellID, castSeconds, baseline)
     local e = DamageEstimate(spellID)
     if not e then return nil end
@@ -877,7 +881,7 @@ local fightTally = NewTally()       -- since the last fight ended
 -- the ticks left) or the fight ends. That stands for the target's death only in a fight with
 -- one enemy, so a fight is measured for damage over time only when every such cast went on one
 -- target and the engaged count read 1 at every sample (an inference from confirmed inputs).
-local openDots = {}                 -- key -> { at, hit, dot, seconds, period } the running cast
+local openDots = {}                 -- key -> { at, hit, dot, seconds, period, rampBase } the running cast
 
 local function MeasureKey(id)
     id = METER_ALIAS[id] or id
@@ -1880,7 +1884,8 @@ end
 --- Check if a spell is ready (not on a real cooldown).
 --- 12.0 combat: duration/startTime are blanket-secreted.
 --- isOnGCD is NeverSecret with three observable states:
----   true  → GCD only (spell is ready, just on GCD)
+---   true  → on the GCD; an unflagged spell's real cooldown can still be running
+---           under it, so IsSpellReady asks for that too
 ---   false → real cooldown running (only for spells Blizzard flags internally;
 ---           typically short-CD rotation spells like Judgment, Blade of Justice)
 ---   nil   → absent (spell off CD OR unflagged spell on CD - ambiguous)
@@ -1895,9 +1900,10 @@ end
 -- where slot 1 is ours (field report: single-target filler flashing between attacks in a
 -- pack).
 --
--- Both durations are secret in combat, so neither is read. The GCD is bracketed with the
--- seconds-threshold gate ("below 0.3s? 0.6s? ..."), then the ability's own cooldown is
--- asked the same question at that bracket. The bracket rounds UP, so an ability can show
+-- An ability's own cooldown is secret in combat, so it is never read. The GCD is bracketed
+-- with the seconds-threshold gate at LOOKAHEAD_STEPS ("below 0.4s? 0.8s? ..."), then the
+-- ability's own cooldown is asked the same question at that bracket. The bracket rounds UP,
+-- so an ability can show
 -- ready up to 0.4s early - inside the game's own spell-queue window, where the press is
 -- accepted anyway. Off-GCD abilities are excluded: they can be pressed NOW, so for them
 -- "ready" must stay literal.
@@ -1959,8 +1965,10 @@ local function GCDLookahead()
     return lookaheadSecs
 end
 
---- True if casting this spell starts no global cooldown. Static client data (never a secret
---- read, so combat-safe). The table is keyed on BASE spell ids, so an override/form variant
+--- True if casting this spell starts no global cooldown. Static data (never a secret read, so
+--- combat-safe) from the Retail client: on Forever a shared id can be wrong (its client data gives
+--- Fade, Recklessness and Kick a GCD). The table is keyed on BASE spell ids, so an
+--- override/form variant
 --- is resolved first. Unknown id -> false: a missing marker is harmless, a wrong one tells
 --- the player to clip a real GCD.
 local offGcdCache = {}
@@ -2069,13 +2077,12 @@ function BlizzardAPI.IsSpellReady(spellID)
 
     -- isOnGCD == true → GCD only for unflagged spells.
     -- However, unflagged spells with real CDs also show isOnGCD=true during
-    -- GCD (~1.5s). Check local tracking: if a real CD is ticking underneath,
-    -- don't short-circuit - the spell is NOT ready.
+    -- GCD (~1.5s). If a real CD is ticking underneath, don't short-circuit -
+    -- the spell is NOT ready.
     local ownCooldown   -- the ignore-GCD probe's answer: asked at most once per call
     if cd.isOnGCD == true then
-        -- Is a REAL cooldown ticking under the GCD? The ignore-GCD duration object
-        -- answers this as engine truth - immune to the CDR / proc-reset / refund drift
-        -- the local timer suffers.
+        -- Is a REAL cooldown ticking under the GCD? IsSpellOnCooldown asks the ignore-GCD
+        -- duration object, and has its own fallbacks for where that is hidden.
         ownCooldown = BlizzardAPI.IsSpellOnCooldown(spellID)
         if not ownCooldown then
             return true, "isOnGCD (GCD only)"
@@ -2114,8 +2121,7 @@ function BlizzardAPI.IsSpellReady(spellID)
     -- isOnGCD == nil + isActive == false → no CD timer running; spell is ready.
     --
     -- isActive is ground truth from Blizzard's state machine; no further
-    -- fallback chain needed - local tracking / charge tracking / usability
-    -- checks would all be redundant here.
+    -- fallback chain needed - a usability check would be redundant here.
     --
     -- WoW Forever differs: right after a wand shot every GCD spell read isActive with
     -- isOnGCD unset (capture 2026-11-16: Smite and Shadow Word: Pain), a shared lockout

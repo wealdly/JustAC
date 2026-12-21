@@ -154,8 +154,6 @@ L["Linked: %s"] = "已关联: %s"
 L["Clear Link"] = "清除"
 L["Clear Link desc"] = "移除关联的光环"
 
--- Defensive thresholds
-
 -- Defensive display options
 L["Show Health Bars"] = "显示生命条"
 L["Bars"] = "状态条"

@@ -1,9 +1,13 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Channeled player spells -> excluded from the move-cast marker.
+-- JustAC: Channeled player spells -> excluded from the move-cast marker. Also read by the
+-- measured-damage tally (CooldownTracking) and the Forever cast and filler comparisons.
 -- Channeled spells report a base cast time of 0 (like instants), so without this
 -- list the "castable while moving" marker would falsely flag them - movement
--- breaks a channel. Derived from SpellMisc.Attributes_1 channel bits (0x4 | 0x40,
+-- breaks most channels. Not all: Penance, Rapid Fire, Barrage, Fists of Fury, Spinning Crane
+-- Kick, Celestial Conduit and Blooddrinker, among others, can be channeled on the move and
+-- simply go unmarked.
+-- Derived from SpellMisc.Attributes_1 channel bits (0x4 | 0x40,
 -- SPELL_ATTR1_CHANNELED_1 | _2) intersected with the player-castable spell
 -- universe, client data build 12.1.0.68301. Base/override IDs preferred; SpellDB's
 -- StaticLookup resolves talent variants via GetBaseSpell. Empowered Evoker casts

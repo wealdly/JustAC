@@ -8,15 +8,17 @@
 --
 -- The interrupt icon shows the KICK (branchable). This shows the player's SOOTHE while the
 -- target is ENRAGED - and "enraged" is a secret in combat, so we can't branch on it or
--- texture-swap the kick. Instead: enrage == dispel type 9 (C_UnitAuras.GetAuraDispelTypeColor),
--- auraInstanceID is NeverSecret, and the (combat-secret) selector colour sinks straight into
--- each slot texture with no read. One COMPLETE slot per target HELPFUL aura (the OR is done
--- by the container). Each slot is built by the SHARED CreateBaseIcon - the same builder the
--- interrupt and tank-maintenance slots use - so it gets icon, border, mask, slot background
--- and hotkey for free. Whether the cleanse is CASTABLE is not drawn on the slot at all; it
--- decides whether the container is shown in the first place (see Show).
--- Drawn ABOVE the interrupt icon's hotkey (+15), so a shown slot fully replaces the
--- kick (no lingering kick hotkey / missing frame art) and, being on top, wins collisions.
+-- texture-swap the kick. Instead an aura container watches the target: enrage == dispel type
+-- 9, and the container evaluates our curve against that number and sinks the (secret) colour
+-- straight into each slot texture, with no read and no aura call of ours (12.1.0 denies
+-- them). One COMPLETE slot per container button (the OR is done by the container). Each slot
+-- is built by the SHARED CreateBaseIcon - the same builder the interrupt and tank-maintenance
+-- slots use - so it gets icon, border, mask, slot background and hotkey for free. Whether the
+-- cleanse is CASTABLE is not drawn on the slot at all; it decides whether the container is
+-- shown in the first place (see Show).
+-- Drawn ABOVE the interrupt icon's hotkey (+15), so no kick hotkey or frame art shows through
+-- a shown slot. Layering does not decide which of the two is shown: the renderer hides this
+-- cue while an interrupt suggestion is live (UIRenderer.RenderInterruptSlot).
 -- ponytail: N complete slots + N idle glows is the cost of the secret-safe OR (can't collapse
 -- N secret alphas into one). Bounded to soothe classes with an attackable target + shown frame.
 local UISootheCue = LibStub:NewLibrary("JustAC-UISootheCue", 8)
@@ -38,7 +40,7 @@ local pcall         = pcall
 local C_Spell       = C_Spell
 local C_CurveUtil   = C_CurveUtil ---@diagnostic disable-line: undefined-global
 
-local MAX_SLOTS       = 5      -- target HELPFUL auras scanned (the OR); enrage past this is missed
+local MAX_SLOTS       = 5      -- auras passing the group's filter shown at once; enrage past this is missed
 -- Selector curves (built once each): transparent everywhere except dispel type 9 (Enrage).
 --
 -- The curve drives the texture's VERTEX COLOUR, not just its alpha, and it is registered
@@ -49,7 +51,7 @@ local MAX_SLOTS       = 5      -- target HELPFUL auras scanned (the OR); enrage 
 -- which is what turned an earlier attempt into a raw yellow box.
 --
 -- Cyan, not green: this sits on the SAME position-0 slot as the red interrupt glow, and
--- red/green is the most common colour-vision deficiency (see SOOTHE_PROC_* in UIAnimations).
+-- red/green is the most common colour-vision deficiency (see GLOW_COLORS in UIAnimations).
 local curves = {}
 local function GetSelectorCurve(r, g, b)
     local key = (r or 1) .. "," .. (g or 1) .. "," .. (b or 1)
@@ -130,7 +132,7 @@ local function BuildSlot(parent, sz)
         slot:SetAllPoints(parent)
         slot:EnableMouse(false)
         -- CreateBaseIcon ends with Hide(); visibility is the CONTAINER's to decide here, and
-        -- the button it lives in exists only while a matching aura does.
+        -- the button it lives in is shown only while it holds a matching aura.
         slot:Show()
         slot:SetAlpha(1)
         -- The SAME animated proc glow the interrupt icon wears, in cyan instead of red: this
@@ -230,14 +232,14 @@ function UISootheCue.Create(anchorIcon, sootheSpellID, iconSize)
         cue.Flash = host.Flash
         if UIFrameFactory.icons then UIFrameFactory.icons[cue] = true end
         -- One slot per container button, built by initializeFrame during AddAuraGroup. The
-        -- filter narrows to auras the player can dispel - which per Blizzard's own comment
-        -- includes helpful enrages on enemies - so a button, and therefore a slot, exists ONLY
-        -- while the target is enraged. We cannot call that filter ourselves in combat; the
-        -- container can. The dispel-type-9 curve is applied per slot below as a second gate.
+        -- filter narrows to auras someone in the raid can dispel - which per Blizzard's own
+        -- comment includes helpful enrages on enemies, but not only those. So a shown button
+        -- is not proof of an enrage, only of a match: the dispel-type-9 curve applied per slot
+        -- below selects it. We cannot call that filter ourselves in combat; the container can.
         pcall(cue.SetUnit, cue, "target")
-        -- Resolve the icon BEFORE AddAuraGroup and stamp it inside Init. SetSpell runs AFTER
-        -- the group is added, so a slot built at any other moment than that one call would
-        -- never receive an icon - the frame renders, empty. Stamping at construction makes it
+        -- Resolve the icon BEFORE AddAuraGroup and stamp it inside Init. Nothing writes to a
+        -- slot later (SetSpell never does), so a slot built without an icon would stay
+        -- empty - the frame renders, blank. Stamping at construction makes it
         -- independent of when Blizzard chooses to build its buttons.
         UISootheCue.SetSpell(cue, sootheSpellID)   -- resolves cue._hotkey before Init runs
         local firstInfo = sootheSpellID and C_Spell and C_Spell.GetSpellInfo
@@ -281,10 +283,10 @@ function UISootheCue.Create(anchorIcon, sootheSpellID, iconSize)
             pcall(button.AddDispelTypeTexture, button, slot.SlotBackground, opts)
             pcall(button.AddDispelTypeTexture, button, slot.NormalTexture, opts)
         end
-        -- WHICH filter was accepted decides how many slots ever exist, and therefore how much
-        -- of this cue is inert: the narrow one yields a button only for auras someone in the
+        -- WHICH filter was accepted decides how many slots are ever shown, and therefore how
+        -- much of this cue is inert: the narrow one shows a button only for auras someone in the
         -- raid can dispel (Blizzard's own comment: including helpful enrages on enemies), the
-        -- fallback yields one for EVERY helpful buff on the target. Recorded because the
+        -- fallback shows one for EVERY helpful buff on the target. Recorded because the
         -- difference is invisible in game and decides whether the un-curvable hotkey string is
         -- a non-issue or a keybind sitting over position 0 all fight. See /jac inspect interrupts.
         cue._filter = "HELPFUL|RAID_PLAYER_DISPELLABLE"
@@ -298,9 +300,9 @@ function UISootheCue.Create(anchorIcon, sootheSpellID, iconSize)
         end
 
         -- No driver of any kind. The container refreshes itself from UNIT_AURA (its own
-        -- OnUpdate is forbidden to us, which is how it does that), and the cooldown swipe -
-        -- the only thing our old driver still had to do - cannot be drawn on these slots at
-        -- all (see the note above BuildSlot).
+        -- OnUpdate is forbidden to us, which is how it does that), and the cleanse's own
+        -- cooldown is said by hiding the container (see Show), not by a swipe on the slots
+        -- (see the note above BuildSlot).
         cue:Hide()
         anchorIcon.sootheCue = cue
     end
@@ -319,12 +321,12 @@ end
 ---
 --- Charge-aware (IsInterruptOnCooldown -> IsSpellReady). The GCD is deliberately NOT part
 --- of it: a cue that vanishes on every global would strobe for the whole fight, and the
---- swipe that used to say "wait" cannot be drawn on these slots.
+--- slots carry no swipe that could say "wait" instead (see the note above BuildSlot).
 function UISootheCue.Show(cue)
     if not cue then return end
     -- Sample auras (Edit Mode, or any addon previewing aura frames): the container's
-    -- dispel filter is matching fabricated auras, so a slot existing no longer means the
-    -- target is enraged. Hide rather than cue a cleanse that would do nothing.
+    -- dispel filter is matching fabricated auras, so what it shows says nothing about the
+    -- real target. Hide rather than cue a cleanse that would do nothing.
     if BlizzardAPI and BlizzardAPI.AreAurasSampled and BlizzardAPI.AreAurasSampled() then
         return UISootheCue.Hide(cue)
     end

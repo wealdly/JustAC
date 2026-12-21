@@ -187,9 +187,6 @@ end
 -- Binding version counter - incremented on each RebuildBindingCache to detect changes
 local bindingVersion = 0
 
--- Select the appropriate binding key based on input preference (auto/keyboard/gamepad).
--- GetBindingKey() returns multiple values: key1, key2, ... (keyboard + controller).
--- This function picks the one matching the user's inputPreference setting.
 local function IsPadKey(key)
     if not key then return false end
     local pos = string_find(key, "PAD")
@@ -198,6 +195,9 @@ local function IsPadKey(key)
     return not (pos >= 4 and key:sub(pos - 3, pos - 1) == "NUM")
 end
 
+-- Select the appropriate binding key based on input preference (auto/keyboard/gamepad).
+-- GetBindingKey() returns multiple values: key1, key2, ... (keyboard + controller).
+-- This function picks the one matching the user's inputPreference setting.
 local function SelectBinding(...)
     local n = select("#", ...)
     if n == 0 then return nil end
@@ -426,9 +426,9 @@ end
 --                               ACTIONBAR_PAGE_CHANGED).
 --   ActionBarScanner.InvalidateHotkeyCache()  → spell caches only (ACTIONBAR_SLOT_CHANGED).
 --- The spell/item -> slot/hotkey caches, wiped together: every invalidation path
---- (bindings, bar state, slot change, options) needs all four or a stale slot index
+--- (bindings, bar state, slot change, options) needs all of them or a stale slot index
 --- re-caches a wrong hotkey through the transform fast path.
-local spellPresenceCache = {}   -- [spellID] = { kind, label } (GetSpellPresence)
+local spellPresenceCache = {}   -- [spellID] = { kind, label, slot } (GetSpellPresence)
 local ALL_ACTION_SLOTS = 180    -- every bar page and stance bar (BlizzardAPI.GetBarSpells walks the same)
 local function WipeSpellCaches()
     spellHotkeyCacheValid = false
@@ -505,7 +505,7 @@ local function SearchSlots(slotSet, spellID, spellName)
                 if actionType == "spell" then
                     local isMatch = (id == spellID)
 
-                    -- Slot's base transforms to our target (e.g., Pyroblast → Hot Streak)
+                    -- Slot's base transforms to our target
                     -- onlyKnown=false catches dynamic combat transforms (Templar Strike → Templar Slash)
                     if not isMatch and id and id ~= spellID then
                         local slotSpellOverride = C_Spell_GetOverrideSpell and C_Spell_GetOverrideSpell(id, 0, false)
@@ -1228,7 +1228,7 @@ end
 --- cannot be acted on without knowing WHICH link failed.
 --- Runs the real functions rather than a re-implementation: a diagnostic that reasons about
 --- a copy of the logic ends up describing a code path production does not take.
---- @return table { name, slot, isMacro, macroName, modifiers, baseKey, final }
+--- @return table { name, slot, isMacro, macroName, macroFound, modifiers, baseKey, final }
 function ActionBarScanner.DebugResolveHotkey(spellID)
     local out = { }
     if not spellID then return out end
@@ -1260,9 +1260,10 @@ end
 --- Hotkey-cache health, for /jac inspect hotkeys. Counters only, no gameplay effect.
 --- The wipe COUNT is the interesting one: ACTIONBAR_SLOT_CHANGED fires constantly in some
 --- situations, every one of those full-wipes spellSlotCache, and the forward-override scan
---- in GetSpellHotkey can only resolve an aura-driven transform by iterating that table. A
---- cache wiped faster than it warms therefore resolves nothing, and from outside that is
---- indistinguishable from "this spell has no keybind".
+--- in GetSpellHotkey can only resolve an aura-driven transform by iterating that table. That
+--- scan matters for a base spell held in a macro (SearchSlots matches one placed directly on
+--- the bar without it): a cache wiped faster than it warms can leave that key unfound, and
+--- from outside that is indistinguishable from "this spell has no keybind".
 local hotkeyWipeCount, lastHotkeyWipeAt = 0, 0
 function ActionBarScanner.GetHotkeyCacheStats()
     local hk, sl = 0, 0
@@ -1319,9 +1320,6 @@ function ActionBarScanner.OnKeybindsChanged()
     bindingCacheValid = false
     wipe(bindingKeyCache)
 
-    -- Gamepad bindings may not be committed when UPDATE_BINDINGS fires.
-    -- Full hard invalidation deferred to here so GetSpellHotkey fast-path
-    -- continues returning cached glyphs during the settling window.
     C_Timer.After(0.3, function()
         InvalidateBindingCache()   -- also wipes the keybind/spell caches
         -- Also invalidate UIRenderer's per-icon caches
@@ -1650,8 +1648,9 @@ end
 -- The game's own assist skips an ability only when it has no button on the action bars, so
 -- taking it off the bars is the one way to make the game stop suggesting it. These do the bar
 -- work; the Abilities tab decides when, asks first, and remembers what to put back.
--- Scanned: the numbered bars and the stance / form pages. NOT 121-144: those are the vehicle,
--- possess and override bars the game fills itself.
+-- Scanned: the numbered bars and the stance / form pages. NOT 121-144 (pages 11 and 12): page
+-- 11 is the skyriding bar, and no numbered bar shows page 12. The vehicle, temporary-form and
+-- override bars the game fills itself are pages 16 to 18, past the end of the walk.
 
 --- Same ability, allowing for talent swaps in either direction (the rules SearchSlots uses).
 local function SameSpell(a, b)

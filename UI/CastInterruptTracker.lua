@@ -2,8 +2,8 @@
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Cast Interrupt Tracker Module
 -- Centralises all interrupt-detection state, cast-bar discovery, and sound playback.
--- UIRenderer and UINameplateOverlay both delegate to the public functions here
--- so there is exactly one debounce timer for the whole addon.
+-- The standard queue and the nameplate overlay both reach it through
+-- UIRenderer.RenderInterruptSlot, so there is exactly one debounce timer for the whole addon.
 local CastInterruptTracker = LibStub:NewLibrary("JustAC-CastInterruptTracker", 2)
 if not CastInterruptTracker then return end
 
@@ -159,7 +159,7 @@ local function FindVisibleCastBar(nameplate)
     return nil, nil
 end
 
---- The bar the tracker would actually use, exposed for /jac inspect castdiag.
+--- The bar the tracker would actually use, exposed for the probes (/jac inspect interrupts, castdiag).
 --- Diagnostics must probe the SAME frame production picked, not a lookalike - the
 --- whole question is what happens on a replaced bar, and re-deriving it in the
 --- probe would answer it for a different frame.
@@ -173,7 +173,7 @@ end
 -- In 12.0 an enemy cast's interruptibility is a secret value in combat. It is handled
 -- in two layers:
 --
--- 1. VISUAL suppression (universal) - in UIRenderer / UINameplateOverlay via
+-- 1. VISUAL suppression (universal) - in UIRenderer.RenderInterruptSlot (both surfaces) via
 --    BlizzardAPI.ApplyInterruptIconAlpha. We forward UnitCastingInfo's secret
 --    notInterruptible straight into the icon's SetAlphaFromBoolean - a secret-aware sink
 --    (SecretArguments = AllowedWhenTainted) - so the engine sets the kick icon's alpha to 0
@@ -186,7 +186,9 @@ end
 --    The only readable signal is the "icon-hidden" check below: Blizzard hides the cast bar's
 --    spell Icon on a non-interruptible cast, and bar.Icon:IsShown() is a CONCRETE, non-secret
 --    boolean - but only when that bar's update ran in Blizzard's UNTAINTED, privileged stack.
---    A cast-bar addon that replaces or reskins (taints) the bar removes this signal.
+--    A cast-bar addon that replaces or reskins (taints) the bar removes this signal, and so
+--    does Blizzard's classic nameplate cast bar style, which never hides the icon
+--    (HideIconWhenNotInterruptible is false there).
 --
 -- WHAT IS SECRET / DOES NOT WORK (red herrings - do NOT re-derive "sealed" from these):
 --   • bar.notInterruptible field    - never assigned by Blizzard's mixin (local/param only)
@@ -201,8 +203,8 @@ end
 --   • setting HideIconWhenNotInterruptible on a tainted bar - makes it THROW; do not do it
 --
 -- NET: the kick is correctly hidden everywhere (layer 1). Only the CC-substitution LOGIC
--- (layer 2) degrades when a cast-bar addon replaces/reskins the bar - there you get no
--- suggestion instead of a CC, never a wrongly-shown kick.
+-- (layer 2) degrades where that signal is missing (a replaced/reskinned bar, the classic
+-- style) - there you get no suggestion instead of a CC, never a wrongly-shown kick.
 --
 -- Returns (isCasting, isInterruptible, castBar, known). Cascade: event tracker (no-op for these
 -- casts) → cast bar fields (icon-hidden is the one that works, on an untainted Blizzard bar)
@@ -260,8 +262,8 @@ local function IsTargetCastInterruptible(nameplate)
 
     if bar then
         -- Every cast bar field/widget may propagate secret booleans in 12.0 combat.
-        -- Blizzard's CastingBarMixin does BorderShield:SetShown(self.notInterruptible),
-        -- so IsShown()/GetAlpha() on sub-widgets inherit the secrecy and crash on
+        -- Blizzard's CastingBarMixin shows BorderShield from `not IsInterruptable()`, a
+        -- secret comparison, so IsShown()/GetAlpha() on sub-widgets inherit it and crash on
         -- boolean tests. Wrap each check in pcall; crash = skip to next check.
 
         -- Direct field: notInterruptible. Blizzard's own mixin NEVER assigns this - it exists
@@ -385,9 +387,10 @@ end
 --- Cached per-frame (≤0.015 s); both renderers share the same answer and debounce timer.
 ---
 --- @param resolvedInts  table?   ordered {spellID, type} array from SpellDB.ResolveInterruptSpells
---- @param interruptMode string   "kickOnly" | "ccPrefer"
+--- @param interruptMode string   "kickOnly" | "kickPrefer" | "ccPrefer"
 --- @param currentTime   number   GetTime() value from the caller
---- @return table  { shouldShow, spellID, castBar } - reused each call; do NOT hold across frames
+--- @return table  { shouldShow, spellID, castBar, interruptible, interruptibleKnown, unreachable }
+---                - reused each call; do NOT hold across frames
 function CastInterruptTracker.EvaluateInterrupt(resolvedInts, interruptMode, currentTime)
     -- Keyed on time AND interruptMode so different renderer modes don't share stale results.
     if (currentTime - lastInterruptEvalTime) < 0.015
@@ -504,7 +507,7 @@ function CastInterruptTracker.EvaluateInterrupt(resolvedInts, interruptMode, cur
                     cachedIntResult.unreachable = intSpellID ~= nil and intSpellID == outOfRangeFallbackID
                 end
             end
-            -- castBar is nil for API fallback; callers gracefully hide cast aura.
+            -- castBar is nil for API fallback; the renderer then takes the cast icon from the API.
             if shouldShow then castBar = bar end
         end
     end

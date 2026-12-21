@@ -8,8 +8,12 @@
 -- or CC) with stable, known ranges - used as distance probes. SpellDB.IsTargetWithin polls
 -- IsSpellInRange (a non-secret boolean; only the target's yardage is secret) on each ability
 -- the player actually KNOWS. A failed check proves the target is beyond a reference only
--- when the spell has no minimum range. Live, readable min/max metadata for the resolved
--- rank is authoritative; these reference maxima are diagnostic, not runtime proof.
+-- when the spell has no minimum range, or when an aggressive target out of combat would
+-- already have attacked from inside it (SpellDB AggroImpliesDistance). Live, readable min/max
+-- metadata for the resolved rank is authoritative; these reference maxima are diagnostic,
+-- not runtime proof. One exception: on WoW Forever a 5 here stands in for a melee attack with
+-- a zero minimum whose maximum the client reports as 0 or not at all (never a next-swing
+-- attack, which reads in range at any distance).
 --
 -- Vetting criteria (a bad probe gives a WRONG distance, not just thinner coverage):
 --   * SINGLE-TARGET, PLAYER-cast only. Excluded: ground/cursor-targeted (Solar Beam,
@@ -17,7 +21,7 @@
 --     Axe Toss - they reflect the pet's range, not the player's). Self-centered/PBAoE
 --     return nil and are useless as probes.
 --   * Fixed range. Form/talent/spec gating is FINE - an unknown probe drops out via
---     the IsSpellKnown gate, and range is form-independent so a
+--     the spellbook gate (IsSpellInBook), and range is form-independent so a
 --     form-blocked single-target probe still reads correctly. Avoid same-ID range MORPHS.
 -- Why a spread: on-target DAMAGE abilities are bimodal in WoW (melee ~5yd or ranged ~40yd),
 -- leaving a sparse 8-32yd middle, so the interrupt CCs (10/13/15/20/25/30) fill that gap.

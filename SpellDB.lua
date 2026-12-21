@@ -26,6 +26,8 @@ local function ReportAuraReadError(apiName, err)
     end
 end
 
+-- SpellDB loads before BlizzardAPI (JustAC.toc), so BlizzardAPI.IsSecretValue does not exist
+-- yet at file load: the raw issecretvalue is used here instead.
 local function IsSecret(value)
     return (issecretvalue and issecretvalue(value)) or type(value) == "secret"
 end
@@ -42,8 +44,10 @@ function SpellDB.IsForever()
 end
 
 --------------------------------------------------------------------------------
--- DEFENSIVE SPELLS: Major cooldowns, shields, damage reduction, immunities
--- These should NOT appear in DPS queue positions 2+
+-- SPELL CATEGORIES: defensive, healing, crowd control and utility
+-- The DPS queue never adds one of these for a proc or from the simulation list
+-- (IsOffensiveSpell). An entry already in the rotation list is not filtered by them,
+-- except heals for a healer spec (SpellQueue.FilterHealerTail).
 --------------------------------------------------------------------------------
 -- Curated category data lives in Data/SpellCategories.lua (registered below).
 local DEFENSIVE_SPELLS = {}
@@ -287,10 +291,9 @@ SpellDB.RECUPERATE_AURA = 1231418
 
 -- Static tables key by BASE spell IDs (client records); the queue often carries
 -- talent-OVERRIDE IDs. On a miss, retry the lookup on the base spell so overrides
--- inherit the base spell's gates and classification (FormCache self-normalizes;
--- these accessors previously did not). Override->base mapping is immutable client
--- data, so the cache never needs invalidation. SpellDB loads before BlizzardAPI,
--- so raw issecretvalue is used here instead of BlizzardAPI.Unsecret.
+-- inherit the base spell's gates and classification (FormCache self-normalizes).
+-- Override->base mapping is taken as immutable client data, so the cache is never
+-- invalidated.
 local C_Spell_GetBaseSpell = C_Spell and C_Spell.GetBaseSpell
 local baseIDCache = {}
 
@@ -440,11 +443,6 @@ function SpellDB.GainsOverTime(spellID)
         and StaticLookup(SpellDB.FOREVER_GAINS_OVER_TIME, spellID) == true
 end
 
---- What casting this does to threat, from the spell data: "tank" (the effectively-tank aura:
---- Defensive Stance, Bear Form, Righteous Fury), "taunt" (on the target), "groupTaunt" (every
---- enemy around: Challenging Shout), "drop" (sheds threat: Fade, Feint,
---- Feign Death) or "boost" (bonus threat: Sunder Armor). nil otherwise. Forever data, every
---- rank; empty on retail.
 --- Is this talent tree a tank's (generated, Forever)? Its list is a damage order all the same.
 function SpellDB.IsTankTree(specKey, tree)
     local trees = SpellDB.FOREVER_TANK_TREES and specKey and SpellDB.FOREVER_TANK_TREES[specKey]
@@ -505,6 +503,11 @@ function SpellDB.IsEarlyArmorTree(specKey, tree)
     return false
 end
 
+--- What casting this does to threat, from the spell data: "tank" (the effectively-tank aura:
+--- Defensive Stance, Bear Form, Righteous Fury), "taunt" (on the target), "groupTaunt" (every
+--- enemy around: Challenging Shout), "drop" (sheds threat: Fade, Feint,
+--- Feign Death) or "boost" (bonus threat: Sunder Armor). nil otherwise. Forever data, every
+--- rank; empty on retail.
 function SpellDB.GetThreatRole(spellID)
     local role = SpellDB.FOREVER_THREAT_ROLES and StaticLookup(SpellDB.FOREVER_THREAT_ROLES, spellID)
     if type(role) ~= "string" then return nil end
@@ -541,11 +544,11 @@ function SpellDB.GetBaseSpell(spellID)
     return nil
 end
 
--- Aura max stacks: generated table only. The earlier "the live API throws" note was WRONG -
--- it probed C_UnitAuras.GetSpellMaxCumulativeAuraApplications, but the function lives in
--- C_Spell (SpellDocumentation.lua:423), so that was an attempt-to-call-nil, not a restriction.
--- The real availability is UNTESTED. The validate suite's tripwire probe now calls the correct
--- namespace; re-run it before treating the generated table as the only possible source.
+-- Aura max stacks: generated table only. The live API (C_Spell, not C_UnitAuras:
+-- GetSpellMaxCumulativeAuraApplications) cannot replace it in combat: it is documented as
+-- secret while auras are restricted, and Forever captures (builds 1.60.1.71139 to 71427) read
+-- it plain while auras were readable and secret while they were not. Retail is unmeasured.
+-- The validate probe aura.maxStacksIronfur records it.
 local auraMaxStacks
 function SpellDB.RegisterAuraStacks(t) auraMaxStacks = t end
 function SpellDB.GetAuraMaxStacks(spellID)
@@ -617,7 +620,8 @@ end
 -- a non-stacking periodic-damage debuff to the target, mapped to the debuff's
 -- estimated duration in seconds (0 = unknown). DotTracker sinks these in
 -- positions 2+ while their debuff is live on the current target, un-sinking ~30%
--- before the duration estimate (pandemic refresh window). Stacking DoTs and
+-- before the duration estimate (retail's pandemic refresh window; Forever has none
+-- and refreshes by lead, see RegisterPeriodicRefresh). Stacking DoTs and
 -- channels are excluded by the generator, so a hit here is always safe to sink.
 -- StaticLookup resolves talent-override / base IDs the same as the other tables.
 local targetDots
@@ -732,7 +736,8 @@ do
         C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
     local moveCastClassCache = {}
     -- Auto-repeat shots report cast time 0 but only fire while standing still. The API answers for
-    -- known spells; the IDs back it up (Auto Shot, wand Shoot, Throw, bow/gun Shoot).
+    -- known spells; the IDs back it up (Auto Shot, wand Shoot). Throw and bow/gun Shoot are classed
+    -- with them, but whether they repeat on Forever is unmeasured (see TOGGLE_ATTACKS).
     local IsAutoRepeatSpell = C_Spell and C_Spell.IsAutoRepeatSpell
     local AUTO_REPEAT_IDS = { [75] = true, [5019] = true, [2764] = true, [3018] = true }
     local function MoveCastClass(spellID, spellInfo)
@@ -790,7 +795,7 @@ end
 -- defensive engine gate on that directly. The generated FormRequirements/
 -- AuraRequirements data files and their generators were deleted with it.
 -- Kept accessors above (GetAuraMaxStacks, IsPureSelfAura) are REDUNDANCY data,
--- not usability, and have no live equivalent.
+-- not usability, so IsSpellUsable does not replace them.
 
 --- Health items the player currently owns, best-first: { {id=, name=}, ... }. Feeds the
 --- Emergency Potion tile's dropdown. Out of combat only (item names); call lazily.
@@ -812,7 +817,7 @@ end
 -- drive the owns-gate / best-owned pick. source: "item" (bag) | "toy" | "spell".
 --------------------------------------------------------------------------------
 local PRECOMBAT_BUFFS = {}
-local PRECOMBAT_ORDER = {}  -- categories in registration order (stable display order)
+local PRECOMBAT_ORDER = {}  -- categories as first registered: pairs() order, not the data file's order
 local PRECOMBAT_ITEM_CATEGORY = {}  -- bag-item buff id -> category ("flask"/"food"/…)
 
 local function AddPrecombatEntry(cat, e)
@@ -840,12 +845,14 @@ end
 -- aura separate from the food's on-use spell - so the queue can show an eat-progress sweep.
 -- Each food generation has its own aura id (200+ across expansions); the full set is
 -- generated into Data/PrecombatBuffs.lua (RegisterEatingAuras below) from the DB2 trigger
--- chains. The seeds here are live-verified fallbacks in case the data file is missing.
+-- chains; WoW Forever's into Data/Forever/Consumables.lua instead.
+-- The seeds here are live-verified fallbacks in case the data file is missing.
 -- A missing id silently disables the eat sweep and "wait" hint for that food: verify with
--- /jac inspect auras while eating, regenerate via tools/gen_precombat_buffs.py.
+-- /jac inspect auras while eating, regenerate via tools/gen_precombat_buffs.py (Forever:
+-- tools/gen_forever_consumables.py).
 local EATING_AURAS = { [452276] = true, [396918] = true }
 
---- Called by the generated Data/PrecombatBuffs.lua with the full eating-aura id list.
+--- Called by the client's generated consumables file with the full eating-aura id list.
 function SpellDB.RegisterEatingAuras(ids)
     if type(ids) ~= "table" then return end
     for i = 1, #ids do EATING_AURAS[ids[i]] = true end
@@ -970,11 +977,14 @@ end
 -- CLASS MAINTAINED BUFFS: self-buffs the player keeps up pre-combat (poisons, imbues...).
 -- Each group holds interchangeable options; we maintain whichever is ACTIVE (refresh before
 -- it lapses) rather than picking a "best", and suggest `default` only when none is up. Cast
--- and detect share the same spellID (the ability applies a like-named self-buff). Gated at
+-- and detect share the same spellID (the ability applies a like-named self-buff), except that
+-- a group whose buff can land under other ids lists those in auraIDs for detection. Gated at
 -- runtime by IsPlayerSpell, so only spells the player actually knows ever surface.
 -- The assisted-combat rotation's own pick within a group overrides ALL of this - default,
--- queue scan, and even a fresh active member - because AC keeps recommending its exact
--- member until it's applied (see PrecombatEngine.ACPickInGroup for the full rationale).
+-- queue scan, and even an active member with time left - because AC keeps recommending its
+-- exact member until it's applied (see PrecombatEngine.ACPickInGroup for the full rationale).
+-- Not overridden: the active member of a preparation group, one applied a moment ago, and a
+-- buff the game refused because a stronger effect is already up.
 --
 -- raidWide = true marks a group buff: one cast covers the whole party, so it is ALSO
 -- re-offered when the player has it but a party member doesn't (someone who joined,
@@ -1045,13 +1055,11 @@ SpellDB.CLASS_MAINTAINED_BUFFS = {
     -- via GetWeaponEnchantInfo in PrecombatEngine (see WEAPON_IMBUE_SPELLS below).
 }
 
--- Rogue poison cast IDs, derived from the maintained-buff groups above so the two
--- can never drift. RedundancyFilter consumes this for cast-based poison detection
--- and its NeverSecret whitelist merge.
--- Derived from CLASS_MAINTAINED_BUFFS so they can never drift: the rogue poison set, and
--- every maintained-buff member across all classes, flat (PrecombatEngine's applied-latch
--- keys off it). auraIDs count as members too - a ranked buff (WoW Forever) is cast as any
--- rank. Rebuilt IN PLACE (readers hold the tables) whenever the source changes:
+-- Derived from CLASS_MAINTAINED_BUFFS so they can never drift: the rogue poison cast ids
+-- (RedundancyFilter recognises poison spells by them and merges them into its NeverSecret
+-- whitelist), and every maintained-buff member across all classes, flat (PrecombatEngine's
+-- applied-latch keys off it). On WoW Forever auraIDs count as members too - a ranked buff is
+-- cast as any rank. Rebuilt IN PLACE (readers hold the tables) whenever the source changes:
 -- Data/Forever/Defaults.lua swaps in Forever's groups.
 SpellDB.ROGUE_POISON_CAST_IDS = {}
 SpellDB.MAINTAINED_BUFF_MEMBERS = {}
@@ -1083,13 +1091,14 @@ function SpellDB.IndexMaintainedBuffs()
 end
 SpellDB.IndexMaintainedBuffs()
 
--- Weapon imbues (shaman): these apply a temp weapon ENCHANT, not a player aura, so they can't
--- live in CLASS_MAINTAINED_BUFFS (that path detects via auras). PrecombatEngine suggests them
--- by reading the weapon directly (GetWeaponEnchantInfo).
+-- Weapon imbues (shaman) and rites (paladin): these apply a temp weapon ENCHANT, not a player
+-- aura, so they can't live in CLASS_MAINTAINED_BUFFS (that path detects via auras).
+-- PrecombatEngine suggests them by reading the weapon directly (GetWeaponEnchantInfo).
 -- WEAPON_ENCHANT_SPELLS is the full cast-ID set and the single source (RedundancyFilter
 -- consumes it for enchant-cast detection). WEAPON_IMBUE_SPELLS is the maintained-default
--- LIST: it excludes Frostbrand (a situational swap that's never the default) and exists so
--- imbues green-glow and get the OOC click hint. IsPlayerSpell picks the first the player
+-- LIST, in preference order, so imbues green-glow and get the OOC click hint. WoW Forever
+-- replaces it with its own, which leaves out Frostbrand (a situational swap that's never
+-- the default) though its casts are in the full set. IsPlayerSpell picks the first the player
 -- knows, which cleanly separates specs (Enhancement -> Windfury, Resto -> Earthliving).
 SpellDB.WEAPON_ENCHANT_SPELLS = {
     [33757] = true,   -- Windfury Weapon
@@ -1105,8 +1114,9 @@ SpellDB.WEAPON_IMBUE_SPELLS = { 33757, 318038, 382021, 433568, 433583 }
 -- Cheap self-heals castable out of combat, per class: preferred over Recuperate
 -- for topping off (faster, and the resource regenerates out of combat anyway).
 -- Only no/short-cooldown heals belong here - never real combat cooldowns
--- (Exhilaration, Renewal), which Recuperate exists to preserve. First KNOWN
--- entry wins; classes without an entry fall back to Recuperate.
+-- (Exhilaration, Renewal), which Recuperate exists to preserve. The first entry
+-- known, usable and ready wins, with Recuperate tried last (see
+-- PrecombatEngine.GetReadyRecoveryHeal).
 -- These spells also appear as regular defensive-list entries, so the green glow
 -- must key on entry provenance (the queue entry's precombat flag), never on spell
 -- identity - an identity check would glow the defensive copy too.
@@ -1128,14 +1138,15 @@ function SpellDB.RegisterPrecombatBuffs(t)
     end
 end
 
---- Register hand-curated entries (toys/class spells): a flat list, each carrying its own
---- `category` and `source`. Kept separate so a generator re-run never clobbers them.
+--- Register curated extras: a flat list, each entry carrying its own `category` (`source`
+--- defaults to "item"). They are written from FOOTER in tools/gen_precombat_buffs.py: edit
+--- them there, since a re-run replaces the whole data file.
 function SpellDB.RegisterPrecombatBuffsExtra(t)
     if type(t) ~= "table" then return end
     for i = 1, #t do AddPrecombatEntry(t[i].category, t[i]) end
 end
 
---- Categories in display order, and the buff-aura set / item list for one category.
+--- Categories in PRECOMBAT_ORDER, and the buff-aura set / item list for one category.
 function SpellDB.GetPrecombatBuffCategories() return PRECOMBAT_ORDER end
 function SpellDB.GetPrecombatBuffSet(cat)
     local b = PRECOMBAT_BUFFS[cat]; return b and b.buffSet
@@ -1689,7 +1700,7 @@ end
 -- API Functions
 --------------------------------------------------------------------------------
 
--- Check if a spell is defensive (should not appear in DPS queue 2+)
+-- Check if a spell is defensive
 -- StaticLookup resolves talent-override variants to the base list ID so a variant
 -- of a defensive/heal/CC spell can't slip through classification as offensive.
 function SpellDB.IsDefensiveSpell(spellID)
@@ -1697,13 +1708,14 @@ function SpellDB.IsDefensiveSpell(spellID)
     return StaticLookup(DEFENSIVE_SPELLS, spellID) == true
 end
 
--- Check if a spell is a healing spell (should not appear in DPS queue 2+)
+-- Check if a spell is a healing spell (a healer spec's DPS queue leaves these out after
+-- position 1, see SpellQueue.FilterHealerTail)
 function SpellDB.IsHealingSpell(spellID)
     if not spellID then return false end
     return StaticLookup(HEALING_SPELLS, spellID) == true
 end
 
--- Check if a spell is crowd control (should not appear in DPS queue 2+)
+-- Check if a spell is crowd control
 function SpellDB.IsCrowdControlSpell(spellID)
     if not spellID then return false end
     return StaticLookup(CROWD_CONTROL_SPELLS, spellID) == true
@@ -1743,7 +1755,8 @@ end
 --   mech == 5 (fear) breaks on damage and scatters packs - excluded unless includeFears.
 
 -- Check if a spell is offensive (NOT defensive, healing, CC, or utility)
--- This is the primary check for DPS queue filtering
+-- Keeps non-damage spells out of the procs and simulation-list entries the addon adds to the
+-- DPS queue; it does not remove entries already in the rotation list
 function SpellDB.IsOffensiveSpell(spellID)
     if not spellID then return true end  -- Fail-open: unknown = assume offensive
     
@@ -1768,15 +1781,15 @@ end
 --                                          thresholds are live and DB2 gives us no per-spell
 --                                          percentage. Either source boosts execute-gated
 --                                          spells in positions 2+.
--- Sourced from DB2 (wago.tools): arch from SpellEffect ImplicitTarget + MaxTargets,
--- range from SpellRange. Intended to grow into a full auto-generated table.
+-- Arch and range are generated from DB2 (tools/gen_archetypes.sh -> Data/SpellArchetypes.lua):
+-- arch from SpellEffect ImplicitTarget + MaxTargets, range from SpellRange. Gates are by hand.
 --------------------------------------------------------------------------------
 -- Spell archetype/range stored as flat tables with interned string values (far less
 -- memory than per-spell sub-tables for ~2k spells; lookups stay O(1)). Populated by
 -- the generated Data/SpellArchetypes.lua via RegisterArchetypes.
 local ARCH  = {}   -- [spellID] = "aoe" | "cleave" | "st"
 local RANGE = {}   -- [spellID] = "melee" | "ranged"
-local GATE  = {}   -- [spellID] = "stealth" | ...  (reserved; not yet filtered)
+local GATE  = {}   -- [spellID] = "execute" | "stealth"  ("stealth" is reserved: only debug output shows it)
 local ROLE  = {}   -- [spellID] = "builder" | "spender"  (accumulator resource-phase)
 
 -- Hand overrides on top of the generated data: gates, and arch fixes for spells whose
@@ -1883,7 +1896,7 @@ end
 --- Retail: the spec key. Forever: the class key, unless the player chose a tree in Play
 --- Style; then that tree's own list, "<CLASS>_F:<tree>". Never the automatic pick: a levelling
 --- hybrid can flip trees with one talent point, and the list would swap under the player.
---- Pure: EnsureCustomList is the one writer.
+--- Pure: it only names the key. EnsureCustomList is what copies a list to a new tree's key.
 function SpellDB.GetCustomListKey()
     local specKey, playerClass = SpellDB.GetSpecKey()
     if not specKey or not SpellDB.IsForever() then return specKey, playerClass end
@@ -2070,9 +2083,8 @@ SpellDB.CLASS_DEFENSIVE_DEFAULTS = {
     DRUID_4       = {774, 108238, 102342, 61336, 22812, 8936},          -- Rejuvenation, Renewal, Ironbark, Survival Instincts, Barkskin, Regrowth
 
     -- ── Evoker ──────────────────────────────────────────────────────────────
-    -- Class fallback (all specs): self-heals then defensive CDs. Renewing Blaze, Zephyr and
-    -- Emerald Communion are class talents (verified live in 12.1 DB2); dropped by the
-    -- known-spell gate when untalented.
+    -- Class fallback (all specs): self-heals then defensive CDs. Emerald Communion is a
+    -- talent (verified live in 12.1 DB2); dropped by the known-spell gate when untalented.
     -- Renewing Blaze (374348) REMOVED: PASSIVE in 12.1 (attrs 0x10040) - never castable.
     -- Zephyr is in the group list (Devastation / Augmentation) and the emergency ladder
     -- (Preservation).
@@ -2122,11 +2134,11 @@ SpellDB.CLASS_DEFENSIVE_DEFAULTS = {
     -- and the case where it is the right button - instant off its own proc - is promoted
     -- automatically without needing a high slot here.
     MONK_2        = {116849, 115203, 122278, 122783, 388615, 116670}, -- Life Cocoon, Fortifying Brew, Dampen Harm, Diffuse Magic, Restoral, Vivify
-    -- Windwalker: Expel Harm, Touch of Karma, Fortifying Brew, Diffuse Magic
+    -- Windwalker: the class fallback plus Touch of Karma
     MONK_3        = {322101, 122470, 115203, 122278, 122783}, -- Expel Harm, Touch of Karma, Fortifying Brew, Dampen Harm, Diffuse Magic
 
     -- ── Paladin ─────────────────────────────────────────────────────────────
-    -- Class fallback (Ret): Word of Glory, Divine Protection, Divine Shield, Lay on Hands
+    -- Class fallback (Ret)
     PALADIN       = {85673, 403876, 184662, 1022, 642, 633},   -- Word of Glory, Divine Protection, Shield of Vengeance, Blessing of Protection, Divine Shield, Lay on Hands
     -- Holy: Ret's list is the wrong shape - Shield of Vengeance is Ret-only, and Holy's own
     -- Divine Protection is a different spell id (498, not 403876; both are live in 12.1).
@@ -2183,7 +2195,7 @@ SpellDB.CLASS_DEFENSIVE_DEFAULTS = {
     WARRIOR       = {34428, 202168, 383762, 190456, 118038, 184364, 23920, 386208},  -- Victory Rush, Impending Victory, Bitter Immunity, Ignore Pain, Die by the Sword, Enraged Regeneration, Spell Reflection, Defensive Stance
     -- Protection (tank): Shield Block first (physical active mitigation, used on CD -
     -- the sink hint below parks it while its buff is already rolling), then Ignore Pain,
-    -- Impending Victory, Last Stand + Shield Wall (major CDs), Rallying Cry, Spell Reflection.
+    -- quick heals, Last Stand + Shield Wall (major CDs), Spell Reflection.
     -- (Last Stand 12975 is an active 3-min CD in 12.1 DB2 - the older "passive" note was wrong.)
     WARRIOR_3     = {2565, 190456, 202168, 383762, 12975, 871, 23920}, -- Shield Block, Ignore Pain, Impending Victory, Bitter Immunity, Last Stand, Shield Wall, Spell Reflection
 }
@@ -2273,7 +2285,7 @@ local DEFENSE_TIER = {
     [12975] = 4,  -- Last Stand (Warrior; Shield Wall's partner, tiered for the same reason)
     [200851] = 4,  -- Rage of the Sleeper (Guardian Druid)
     [187827] = 4,  -- Metamorphosis (Vengeance DH survival CD - id is Vengeance-only, Havoc's
-                   -- damage version is 191427 and is deliberately not listed anywhere)
+                   -- damage version is 191427, a burst trigger and never a defensive)
     [33206] = 4,  -- Pain Suppression (Discipline Priest)
     [47788] = 4,  -- Guardian Spirit (Holy Priest)
     [31821] = 4,  -- Aura Mastery (Holy Paladin)
@@ -2292,16 +2304,6 @@ local DEFENSE_TIER_SPEC = {
     PALADIN_2 = { [642] = 3 },  -- Divine Shield
 }
 
--- Auto's own "wait until below" for defensives that are not panic buttons but have no
--- business lit at full health. Only read while "Hold Emergency Heals Until Low Health" is
--- on, and a player's own setting always wins. Goes through the same fail-safe as a level
--- the player picks (DefensiveEngine.PlayerBelow): an unreadable health shows it as usual.
---   90 - heals over time: rolling one early is how they are meant to be used, so only a
---        top-of-the-bar health holds them.
---   80 - cheap instant heals: once you have taken some damage.
---   60 / 50 - cast-time and channelled heals; their instant procs are promoted anyway.
---   25 - the bubble band, for panic buttons that are not tier 1: a ten-minute full heal,
---        and the immunities that lock out Divine Shield and Lay on Hands (Forbearance).
 -- Direct healing effects (10/136) with a base cast time in the client exports:
 -- Retail 12.1.5.70783 and Forever 1.60.1.70888. The broader healing category also
 -- contains buffs and utility, so it cannot establish this classification alone.
@@ -2329,6 +2331,16 @@ local CAST_TIME_HEALS = {
 }
 local CAST_TIME_HEAL_WAIT_BELOW = 60
 
+-- Auto's own "wait until below" for defensives that are not panic buttons but have no
+-- business lit at full health. Read only while the entry's own "Wait until below" is on
+-- Auto: a player's own setting always wins. Goes through the same fail-safe as a level
+-- the player picks (DefensiveEngine.PlayerBelow): an unreadable health shows it as usual.
+--   90 - heals over time: rolling one early is how they are meant to be used, so only a
+--        top-of-the-bar health holds them.
+--   80 - cheap instant heals: once you have taken some damage.
+--   60 / 50 - cast-time and channelled heals; their instant procs are promoted anyway.
+--   25 - the bubble band, for panic buttons that are not tier 1: a ten-minute full heal,
+--        and the immunities that lock out Divine Shield and Lay on Hands (Forbearance).
 local DEFAULT_WAIT_BELOW = {
     [85673]  = 80,  -- Word of Glory
     [49998]  = 80,  -- Death Strike (not Blood's, see below)
@@ -2364,21 +2376,21 @@ function SpellDB.GetDefaultWaitBelow(spellID)
     return v or nil
 end
 
---- Emergency tier for the low-health defensive reorder: 1 = immunity bubble, 2 = big instant
---- heal, 4 = pre-emptive wall (major DR / cheat-death), 3 = everything else (the default for
---- anything untagged). The numbers are LABELS, not ranks - DefensiveEngine's TIER_ORDER_BY_BAND
---- permutes them per health band - which is why 4 sits above 3 in urgency.
---- Only tiers 1 and 2 are held back when healthy; 4 stays live because a wall pressed after
---- you are already low is a wall pressed too late.
---- Looks up the base list ID (talent overrides resolve to the same tool); spec overrides win.
---- Negative IDs are heal items (potion/healthstone): instant burst heals, tier 2 - they
---- must float when low just like they park as emergencies when healthy (IsHoldWorthy).
 --- Add tiers from a later data file (WoW Forever's ids). Merges into DEFENSE_TIER.
 function SpellDB.RegisterDefenseTiers(t)
     if type(t) ~= "table" then return end
     for id, tier in pairs(t) do DEFENSE_TIER[id] = tier end
 end
 
+--- Emergency tier for the low-health defensive reorder: 1 = immunity bubble, 2 = big instant
+--- heal, 4 = pre-emptive wall (major DR / cheat-death), 3 = everything else (the default for
+--- anything untagged). The numbers are LABELS, not ranks - DefensiveEngine's TIER_ORDER_BY_BAND
+--- permutes them per health band - which is why 4 sits above 3 in urgency.
+--- By tier, only 1 and 2 are held back when healthy (GetDefaultWaitBelow holds some others by
+--- spell); 4 stays live because a wall pressed after you are already low is pressed too late.
+--- Looks up the base list ID (talent overrides resolve to the same tool); spec overrides win.
+--- Negative IDs are heal items (potion/healthstone): instant burst heals, tier 2 - they
+--- must float when low just like they park as emergencies when healthy (IsHoldWorthy).
 function SpellDB.GetDefenseTier(spellID)
     if not spellID then return 3 end
     if spellID < 0 then return 2 end
@@ -2474,17 +2486,19 @@ function SpellDB.GetSelfLockout(spellID)
     return StaticLookup(list, spellID)
 end
 
--- The ONE mitigation buff each tank spec is expected to keep rolling, for the defensive
+-- The mitigation buffs each tank spec is expected to keep rolling, for the defensive
 -- maintenance slot. `cast` is the button pressed, `aura` the buff that lands on the PLAYER -
--- they differ for every spec except Ironfur. `stacks` marks the two buffs whose COUNT is
--- meaningful (Ironfur, Bone Shield); printing "1" on a non-stacking buff is noise.
+-- the same id only for Ironfur and Ignore Pain. `stacks` marks the entries that print a stack
+-- count: the aura's own for Bone Shield, the number of unexpired casts for `project` entries.
 --
--- Duration and stacks are SECRET in combat - our logic only ever gets the up/down boolean.
--- `dur` is the aura's BASE duration from client data, used ONLY to lead the refresh glow, and
--- must be carried statically because remaining time cannot be measured. Talents that extend a
--- duration make the estimate EARLY, the safe direction: an early cue costs one refresh, a late
--- one costs a gap in mitigation. The countdown SWIPE is engine-drawn and exact regardless - so
--- never tune `dur` to fix a timer, it only moves the glow.
+-- Duration and stacks are SECRET in combat. `dur` is the aura's BASE duration from client data.
+-- It times the refresh glow when the engine cannot answer from a held instance (never asked for
+-- `stacks` entries), and for `project` entries it is also how long each cast counts
+-- (MaintenanceTracker.GetProjectedStacks). The countdown swipe is engine-drawn and exact where
+-- UIMaintenanceAura can serve it; `dur` sets the length of the fallback (GetEstimatedCooldown).
+-- So it must stay the true base value: never tune it to move a cue, use `lead` for that.
+-- Talents that extend a duration make the estimate EARLY, the safe direction: an early cue
+-- costs one refresh, a late one costs a gap in mitigation.
 SpellDB.MAINTENANCE_DEFENSIVE = {
     -- chargeGated: limited by CHARGES, not resources. These CANNOT be held up perpetually -
     -- uptime is capped by the recharge rate - so the early "refresh" pre-warning is wrong for
@@ -2493,7 +2507,7 @@ SpellDB.MAINTENANCE_DEFENSIVE = {
     -- icon shows the ABILITY (charges + recharge) rather than the aura.
     -- `dur` is kept because the swipe still wants it; only the pre-warning is suppressed.
     -- Set it from SpellCategories.ChargeCategory, NOT from resemblance: Shield of the
-    -- Righteous looks like these three and is resource-gated (ChargeCategory=0).
+    -- Righteous looks like Demon Spikes and is resource-gated (ChargeCategory=0).
     -- Charge counts here are TALENT-DEPENDENT, so never hardcode them - the renderer reads
     -- maxCharges live from C_Spell.GetSpellCharges, which is correct under any build.
     -- SpellCategory gives only the BASE: Shield Block category 1385 = MaxCharges 1 / 16s
@@ -2535,10 +2549,9 @@ SpellDB.MAINTENANCE_DEFENSIVE = {
         -- taken would suggest. Do not model depletion as 1:1 with damage.
         -- DB2 cannot settle any of this: there is no SpellAuraOptions row for 190456 at all,
         -- so the accumulate/cap behaviour is script-driven and invisible to the CSVs.
-        -- We show it anyway, because whatever its unit, it demonstrably tracks depletion - and
-        -- that is the one thing the swipe cannot tell you. We only pass it through to the
-        -- engine; nothing here interprets or compares it, so being wrong about the unit costs
-        -- nothing. Do not build logic on its scale without confirming what it counts.
+        -- The slot does NOT show this number: with `project` and `stacks` the renderer prints
+        -- our count of unexpired casts instead (GetProjectedStacks), which says nothing about
+        -- depletion. Do not build logic on its scale without confirming what it counts.
         -- `dur` = 12s, the real expiry (SpellDuration id 29). `lead` = 4s.
         -- Be careful about WHY, because the obvious reason is wrong: the number is a POOL of
         -- total absorb, not a buff strength, so holding it at 100 does not absorb more than
@@ -2578,9 +2591,9 @@ SpellDB.MAINTENANCE_DEFENSIVE = {
         { cast = 203720, aura = 203819, dur = 12.0, chargeGated = true },  -- Demon Spikes
     },
     -- Ironfur casts and buffs under one id. NOTE: SpellAuraOptions says CumulativeAura=1, and an
-    -- earlier /jac inspect stacks run read it as ONE instance with applications=2 - so the cap
+    -- earlier probe (since removed) read it as ONE instance with applications=2 - so the cap
     -- is enforced outside that DB2 field either way. SUPERSEDED for anything about instances:
-    -- a 2026-07-25 maintlog run recorded 94 casts producing 94 DISTINCT auraInstanceIDs, with
+    -- a 2026-07-25 in-combat log recorded 94 casts producing 94 DISTINCT auraInstanceIDs, with
     -- older ids still alive after newer ones appeared. Whatever the applications field shows,
     -- the stacks are separate aura instances with independent expiries - which is why this entry
     -- projects from casts instead of tracking one instance.
@@ -2647,8 +2660,9 @@ SpellDB.CLASS_PET_REZ_DEFAULTS = {
     DEATHKNIGHT_3 = {46584, 46585},                  -- Raise Dead (Unholy only - permanent ghoul 46584; 46585 covers the temporary variant. Blood/Frost ghoul is a Guardian, not a pet)
 }
 
--- Pet heal spells (shown when PET health is low - OUT OF COMBAT ONLY)
--- In 12.0 combat, UnitHealth("pet") is secret so pet heals cannot trigger.
+-- Pet heal spells, shown in the maintenance slot when PET health is low, in combat too.
+-- UnitHealth("pet") is secret in 12.0 combat, so UIRenderer's PetNeedsHeal asks a threshold
+-- gate instead of comparing the number, and an unanswered read shows nothing.
 SpellDB.CLASS_PETHEAL_DEFAULTS = {
     HUNTER = {136, 109304},                          -- Mend Pet, Exhilaration (heals pet too)
     -- WARLOCK has no entry at 12.1: Health Funnel (755) and all ten same-name ids have no
@@ -2828,14 +2842,14 @@ SpellDB.GAP_CLOSER_REQUIRES_STEALTH = {
 SpellDB.CLASS_BURST_TRIGGER_DEFAULTS = {
     -- Death Knight
     DEATHKNIGHT_1 = {49028},                         -- Blood: Dancing Rune Weapon (120s)
-    DEATHKNIGHT_2 = {51271, 152279},                 -- Frost: Pillar of Frost (60s), Breath of Sindragosa (120s)
+    DEATHKNIGHT_2 = {51271, 152279},                 -- Frost: Pillar of Frost (45s), Breath of Sindragosa (120s)
     -- Dark Transformation is 1233448, the castable id. 63560 and 325554 both carry the name
     -- and are both PASSIVE, so the burst cue could never fire on them.
-    DEATHKNIGHT_3 = {1233448, 42650},                -- Unholy: Dark Transformation (60s), Army of the Dead (180s)
+    DEATHKNIGHT_3 = {1233448, 42650},                -- Unholy: Dark Transformation (45s), Army of the Dead (90s)
 
     -- Demon Hunter
-    DEMONHUNTER_1 = {191427},                        -- Havoc: Metamorphosis (180s)
-    DEMONHUNTER_2 = {187827},                        -- Vengeance: Metamorphosis (180s)
+    DEMONHUNTER_1 = {191427},                        -- Havoc: Metamorphosis (120s)
+    DEMONHUNTER_2 = {187827},                        -- Vengeance: Metamorphosis (120s)
 
     -- Druid
     DRUID_1 = {194223, 102560},                      -- Balance: Celestial Alignment (180s), Incarnation: Chosen of Elune (180s)
@@ -2854,7 +2868,7 @@ SpellDB.CLASS_BURST_TRIGGER_DEFAULTS = {
     -- Mage
     MAGE_1  = {365350},                              -- Arcane: Arcane Surge (90s)
     MAGE_2  = {190319},                              -- Fire: Combustion (120s)
-    MAGE_3  = {12472},                               -- Frost: Icy Veins (180s)
+    MAGE_3  = {12472},                               -- Frost: Icy Veins (120s)
 
     -- Monk
     MONK_1  = {387184},                              -- Brewmaster: Weapons of Order (120s)
@@ -2865,12 +2879,12 @@ SpellDB.CLASS_BURST_TRIGGER_DEFAULTS = {
     PALADIN_3 = {31884, 231895},                     -- Retribution: Avenging Wrath (120s), Crusade (120s)
 
     -- Priest
-    PRIEST_3 = {228260, 391109},                     -- Shadow: Void Eruption (90s), Dark Ascension (60s)
+    PRIEST_3 = {228260, 391109},                     -- Shadow: Voidform (120s), Dark Ascension (60s)
 
     -- Rogue
     ROGUE_1 = {360194},                              -- Assassination: Deathmark (120s)
     ROGUE_2 = {13750},                               -- Outlaw: Adrenaline Rush (180s)
-    ROGUE_3 = {121471},                              -- Subtlety: Shadow Blades (180s)
+    ROGUE_3 = {121471},                              -- Subtlety: Shadow Blades (90s)
 
     -- Shaman
     SHAMAN_1 = {114050},                             -- Elemental: Ascendance (180s)
@@ -2878,8 +2892,8 @@ SpellDB.CLASS_BURST_TRIGGER_DEFAULTS = {
 
     -- Warlock
     WARLOCK_1 = {205180},                            -- Affliction: Summon Darkglare (120s)
-    WARLOCK_2 = {265187},                            -- Demonology: Summon Demonic Tyrant (120s)
-    WARLOCK_3 = {1122},                              -- Destruction: Summon Infernal (180s)
+    WARLOCK_2 = {265187},                            -- Demonology: Summon Demonic Tyrant (60s)
+    WARLOCK_3 = {1122},                              -- Destruction: Summon Infernal (120s)
 
     -- Warrior
     WARRIOR_1 = {167105, 262161},                    -- Arms: Colossus Smash (45s), Warbreaker (45s)
@@ -2900,7 +2914,7 @@ function SpellDB.GetGapCloserDefaults()
     return specKey and SpellDB.CLASS_GAPCLOSER_DEFAULTS[specKey] or nil
 end
 
--- Hot-path locals for ResolveInterruptSpells / IsInterruptOnCooldown
+-- Hot-path local for ResolveAbilitiesByKind / ResolveSootheSpells
 local FindSpellOverrideByID = FindSpellOverrideByID
 
 --- Check whether an interrupt/CC spell is on a real cooldown (not just GCD).
@@ -2938,12 +2952,6 @@ local function CCSortLess(a, b)
     return a.spellID < b.spellID
 end
 
---- Resolve the current player's interrupt/CC abilities from the central INTERRUPT_ABILITIES
---- list, filtered to what THIS character actually knows (IsSpellAvailable - auto-handles
---- class spells, racials, and multi-class variants), then sorted best-first by reliability
---- tier then intra-tier priority. Returns an ordered array, or nil if none.
---- Each entry: { spellID, type = "interrupt"|"cc", mech, reach, radius }.
---- Rebuilt on every call (spec change, SPELLS_CHANGED, surface creation); callers cache.
 -- Shared resolver: build sorted {spellID, type, ...} entries for the abilities of the
 -- given kinds that THIS character knows.
 local function ResolveAbilitiesByKind(kindSet)
@@ -2972,6 +2980,12 @@ end
 
 local INTERRUPT_KINDS = { interrupt = true, cc = true }
 
+--- Resolve the current player's interrupt/CC abilities from the central INTERRUPT_ABILITIES
+--- list, filtered to what THIS character actually knows (IsSpellAvailable - auto-handles
+--- class spells, racials, and multi-class variants), then sorted best-first by reliability
+--- tier then intra-tier priority. Returns an ordered array, or nil if none.
+--- Each entry: { spellID, type = "interrupt"|"cc", mech, reach, radius, pri }.
+--- Rebuilt on every call (spec change, SPELLS_CHANGED, surface creation); callers cache.
 function SpellDB.ResolveInterruptSpells()
     return ResolveAbilitiesByKind(INTERRUPT_KINDS)
 end
@@ -3025,7 +3039,7 @@ end
 -- Raid buff spell IDs (includes alternate IDs from 12.0 Midnight Exclusion Whitelist)
 SpellDB.RAID_BUFF_SPELLS = {
     [1126] = true,    -- Mark of the Wild (Druid)
-    [264778] = true,  -- Mark of the Wild (alternate)
+    [264778] = true,  -- Viridescent Ink (a craft in 12.1.7 data, not a Mark of the Wild buff)
     [21562] = true,   -- Power Word: Fortitude (Priest)
     [264764] = true,  -- Power Word: Fortitude (alternate)
     [6673] = true,    -- Battle Shout (Warrior)
@@ -3085,9 +3099,6 @@ SpellDB.PET_SUMMON_EXCLUSIVE = {
     [31687] = true,
 }
 
--- Unique aura spell IDs: buffs that can only have one active instance at a time.
--- These are filtered when already active (outside pandemic window).
--- Raid buff IDs are merged in below so this table is the authoritative union.
 -- Attack-speed buffs the player casts, judged on WoW Forever by the swings after the cast
 -- (BlizzardAPI CooldownTracking: PLAYER_SWING's duration is the plain in-combat attack
 -- speed). swing = which auto attack speeds up (0 main hand, 2 ranged); max = the longest the
@@ -3101,7 +3112,7 @@ SpellDB.HASTE_BUFFS = {
 
 -- On-next-swing abilities (Heroic Strike, Cleave, Raptor Strike, Maul): pressing one queues
 -- it onto the next auto attack instead of firing at once, so the queue shows it as in
--- progress until the swing lands. Every rank, filled on WoW Forever (Data/ForeverDefaults);
+-- progress until the swing lands. Every rank, filled on WoW Forever (Data/Forever/Defaults.lua);
 -- empty on retail, which has none.
 SpellDB.NEXT_SWING_SPELLS = {}
 
@@ -3114,19 +3125,23 @@ end
 
 -- DoTs whose cast also hits hard up front (a quarter or more of the total: Moonfire, Flame
 -- Shock, Rake, Immolate). The hit still lands on a target about to die, so the dying-target
--- DoT block skips these. Every rank, filled on WoW Forever from the client data
+-- DoT block (SpellQueue DotWontStart) lets these through when they are instant or mostly their
+-- hit. Value = the hit's share. Every rank, filled on WoW Forever from the client data
 -- (tools/gen_forever_defaults.py); empty on retail.
 SpellDB.FRONTAL_DOTS = {}
 function SpellDB.IsFrontalDot(spellID)
     return spellID ~= nil and StaticLookup(SpellDB.FRONTAL_DOTS, spellID) ~= nil
 end
---- Is at least half of this spell's damage its own hit (Fireball, Moonfire)? The table holds
---- the hit's share for a frontal spell; an older `true` entry has no share and answers false.
+--- Is at least half of this spell's damage its own hit (Fireball, Pyroblast)? False for a spell
+--- that is not in the table.
 function SpellDB.IsMostlyUpfrontDot(spellID)
     local share = spellID ~= nil and StaticLookup(SpellDB.FRONTAL_DOTS, spellID)
     return type(share) == "number" and share >= 0.5
 end
 
+-- Unique aura spell IDs: buffs that can only have one active instance at a time.
+-- These are filtered when already active (outside pandemic window).
+-- Raid buff IDs are merged in below so this table is the authoritative union.
 SpellDB.UNIQUE_AURA_SPELLS = {
     -- Druid Forms
     [768] = true,     -- Cat Form
@@ -3134,7 +3149,7 @@ SpellDB.UNIQUE_AURA_SPELLS = {
     [783] = true,     -- Travel Form
     [24858] = true,   -- Moonkin Form
     [197625] = true,  -- Moonkin Form (affinity)
-    [114282] = true,  -- Tree of Life
+    [114282] = true,  -- Treant Form
     -- Warrior Stances
     [386164] = true,  -- Battle Stance
     [386208] = true,  -- Defensive Stance

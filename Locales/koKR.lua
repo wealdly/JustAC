@@ -156,8 +156,6 @@ L["Linked: %s"] = "연동된 버프: %s"
 L["Clear Link"] = "연동 해제"
 L["Clear Link desc"] = "연동된 버프 설정을 지웁니다."
 
--- Defensive thresholds (방어 기술 기준점)
-
 -- Defensive display options (방어 기술 화면 설정)
 L["Show Health Bars"] = "체력 바 표시"
 L["Bars"] = "바"

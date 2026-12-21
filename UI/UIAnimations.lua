@@ -634,7 +634,6 @@ end
 
 local function CreateChannelFillFrame(icon)
     -- Parent to cooldownContainer (SetClipsChildren=true clips rendering to icon bounds).
-    -- Frame level: above cooldown swipe but below border (L+3) and glows (L+4+).
     local parent = icon.cooldownContainer or icon
 
     -- Match Blizzard's ActionButtonCastingAnimFrameTemplate: 128x128 centered on the icon.
@@ -701,7 +700,8 @@ end
 local function StartChannelFill(icon)
     if not icon then return end
 
-    -- Get channel timing from UnitChannelInfo (all NeverSecret, verified 2026-03-05)
+    -- Get channel timing from UnitChannelInfo: plain for our own unit (verified 2026-03-05), but
+    -- SecretWhenUnitSpellCastRestricted for units other than the player or pet.
     local _, _, _, startMS, endMS = UnitChannelInfo("player")
     -- Aura-based application (eating food) is not a real channel - fall back to the item's
     -- on-use aura, then the generic eating aura, for timing so the sweep still tracks.
@@ -880,7 +880,8 @@ local function HideInterruptCastBar(icon)
 end
 
 --------------------------------------------------------------------------------
--- Swing bar (queued next-swing abilities: Heroic Strike, Cleave, Raptor Strike, Maul)
+-- Swing bar (queued next-swing abilities: Heroic Strike, Cleave, Raptor Strike, Maul;
+-- also a running Attack, Auto Shot or wand, on its own swing)
 --------------------------------------------------------------------------------
 -- Pressing one queues it onto the next auto attack, so nothing happens at the press. A
 -- swing-timer bar along the icon's bottom edge fills toward the swing it waits for and is
@@ -1042,7 +1043,7 @@ UIAnimations.HideColoredProcGlow = HideColoredProcGlow
 UIAnimations.HideInterruptProcGlow = HideInterruptProcGlow
 UIAnimations.CreateUndrivenProcGlow = CreateUndrivenProcGlow
 -- The cyan is exported, not duplicated: the cue's dispel-type curve applies it instead of
--- SetVertexColor, and a drifted copy would make ring and burst two different blues.
+-- SetVertexColor, and a copy there could drift from the palette above.
 UIAnimations.SOOTHE_PROC_COLOR = GLOW_COLORS.SOOTHE
 UIAnimations.GLOW_COLORS = GLOW_COLORS
 UIAnimations.StartFlash = StartFlash

@@ -28,9 +28,9 @@ local GRAB_TAB_LENGTH = (UIHealthBar and UIHealthBar.GRAB_TAB_LENGTH) or 12
 -- rather than baked in at construction, since which colour a half takes depends on how
 -- many cues are active.
 
---- Where a sub-icon attached to the interrupt slot should sit (the interrupt's cast aura):
---- returned from one place so both surfaces agree and neither lands on the maintenance
---- button.
+--- Where a sub-icon attached to the interrupt slot should sit (the interrupt's cast aura), so
+--- that it does not land on the maintenance button. Final for the standard queue only: the
+--- nameplate overlay re-seats its own on every layout (UINameplateOverlay.UpdateAnchor).
 --- The aura always extends AWAY from the queue. The tank maintenance slot (defensive
 --- "position 0") occupies the first row out on the defensive cluster's side, so when a tank
 --- has it the aura clears that row and sits one slot further out again. Non-tanks, and
@@ -40,8 +40,9 @@ function UIFrameFactory.GetInterruptAuraAnchor(profile, orientation, iconSize)
     local shift = 0
     -- Static reservation: no combat gate (this anchor is set once at creation), but a slot the
     -- user turned off can never appear, so reserving its row would leave dead space.
-    -- The slot serves two independent purposes, so reserve its row for EITHER. The CC-escape
-    -- use is not tank-gated: any spec can be stunned, so it does not require a maintenance entry.
+    -- Reserved for upkeep or the CC escape. The CC-escape use is not tank-gated: any spec can be
+    -- stunned, so it does not require a maintenance entry. The slot's other claimants, the
+    -- pet-heal and emergency-heal cues, are not reserved for here.
     local hasMaint = ((not profile or profile.showMaintenanceSlot ~= false)
             and SpellDB and SpellDB.GetMaintenanceDefensive and SpellDB.GetMaintenanceDefensive() ~= nil)
         or (profile and profile.showCCBreak) or false
@@ -201,11 +202,8 @@ function UIFrameFactory.ApplyTextOverlaySettingsToIcons(iconList, size, overlays
 end
 
 -- Panel interaction helpers.
--- panelInteraction always resolves: it has a profile default, and the legacy panelLocked
--- bool it replaced is migrated into it on load, so no fallback arm is reachable.
---- Right-click on any of our draggable surfaces opens the options. Four click
---- handlers wanted the same two-line fallback; one owner means a future change to
---- how options open cannot land on three of them and miss the fourth.
+--- Open the options: the panel menu's own entry, and what a right-click does when the client
+--- offers no context menu (OpenPanelMenu).
 local function OpenOptions(addon)
     if addon.OpenOptionsPanel then
         addon:OpenOptionsPanel()
@@ -224,6 +222,8 @@ function UIFrameFactory.IsEditMode()
     return editModeActive
 end
 
+-- panelInteraction always resolves: it has a profile default, and the legacy panelLocked
+-- bool it replaced is migrated into it on load, so no fallback arm is reachable.
 local function IsPanelLocked(profile)
     if not profile or editModeActive then return false end
     return (profile.panelInteraction or "unlocked") ~= "unlocked"
@@ -445,7 +445,7 @@ end
 
 -- Local state
 local spellIcons = {}
-local defensiveIcons = {}  -- Array of defensive icon buttons (1-3)
+local defensiveIcons = {}  -- Array of defensive icon buttons (up to 7), maintenance slot excluded
 local stdInterruptIcon = nil  -- Standard queue interrupt icon ("position 0")
 local stdThreatIcon = nil     -- Threat button (shares position 0)
 
@@ -475,11 +475,13 @@ end
 -- engine decides what is visible.
 -- For the enrage cue the index is a dispel type; here it is the unit's health fraction.
 -- UnitHealthPercent is the only other API that takes a curve and a unit (plus UnitPowerPercent
--- for power), so this covers every health-gated cue we can ever build.
+-- for power).
 --
 -- Consequences worth knowing before using this:
 --   * DISPLAY ONLY. The result is secret, so it can never feed ordering, ranking or any `if`.
 --     A cue built on this can light a frame; it cannot change what the queue recommends.
+--     Where a plain yes/no is needed, use BlizzardAPI.IsUnitHealthBelow (nil when unknown) and
+--     read the scope rule in Documentation/SECRET_VALUE_THRESHOLD_GATES.md first.
 --   * The frame must be SHOWN at alpha 0, never hidden - a hidden frame draws nothing whatever
 --     its alpha, which is exactly the bug that silently killed the enrage cue.
 -- Resolved at CALL time, never captured at load: these APIs are not populated that early.
@@ -660,8 +662,8 @@ function UIFrameFactory.ReleaseIcon(icon)
     UIFrameFactory.icons[icon] = nil
 end
 
---- A small icon pinned to a parent slot, showing an aura related to that slot (what the enemy
---- is casting, what is about to be soothed). Shared so every surface anchors it the same way.
+--- A small icon pinned to a parent slot, showing something related to that slot (what the enemy
+--- is casting). Shared so every surface builds it the same way.
 --- The caller owns the parts that legitimately differ: frame level, strata, mouse, initial
 --- visibility. Nothing here hides it - a caller that needs it hidden hides it itself.
 --- @return table frame - with .iconTexture, .IconMask and .Border
@@ -705,15 +707,6 @@ function UIFrameFactory.CreateFlashFrame(parent, anchorTo, size)
     return flashFrame
 end
 
--- Helper: Build the shared icon skeleton used by both DPS and Defensive buttons.
--- Returns a button with all visual layers, cooldown frames, hotkey text and fade
--- animations pre-built.  Positioning is left to the caller.
---
--- Parameters:
---   parent       - parent Frame
---   size         - icon size in pixels
---   isClickable  - add Pushed/Highlight textures (false for nameplate icons)
---   isFirstIcon  - use HOTKEY_OFFSET_FIRST instead of HOTKEY_OFFSET_QUEUE
 --- The one look of a word laid over the centre of an icon: "wait", "click", "drag".
 --- Lower case words in the caller's hands; here the font, a size that follows the icon, the
 --- colour and the centring, so every tag reads as the same kind of thing. The size is the
@@ -755,6 +748,18 @@ function UIFrameFactory.CreateTagShade(parent, anchor)
     return shade
 end
 
+-- Build the shared icon skeleton used by every icon: queue, defensive, position 0, nameplate
+-- overlay and the soothe cue's slots. Returns a hidden button with all visual layers, cooldown
+-- frames and texts pre-built. Positioning is left to the caller.
+--
+-- Parameters:
+--   parent       - parent Frame
+--   size         - icon size in pixels
+--   isClickable  - add Pushed/Highlight textures and keep the mouse on (false for nameplate
+--                  icons and the soothe cue's slots)
+--   isFirstIcon  - use HOTKEY_OFFSET_FIRST instead of HOTKEY_OFFSET_QUEUE. Final only for the
+--                  soothe cue's slots: elsewhere ApplyTextOverlaySettings moves the label to
+--                  its fixed corner
 local function CreateBaseIcon(parent, size, isClickable, isFirstIcon)
     local button = CreateFrame("Button", nil, parent)
     if not button then return nil end
@@ -783,7 +788,7 @@ local function CreateBaseIcon(parent, size, isClickable, isFirstIcon)
     local iconMask = CreateRoundedActionIconMask(button, size, slotBackground, iconTexture)
     button.IconMask = iconMask
 
-    -- Flash overlay (slightly outside the border, hidden until proc triggers it)
+    -- Flash overlay (slightly outside the border, hidden until a key press or cast flashes it)
     local flashFrame = UIFrameFactory.CreateFlashFrame(button, button, size)
     flashFrame:SetFrameLevel(button:GetFrameLevel() + 6)
     button.Flash = flashFrame.Flash
@@ -1023,8 +1028,8 @@ local function CreateBaseIcon(parent, size, isClickable, isFirstIcon)
     button.hasDefensiveGlow = false
     button.hasPrecombatGlow = false
 
-    -- Do NOT set alpha to 0 here - defensive icons set it before showing via ShowDefensiveIcon,
-    -- and DPS icons are shown directly via icon:Show() without a fadeIn:Play() call.
+    -- Do NOT set alpha to 0 here: queue, interrupt and Threat icons appear with a plain Show().
+    -- The panel's defensive icons, whose visibility is their alpha, are set to 0 by their builder.
     button:Hide()
 
     -- NOTE: ApplyTextOverlaySettings is intentionally NOT called here.
@@ -1355,8 +1360,8 @@ local function BuildGrabTab(addon, opts)
     tab:Show()
     -- ...unless the panel is locked or click-through: a tab exists to drag and to open
     -- the menu, and a locked panel offers neither. Applied HERE, at birth, because tabs
-    -- are rebuilt on every UpdateFrameSize and the renderer's mode block only re-runs
-    -- on a mode CHANGE - so a settings tweak on a locked panel resurrected the tab.
+    -- are rebuilt on every UpdateFrameSize; the rebuild also re-applies the renderer's
+    -- interaction mode at its end, except while the panel is being dragged.
     if IsPanelLocked(addon:GetProfile()) then
         tab:Hide()
         tab:EnableMouse(false)
@@ -1365,15 +1370,15 @@ local function BuildGrabTab(addon, opts)
     return tab
 end
 
--- Creates the drag handle for the detached defensive frame.
--- Position based on detachedOrientation (mirrors CreateGrabTab for mainFrame).
+-- Creates the drag handle for the detached defensive frame. Its side follows
+-- detachedOrientation, unlike the main queue's, which is always at the right or the bottom.
 local function CreateDefensiveGrabTab(addon)
     if not addon.defensiveFrame then return end
     local profile = addon:GetProfile()
     local orientation = profile and profile.defensives and profile.defensives.detachedOrientation or "LEFT"
     local isVertical = (orientation == "UP" or orientation == "DOWN")
 
-    -- Grab tab sits at the "end" of the icon growth direction:
+    -- Grab tab sits past the last icon of a row, but before the first icon of a column:
     --   LEFT  → icons grow left-to-right  → grab tab on RIGHT
     --   RIGHT → icons grow right-to-left  → grab tab on LEFT
     --   UP    → icons grow bottom-to-top  → grab tab on BOTTOM
@@ -1650,8 +1655,9 @@ local function CreateDefensiveIcons(addon, profile)
     -- interrupt slot on the offensive queue. Built at index -1 so it lands one slot BEFORE
     -- the first defensive icon, reusing the same layout maths for every orientation,
     -- both sides, and detached mode - no separate anchoring to keep in sync.
-    -- Only tank specs have a maintenance buff, but the button is built regardless: spec can
-    -- change without a frame rebuild, and an unused button simply stays hidden.
+    -- Only tank specs have a maintenance buff, but the button is built regardless: the CC escape
+    -- and the healing cues use it on other specs, spec can change without a frame rebuild, and
+    -- an unused button simply stays hidden.
     local maint = CreateSingleDefensiveButton(addon, profile, -1, actualIconSize, defPosition, queueOrientation, spacing)
     if maint then
         maint:SetAlpha(0)   -- alpha-driven like its siblings; the renderer reveals it
@@ -1781,7 +1787,7 @@ function UIFrameFactory.CreateGrabTab(addon)
     UIFrameFactory.SetupClickThroughIconDrag(addon)
 end
 
---- One-time introduction, in the look of the game's own help tips: under the first icon, until it
+--- One-time introduction, in the look of the game's own help tips: under the panel, until it
 --- is closed. A frame of our own, because the game's shared help-tip pool is its own to manage.
 --- @return boolean shown
 function UIFrameFactory.ShowIntroTip(addon)
@@ -2006,8 +2012,8 @@ function UIFrameFactory.CreateSpellIcons(addon)
     -- Create interrupt icon (position 0, hidden until interruptible cast detected)
     CreateInterruptIcon(addon, profile)
     CreateThreatIcon(addon, profile)
-    -- NOTE: CreateDefensiveIcons is called separately from UpdateFrameSize, not here,
-    -- so that defensive icon creation is not gated by the mainFrame guard above.
+    -- NOTE: the defensive icons are not built here. UpdateFrameSize builds them after this, so
+    -- a direct call (startup) leaves them as they are.
 
     -- The new buttons are mouse-enabled and registered for clicks: give them the panel
     -- interaction mode back here, whoever asked for the rebuild (startup calls this directly).
@@ -2018,7 +2024,6 @@ function UIFrameFactory.CreateSpellIcons(addon)
     end
 end
 
--- SIMPLIFIED: Pure display-only icons with configuration only
 function UIFrameFactory.CreateSingleSpellIcon(addon, index, offset, profile)
     local isFirstIcon = (index == 1)
     local firstIconScale = profile.firstIconScale or 1.0
@@ -2068,8 +2073,7 @@ end
 --- drag down to it (UIPrecombatOverlay).
 --- Only then: an icon whose spell has a key, or sits on a bar somewhere, does nothing on a
 --- drag, so the panel behaves as before. The spell id is the queue's own (a plain number),
---- and the pickup is the spellbook's own call; whether the game allows it in combat is the
---- game's answer, so a refusal is swallowed and the icon simply stays put. A locked or
+--- and the pickup is the spellbook's own call; if it fails the icon simply stays put. A locked or
 --- click-through panel takes no drag, this one included (Alt-drag moves a click-through panel).
 --- Never in combat: this addon changes action bars out of combat only (ActionBarScanner.PlaceSpells),
 --- and a pickup the game blocked would raise its "interface action failed" notice.
@@ -2097,8 +2101,7 @@ function UIFrameFactory.UpdateFrameSize(addon)
     local orientation = profile.queueOrientation or "LEFT"
 
     UIFrameFactory.CreateSpellIcons(addon)
-    -- Defensives are decoupled from CreateSpellIcons and always created here,
-    -- so they are not gated by CreateSpellIcons's mainFrame guard.
+    -- The only place the defensive icons are built: CreateSpellIcons does not make them.
     CreateDefensiveIcons(addon, profile)
 
     -- Recreate grab tab to update position/size for new orientation
@@ -2114,14 +2117,8 @@ function UIFrameFactory.UpdateFrameSize(addon)
     local totalSpacing = (newMaxIcons > 1) and ((newMaxIcons - 1) * newIconSpacing) or 0
     local totalLength = firstIconSize + remainingIconsSize + totalSpacing
     
-    -- Calculate grab tab spacing: always at least as large as icon spacing
     local isVertical = (orientation == "UP" or orientation == "DOWN")
 
-    -- The normalTexture used for icon borders extends 1px beyond the button
-    -- width which visually reduces the gap. We want the visual gap between
-    -- the last icon and the grab tab to equal `newIconSpacing`.
-    --
-    -- Compute grabTabSpacing so that (grabTabSpacing - GRAB_TAB_LENGTH - visualOverflow) == newIconSpacing
     local grabTabSpacing = UIFrameFactory.HandleReserve(profile)
 
     -- Expand main frame to include grab tab area + consistent spacing
@@ -2151,7 +2148,7 @@ function UIFrameFactory.SavePosition(addon)
     -- TargetFrame-relative offsets which are meaningless as a saved position.
     if addon.targetframe_anchored then return end
 
-    -- relativePoint is kept, not discarded: the restore below re-anchors with the explicit
+    -- relativePoint is kept, not discarded: ApplySavedPosition re-anchors with the explicit
     -- five-argument form, and the short form would silently force relativePoint == point.
     -- Those agree for everything we set today, so dropping it happened to round-trip - but
     -- it makes the save lossy, and the day something leaves the frame anchored corner-to-

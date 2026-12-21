@@ -22,7 +22,7 @@ local IsSecretValue = BlizzardAPI.IsSecretValue
 --------------------------------------------------------------------------------
 
 -- Aura access is NOT cached here: BlizzardAPI.AreAurasSecret() is one live C
--- call that flips exactly at combat edges (validated in-game 12.0.7), so it is
+-- call (when it flips: see "Live Secrecy Gates" in BlizzardAPI.lua), so it is
 -- consulted directly wherever aura availability matters.
 local featureAvailability = {
     healthAccess = true,
@@ -271,12 +271,12 @@ end
 --------------------------------------------------------------------------------
 -- Batch aura reads (12.0 C_UnitAuras.GetUnitAuras)
 --
--- MEASURED in combat with restrictions latched (follower-dungeon boss, 12.0.7):
--- the returned TABLE and its length are PLAIN; only the per-aura FIELDS are
--- secret. That is the documented `ConditionalSecretContents` behaviour, and it
--- means one C call replaces the up-to-40 GetAuraDataByIndex calls every caller
--- used to make. Field-level secrecy is unchanged, so each caller keeps its own
--- secret handling - this helper only supplies the list.
+-- One C call replaces the up-to-40 GetAuraDataByIndex calls every caller used to make.
+-- On 12.0.7 the returned TABLE and its length were plain even in combat, only the
+-- per-aura FIELDS secret. Since 12.1.0 the call requires aura access: while auras are
+-- secret it is denied to us and GetAuras answers nil (see the DENIED note below).
+-- Fields can still be secret when the list is not, so each caller keeps its own secret
+-- handling - this helper only supplies the list.
 --------------------------------------------------------------------------------
 
 local GetUnitAuras = C_UnitAuras and C_UnitAuras.GetUnitAuras
@@ -291,8 +291,8 @@ function BlizzardAPI.GetAuras(unit, filter)
         if ok and not BlizzardAPI.IsSecretValue(list) and type(list) == "table" then
             return list, true
         end
-        -- Fall through to the index loop: a throw here means this unit/filter
-        -- combination is rejected, not that the API is missing.
+        -- Fall through to the index loop: a throw here is a rejected unit/filter
+        -- combination, or the aura denial in combat, which the loop meets again below.
     end
     local byIndex = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     if not byIndex then return nil, false end
@@ -383,7 +383,8 @@ end
 
 --- True when the unit has a major defensive cooldown up. The engine does the
 --- classification, so this needs no curated list and reads no secret: only the
---- COUNT is consulted, never an aura's identity. nil = unknown (fail open).
+--- COUNT is consulted, never an aura's identity. nil = unknown (fail open), which
+--- is the answer while auras are secret: the list call is refused since 12.1.0.
 function BlizzardAPI.HasBigDefensive(unit)
     local n = BlizzardAPI.CountAuras(unit or "player", "HELPFUL|BIG_DEFENSIVE")
     if n == nil then return nil end

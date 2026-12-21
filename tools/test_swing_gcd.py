@@ -97,7 +97,7 @@ def main():
     tracking = (ROOT / "BlizzardAPI" / "CooldownTracking.lua").read_text(encoding="utf-8")
     g_start = tracking.index("-- The global cooldown each spell triggers")
     g_end = tracking.index("--- Record a successful player cast")
-    c_start = tracking.index("--- Per cycle: the cast time, but never less than the global cooldown")
+    c_start = tracking.index("--- A spell's current cast time in plain seconds")
     c_end = tracking.index("function BlizzardAPI.GetDirectSpellDPS(")
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute("""

@@ -154,8 +154,6 @@ L["Linked: %s"] = "Привязано: %s"
 L["Clear Link"] = "Убрать"
 L["Clear Link desc"] = "Удалить привязанную ауру"
 
--- Defensive thresholds
-
 -- Defensive display options
 L["Show Health Bars"] = "Показать полосы здоровья"
 L["Bars"] = "Полосы"

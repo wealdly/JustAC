@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- DefensiveEngine.lua - Defensive spell system: health-based queue, proc detection, potions
--- Gap-closer system extracted to GapCloserEngine.lua.
 
 local DefensiveEngine = LibStub:NewLibrary("JustAC-DefensiveEngine", 5)
 if not DefensiveEngine then return end
@@ -111,7 +110,7 @@ local SPELL_LIST_CONFIG = {
 }
 
 --- Per-spell proc-priority pin (profile.defensives.spellSettings[id].procPriority,
---- default true). Both Options writers key it on the STORED id (the base spell the
+--- default true). Options (Controls.ProcPriority) keys it on the STORED id (the base spell the
 --- player picked); this engine used to read it on the talent-RESOLVED id only, so a
 --- pin on Victory Rush was invisible once talents morphed it into Impending Victory -
 --- the checkbox "did nothing at all" (user-reported). Read the stored id first, then
@@ -143,9 +142,8 @@ end
 -- Append the Emergency Potion sentinel to the defensive list unless it is already present.
 -- It is deliberately NOT in CLASS_DEFENSIVE_DEFAULTS - those are spell ids and this is an
 -- item tile - so anything that rebuilds the list from those defaults drops it. Shared by the
--- first-time seed AND Restore Class Defaults so the two cannot disagree about whether the
--- tile counts as "default"; restoring defaults previously wiped it permanently, because the
--- seed is guarded by a once-only flag that was already set.
+-- login seed AND Restore Class Defaults so the two cannot disagree about whether the
+-- tile counts as "default"; restoring defaults used to wipe it.
 local function EnsureEmergencyPotion(cs)
     if not (SpellDB and SpellDB.EMERGENCY_POTION) then return end
     cs.defensiveSpells = cs.defensiveSpells or {}
@@ -222,15 +220,17 @@ end
 --- Ally-low counts for the heal surface: how many party members are HURT enough
 --- to be worth an area heal, and how many are in actual danger.
 --- DIRECT per-ally threshold gates first - exact percentages, no accessibility
---- CVar, and they answer past party4. The alert-key path stays as the fallback
---- for clients where the gate can't answer; it has only ONE threshold, so the
---- urgent count comes back nil there and callers must not treat that as zero.
+--- CVar, party1-4 only. The alert-key path stays as the fallback for clients
+--- where the gate can't answer; its count includes the player, and it has only
+--- ONE threshold, so the urgent count comes back nil there and callers must not
+--- treat that as zero.
 --- @return number|nil lowCount, number|nil urgentCount
 local HEAL_LOW_PCT, HEAL_URGENT_PCT = 80, 50
 local GetAllyLowCounts
 
 --- "The party is taking a beating": two allies below the low line, or one below the
---- urgent line. Allies only - the player's own health is the personal list's job. The
+--- urgent line. Meant for allies only - the player's own health is the personal list's job -
+--- but the alert-key fallback (GetAllyLowCounts) counts the player among the low. The
 --- party read is a workaround the game can block, and an unreadable count is "no": this
 --- only ever ADDS buttons, so failing closed hides an extra, never a defensive.
 local function PartyHurting(healing)
@@ -284,11 +284,11 @@ end
 -- coarser than the last, and NONE of them is assumed present:
 --   1. threshold gates      - all three boundaries, exactly.
 --   2. exact percent        - unrestricted contexts only, same three boundaries.
---   3. LowHealthFrame       - the vignette. An ESTIMATE, and it only knows two
---                             levels (~35% shown, ~20% critical), so it answers
---                             MAJOR and PANIC and never claims to see MITIGATE.
---                             That is honest: a band it cannot measure must read
---                             as healthy, not be guessed at.
+--   3. LowHealthFrame       - the vignette. An ESTIMATE, and it only knows one
+--                             level (~35%), so by itself it answers MAJOR and
+--                             never claims to see PANIC or MITIGATE.
+--                             That is honest: a band it cannot measure must not
+--                             be guessed at.
 -- If the gate layer is ever blocked, this file keeps working exactly as it did
 -- before the layer existed. Nothing downstream may assume band 3 is reachable.
 local HEALTH_BANDS = { 25, 50, 80 }
@@ -349,19 +349,18 @@ ResolveHealthState = function()
         healthBandSource = "vignette"
         isLow = healthBand <= BAND_MAJOR
     end
-    -- Escalation (validated in combat 2026-07-24): low health while STILL taking
-    -- unabsorbed hits promotes to the critical tier - a stable 30% and a dropping
+    -- Escalation (validated in combat 2026-07-24): hurt while STILL taking
+    -- unabsorbed hits promotes the band by one - a stable 30% and a dropping
     -- 30% are different emergencies. The signal is suppressed while any absorb is
-    -- up, so a shielded player never escalates on this path.
+    -- up, so a shielded player never starts one (one already held runs out).
     -- A major defensive already rolling is the same kind of "already mitigated" as
-    -- an absorb, so it blocks escalation too. The engine classifies it (validated
-    -- in a follower-dungeon boss pull 12.0.7): only the COUNT of BIG_DEFENSIVE
-    -- auras is read, never an aura's identity, so this survives combat secrecy
-    -- where a curated spellId check cannot. nil = couldn't tell, so escalate as
-    -- before rather than silently swallowing a real emergency.
-    -- Now a promotion by ONE band rather than a jump straight to critical, which
-    -- also gives the new middle band its escalation: 60% and dropping asks for a
-    -- major, not just a wall.
+    -- an absorb, so it blocks escalation too. The engine classifies it: only the COUNT
+    -- of BIG_DEFENSIVE auras is read, never an aura's identity. That worked in combat on
+    -- 12.0.7, but since 12.1.0 the aura list itself is denied while auras are secret, so
+    -- there this answers nil. nil = couldn't tell, so escalate as before rather than
+    -- silently swallowing a real emergency.
+    -- By ONE band, not straight to critical, so the middle band escalates too: 60%
+    -- and dropping asks for a major, not just a wall.
     if healthBand >= BAND_HEALTHY or not UnitAffectingCombat("player") then
         escalatedUntil = 0
         return isLow
@@ -388,9 +387,9 @@ DefensiveEngine._ResolveHealthState = function() return ResolveHealthState() end
 -- Spell list access
 --------------------------------------------------------------------------------
 
--- Returns the spell list for a given type ("defensiveSpells", "petHealSpells", "petRezSpells", "groupHealSpells")
+-- Returns the spell list for a given type (any listKey in SPELL_LIST_CONFIG)
 -- for the current player class+spec from the per-spec nested structure.
--- Resolution order: specKey ("CLASS_N") → class fallback ("CLASS").
+-- Resolution order: specKey ("CLASS_N"; "CLASS_F" on WoW Forever) → class fallback ("CLASS").
 function DefensiveEngine.GetClassSpellList(addon, listKey)
     local profile = addon:GetProfile()
     if not profile or not profile.defensives then return nil end
@@ -526,10 +525,10 @@ function DefensiveEngine.InitializeDefensiveSpells(addon)
 
     -- One-time reseed: the group-heal list's contract changed to MULTI-TARGET
     -- HEALS ONLY (see SpellDB.CLASS_GROUPHEAL_DEFAULTS) after early builds
-    -- seeded it with single-target heals. The feature never shipped, so a
+    -- seeded it with single-target heals. The feature had not shipped then, so a
     -- stored list from those builds is a stale seed, not player customization -
     -- replace it once. The populate-empty loop above can't do this: it only
-    -- fires on lists that don't exist yet.
+    -- fires on lists that are missing or empty.
     if not cs.groupHealAoeReseed then
         cs.groupHealAoeReseed = true
         local defaults = SpellDB and SpellDB.CLASS_GROUPHEAL_DEFAULTS
@@ -603,9 +602,8 @@ function DefensiveEngine.RestoreDefensiveDefaults(addon, listType)
                 CopySpellList(cs, cfg.listKey, defaults)
                 -- Restoring DEFAULTS must restore the Emergency Potion tile too: it is on by
                 -- default, but lives outside CLASS_DEFENSIVE_DEFAULTS, so the copy above just
-                -- dropped it. Re-adding here is also what the player asked for - the once-only
-                -- seed flag exists so that manually REMOVING the tile sticks, and an explicit
-                -- "restore defaults" is not a manual removal.
+                -- dropped it. The removal record (emergencyPotionRemoved) goes too: it makes
+                -- an earlier manual removal stick, and an explicit "restore defaults" undoes that.
                 if cfg.listKey == "defensiveSpells" then
                     cs.personalDefensiveListInitialized = true
                     cs.emergencyPotionRemoved = nil
@@ -735,11 +733,10 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
     local inCombat = UnitAffectingCombat("player")
     local isLow = ResolveHealthState()
 
-    -- Pet HEAL no longer lives in this queue at all - it moved to the Sustain slot, which can
-    -- show it in combat. 12.0 makes UnitHealth("pet") secret, and a ranked list cannot hold a
-    -- secret (ordering needs a comparison), so the queue could only ever offer it out of combat.
-    -- The slot has no such limit: it hands the pet's health fraction to the engine as a curve
-    -- index and lets the alpha decide, so the cue finally works when it actually matters.
+    -- Pet HEAL is not in this queue: the Sustain slot shows it, in combat too. It moved there
+    -- because 12.0 makes UnitHealth("pet") secret, and a ranked list cannot order by a secret.
+    -- The slot is claimed only on a plain "below the threshold" or "not full" answer
+    -- (UIRenderer PetNeedsHeal), and the engine also drives the icon's alpha from pet health.
     -- Petless-by-choice and pet state are reliable in combat; only Beast Mastery
     -- and Demonology depend on the pet enough to receive an in-combat reminder.
     local petCombatPriority = inCombat and IsPetCombatPrioritySpec()
@@ -780,7 +777,9 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         local defensiveQueue, mainAddedSet = DefensiveEngine.GetDefensiveSpellQueue(addon, isLow, inCombat, dpsQueueExclusions)
         local maxIcons = def.maxIcons or 4
 
-        -- Pet rez/summon fills a spare slot after configured defensives; never displaces them.
+        -- Pet rez/summon fills a spare slot after configured defensives. With nothing called, one
+        -- that can be cast now leads instead, and on a full bar the last entry gives way
+        -- (PetRezHasRoom, PlacePetRez).
         -- Cap at one icon: getting the pet back is a single action, not a queue.
         if petNeedsRez and petCombatPriority and PetRezHasRoom(defensiveQueue, maxIcons) then
             local before = #defensiveQueue
@@ -820,24 +819,6 @@ end
 -- Spell queue building
 --------------------------------------------------------------------------------
 
--- Returns up to maxCount usable spells/items, prioritizing procs
--- Uses module-level pooled tables (usableResults/usableAddedHere) to avoid per-call allocations
--- IMPORTANT: Caller must consume results before next call (table is reused)
--- List entries: positive = spell ID, negative = item ID (-itemID)
---
--- Single-pass design: iterates spellList once, categorizing into three priority tiers:
---   1. Procced spells (instant/free cast available - highest priority)
---   2. Castable non-procced spells + usable items (mid priority, user list order)
---   3. Unusable spells (on CD or lacking resources - de-prioritized to end)
--- Ready-to-use defensives always appear before on-cooldown ones.
--- Aura-linked hints (SpellDB.DEFENSIVE_AURA_HINTS) can float a ready button into the
--- procced tier (its trigger aura is present, e.g. heavy stagger → purify) or sink one
--- to the unusable tier (its mitigation buff is already active).
--- Evaluate one positive list entry, memoized per GetTime() tick. The memo table
--- doubles as the tier-buffer element: spellID/isItem/isProcced/unusable/noResources
--- are the display fields AppendUsableSpells copies out; usableGate/realProc drive
--- the buffer choice. All the semantics from the old inline body live here - see the
--- comments; only the per-pass re-execution was removed.
 --------------------------------------------------------------------------------
 -- Self-lockouts (SpellDB.SELF_LOCKOUTS): Weakened Soul, Forbearance.
 --------------------------------------------------------------------------------
@@ -861,7 +842,7 @@ end
 
 --------------------------------------------------------------------------------
 -- Threat button (Forever, on by default: profile.defensives.threatCues). The game's own threat reads on the
--- target, as Blizzard's frames and Details' threat plugin use them (UnitThreatSituation,
+-- target, as Blizzard's frames and threat meters use them (UnitThreatSituation,
 -- UnitDetailedThreatSituation, UnitThreatLeadSituation; readable in a group, 2026-11-17 and
 -- 2026-11-23). Hidden until one of these applies:
 --   * a damage dealer or healer about to pull aggro (state 1) or holding it (2-3): a threat
@@ -872,7 +853,7 @@ end
 --     tanking with its lead slipping (UnitThreatLeadSituation 1-2, yellow or orange above the
 --     second on threat): a threat boost.
 -- Only with somebody else to hold aggro (a group, or your own pet). Which spells qualify comes
--- from the spell data (SpellDB.GetThreatRole). Every read is plain or nothing: an unknown or
+-- from the spell data (SpellDB.FOREVER_THREAT_ROLES). Every read is plain or nothing: an unknown or
 -- secret read hides the button (including the target's own existence, secret in instances).
 --------------------------------------------------------------------------------
 local threatBases   -- role -> sorted rank-1 ids, built once from the data
@@ -1247,6 +1228,13 @@ if AuraClock then
     end)
 end
 
+-- Evaluate one positive list entry, memoized per GetTime() tick. The memo table
+-- doubles as the tier-buffer element: spellID/isItem/isProcced/unusable/noResources
+-- are the display fields AppendUsableSpells copies out; usableGate/realProc drive
+-- the buffer choice.
+-- Aura-linked hints (SpellDB.DEFENSIVE_AURA_HINTS) can float a ready button into the
+-- procced tier (its trigger aura is present, e.g. heavy stagger → purify) or sink one
+-- to the unusable tier (its mitigation buff is already active).
 local function EvalDefensiveSpell(entry, profile, locActive, now)
     local m = defensiveEvalMemo[entry]
     if not m then m = {}; defensiveEvalMemo[entry] = m
@@ -1353,6 +1341,9 @@ end
 
 -- leadOnly (optional) keeps only the entries placed in the lead tier below, so a proc kept
 -- in its list place is never returned.
+-- Returns up to maxCount usable spells/items, procs first (tiers below).
+-- List entries: positive = spell ID, negative = item ID (-itemID).
+-- IMPORTANT: the returned table is pooled (usableResults); consume it before the next call.
 local function GetUsableDefensiveSpells(addon, spellList, maxCount, alreadyAdded, respectBlacklist, leadOnly)
     wipe(usableResults)
     if not spellList or maxCount <= 0 then return usableResults end
@@ -1556,8 +1547,8 @@ local function OrderByEmergencyTier(list)
     -- tier missing from one of them vanished from the queue outright - a lost
     -- defensive, not a mis-sorted one - enforced only by a comment. This turns that
     -- into "it trails", so adding a fifth tier can never silently hide a button.
-    -- ponytail: O(n^2) sweep, but n is the icon count (<=7) and the guard means it
-    -- does not run at all while the arrays are complete.
+    -- ponytail: O(n^2) sweep, but n is the length of one configured list (not cut to the
+    -- icon count yet) and the guard means it does not run at all while the arrays are complete.
     if n < #list then
         for _, sid in ipairs(list) do
             local seen = false
@@ -1665,10 +1656,6 @@ local function WaitSetting(def, e)
     return s and s.waitBelow
 end
 
--- Held-back entries are never removed: they are flagged so the renderer shows them
--- desaturated with a centered WAIT tag. Procs are exempt (free, highlighted opportunities
--- placed by the proc pass), and so are pre-combat buffs, which are use-now: a "wait" there
--- would collide with the click overlay's own hint.
 --- Is the player's health below `pct`? true / false, or nil when it cannot be told.
 --- The same first two sources the health bands use: the threshold gate, then the exact
 --- percent where the client still hands one over. NOT the vignette - it only knows one
@@ -1708,7 +1695,11 @@ local function AutoWaitBelow(e)
 end
 
 --- Does this defensive wait right now? The one answer both the ordering and the WAIT tag
---- use, so a waiting button can never sort ahead of a live one.
+--- use, so a waiting button can never sort ahead of a live one. A waiting entry stays in the
+--- row, desaturated with a centered WAIT tag; only the "healthBased" display mode, above low
+--- health, drops it along with everything else not called for. Procs are exempt (free,
+--- highlighted opportunities placed by the proc pass), and so are pre-combat buffs, which are
+--- use-now: a "wait" there would collide with the click overlay's own hint.
 local function EntryWaits(def, e, isLow)
     if e.isProcced or e.precombat then return false end
     local w = WaitSetting(def, e)
@@ -1775,10 +1766,11 @@ end
 
 --------------------------------------------------------------------------------
 -- What the situation calls for. In combat, when nothing in the personal list is called for,
--- slot 1 shows WAIT and the rest follow it unlit. Only on confirmed reads: the health band from
--- the gate or an exact percent, and the count of enemies attacking the player (measured only on
--- WoW Forever, nil elsewhere). An unknown input leaves the queue exactly as before, so Retail is
--- unchanged. The damage queue's fight reads are reused for survival:
+-- nothing in it is lit. Only on confirmed reads: the health band from the gate or an exact
+-- percent, and the count of enemies attacking the player (measured only on WoW Forever, nil
+-- elsewhere). An unknown input (always the case on Retail) leaves the order as it was, and the
+-- end of GetDefensiveSpellQueue lights by a simpler rule: while hurt, or on a free proc.
+-- The damage queue's fight reads are reused for survival:
 --   * aggro: the attacker count, and the target counts only while it is attacking you;
 --   * relative level and kind: a boss, an elite or a regular enemy DANGEROUS_LEVEL_DELTA or
 --     more levels above you, attacking you, is a dangerous fight, as two attackers are;
@@ -1985,8 +1977,6 @@ local function ResolveEmergencyDefensives(list, profile)
     return result
 end
 
--- Display order: instant procs first, then the unified defensive list in user priority
--- order. overrides (optional): displayMode, maxIcons - the nameplate overlay's own values.
 local personalDefensiveList, maintainedProtectionList = {}, {}
 local function SplitMaintainedProtection(spells)
     wipe(personalDefensiveList)
@@ -2017,6 +2007,10 @@ local function AppendMaintainedProtection(addon, results, spells, maxIcons, alre
     end
 end
 
+-- Display order: pre-combat offers (out of combat), instant procs, group heals and help while
+-- the party is hurt, then the personal defensive list in the order the health band and the
+-- situation give it. overrides (optional): displayMode, maxIcons - the nameplate overlay's
+-- own values.
 function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInCombat, passedExclusions, overrides)
     local profile = addon:GetProfile()
     if not profile or not profile.defensives then return {} end
@@ -2123,8 +2117,8 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         -- These deliberately BYPASS dpsQueueExclusions: this queue wins the tie. The offer
         -- here is clickable and the offensive one is not, so out of combat the buff belongs
         -- on this bar - honoring the exclusion would hide it from the only cluster that can
-        -- act on it. The offensive queue drops its own copy in the same pass (RedundancyFilter
-        -- asks IsOfferedNow), so the ability appears once, here.
+        -- act on it. The offensive queue drops its own copy once this icon is on screen
+        -- (RedundancyFilter and SpellQueue ask IsOfferedNow), so the ability ends up here only.
         -- Skip preparation already placed ahead of consumables, then mark the remaining
         -- class buffs so later proc/defensive passes do not re-add them.
         if classBuffs then
@@ -2369,12 +2363,12 @@ end
 
 --------------------------------------------------------------------------------
 -- Emergency group heal - the Sustain slot's OH SHIT claimant. When several
--- allies are low at once, the biggest ready group cooldown claims defensive
--- slot 0 (arbitrated in UIRenderer.RenderMaintenanceSlot: CC escape outranks
--- it, it outranks the pet heal's secret alpha layer - legal only because this
--- claim is PLAIN). Targeted heals are out of scope by design: directing a heal
--- at a person is group-frame territory; this addon only suggests
--- press-and-done casts.
+-- allies are low at once, or anyone is in real danger, the biggest ready group
+-- cooldown claims defensive slot 0 (arbitrated in
+-- UIRenderer.RenderMaintenanceSlot: CC escape outranks it, it outranks the pet
+-- heal; every claim is a plain answer). Targeted heals are out of scope by
+-- design: directing a heal at a person is group-frame territory; this addon
+-- only suggests press-and-done casts.
 --------------------------------------------------------------------------------
 
 local emergencyHealID = nil

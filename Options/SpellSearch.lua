@@ -17,13 +17,14 @@ local GetInventoryItemID = GetInventoryItemID
 local C_Container = C_Container
 
 -------------------------------------------------------------------------------
--- Spellbook cache for autocomplete (populated on first options open)
+-- Spellbook cache for autocomplete (filled when a spell search opens)
 -------------------------------------------------------------------------------
 local spellbookCache = {}  -- {spellID = {name = "Spell Name", icon = iconID}, ...}
 local spellbookCacheBuilt = false
 
 -------------------------------------------------------------------------------
--- Build spellbook cache (called once when options panel opens)
+-- Build spellbook cache (called by each button that opens a spell search; returns at
+-- once if the cache is built and has not been invalidated since)
 -------------------------------------------------------------------------------
 function SpellSearch.BuildSpellbookCache()
     if spellbookCacheBuilt then return end
@@ -139,7 +140,8 @@ end
 -- Get filtered results: spells from spellbook + items from equipped slots,
 -- action bars, and bags. Returns combined table:
 --   positive key = spellID, negative key = -itemID
--- Used by panels that accept both spells and items (defensive lists).
+-- Used where both spells and items fit: lists without `spellsOnly` (Options/SpellLists.lua)
+-- and the Overrides tab's search.
 -------------------------------------------------------------------------------
 function SpellSearch.GetFilteredResults(filterText, excludeList)
     local results = {}
@@ -210,8 +212,8 @@ function SpellSearch.GetFilteredResults(filterText, excludeList)
 end
 
 -------------------------------------------------------------------------------
--- Spells-only search - for panels where items are not applicable
--- (gap-closers, burst triggers).
+-- Spells-only search - for lists where items are not applicable
+-- (`spellsOnly` in Options/SpellLists.lua).
 -------------------------------------------------------------------------------
 function SpellSearch.GetFilteredSpellbookSpells(filterText, excludeList)
     local results = {}
@@ -285,7 +287,6 @@ end
 -------------------------------------------------------------------------------
 -- Helper to clear dynamic (non-static) keys from an AceConfig args table.
 -- staticKeys: {key = true, ...} set of keys to preserve.
--- Avoids allocating a per-call table by using a two-pass collect-then-nil pattern.
 -------------------------------------------------------------------------------
 function SpellSearch.ClearDynamicArgs(argsTable, staticKeys)
     local keysToClear = {}
@@ -347,7 +348,7 @@ function SpellSearch.SpecHeader(label, treeScoped)
 end
 
 -------------------------------------------------------------------------------
--- Helper to add a spell or item to a list (used by both dropdown and manual input)
+-- Helper to add a spell or item to a list (SpellLists.AddButton, on a search pick)
 -- Positive ID = spell, negative ID = item (stored as -itemID in the list)
 -------------------------------------------------------------------------------
 function SpellSearch.AddSpellToList(addon, spellList, id)
@@ -388,8 +389,7 @@ function SpellSearch.AddSpellToList(addon, spellList, id)
         return true
     end
 
-    -- Positive ID: spell entry (original behavior)
-    -- Validate spell exists
+    -- Positive ID: spell entry. Validate spell exists
     local spellInfo = BlizzardAPI.GetCachedSpellInfo(id)
     if not spellInfo or not spellInfo.name then
         addon:Print("Invalid spell ID: " .. id .. " (spell not found)")

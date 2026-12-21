@@ -239,7 +239,7 @@ function MacroParser.InvalidateMacroCache()
 end
 
 --- Drop cached parses for a single action slot (ACTIONBAR_SLOT_CHANGED).
---- Cache keys are "slot_spellID_spec". spellOverrideCache is untouched:
+--- Every cache key starts "slot_spellID_". spellOverrideCache is untouched:
 --- a slot change can't alter spell overrides.
 function MacroParser.InvalidateMacroSlot(slot)
     slotCandidates[slot] = nil
@@ -312,7 +312,7 @@ local function DoesSpellMatch(spellPart, targetSpells)
     return false
 end
 
--- Shared macro-line walk for AnalyzeMacroExecutionFlow and ParseMacroForSpell.
+-- Shared walk over a macro's cast lines, for everything here that asks which spell a line casts.
 -- Invokes callback once per spell command line with the line's clauses pre-split:
 --   entries[i] = { entry = raw clause text, spellPart, conditionGroups }
 -- The command is the line's first word, as the client reads it, so text that merely mentions
@@ -944,7 +944,9 @@ function MacroParser.GetMacroSpellInfo(slot, targetSpellID, targetSpellName)
         return nil
     end
 
-    -- Cache by spec only - form/stealth/combat affect spell cast, not keybind
+    -- The parse also depends on the current form, worn gear and learned spells. None is in the
+    -- key: a change of any wipes this cache (InvalidateMacroCache). Stealth, combat and target
+    -- are not read.
     local currentSpec = SafeGetSpecialization()
     local cacheKey = slot .. "_" .. targetSpellID .. "_" .. currentSpec
 

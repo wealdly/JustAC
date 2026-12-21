@@ -10,7 +10,8 @@
 -- replaces the old hand-ordered per-class lists. Entry fields:
 --   kind   = "interrupt" (pure lockout kick, works on bosses) | "cc" (filtered vs bosses)
 --   mech   = CC mechanic, for the reliability tier (DB2 SpellCategories.Mechanic):
---            12 stun, 9 silence, 14 incapacitate, 2 disorient, 5 fear; nil for kicks.
+--            12 stun, 9 silence, 14 incapacitate, 2 disorient, 10 asleep (Seduction,
+--            Mesmerize), 5 fear; nil for kicks.
 --            Trigger-based CCs report mech 0 in DB2; hand-set here to the real mechanic.
 --   reach  = "ranged" (reach read live via IsSpellInRange) | "pbaoe" (centered/cone)
 --   radius = yards, pbaoe only (DB2 SpellRadius); reach proxied vs melee range
@@ -36,8 +37,9 @@ SpellDB.RegisterInterruptAbilities({
     [211881] = { kind="cc", mech=12, reach="ranged", pri=3 },           -- Fel Eruption
     [1234195]= { kind="cc", mech=12, reach="ranged", pri=4 },           -- Void Nova (hero talent)
     -- Sigils land after an arm delay (~2s, less with Quickened Sigils), so they only beat a
-    -- long cast. pbaoe/8: the sigil drops at your feet without Precise Sigils, and this fails
-    -- CLOSED, which is the right way round for a 90s/120s cooldown.
+    -- long cast. pbaoe/8 is narrower than their real reach (ground-targeted at 30yd in 12.1.7
+    -- client data; Precise Sigils puts them on the target): it fails CLOSED, which is the right
+    -- way round for a 90s/120s cooldown.
     [202137] = { kind="cc", mech=9,  reach="pbaoe", radius=8, pri=5 },  -- Sigil of Silence
     [207684] = { kind="cc", mech=2,  reach="pbaoe", radius=8, pri=6 },  -- Sigil of Misery
     -- Druid
@@ -102,7 +104,9 @@ SpellDB.RegisterInterruptAbilities({
     [107079] = { kind="cc", mech=14, reach="ranged", pri=9 },           -- Quaking Palm (Pandaren)
     [255654] = { kind="cc", mech=12, reach="ranged", pri=9 },           -- Bull Rush (Highmountain) [+knockback]
     [287712] = { kind="cc", mech=12, reach="ranged", pri=9 },           -- Haymaker (Kul Tiran) [+knockback]
-    -- Arcane Torrent (Blood Elf) - AoE silence; one per-resource variant per class.
+    -- Arcane Torrent (Blood Elf); one per-resource variant per class. Listed as an AoE silence
+    -- (mech 9), but 12.1.7 client data gives it only a dispel of one beneficial effect and a
+    -- resource gain. That it stops a cast is unverified.
     [28730]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (mana)
     [25046]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (energy)
     [50613]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (runic power)

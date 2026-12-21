@@ -53,7 +53,7 @@ local ipairs = ipairs
 
 -- Position stabilization: minimum display time before a spell at positions 2+
 -- can be replaced. Prevents visual flicker from rapid proc/CD re-categorization
--- in SpellQueue. Position 1 always passes through Blizzard's suggestion.
+-- in SpellQueue. Position 1 is held only for this long after a key press (RenderQueueIcon).
 local POSITION_HOLD_TIME = 0.05
 
 -- Glow hysteresis: require desired glow state to be stable for this duration
@@ -462,7 +462,8 @@ end
 
 -- Cooldown/charge display via engine duration objects (secret-safe passthrough).
 -- Display layer: pipe secret values straight to UI widgets (Blizzard renders them).
--- Logic layer: all readiness decisions use cached OOC data (CooldownTracking).
+-- Logic layer: readiness decisions are live engine reads (CooldownTracking), with our own cast
+-- plus the base cooldown as the fallback where the client hides the answer.
 local defaultCooldownInfo = { startTime = 0, duration = 0, isEnabled = 1, modRate = 1, isActive = false }
 local defaultChargeInfo   = { currentCharges = 0, maxCharges = 0, cooldownStartTime = 0, cooldownDuration = 0, chargeModRate = 0, isActive = false }
 -- Scratch struct for the one numeric cooldown source in UpdateButtonCooldowns (items) -
@@ -482,7 +483,7 @@ end
 -- Roman rather than arabic because this shares the charge-count corner, and a bare "1"
 -- next to a spell reads as "one charge left" - the single thing it must never be mistaken
 -- for. No empowered spell has charges, so the two can never want the corner at the same
--- moment, and the caller only asks once the charge text has come back empty.
+-- moment, and the caller lets the numeral take it without testing the (secret) charge text.
 --
 -- Static data (SimC's own `empower_to`), so this reads no combat state and is safe on the
 -- render path.
@@ -547,8 +548,7 @@ local function UpdateButtonCooldowns(button, knownSlot)
     -- is a real cooldown that only appears while the modifier is held and vanishes on
     -- release. When there's no direct slot we fall through to the spell API below, which
     -- reads THIS spell's own cooldown and persists regardless of modifier state.
-    -- (Trade-off: a GCD-only swipe won't show on a modifier-gated icon while the
-    -- modifier is up - acceptable; correct real-CD display matters more.)
+    -- A GCD-only swipe on such an icon is drawn separately, from the spell (IsSpellOnGCD below).
     local cdSlot = directSlot
 
     -- Fetch cooldown + charge data for the swipe animation.
@@ -651,10 +651,9 @@ local function UpdateButtonCooldowns(button, knownSlot)
             and BlizzardAPI.IsChargeSpellOnCooldown and BlizzardAPI.IsChargeSpellOnCooldown(cooldownID)
 
         -- Main cooldown swipe. Priority: the direct action-bar slot (most accurate,
-        -- secret-safe passthrough). When that slot disappears - a modifier press/release
-        -- hides the ability from the bar - we transition to the non-secret local-cache
-        -- numbers and apply them ONCE; the swipe is already animating, so we then leave
-        -- it alone (no per-tick duration-object rebuild) for a seamless, efficient hold.
+        -- secret-safe passthrough), then an item's plain numbers (applied only when they
+        -- change), then the spell's own duration object, which holds steady when a modifier
+        -- press/release hides the ability from the bar.
         if showNormal or chargeDepleted then
             -- A real cooldown is drawn: no time-left clock.
             if AuraClock then AuraClock.Release(button) end
@@ -700,10 +699,10 @@ local function UpdateButtonCooldowns(button, knownSlot)
                 button._cdStart, button._cdDuration = nil, nil
             end
         else
-            -- isActive tracks REAL cooldowns, so a pure GCD window lands here on icons
-            -- whose swipe source can't see the GCD: macro-driven slots are never
-            -- "direct" (their resolved spell changes with modifiers). IsSpellOnGCD (NeverSecret,
-            -- true exactly during a pure GCD window; never for off-GCD abilities)
+            -- A pure GCD window lands here on icons without a direct slot: the ignore-GCD
+            -- guard above dropped their cooldown info, and macro-driven slots are never
+            -- "direct" (their resolved spell changes with modifiers). isActive itself is also
+            -- true under the GCD, so it cannot tell the two apart. IsSpellOnGCD (NeverSecret)
             -- gates rendering the GCD from the spell's own duration object instead
             -- of clearing - so macro/off-bar icons keep the GCD sweep.
             -- The global GCD state is read once per frame; while it is known idle no icon
@@ -842,12 +841,12 @@ local function UpdateRangeHotkeyColor(icon, isOutOfRange, hotkeyColor)
     icon.lastOutOfRange = isOutOfRange
 end
 
---- Fade a frame out, or hide it outright when it has no fade animation.
 --- The game's Edit Mode is open and the panel can be placed: never in combat.
 local function EditingPanel()
     return UIFrameFactory.IsEditMode() and not (isInCombat or InCombatLockdown())
 end
 
+--- Fade a frame out, or hide it outright when it has no fade animation.
 local function FadeOutOrHide(frame)
     if frame.fadeIn then frame.fadeIn:Stop() end
     if frame.fadeOut then frame.fadeOut:Play() else frame:Hide() end
@@ -944,6 +943,10 @@ local function ResolvePlayerCastState(profile, defIcons)
     return isChanneling, channelSpellID, isCasting, castSpellID
 end
 
+-- WoW Forever tints out of combat too, so the queue dims exactly when the action bar does (a rage
+-- class sits at 0 out of combat and its whole bar reads unaffordable). Retail keeps combat only.
+local TINT_OUT_OF_COMBAT = SpellDB and SpellDB.IsForever and SpellDB.IsForever() or false
+
 --- Resolve the visual state for a DPS icon.
 --- States: VS_GREYED=1 (channeling other), VS_NO_RESOURCES=2 (blue), VS_NORMAL=3,
 --- VS_ACTIVE_CAST=4 (current cast/channel), VS_UNAVAILABLE=5 (gray desat),
@@ -955,12 +958,10 @@ end
 --- @param isChanneling boolean
 --- @param isCasting boolean
 --- @param showStateTint boolean  "State Tint" setting (gray desat for unavailable)
+--- @param inCombat boolean
 --- @param directSlot number|nil  Action bar slot for slot-based usability
+--- @param currentTime number|nil  GetTime() of this pass
 --- @return number visualState
--- WoW Forever tints out of combat too, so the queue dims exactly when the action bar does (a rage
--- class sits at 0 out of combat and its whole bar reads unaffordable). Retail keeps combat only.
-local TINT_OUT_OF_COMBAT = SpellDB and SpellDB.IsForever and SpellDB.IsForever() or false
-
 local function ResolveVisualState(icon, spellID, isChanneledSpell, isCastedSpell,
                                   isChanneling, isCasting,
                                   showStateTint, inCombat, directSlot, currentTime)
@@ -1131,7 +1132,8 @@ end
 -- Unified defensive glow arbitration. The full rebuild and the per-frame visual
 -- pass BOTH funnel through here so they can never disagree (two writers with
 -- different rules was the source of glow flicker/stutter).
--- Priority: proc > pre-combat green > marching ants > none - a procced OOC heal
+-- Priority: proc (an urgent low-health heal counts as one) > critical preparation >
+-- pre-combat violet > marching ants > none (ComputeDefensiveGlowState) - a procced OOC heal
 -- keeps its proc animation, per design.
 -- Turning a glow ON is immediate (procs must feel instant). Turning OFF or
 -- downgrading must hold stable for GLOW_SETTLE_TIME: ability casts trigger full
@@ -1202,7 +1204,6 @@ local function WakeWhenReady(icon, spellID)
     end)
 end
 
--- The one glow-priority rule, computed from icon state both paths maintain.
 local function IsUrgentPreparation(spellID)
     local PE = LibStub("JustAC-PrecombatEngine", true)
     return PE and PE.ShouldEmphasizePreparation and PE.ShouldEmphasizePreparation(spellID) == true
@@ -1233,6 +1234,7 @@ local function IsUrgentPlayerHeal(icon)
     return false
 end
 
+-- The one glow-priority rule, computed from icon state both paths maintain.
 local function ComputeDefensiveGlowState(icon, isProc)
     icon.defGlowReason = "none"
     if icon.isWaiting then return "none" end
@@ -1475,13 +1477,11 @@ end
 local MAINTENANCE_GLOW = UIAnimations.GLOW_COLORS.MAINTENANCE
 
 -- Orange: "the target is in execute range, this is the button". Health is SECRET in combat, so
--- this can never be a branch - the glow frame is SHOWN and its alpha handed to the engine via
--- the health curve, exactly as the enrage cue hands over its dispel-type alpha. We never learn
--- whether the target is low; the engine decides whether the glow is visible.
--- DISPLAY ONLY, by construction: a secret cannot be compared, so this can never promote the
--- spell up the queue. SpellQueue's ctxExecute keeps its own branchable inference (AC
--- recommending an execute-gated spell at position 1) for the ranking job - the two are
--- deliberately separate, and this one is the direct read the other can only infer.
+-- the glow frame is SHOWN and its alpha handed to the engine via the health curve, exactly as
+-- the enrage cue hands over its dispel-type alpha: the engine decides whether it is visible.
+-- DISPLAY ONLY: the returned alpha is secret and never read, so this cue cannot promote the
+-- spell up the queue. SpellQueue's ctxExecute does the ranking job with its own plain answer
+-- (the BlizzardAPI.IsUnitHealthBelow gate, or AC picking an execute-gated spell).
 local EXECUTE_GLOW = UIAnimations.GLOW_COLORS.EXECUTE
 local EXECUTE_GLOW_KEY = "ExecuteGlowFrame"
 
@@ -1516,12 +1516,12 @@ end
 
 -- The health top-off icon used to drive its alpha through a multi-band health curve, so the
 -- engine could express "emergency / top off / not needed" without us reading a secret. That
--- machinery is GONE: the zero-gate (BlizzardAPI.IsUnitFullHealth) now answers "are you at
--- full?" outright, and the reminder only ever needed that one bit. The icon is a plain
+-- machinery is GONE: PrecombatEngine decides from plain answers (readable health, else
+-- IsUnitHealthBelow at the top-off threshold) and offers the heal or not. The icon is a plain
 -- suggestion again - shown when offered, hidden when not, at normal opacity like every other
 -- pre-combat entry. Do not reintroduce a curve here: it made this icon the only defensive
--- one with an engine-owned alpha, which the frame-opacity sweep at the end of RenderSpellQueue
--- then fought over (a visible flicker), and its band edges were never verifiable in Lua.
+-- one with an engine-owned alpha, which a per-icon opacity sweep in RenderSpellQueue (since
+-- removed) fought over (a visible flicker), and its band edges were never verifiable in Lua.
 
 local function ClearExecuteCue(icon)
     if not icon._executeCue then return end
@@ -1592,8 +1592,7 @@ UIRenderer.ClearMaintenanceSlot = ClearMaintenanceSlot
 
 --- Resolve a per-surface glow-mode value against the shared master. "shared" is a
 --- storage sentinel that matches no mode string, so a site that forgets this resolve
---- silently disables every glow - one owner, consumed by both renderers and the
---- gap-closer options gate.
+--- silently disables every glow - one owner, consumed by both renderers.
 function UIRenderer.ResolveGlowMode(profile, mode)
     if mode == nil or mode == "shared" then
         return (profile and profile.glowMode) or "all"
@@ -1601,7 +1600,7 @@ function UIRenderer.ResolveGlowMode(profile, mode)
     return mode
 end
 
--- Lazy module refs (these load after this file): resolved once, not per render pass.
+-- Lazy module refs (DefensiveEngine loads after this file): resolved once, not per render pass.
 local MaintenanceTrackerRef, DefensiveEngineRef, UIHealthBarRef
 
 --- Render the defensive maintenance slot ("position 0" of the defensive queue).
@@ -1700,11 +1699,11 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
         return
     end
 
-    -- EMERGENCY GROUP HEAL - the OH SHIT claimant. Several allies low at once: the biggest
-    -- ready group cooldown takes the slot (Tranquility-class, press-and-done - targeted heals
-    -- are out of scope by design). The claim is PLAIN (the ally-low count reads plain), so a
-    -- normal `if` arbitrates: CC escape outranks it - you cannot cast while held - and it
-    -- outranks the pet heal's secret alpha layer, the only legal ordering (plain above secret).
+    -- EMERGENCY GROUP HEAL - the OH SHIT claimant. Several allies low at once, or anyone in
+    -- real danger: the biggest ready group cooldown takes the slot (Tranquility-class,
+    -- press-and-done - targeted heals are out of scope by design). The claim is PLAIN (the
+    -- ally-low count reads plain), so a normal `if` arbitrates: CC escape outranks it - you
+    -- cannot cast while held - and it outranks the pet heal.
     local emergencyHealID
     if not ccSpellID then
         local DE = DefensiveEngineRef
@@ -1724,10 +1723,9 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     -- Ranked lists cannot hold a secret (ordering needs a comparison), which is exactly why this
     -- moved out of the defensive queue and into a slot of its own.
     --
-    -- Priority: CC escape outranks it, and that arbitration is only possible because CC escape is
-    -- the PLAIN claimant - a normal `if` suppresses the secret layer. It would be unsolvable the
-    -- other way round. Upkeep never collides: pet-heal classes (Hunter, Warlock) have no tank
-    -- spec, so the slot is otherwise dead space for them.
+    -- Priority: CC escape and the emergency group heal outrank it. Every claim is a plain
+    -- answer, so a normal `if` arbitrates. Upkeep never collides: pet-heal classes (Hunter,
+    -- Warlock) have no tank spec, so the slot is otherwise dead space for them.
     -- Before this the claim was taken unconditionally and the engine's alpha did the
     -- hiding - which is why it had to sit at the bottom of the claimant order, squatting
     -- invisibly on a slot another claimant could have used.
@@ -1932,8 +1930,8 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     -- on having the RIGHT instance - which the cast->instance bridge cannot prove, since spellId
     -- is secret (see Documentation/AURA_IDENTITY_12.0.md). So: render only on a by-spell-id
     -- bind, hide on a bridge guess. Right or absent, never wrong - a mis-drawn mitigation count
-    -- is actionable misinformation for a tank. An exact bind made out of combat survives into
-    -- the fight across refreshes, so this is not a dead branch.
+    -- is actionable misinformation for a tank. Since 12.1.0 the count call is refused while
+    -- auras are secret, so in combat only the container or the cast projection has a count.
     -- SetText marks this FontString's Text aspect secret PERMANENTLY - keep it off any
     -- width-measured layout path. Nothing here measures it.
     if icon.chargeText then
@@ -2009,8 +2007,8 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     UpdateRangeHotkeyColor(icon, CheckSpellRange(displayID),
         profile.textOverlays and profile.textOverlays.hotkey and profile.textOverlays.hotkey.color)
 
-    -- TWO stages, same blue, escalating: marching ants at the refresh threshold (~3s before
-    -- decay), proc burst once the buff has actually lapsed.
+    -- TWO stages, same blue, escalating: marching ants inside the refresh window (LiveVerdict in
+    -- MaintenanceTracker decides its length), proc burst once the buff has actually lapsed.
     --
     -- An earlier two-stage attempt was rejected for being too quiet, and the fix is NOT that
     -- ants are louder than they were - it is that the two stages were mapped the wrong way
@@ -2022,14 +2020,15 @@ function UIRenderer.RenderMaintenanceSlot(addon, icon)
     -- no clock at all (its stacks are eaten by damage, not time). Those go straight to the
     -- burst, exactly as they did before, so no spec loses its alarm.
     -- Same hue for both on purpose: one cue getting louder, not two signals to learn.
-    -- Never on "unknown": that state means we could not identify the aura, and glowing there
-    -- tells a tank to re-press a buff that may well be live.
+    -- No buff cue on "unknown": that state means we could not identify the aura, and glowing there
+    -- tells a tank to re-press a buff that may well be live. (The full-charges cue below is about
+    -- the ability, not the buff, so it ignores the state.)
     -- Gated on usable AND ready. `usable` alone is NOT enough: C_Spell.IsSpellUsable reports
     -- resources and state, never cooldown, so a charge-gated button with every charge spent
     -- still reads usable and we would cue a press that cannot happen.
     -- Use IsSpellReady, not IsSpellOnCooldown: it is charge-aware, treating a spell with a
-    -- banked charge as ready even while another recharges. IsSpellOnCooldown would call that
-    -- recharge "on cooldown" and kill the glow on a Shield Block you can press right now.
+    -- banked charge as ready even while another recharges, and it counts a cooldown that ends
+    -- with the GCD as ready, which IsSpellOnCooldown does not.
     local ready = true
     if BlizzardAPI and BlizzardAPI.IsSpellReady then
         ready = BlizzardAPI.IsSpellReady(displayID) and true or false
@@ -2485,7 +2484,7 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Shared interrupt "position 0" render (standard queue + nameplate overlay):
 -- retired-mode remap, shared evaluation/debounce, position-1 de-dup, cooldown/
--- hotkey/range upkeep, cast-aura texture passthrough, GCD grey-out, and the
+-- hotkey/range upkeep, marker cues, cast-aura texture passthrough, and the
 -- soothe cue armed over the same slot. ctx fields (built once per pass):
 --   now, updateCooldowns       pass timing (same meaning as RenderQueueIcon)
 --   active                     surface is visible this pass (false hides everything)
@@ -2496,6 +2495,8 @@ end
 --   showHotkeys, hotkeyColor   hotkey display settings
 --   opacity                    per-surface icon alpha (nil = 1.0)
 --   sootheSpellID              player's enrage-dispel spell (nil = no soothe cue)
+--   slotClaimed                the Threat button wants the slot, so the soothe cue yields
+--                              (standard queue only)
 -- ─────────────────────────────────────────────────────────────────────────────
 function UIRenderer.RenderInterruptSlot(intIcon, ctx)
     if not intIcon then return end
@@ -2574,7 +2575,7 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
                 -- through the secret alpha sink below, so the engine - not us - decides whether
                 -- it renders; on a non-interruptible cast it lands at alpha 0. When our
                 -- interruptibility read was a fail-open guess rather than a definite answer
-                -- (12.1.0 made UnitCastingInfo's notInterruptible secret, so the API fallback
+                -- (UnitCastingInfo's notInterruptible is secret in combat, so the API fallback
                 -- always guesses), that combination gives an alert for an invisible icon -
                 -- reported in game as "ding but no icon". A CC takes the plain-alpha path and
                 -- is always visible, so it always alerts.
@@ -2612,8 +2613,9 @@ function UIRenderer.RenderInterruptSlot(intIcon, ctx)
     end
 
     -- Soothe (enrage-cleanse) cue: a sink-gated layer over the interrupt slot, visible only
-    -- while the target is ENRAGED (dispel type 9). The cue self-gates on the enrage via its
-    -- per-frame sink; here we only arm it when this character has a soothe ability.
+    -- while the target is ENRAGED (dispel type 9). The cue self-gates on the enrage: its aura
+    -- container refreshes itself, with no driver of ours (UISootheCue). Here we only arm it when
+    -- this character has a soothe ability.
     --
     -- IT YIELDS TO A LIVE INTERRUPT SUGGESTION, and never the other way round. Two reasons,
     -- and the second is the one that makes it a rule rather than a preference:
@@ -2669,6 +2671,10 @@ local function ResolveGlowState(position, spellID, showPrimaryGlow, showProcGlow
     return GLOW_NONE
 end
 
+-- Icon info for a bar item, shaped like GetCachedSpellInfo's result.
+-- Cached per itemID: item icons never change, and the uncached version allocated
+-- a fresh table per item icon per render pass. A miss (icon not loaded yet) is
+-- deliberately NOT negative-cached so it retries until the item data streams in.
 local itemIconInfoCache = {}
 local function ItemIconInfo(itemID)
     local cached = itemIconInfoCache[itemID]
@@ -2680,7 +2686,8 @@ local function ItemIconInfo(itemID)
     return cached
 end
 
---- Render slot 1 as the assist's WAIT state (sentinel path - GetNextCastSpell answered
+--- Render slot `i` as the assist's WAIT state: slot 1, or 2 when a gap closer or a safe lead
+--- was put ahead of the wait (sentinel path - GetNextCastSpell answered
 --- nil in combat while the assist was available, or Forever has only sunk entries). Same
 --- presentation as the placeholder-spell wait the engine hands us directly (timer icon
 --- 134377 + the WAIT label), so the two shapes are indistinguishable on screen.
@@ -2717,7 +2724,7 @@ local function RenderWaitSlot(icon, i, ctx)
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Shared per-icon DPS queue render (standard queue + nameplate overlay).
+-- RenderQueueIcon: shared per-icon DPS queue render (standard queue + nameplate overlay).
 -- ctx is built once per render pass by the caller and carries every per-surface
 -- parameter, so the two surfaces can never drift on the icon logic again:
 --   now                     GetTime() for this pass
@@ -2730,16 +2737,15 @@ end
 --   refreshHotkeys          force hotkey re-query this pass (bindings dirty / throttle)
 --   hotkeyColor             profile hotkey color table (or nil)
 --   showUsabilityTint / showCastingHighlight
+--   showMoveCastDot / showOffGcdDot   marker cues (move-cast default already resolved)
+--   visibleIcons            slots this surface draws (a hold never repeats a spell shown there)
 --   isChanneling, channelSpellID, isCasting, castSpellID   player cast state
 --   firstIconScale          per-surface scale for position 1 (nil = never touch scale)
 --   opacity                 per-frame alpha (nil = never touch alpha)
 --   hideEmptySlots          hide the button on an empty slot (overlay) instead of
 --                           showing an empty placeholder slot (standard queue)
 -- ─────────────────────────────────────────────────────────────────────────────
--- Icon info for a bar item, shaped like GetCachedSpellInfo's result.
--- Cached per itemID: item icons never change, and the uncached version allocated
--- a fresh table per item icon per render pass. A miss (icon not loaded yet) is
--- deliberately NOT negative-cached so it retries until the item data streams in.
+
 --- Is this spell queued at another visible slot than `i`? A hold that kept it at `i` too would
 --- show the same spell twice (seen live: Heroic Strike in slots 1 and 2 while it moved up).
 local function ShownElsewhere(spellIDs, spellCount, visible, i, id)
@@ -2921,10 +2927,6 @@ local function RenderQueueIcon(icon, i, ctx)
             end
         end
 
-        -- Position-based vertex color is applied inside the visual
-        -- state machine below to avoid overwriting the resource tint
-        -- (blue/purple) on every frame.
-
         -- Direct bar slot, resolved once per icon render and shared by the cooldown, range
         -- and usability reads below (false = resolved, none).
         local directSlot
@@ -2941,7 +2943,7 @@ local function RenderQueueIcon(icon, i, ctx)
             UpdateButtonCooldowns(icon, directSlot)
         end
 
-        -- Proc glow replaces all other glows to avoid confusing layered animations.
+        -- One glow at a time, so animations never layer (priority: ResolveGlowState).
         local glowState = ResolveGlowState(i, spellID, ctx.showPrimaryGlow, ctx.showProcGlow, ctx.showGapCloserGlow)
         -- A wait asks for no press: never the press glow, on a spell waiting or on the WAIT icon.
         if waitFor or icon.isWaitingSpell then glowState = GLOW_NONE end
@@ -3374,7 +3376,8 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
     local showUsabilityTint = profile.showUsabilityTint ~= false
     local showCastingHighlight = profile.greyOutWhileCasting ~= false  -- Casting Feedback drives the border too
     
-    -- Shared cast/channel state (used by both standard queue and nameplate overlay).
+    -- Cast/channel state for this pass. UpdateDefensiveVisualState reads it for the defensive
+    -- icons of both surfaces; the overlay resolves its own for its queue icons.
     isChanneling, channelSpellID, isCasting, castSpellID =
         ResolvePlayerCastState(profile, addon.defensiveIcons)
 
@@ -3509,9 +3512,6 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
     
     hotkeysDirty = false
     
-    -- Defensive cooldowns + hotkeys + glow are now updated per-frame in the
-    -- defensive icon loop above (alongside UpdateDefensiveVisualState).
-    
     -- fadeOut's OnFinished can hide the frame after shouldShow flipped back to true
     -- (e.g. spells briefly cleared during Fel Rush), so also check for desync.
     if addon.mainFrame then
@@ -3576,7 +3576,7 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
             mf:SetAlpha(frameOpacity)
         end
     end
-    -- Apply frameOpacity to the detached container (icons inherit) or all individual icons.
+    -- Apply frameOpacity to the detached defensive container (its icons inherit it).
     if addon.defensiveFrame then
         local df = addon.defensiveFrame
         local fadingIn = df.fadeIn and df.fadeIn:IsPlaying()

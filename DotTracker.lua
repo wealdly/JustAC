@@ -57,8 +57,8 @@ local BRIDGE_WINDOW = 2.0
 -- its cast time, plus a global cooldown for a stacking one. An instant comes back as it ends.
 local FOREVER = (SpellDB and SpellDB.IsForever and SpellDB.IsForever()) and true or false
 local PANDEMIC_LEAD = FOREVER and 0 or 0.30
--- Harmful auras cast by the player - Blizzard evaluates this engine-side from the
--- NeverSecret instance ID, so it stays readable in combat.
+-- Harmful auras cast by the player, evaluated engine-side from the instance ID. The call
+-- needs unit aura access (12.1.0), so it can be refused in combat; a refusal is no match.
 local PLAYER_DEBUFF_FILTER = "HARMFUL|PLAYER"
 
 local function IsTrackedAura(spellID, includeMaintenance)
@@ -653,8 +653,8 @@ function DotTracker.OnTargetAuraUpdate(unit, updateInfo)
             -- Unwrapped like the sibling trackers: a secret id as a table key throws.
             local instanceID = BlizzardAPI and BlizzardAPI.Unsecret(auraData.auraInstanceID)
             if instanceID then
-                -- Keep only harmful auras WE cast (engine-side, NeverSecret bool).
-                -- If the API is unavailable, fall through and match by timing alone.
+                -- Keep only harmful auras WE cast (engine-side). A refused call counts as
+                -- not ours; only a missing API falls through to matching by timing alone.
                 local mine = true
                 if IsAuraFilteredOutByInstanceID then
                     local ok, filtered = pcall(IsAuraFilteredOutByInstanceID, unit, instanceID, PLAYER_DEBUFF_FILTER)
@@ -714,8 +714,6 @@ local function EnginePandemicVerdict(e)
     return EngineBelow(e, lead)
 end
 
---- True when the current target already has this DoT live (so the queue should
---- sink it). Confirmed instance > early-drop > post-cast window fallback.
 -- This target's record for a spell, under its own id or its base/rank-1 id. nil when none.
 local function EntryFor(spellID)
     if not spellID or not next(applied) then return nil end
@@ -750,7 +748,8 @@ local function EvaluateDot(spellID, diagnostic, observation, readCache)
     local tracked, trackedReason
     -- WoW Forever: a DoT the player tracks in the Cooldown Manager is read off Blizzard's own
     -- icon for the current target - it sees a dodge, a dispel and an early fall-off that cast
-    -- timing cannot. No refresh window there, so it is the whole answer. DoTs only: a tracked
+    -- timing cannot. It is the answer unless a refresh lead or a cast still on its way (both
+    -- below) says otherwise. DoTs only: a tracked
     -- NON-DoT with a debuff of its own can still be worth recasting. Such a spell is
     -- observed only for an explicit entry condition, never unconditionally suppressed.
     if FOREVER and IsTrackedAura(spellID, observation) then
@@ -801,16 +800,17 @@ local function EvaluateDot(spellID, diagnostic, observation, readCache)
     local now = GetTime()
     -- ENGINE TRUTH for the pandemic window, wherever we hold a confirmed instance.
     -- This is not merely more precise than the estimate below - it fixes a class of
-    -- error the estimate CANNOT express. Refreshing a DoT carries up to 30% of the
-    -- remaining time into the new application, so a refreshed DoT really runs up to
-    -- 1.3x its book duration, while `castTime + dur * 0.7` still assumes exactly the
-    -- book value. Every refreshed DoT therefore reaches its reapply cue early, and
-    -- the error compounds the longer a DoT is kept rolling. Asking the aura for its
+    -- error the estimate CANNOT express. Refreshing a DoT carries its remaining time,
+    -- up to 30% of the base duration, into the new application, so a refreshed DoT
+    -- really runs up to 1.3x its book duration, while `castTime + dur * 0.7` still
+    -- assumes exactly the book value. A DoT refreshed early therefore reaches its
+    -- reapply cue too soon, each time it is refreshed. Asking the aura for its
     -- own remaining time removes all of it, and needs no duration data at all -
     -- talent and haste scaling come for free.
-    -- A stale instance id (a DoT that expired between target updates) simply yields
-    -- no answer here - GetAuraDurationObject requires a VALID instance - so the loop falls
-    -- through to the estimate instead of trusting a dead binding.
+    -- Since 12.1.0 the read is refused while auras are secret, so in combat the estimate
+    -- below normally decides. A stale instance id (a DoT that expired between target
+    -- updates) yields no answer either - GetAuraDurationObject requires a VALID instance -
+    -- so that too falls through to the estimate instead of trusting a dead binding.
     -- Inside the window -> report NOT active, which un-sinks the DoT so the player
     -- reapplies. Outside it -> live, keep it sunk.
     local engineBelow = EnginePandemicVerdict(e)
@@ -864,6 +864,8 @@ function DotTracker.GetDurationObject(spellID)
     return nil
 end
 
+--- True when the queue should sink this DoT: it is live on the current target and outside its
+--- refresh window, or the target is immune to it. EvaluateDot weighs the evidence.
 function DotTracker.IsDotActiveOnCurrentTarget(spellID, readCache)
     if not IsTrackedAura(spellID) then return false end
     local active = EvaluateDot(spellID, nil, nil, readCache)
@@ -947,8 +949,8 @@ function DotTracker.FlushInstances()
     end
 end
 
---- Drop all tracking. Called on target change (state is current-target only) and
---- on leaving combat.
+--- Drop all tracking, parked targets included (learned immunity stays). Called on leaving
+--- combat; a target change goes through OnTargetChanged.
 function DotTracker.Reset()
     applied, instanceToDot = {}, {}
     wipe(byTarget)
@@ -1009,7 +1011,7 @@ function DotTracker.OnTargetChanged()
     end
 end
 
---- A kill (PARTY_KILL carries the victim's GUID plain): that mob's DoTs are gone.
+--- A kill (PARTY_KILL carries the victim's GUID, plain on Forever): that mob's DoTs are gone.
 function DotTracker.OnKill(victimGUID)
     if victimGUID == nil or (issecretvalue and issecretvalue(victimGUID)) then return end
     byTarget[victimGUID] = nil

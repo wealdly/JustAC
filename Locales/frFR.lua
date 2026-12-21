@@ -154,8 +154,6 @@ L["Linked: %s"] = "Lié : %s"
 L["Clear Link"] = "Retirer"
 L["Clear Link desc"] = "Retirer l'aura liée"
 
--- Defensive thresholds
-
 -- Defensive display options
 L["Show Health Bars"] = "Afficher les barres de santé"
 L["Bars"] = "Barres"

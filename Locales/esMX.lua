@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Spanish - Mexico/Latin America (esMX)
--- Uses same translations as esES; Mexican Spanish UI text is identical
+-- Close to esES but not a copy: wording differs where Latin American usage does (mouse, presionar,
+-- agregar), so do not overwrite it with the esES file.
 
 local L = LibStub("AceLocale-3.0"):NewLocale("JustAssistedCombat", "esMX")
 if not L then return end
@@ -154,8 +155,6 @@ L["Hide in Combat desc"] = "Oculta este objeto de la cola durante el combate. Re
 L["Linked: %s"] = "Vinculado: %s"
 L["Clear Link"] = "Quitar"
 L["Clear Link desc"] = "Quitar el aura vinculada"
-
--- Defensive thresholds
 
 -- Defensive display options
 L["Show Health Bars"] = "Mostrar barras de salud"

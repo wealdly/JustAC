@@ -2,6 +2,13 @@
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Curated spell category data (defensive / healing / crowd-control / utility).
 -- Moved out of SpellDB.lua; registered into it via RegisterCategories. Logic stays in SpellDB.
+--
+-- What a category does to the damage queue: a listed spell is not added from the simulator
+-- lists or from spellbook procs. It is not taken out of Blizzard's own rotation list, a custom
+-- list or WoW Forever's learned spells, with one exception: on a healer spec, heals leave the
+-- positions after the first (SpellQueue.FilterHealerTail). Gap closers ignore the category.
+-- Other readers include the self-buff redundancy rule (defensive and healing entries are exempt)
+-- and the interrupt reminder (casting a cc entry pauses it); search SpellDB.Is...Spell for all.
 local SpellDB = LibStub("JustAC-SpellDB", true)
 if not SpellDB or not SpellDB.RegisterCategories then return end
 
@@ -135,7 +142,7 @@ local DEFENSIVE_SPELLS = {
     [108416] = true,  -- Dark Pact
     [212295] = true,  -- Nether Ward
     -- MOVED: Mortal Coil (6789) - horror CC, classified as crowd control
-    -- REMOVED: Soul Harvester (386997) - hero talent tree name, not a castable spell
+    -- REMOVED: Soul Rot (386997) - offensive damage ability, not defensive
     -- REMOVED: Deathbolt (264106) - offensive damage ability, not defensive
     
     -- Warrior
@@ -154,7 +161,8 @@ local DEFENSIVE_SPELLS = {
 
 --------------------------------------------------------------------------------
 -- HEALING SPELLS: Direct heals, HoTs, healing cooldowns
--- These should NOT appear in DPS queue positions 2+
+-- Not added to the DPS queue from simulator lists or procs, and dropped from positions 2+ on a
+-- healer spec (see the file header)
 --------------------------------------------------------------------------------
 local HEALING_SPELLS = {
     -- Death Knight
@@ -196,7 +204,7 @@ local HEALING_SPELLS = {
     [366155] = true,  -- Reversion
     [367226] = true,  -- Spiritbloom
     [382614] = true,  -- Dream Breath (4-stage empower variant)
-    [382731] = true,  -- Spiritbloom (4-stage empower variant)  [comment was mislabeled Temporal Anomaly]
+    [382731] = true,  -- Spiritbloom (4-stage empower variant)
     [373861] = true,  -- Temporal Anomaly
     [364343] = true,  -- Echo
     -- MOVED: Ebon Might (395152) - Augmentation buff, classified as utility
@@ -235,7 +243,8 @@ local HEALING_SPELLS = {
     -- for Ret/Prot (role-conditional). Dual-use spells stay uncategorized.
     [114158] = true,  -- Light's Hammer
     -- SKIPPED: Holy Prism (114165) - damages an enemy target. Dual-use, stays uncategorized.
-    -- REMOVED: Light of the Protector (183998) - replaced by Word of Glory
+    -- REMOVED: 183998 - listed as Light of the Protector (replaced by Word of Glory), but the id
+    -- is Light of the Martyr
     -- MOVED: Cleanse Toxins (213644) - dispel, classified as utility
     [223306] = true,  -- Bestow Faith
     [200025] = true,  -- Beacon of Virtue
@@ -289,7 +298,7 @@ local HEALING_SPELLS = {
     [197995] = true,  -- Wellspring
     [198838] = true,  -- Earthen Wall Totem
     [207778] = true,  -- Downpour
-    [382024] = true,  -- Earthliving Weapon (imbue)  [comment was mislabeled Primordial Wave]
+    [382024] = true,  -- Earthliving Weapon (imbue)
     [428332] = true,  -- Primordial Wave (Restoration heal variant)
     [1064] = true,    -- Chain Heal
     [974] = true,     -- Earth Shield
@@ -307,7 +316,7 @@ local HEALING_SPELLS = {
 
 --------------------------------------------------------------------------------
 -- CROWD CONTROL SPELLS: Stuns, fears, roots, incapacitates, silences
--- These should NOT appear in DPS queue positions 2+
+-- Not added to the DPS queue from simulator lists or procs (see the file header)
 --------------------------------------------------------------------------------
 local CROWD_CONTROL_SPELLS = {
     -- Death Knight
@@ -425,7 +434,7 @@ local CROWD_CONTROL_SPELLS = {
     [2094] = true,    -- Blind
     [6770] = true,    -- Sap
     [1766] = true,    -- Kick (interrupt)
-    [315341] = true,  -- Between the Eyes (stun)  [re-ID'd from 199804]
+    [315341] = true,  -- Between the Eyes (no stun in 12.1.7 client data: a damage finisher)
     [207777] = true,  -- Dismantle
     
     -- Shaman
@@ -437,7 +446,7 @@ local CROWD_CONTROL_SPELLS = {
     [118905] = true,  -- Static Charge (stun)
     [192058] = true,  -- Capacitor Totem
     [196932] = true,  -- Voodoo Totem
-    [197214] = true,  -- Sundering (incap)
+    [197214] = true,  -- Sundering (12.1.7 client data: damage only, no incapacitate effect)
     [210873] = true,  -- Hex (Compy)
     [211004] = true,  -- Hex (Spider)
     [211010] = true,  -- Hex (Snake)
@@ -490,7 +499,8 @@ local CROWD_CONTROL_SPELLS = {
 
 --------------------------------------------------------------------------------
 -- UTILITY SPELLS: Movement, dispels, rezzes, taunts, externals, transfers
--- Non-damage abilities that shouldn't appear in DPS queue
+-- Non-damage abilities, not added to the DPS queue from simulator lists or procs (see the file
+-- header; some are offered as gap closers)
 -- NOTE: Mobility abilities with significant damage (Heroic Leap, Fel Rush, Charge)
 -- are intentionally EXCLUDED from this list so they remain offensive spells in queue
 --------------------------------------------------------------------------------
@@ -589,19 +599,19 @@ local UTILITY_SPELLS = {
     [83243] = true,   -- Call Pet 3
     [83244] = true,   -- Call Pet 4
     [83245] = true,   -- Call Pet 5
-    [272651] = true,  -- Command Demon (Warlock)
+    [272651] = true,  -- Command Pet (Hunter)
     
     -- Miscellaneous Utility
     [115313] = true,  -- Summon Jade Serpent Statue (Monk)
     [115315] = true,  -- Summon Black Ox Statue (Monk)
-    [61304] = true,   -- Spirit Bond (Hunter - passive but can show)
+    [61304] = true,   -- Global Cooldown (the client's reference spell, never a button)
     [1725] = true,    -- Distract (Rogue)
     [921] = true,     -- Pick Pocket (Rogue)
     [3714] = true,    -- Path of Frost (DK)
     [111400] = true,  -- Burning Rush (Warlock)
     [131347] = true,  -- Glide (DH)
     [202138] = true,  -- Sigil of Chains (DH)
-    [375087] = true,  -- Dragonriding abilities
+    [375087] = true,  -- Dragonrage (Evoker - Devastation damage cooldown, not utility)
     [192077] = true,  -- Wind Rush Totem (Shaman - movement speed)
     [16191] = true,   -- Mana Tide Totem (Shaman - mana restoration)
     [108839] = true,  -- Ice Floes (Mage - cast while moving)

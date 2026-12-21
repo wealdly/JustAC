@@ -47,7 +47,9 @@ local function BuildText()
     local pick = BAPI and BAPI.GetNextCastSpell and BAPI.GetNextCastSpell()
     L[#L + 1] = "|cff00ccffAC pick|r  " .. nm(pick)
 
-    -- Active self-buffs (engine-truth via duration-object probe; remaining % is secret).
+    -- Active self-buffs (BlizzardAPI.IsBuffWindowActive) without a gate's own duration, so one
+    -- the queue counts as up from our cast plus that duration can be missing here. Some answers
+    -- are inferred, not the game's own, and time left is not shown.
     local rot = BAPI and BAPI.GetRotationSpells and BAPI.GetRotationSpells()
     local snap = rot and BAPI.GetBuffWindowSnapshot and BAPI.GetBuffWindowSnapshot(rot)
     local parts = {}

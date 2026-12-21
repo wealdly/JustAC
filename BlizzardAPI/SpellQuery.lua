@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
--- JustAC: Spell Info, Usability, Rotation API, Item Detection, Availability
+-- JustAC: Spell Info, Usability, Rotation API, Worn Gear Checks, Availability
 -- Extends the JustAC-BlizzardAPI library. Loaded by JustAC.toc after SecretValues.lua.
 local SUBMAJOR, SUBMINOR = "JustAC-BlizzardAPI-SpellQuery", 3
 local Sub = LibStub:NewLibrary(SUBMAJOR, SUBMINOR)
@@ -197,10 +197,6 @@ function BlizzardAPI.GetAnyNextCastSpell()
     return QueryNextCastSpell(false)
 end
 
--- Blizzard's rotation list can omit core abilities (field report: the Devourer list is five
--- spells, with no Voidblade). Part of what SimC ordering means: append every SimC ability the addon can time by itself
--- (RotationImport.GetInsertable) that the character knows. Everything downstream - cooldown
--- and usability filters, SimC ranking and gates - treats them like any other pool spell.
 -- The ids the last WithAdditions pass ADDED to the game's pool: abilities the game itself
 -- never recommends (its live list omits them). Safe Lead evidence class 1 reads this.
 local insertedIDs = {}
@@ -223,6 +219,11 @@ function BlizzardAPI.GetEffectiveOrdering(profile)
     return profile.contextOrder or "simc"
 end
 
+-- Blizzard's rotation list can omit core abilities (field report: the Devourer list is five
+-- spells, with no Voidblade). Part of what SimC ordering means: append every SimC ability the
+-- addon can time by itself (RotationImport.GetInsertable) that the character knows. Everything
+-- downstream - cooldown and usability filters, SimC ranking and gates - treats them like any
+-- other pool spell.
 local function WithAdditions(list)
     wipe(insertedIDs)
     local profile = BlizzardAPI.GetProfile()
@@ -273,12 +274,6 @@ function BlizzardAPI.IsWaitPlaceholder(spellID)
     return (info and info.iconID == 134377) or false
 end
 
---- The rotation pool: the game's list plus the abilities theorycraft ordering can time
---- (WithAdditions). gameOnly = the game's own list alone - what "the rotation changed"
---- compares against, which must not depend on which ordering happened to be on.
---- Forever has no Assisted Combat. Its learned player-spellbook abilities and bar spells
---- stand in for the game's pool, with the generated class/DPS admission list and downstream
---- role/redundancy filters excluding non-damage upkeep and utility.
 local barSpells   -- cached GetBarSpells result; nil = rescan (bar or spellbook changed)
 
 --- Every distinct spell on the action bars as { slot, id } in slot order, through the
@@ -400,6 +395,12 @@ local function ForeverPool(gameOnly)
     return #out > 0 and out or nil
 end
 
+--- The rotation pool: the game's list plus the abilities theorycraft ordering can time
+--- (WithAdditions). gameOnly = the game's own list alone - what "the rotation changed"
+--- compares against, which must not depend on which ordering happened to be on.
+--- Forever has no Assisted Combat. Its learned player-spellbook abilities and bar spells
+--- stand in for the game's pool, with the generated class/DPS admission list and downstream
+--- role/redundancy filters excluding non-damage upkeep and utility.
 function BlizzardAPI.GetRotationSpells(gameOnly)
     if BlizzardAPI.IsForever() then return ForeverPool(gameOnly) end
     if not C_AssistedCombat or not C_AssistedCombat.GetRotationSpells then return nil end
@@ -522,7 +523,6 @@ function BlizzardAPI.GetSpellCooldown(spellID)
     return 0, 0
 end
 
--- The client's GCD reference spell (CooldownTracking) always returns current GCD state
 --- The length of the global cooldown last seen running on the GCD reference spell (plain
 --- seconds), or nil before one has been seen. It follows haste and the GCD the spell triggered
 --- (measured 1.304s and 1.500s on Forever, 2026-11-17); remembered because the reference only
@@ -542,6 +542,8 @@ function BlizzardAPI.GetGCDRemaining(now)
     return math.max(0, start + duration - (now or GetTime()))
 end
 
+--- Start and duration of the running global cooldown, from the client's GCD reference spell
+--- (CooldownTracking). 0, 0 when none runs, the read is secret or there is no reference.
 function BlizzardAPI.GetGCDInfo()
     local reference = BlizzardAPI.GetGCDReferenceSpell()
     if C_Spell_GetSpellCooldown and reference then
@@ -558,9 +560,10 @@ function BlizzardAPI.GetGCDInfo()
     return 0, 0
 end
 
--- True only when spellID is idle except for the shared GCD (off-GCD spells like most
--- interrupts return false). Used to grey a reminder that's momentarily unavailable
--- purely because a GCD is ticking. isOnGCD is NeverSecret, so this is safe in combat.
+-- True while the client flags spellID as on the global cooldown (off-GCD spells like most
+-- interrupts return false). Not proof the spell is otherwise idle: a real cooldown the client
+-- does not flag can run under the GCD (see IsSpellReady). UIRenderer uses it to draw the GCD
+-- sweep on icons showing no real cooldown. isOnGCD is NeverSecret, so this is safe in combat.
 function BlizzardAPI.IsSpellOnGCD(spellID)
     if not spellID or not C_Spell_GetSpellCooldown then return false end
     local ok, cd = pcall(C_Spell_GetSpellCooldown, spellID)
@@ -570,7 +573,8 @@ end
 
 -- 12.0: Falls back to action bar state when secret.
 -- failOpen (default true): return true when usability can't be determined.
--- Pass false for gap closers where suggesting an unusable spell is worse than skipping.
+-- Pass false where suggesting an unusable spell is worse than skipping it (crowd control,
+-- pre-combat). Gap closers pass true: only a confirmed "no" rejects one.
 -- Unknown power remains nil; the third return identifies evidence versus policy.
 local usabilityErrorsReported = {}
 function BlizzardAPI.IsSpellUsable(spellID, failOpen)
@@ -958,9 +962,9 @@ function BlizzardAPI.ClearAvailabilityCache()
     wornReadAt = nil    -- equipment changed: read the worn items again this frame
 end
 
--- Event-only invalidation: cleared by SPELLS_CHANGED, PLAYER_SPECIALIZATION_CHANGED,
--- and RotationSpellsUpdated via ClearAvailabilityCache(). No timer needed - spell
--- availability only changes on talent/spec/spell-grant events.
+-- Event-only invalidation through ClearAvailabilityCache(): spell, talent and spec changes,
+-- RotationSpellsUpdated, pet and equipment changes, and combat start (which drops false
+-- answers cached before the spell APIs were ready at login). No timer needed.
 function BlizzardAPI.IsSpellAvailable(spellID)
     if not spellID or spellID == 0 then return false end
     if BlizzardAPI.HasRequiredAttackWeapon(spellID) ~= true then return false end
@@ -980,8 +984,10 @@ function BlizzardAPI.IsSpellAvailable(spellID)
         return false
     end
 
-    -- Authoritative checks first: IsSpellKnown/IsPlayerSpell are definitive
-    -- for active spells and correctly exclude unselected choice-node talents.
+    -- The two authoritative checks, definitive for active spells and correctly excluding
+    -- unselected choice-node talents: in the player or pet spellbook WITHOUT override entries
+    -- (includeOverrides=false, the old IsSpellKnown global), then C_SpellBook.IsSpellKnown
+    -- (the old IsPlayerSpell global).
     if IsSpellInBook then
         if IsSpellInBook(spellID) or IsSpellInBook(spellID, true) then
             spellAvailabilityCache[spellID] = true
@@ -994,9 +1000,9 @@ function BlizzardAPI.IsSpellAvailable(spellID)
         return true
     end
 
-    -- (No spellbook fallback: IsSpellInSpellBook also answers true for unselected
-    -- choice-node talents, and the two authoritative checks above have already
-    -- said no, so its only possible verdict here was "false".)
+    -- (No fallback to IsSpellInSpellBook with its default includeOverrides=true: that form
+    -- also answers true for unselected choice-node talents, and the two authoritative
+    -- checks above have already said no, so its only possible verdict here was "false".)
     spellAvailabilityCache[spellID] = false
     return false
 end

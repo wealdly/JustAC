@@ -87,7 +87,7 @@ function TFA.ClampFrameToScreen(addon)
         -- Off-screen: reset to default
         local pos = profile.framePosition
         -- relativePoint with the rest: leaving the old one behind would have the next
-        -- restore anchor CENTER-to-something-else and land nowhere near the default.
+        -- restore anchor DEFAULT_POINT to something else and land nowhere near the default.
         pos.point, pos.relativePoint, pos.x, pos.y = DEFAULT_POINT, DEFAULT_POINT, DEFAULT_X, DEFAULT_Y
         addon.mainFrame:ClearAllPoints()
         addon.mainFrame:SetPoint(DEFAULT_POINT, UIParent, DEFAULT_POINT, DEFAULT_X, DEFAULT_Y)
@@ -122,7 +122,8 @@ function TFA.IsStandardTargetFrame(addon)
     end
 
     -- Core whitelist signal: UnitFrame_Initialize registers UNIT_NAME_UPDATE.
-    -- Every replacement addon calls UnregisterAllEvents(), stripping this event.
+    -- A replacement addon that calls UnregisterAllEvents() strips this event; one that
+    -- only keeps the frame hidden passes here and is caught by IsKeptHidden.
     if type(tf.IsEventRegistered) ~= "function" or not tf:IsEventRegistered("UNIT_NAME_UPDATE") then
         standardTargetFrameStatus = false
         if addon and addon.DebugPrint then
