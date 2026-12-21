@@ -710,6 +710,14 @@ def check_burst_queue_placement():
             SpellQueue._StageBurstCue(b)
             assert(queue[2] == 222 and queue[3] == 400 and next(burstCueSpells) == nil)
         end
+        -- It needs a form the player is not in (Berserk outside Cat Form): the form comes first.
+        onCooldown, readyNext, burstCueSpells = false, nil, {}
+        RotationImport.NeedsOtherShape = function(id) return id == 401 end
+        local queue = {111,222}
+        local b = {inCombat=true, profile={burstCueGlow=true}, blacklist={},
+            recommendedSpells=queue, addedSpellIDs={}, spellCount=2, maxIcons=3}
+        SpellQueue._StageBurstCue(b)
+        assert(#queue == 2 and next(burstCueSpells) == nil, "no cue for a burst the form does not allow")
     """)
     print("Burst cue placement preserves existing ids, insertion and queue bounds; a cooldown ending by the next press is cued")
 

@@ -2021,6 +2021,7 @@ RotationImport.RegisterForever({
   [401977] = 134217728,  -- Shadowfiend
   [407995] = 144,  -- Primal Bite
   [408120] = 2,  -- Wild Growth
+  [417141] = 145,  -- Berserk
   [1309595] = 134217728,  -- Shadow Word: Death
   [1310222] = 65536,  -- Spearing Strike
   [1322605] = 1,  -- Shifting Power
@@ -2039,6 +2040,7 @@ RotationImport.RegisterForever({
   6807,  -- Maul
   22842,  -- Frenzied Regeneration
   407995,  -- Primal Bite
+  417141,  -- Berserk
   1322605,  -- Shifting Power
   1328617,  -- Lacerate
   1328618,  -- Ferocious Bite

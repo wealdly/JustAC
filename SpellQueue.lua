@@ -3702,6 +3702,9 @@ function SpellQueue._StageBurstCue(b)
                    -- stealth, and the cue was seating it anyway (at slot 1 with My List
                    -- Leads). Fails open - only a confirmed non-resource "no" blocks.
                    and not IsUnusableNonResource(display)
+                   -- Berserk outside Cat or Bear Form: the form press comes first.
+                   and not (RotationImport and RotationImport.NeedsOtherShape
+                            and RotationImport.NeedsOtherShape(display))
                    -- ...and the tail's own verdict: held by the user, unaffordable, locked
                    -- out or gate-blocked entries were just sunk, so cueing them to slot 2
                    -- gave one spell two opposite answers in the same build.

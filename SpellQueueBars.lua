@@ -112,8 +112,8 @@ local FACE_SECONDS = 0.25   -- read per icon per render; macros and cooldowns mo
 local faces = {}            -- [form spell] = { at, id, hotkey, attackID, attackKey }
 
 --- What the keys that shift into a listed form and then cast offer: `id`, `hotkey` the best ability
---- of the form's list that is on one, not on cooldown and not short of the points it costs (combo
---- points); `attackID`, `attackKey` the best that starts auto attack, a key needing no modifier
+--- of the form's list that is on one, not on cooldown, not a cooldown saved for a harder fight and
+--- not short of the points it costs (combo points); `attackID`, `attackKey` the best that starts auto attack, a key needing no modifier
 --- first. nil when the list keeps no such form.
 local function ShiftKeys(formSpellID)
     local RI = LibStub("JustAC-RotationImport", true)
@@ -146,6 +146,8 @@ local function ShiftKeys(formSpellID)
         local hotkey, needsModifier = ActionBarScanner.GetShiftMacroHotkey(id, formSpellID, formIndex)
         if hotkey then
             if not face.id and not (BlizzardAPI.IsSpellReady and BlizzardAPI.IsSpellReady(id) == false)
+               and ((SpellQueue.IsPinnedAlwaysShow and SpellQueue.IsPinnedAlwaysShow(id))
+                    or not (SpellQueue._HoldAutomaticBurst and SpellQueue._HoldAutomaticBurst(id, SpellQueue._b)))
                and not (SpellQueue._MissingMinimumResource and SpellQueue._MissingMinimumResource(id, points, resource)) then
                 face.id, face.hotkey = id, hotkey
             end

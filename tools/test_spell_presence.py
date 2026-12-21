@@ -87,6 +87,11 @@ def check_shift_macro_key():
     assert face("BINDS.ACTIONBUTTON8 = '8'; LibStub.libs['JustAC-ActionBarScanner'].ClearAllCaches()") == "222 8", \
         "both are: the better one"
     assert face("ready[222] = false") == "111 5", "on cooldown: the next"
+    lua.execute("LibStub.libs['JustAC-SpellQueue']._HoldAutomaticBurst = function(id) return id == 222 end")
+    assert face("ready = {}") == "111 5", "a cooldown saved for a harder fight: the next"
+    lua.execute("LibStub.libs['JustAC-SpellQueue'].IsPinnedAlwaysShow = function(id) return id == 222 end")
+    assert face("") == "222 8", "pinned with Always Show: the queue does not hold it, nor does the face"
+    lua.execute("LibStub.libs['JustAC-SpellQueue']._HoldAutomaticBurst = nil")
     # A finisher without the combo points it needs is not what that key casts next.
     assert "SpellQueue._MissingMinimumResource = MissingMinimumResource" in (ROOT / "SpellQueue.lua").read_text(encoding="utf-8"), \
         "the check stubbed below is one SpellQueue.lua shares"

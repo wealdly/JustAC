@@ -1628,10 +1628,19 @@ def lua(v):
 EARTH_SHOCK_LATE_SECONDS = 2
 
 
+# Forms only the tooltip names (Spell.csv: "Requires Cat Form, Bear Form, Dire Bear Form"); the
+# spell's SpellShapeshift mask is empty.
+TOOLTIP_FORMS = {"417141": 0x91}   # Berserk
+
+
 @functools.lru_cache(maxsize=None)
 def _shapeshift_masks():
     """SpellShapeshift: spell id (string) -> the forms it can be cast in (bit form-1)."""
-    return {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) & 0xffffffff for r in cfa.rows("SpellShapeshift")}
+    masks = {r["SpellID"]: int(r["ShapeshiftMask_0"] or 0) & 0xffffffff for r in cfa.rows("SpellShapeshift")}
+    for sid, mask in TOOLTIP_FORMS.items():
+        assert not masks.get(sid), f"{sid} has a form mask of its own now: drop its TOOLTIP_FORMS entry"
+        masks[sid] = mask
+    return masks
 
 
 STANCE_FORM = 0x1             # SpellShapeshiftForm Flags: a stance or stealth, not a change of shape

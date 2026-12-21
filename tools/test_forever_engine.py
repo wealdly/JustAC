@@ -650,6 +650,7 @@ def main():
         check(RI.GetForeverTree() == "feral" and RI.GetEntry(1822, "st") is not None, "generated cat list installed")
         check(RI.IsLeftOut(1822, "st") is out, f"generated Feral data: Rake left out = {out} in form {form}")
         check(RI.IsLeftOut(768, "st") is False, f"generated Feral data: Cat Form stays, form {form}")
+        check(RI.IsLeftOut(417141, "st") is out, f"generated Feral data: Berserk left out = {out} in form {form}")
     lua.execute("GetShapeshiftFormID, IsPlayerSpell = druidFormID, druidPlayerSpell")
     g.specKey = "WARRIOR_F"
     g.groups = lua.eval("{ {groupID=1, displayName='Fury'} }")
