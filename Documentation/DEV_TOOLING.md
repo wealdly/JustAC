@@ -306,9 +306,13 @@ Curated-by-hand (no generator, no CSV): `SpellCategories.lua`,
 
 ### Changing a Forever talent order
 
-The next talent highlight (`TalentGuide.lua`, Forever only) follows one levelling build,
-the same from the first point to the last whatever list the queue runs: the class default, or
-the one the player picks under Leveling Build (shown when a class has more than one). Builds are
+The next talent highlight (`TalentGuide.lua`, Forever only) follows one levelling build
+whatever list the queue runs: the one the player picks under Leveling Build (shown when a class
+has more than one), else the character's starting build. That is settled once, the first time the
+talent window shows their talents (`char.talentBuild`), and never changed for them after that: the
+build closest to what they have taken, or the class default with nothing taken. Closest
+(`TalentGuide.Closest`) is the most points shared; builds within one point of the most count as
+level, and the one that asks for the talents soonest wins. Builds are
 kept as `tools/forever-talent-orders/<class>_<tree>.txt`; the tree name is the queue's tree key
 and says which tree the build is for. The class's default tree must have one. A respec costs
 gold, so a build is only added when at least two independent guides level with it. A damage build
