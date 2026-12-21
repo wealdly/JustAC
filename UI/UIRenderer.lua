@@ -373,7 +373,7 @@ end
 local PRESENCE_ABSENT_MARK = ((L and L["Drag Tag"]) or "Drag"):lower()
 local KEY_TAG_MIN_FONT, KEY_TAG_FONT_SCALE = 8, 0.4          -- as UIFrameFactory sizes the hotkey label
 function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
-    local kind, label, where = "key", nil, nil
+    local kind, label = "key", nil
     -- Secrecy before any comparison of the id. Attack is led by a /startattack macro's key
     -- or by none: never a spell to place.
     if showHotkeys and icon.canPickupSpell and icon.spellID and not icon.isPrecombatBuff
@@ -381,13 +381,13 @@ function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
        and icon.spellID ~= AUTO_ATTACK_SPELL and not icon.isItem and not icon.isWaitFor
        and not icon.isWaitingSpell and not icon.isWaiting and (icon.cachedHotkey or "") == ""
        and ActionBarScanner and ActionBarScanner.GetSpellPresence then
-        kind, label, where = ActionBarScanner.GetSpellPresence(icon.spellID)
+        kind, label = ActionBarScanner.GetSpellPresence(icon.spellID)
         if kind == "absent" and SpellQueue and SpellQueue.IsMissingBarIgnored
            and SpellQueue.IsMissingBarIgnored(icon.spellID, BlizzardAPI and BlizzardAPI.GetProfile and BlizzardAPI.GetProfile()) then
             kind = "ignored"
         end
     end
-    icon.spellPresence, icon.spellPresenceSlot = kind, where
+    icon.spellPresence = kind
     local text
     if kind == "otherForm" then
         text = label
@@ -2124,9 +2124,6 @@ function UIRenderer.ShowDefensiveIcon(addon, id, isItem, defensiveIcon, showGlow
             -- resolved from the ID alone and send us down the bail-out path for nothing.
             local cachedIcon = select(10, C_Item.GetItemInfo(id))
             iconTexture = cachedIcon or iconTexture
-            if not iconTexture then
-                iconTexture = C_Item.GetItemIconByID(id)
-            end
             if not iconTexture then
                 if addon.MarkDefensiveDirty then addon:MarkDefensiveDirty() end
                 return

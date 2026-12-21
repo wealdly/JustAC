@@ -975,10 +975,10 @@ local function EnableCooldownManager(hide)
 end
 
 --- A prompt's answer: with `enable` turn the Cooldown Manager on first (and with `hide` make its
---- panels invisible), then add `only` (a cooldownID set), or every hidden buff JustAC reads.
-local function AddUsed(enable, hide, only)
+--- panels invisible), then add every hidden buff JustAC reads.
+local function AddUsed(enable, hide)
     if enable and not EnableCooldownManager(hide) then return end
-    CdmAdvisor.RunTrackHidden(only or "used")
+    CdmAdvisor.RunTrackHidden("used")
 end
 
 local function NeverAsk() CdmAdvisor.SetMode("manual") end

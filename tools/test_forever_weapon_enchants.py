@@ -340,7 +340,6 @@ def main():
         BlizzardAPI.IsSpellUsable = function() return true, false end
         BlizzardAPI.GetDisplaySpellID = function(id) return id end
         BlizzardAPI.HasGamePick = function() return not forever end
-        BlizzardAPI.IsItemSpell = function() return false end
     """)
     forever = (ROOT / "SpellQueueForever.lua").read_text(encoding="utf-8")
     prepare_start = forever.index("function SpellQueue._PrepareWeaponFillers(")

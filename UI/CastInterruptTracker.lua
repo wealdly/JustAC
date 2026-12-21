@@ -328,11 +328,9 @@ function CastInterruptTracker.DebugInterruptState()
     else
         local b = FindVisibleCastBar(nameplate)
         if not b then src = "no-bar/api" else
-            local niOk, ni = pcall(function() return b.notInterruptible and true or false end)
-            local icOk, icHid = pcall(function() return b.Icon and b.HideIconWhenNotInterruptible
-                and b.showIcon ~= false and (b.look == nil or b.look == "UNITFRAME")
-                and not b.Icon:IsShown() end)
-            local shOk, shShown = pcall(function() return b.BorderShield and b.BorderShield:IsShown() and (b.BorderShield:GetAlpha() or 0) > 0.5 end)
+            local niOk, ni = pcall(ReadBarNotInterruptible, b)
+            local icOk, icHid = pcall(ReadBarIconHidden, b)
+            local shOk, shShown = pcall(ReadBarBorderShieldShown, b)
             if niOk and ni then src = "notInterruptible-field"
             elseif icOk and icHid then src = "icon-hidden"
             elseif shOk and shShown then src = "borderShield"

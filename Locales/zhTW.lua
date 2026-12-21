@@ -412,7 +412,6 @@ L["Only Suggest For Real Gaps desc"] = "僅當目標在幾步之外時才推薦�
 
 -- Abilities tab: card sections, index rows, Done/Reset
 L["Item Settings"] = "物品設定"
-L["Custom Priority Disabled"] = "我的清單目前未使用"
 L["Remove Customizations confirm"] = "移除 %s 的所有自訂？"
 
 -- Situational sets (keybind-toggled ability groups)

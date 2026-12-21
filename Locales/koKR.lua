@@ -421,7 +421,6 @@ L["Only Suggest For Real Gaps desc"] = "대상이 몇 걸음보다 멀리 있을
 
 -- Abilities tab: card sections, index rows, Done/Reset
 L["Item Settings"] = "아이템 설정"
-L["Custom Priority Disabled"] = "내 목록을 사용하지 않는 중"
 L["Remove Customizations confirm"] = "%s의 모든 사용자 지정을 제거하시겠습니까?"
 
 -- Situational sets (keybind-toggled ability groups)

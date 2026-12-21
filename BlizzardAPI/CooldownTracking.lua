@@ -335,7 +335,7 @@ local learnedDuration = {}
 BlizzardAPI._learnedBuffDuration = learnedDuration   -- tests
 -- A removal this soon after our own cast is the refresh replacing the old aura, not an end.
 local REMOVAL_GRACE = 0.5
-local redundancyFilterRef
+local redundancyFilterRef   -- resolved on first use: loads after this file
 --- When the buff was last seen removed (RedundancyFilter, from UNIT_AURA), or nil.
 local function AuraRemovedAt(spellID)
     if redundancyFilterRef == nil then redundancyFilterRef = LibStub("JustAC-RedundancyFilter", true) or false end
@@ -1703,7 +1703,6 @@ end
 ---      (talents and ranks included), else the data's base duration (an estimate).
 --- A reading taken before our latest cast describes the previous application, so it yields
 --- to the cast. nil when nothing is known; never read from a live aura in combat.
-local redundancyFilter   -- resolved on first use: loads after this file
 function BlizzardAPI.GetBuffWindowRemaining(spellID, durSecs)
     if not spellID then return nil end
     local now = GetTime()
@@ -1715,12 +1714,12 @@ function BlizzardAPI.GetBuffWindowRemaining(spellID, durSecs)
        and not RemovedSince(removedAt, readAt) then
         return untilAt - now
     end
-    if redundancyFilter == nil then redundancyFilter = LibStub("JustAC-RedundancyFilter", true) or false end
-    if redundancyFilter and redundancyFilter.GetTrustedAuraExpiry then
+    -- AuraRemovedAt above resolved redundancyFilterRef.
+    if redundancyFilterRef and redundancyFilterRef.GetTrustedAuraExpiry then
         if rotationImport == nil then rotationImport = LibStub("JustAC-RotationImport", true) or false end
         local chain = rotationImport and rotationImport.RankChain(spellID)
         for i = 1, chain and #chain or 1 do
-            local exp, takenAt = redundancyFilter.GetTrustedAuraExpiry(chain and chain[i] or spellID)
+            local exp, takenAt = redundancyFilterRef.GetTrustedAuraExpiry(chain and chain[i] or spellID)
             if exp and not (castAt and takenAt and castAt > takenAt) and not RemovedSince(removedAt, takenAt) then
                 return exp - now
             end

@@ -1157,7 +1157,6 @@ function UINameplateOverlay.Create(addon)
         local qTex = questIndicator:CreateTexture(nil, "ARTWORK")
         qTex:SetAllPoints(questIndicator)
         qTex:SetAtlas("QuestNormal", false)
-        questIndicator.texture = qTex
         questIndicator:Hide()
     end
 

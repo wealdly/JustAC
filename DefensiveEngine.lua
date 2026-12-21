@@ -1323,7 +1323,7 @@ local function EvalDefensiveItem(entry, profile, now)
         m.usableGate = false
         return m
     end
-    local isUsable, hasItem = BlizzardAPI.CheckDefensiveItemState(itemID, profile)
+    local isUsable, hasItem = BlizzardAPI.CheckDefensiveItemState(itemID)
     m.usableGate = hasItem or false
     if hasItem and not isUsable then
         -- Item on cooldown - show greyed out (parity with spell behavior)

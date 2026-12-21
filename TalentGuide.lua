@@ -438,9 +438,6 @@ local function QueueRefresh()
     C_Timer.After(0, Refresh)
 end
 
---- Called when the option or the build chosen changes (widened below to the character sheet).
-TalentGuide.Refresh = QueueRefresh
-
 --- Every gate between the option and the glow, as text lines (/jac inspect talents). Runs one
 --- refresh so the answer is for now; reads only.
 function TalentGuide.Describe()

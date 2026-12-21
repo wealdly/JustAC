@@ -519,11 +519,10 @@ end
 local function EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
     local modifiers = {}
     local allConditionsMet = true
-    local formMatched = false
     local requiresModifier = false
 
     if not conditionString or conditionString == "" then
-        return true, modifiers, false, false
+        return true, modifiers, false
     end
 
     for condition in conditionString:gmatch("[^,]+") do
@@ -601,7 +600,6 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm, any
                 -- bare [form] / [stance] = any form active
                 match = (currentForm ~= 0)
             end
-            if match then formMatched = true end
             if not match then allConditionsMet = false; break end
 
         elseif trimmed:match("^noknown:") then
@@ -633,7 +631,7 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm, any
         end
     end
 
-    return allConditionsMet, modifiers, formMatched, requiresModifier
+    return allConditionsMet, modifiers, requiresModifier
 end
 
 -- Simulating one press, against an enemy and out of stealth (a shift leaves it): the conditions
@@ -739,7 +737,7 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
                     -- modifier decides, so [mod:shift][] is a plain press of the key.
                     conditionsMet = false
                     for _, conditionString in ipairs(conditionGroups) do
-                        local groupMet, groupMods, _, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
+                        local groupMet, groupMods, groupReq = EvaluateConditions(conditionString, currentSpec, currentForm, anyForm)
                         groupMet = groupMet and not stopped(groupReq and groupMods.mod)
                         if groupMet and (not conditionsMet or not groupReq) then
                             conditionsMet = true

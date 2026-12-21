@@ -215,25 +215,24 @@ local EXPIRATION_CHECK_INTERVAL = 5
 --------------------------------------------------------------------------------
 local instanceToSpellMap = {}   -- auraInstanceID → spellID
 local instanceToNameMap = {}    -- auraInstanceID → spell name
-local instanceToTimingMap = {}  -- auraInstanceID → {duration, expirationTime, count, halfwayThreshold}
+local instanceToTimingMap = {}  -- auraInstanceID → {duration, expirationTime, count, refreshThreshold, readAt}
 
---- Build the timing record every aura cache stores, including the pandemic threshold as an
---- ABSOLUTE timestamp. The subtraction has to happen here, at capture time, because in
---- combat duration/expirationTime are secret and cannot be read or subtracted - only the
---- already-computed threshold can be compared against `now` later.
---- Uses PANDEMIC_THRESHOLD (0.30 - WoW carries leftover time over when a periodic effect
---- is refreshed at or below 30% remaining), the same figure IsInPandemicWindow uses.
+--- Build the timing record every aura cache stores. Its numbers are read while the aura is
+--- readable and are plain from then on, so they can be compared with `now` in combat, when a
+--- fresh read of the same aura is secret or refused.
+--- refreshThreshold is the time at which PANDEMIC_THRESHOLD of the duration is left. Only
+--- PruneTrustedCacheExpiration reads it; IsInPandemicWindow uses RefreshWindow instead.
 local function BuildAuraTiming(dur, exp, count)
     dur, exp = dur or 0, exp or 0
-    local halfwayThreshold
+    local refreshThreshold
     if dur > 0 and exp > 0 then
-        halfwayThreshold = exp - (dur * PANDEMIC_THRESHOLD)
+        refreshThreshold = exp - (dur * PANDEMIC_THRESHOLD)
     end
     return {
         duration = dur,
         expirationTime = exp,
         count = count or 1,
-        halfwayThreshold = halfwayThreshold,
+        refreshThreshold = refreshThreshold,
         readAt = GetTime(),   -- when this reading was taken (IsInPandemicWindow)
     }
 end
@@ -558,21 +557,16 @@ function RedundancyFilter.PruneExpiredActivations()
             end
         end
         
-        -- Method 5: Aura API (only when accessible, not blocked by secrets)
+        -- Method 5: Aura API (auras are readable here, see the early return)
         if not shouldKeep then
-            if auraAPIAvailable and RefreshAuraCache then
-                local auras = RefreshAuraCache()
-                if auras and auras.byID and not auras.hasSecrets then
-                    -- Aura data is reliable - check if buff still active
-                    if auras.byID[spellID] then
-                        shouldKeep = true  -- Aura still present
-                    end
-                else
-                    -- Aura data unreliable - keep activation (conservative)
-                    shouldKeep = true
+            local auras = RefreshAuraCache()
+            if auras and auras.byID and not auras.hasSecrets then
+                -- Aura data is reliable - check if buff still active
+                if auras.byID[spellID] then
+                    shouldKeep = true  -- Aura still present
                 end
             else
-                -- Aura API blocked - keep activation (conservative)
+                -- Aura data unreliable - keep activation (conservative)
                 shouldKeep = true
             end
         end
@@ -635,7 +629,7 @@ local function PruneTrustedCacheExpiration(now)
     for spellID, info in pairs(auraInfo) do
         local shouldInvalidate = false
         if useConservativeThreshold then
-            if info.halfwayThreshold and now >= info.halfwayThreshold then
+            if info.refreshThreshold and now >= info.refreshThreshold then
                 shouldInvalidate = true
             end
         else
@@ -885,7 +879,7 @@ RefreshAuraCache = function()
     if not inCombat and cachedAuras.complete then
         -- Reuse the snapshot's subtables when it has them, and share the timing records: a
         -- record is never written after BuildAuraTiming, so a copy per buff per scan bought
-        -- nothing (the pre-calculated halfwayThreshold rides along, safe to compare in combat).
+        -- nothing (the pre-calculated refreshThreshold rides along, safe to compare in combat).
         local trusted = trustedOutOfCombatCache
         local trustedByID, trustedByName, trustedInfo = trusted.byID, trusted.byName, trusted.auraInfo
         if trustedByID and trustedByName and trustedInfo then

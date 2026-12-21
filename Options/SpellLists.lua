@@ -291,7 +291,6 @@ end
 --   spellsOnly                     no items (the add search looks at the spellbook only)
 --   ordered                        false when position means nothing
 --   available()                    false hides the list for this character
---   inactive(addon)                why the list is not in use right now, or nil
 --   resolve / ensure / after       read, edit, refresh (see the file header)
 --   controls(addon, entry, onChange)  that entry's settings, or nil
 --   wait(addon, entry)             that entry's "wait until below", for the row to show
@@ -305,13 +304,6 @@ local LISTS = {
         resolve = function(addon)
             local cq = CustomList(addon:GetProfile())
             return cq and cq.spells
-        end,
-        -- Kept while the queue is not using your list: the Abilities tab says so rather
-        -- than offering to edit a list that changes nothing.
-        inactive = function(addon)
-            local cq = CustomList(addon:GetProfile())
-            if cq and cq.enabled then return nil end
-            return L["Custom Priority Disabled"]
         end,
         ensure = function(addon)
             local profile = addon:GetProfile()

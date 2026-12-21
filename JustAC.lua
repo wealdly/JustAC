@@ -997,13 +997,6 @@ function JustAC:InitializeCaches()
     if BlizzardAPI and BlizzardAPI.RefreshDebugMode then
         BlizzardAPI.RefreshDebugMode()
     end
-
-    -- Rebuild item-spell cache after short delay to cover cold item data on login
-    self:ScheduleTimer(function()
-        if BlizzardAPI and BlizzardAPI.RefreshItemSpellCache then
-            BlizzardAPI.RefreshItemSpellCache()
-        end
-    end, 3)
 end
 
 function JustAC:OnCVarUpdate(event, cvarName, value)
@@ -2250,9 +2243,6 @@ function JustAC:OnPetChanged(event, unit)
 end
 
 function JustAC:OnEquipmentChanged(event, slot, hasCurrent)
-    if BlizzardAPI and BlizzardAPI.RefreshItemSpellCache then
-        BlizzardAPI.RefreshItemSpellCache()
-    end
     if BlizzardAPI and BlizzardAPI.ClearAvailabilityCache then BlizzardAPI.ClearAvailabilityCache() end
     -- Forever: gear can pick another list (a shield tree needs its shield). RotationImport
     -- decides, and holds a change made in combat until the fight ends.

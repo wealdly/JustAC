@@ -2418,10 +2418,6 @@ SpellDB.DEFENSIVE_AURA_HINTS = {
     [11426]  = { sinkAura = 11426 },               -- Ice Barrier → its own buff
     [235313] = { sinkAura = 235313 },              -- Blazing Barrier → its own buff
     [235450] = { sinkAura = 235450 },              -- Prismatic Barrier → its own buff
-    -- Rune Tap reaches the same problem from the other direction: the buff is SHORT (4s)
-    -- but it carries 2 charges, so the on-cooldown park never fires while one is banked -
-    -- the button stays live and a second press just overwrites the first 4s of mitigation.
-    [194679] = { sinkAura = 194679 },              -- Rune Tap → its own buff
     [119582] = { floatAuras = {124273, 124274} },  -- Purifying Brew → Heavy/Moderate Stagger
 }
 
@@ -2754,8 +2750,8 @@ SpellDB.HEAL_EMERGENCY_LADDER = {
 }
 
 -- True when this spec has group-heal data (drives heal-surface visibility).
-function SpellDB.SpecHasGroupHeals(specKey)
-    if not specKey then specKey = SpellDB.GetSpecKey() end
+function SpellDB.SpecHasGroupHeals()
+    local specKey = SpellDB.GetSpecKey()
     return specKey ~= nil and SpellDB.CLASS_GROUPHEAL_DEFAULTS[specKey] ~= nil
 end
 

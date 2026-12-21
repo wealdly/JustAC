@@ -509,7 +509,7 @@ end
 -- Check defensive item usability in one call
 -- Returns: isUsable, hasItem, onCooldown
 -- isUsable = hasItem AND NOT onCooldown
-function BlizzardAPI.CheckDefensiveItemState(itemID, profile)
+function BlizzardAPI.CheckDefensiveItemState(itemID)
     if not itemID or itemID == 0 then
         return false, false, false
     end
@@ -1576,7 +1576,6 @@ local function BoundedGlobalCache(cacheKey, cap, key)
     end
     return c
 end
-BlizzardAPI.BoundedGlobalCache = BoundedGlobalCache   -- DotTracker's learned immunities
 
 -- Localized creature-type name -> numeric ID, built once from C_CreatureInfo
 -- (locale-correct - no hardcoded type strings).

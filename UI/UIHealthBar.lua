@@ -445,11 +445,7 @@ ResizeBarToCount = function(addon, frame, kind, visibleCount)
     if visibleCount <= 0 then
         -- No defensive icons visible → fall back to offensive queue dimensions/position
         -- so the bar stays on screen. BuildHealthBar passes 0 to land here when defensives are off.
-        local firstIconScale = profile.firstIconScale or 1.0
-        local maxIcons       = profile.maxIcons or 4
-        local firstIconSize  = iconSize * firstIconScale
-
-        local queueDimension, offset = ComputeBarSpan(firstIconSize, iconSize, iconSpacing, maxIcons)
+        local queueDimension, offset = ComputeOffensiveSpan(profile)
 
         if orientation == "LEFT" or orientation == "RIGHT" then
             frame:SetSize(queueDimension, BAR_HEIGHT)

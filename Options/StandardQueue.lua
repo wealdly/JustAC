@@ -242,10 +242,7 @@ function StandardQueue.CreateTabArgs(addon)
                             end
                             addon:UpdateFrameSize()
                         end,
-                        disabled = function()
-                            if panelDisabled(addon) then return true end
-                            return InCombatLockdown() and (addon.db.profile.targetFrameAnchor or "DISABLED") ~= "DISABLED"
-                        end,
+                        disabled = function() return layoutDisabled(addon) end,
                     },
                     -- The primary placement question, so it leads Icon Layout and comes
                     -- before Queue Layout (whose choices it constrains).

@@ -473,7 +473,7 @@ end
 -- /jac inspect validate - one-shot sweep of every load-bearing API read. The combat-edge
 -- comparison it used to arm is now the standard capture's `canary` key, read at every edge
 -- and compared by the analyzer.
--- Every probe is classified: ok:<value> | secret | SEALED (threw) | nil | absent.
+-- Every probe prints as its plain value, <secret>, SEALED (it threw) or nil.
 -- Nothing is written or branched on a secret; reads are pcall-guarded.
 --------------------------------------------------------------------------------
 
@@ -483,19 +483,10 @@ end
 -- C_Secrets surface is unchanged, so this guard should stay quiet across it.
 local SECRETS_SURFACE_COUNT = 27
 
---- @return string class the diff key - what a CHANGE between snapshots means
 --- @return string display the coloured cell
-local function ValidateClassify(fn)
-    local status, text, v = ProbeRead(fn, 24)
-    local cell = ProbeColour(status) .. (status == "err" and "SEALED" or text) .. "|r"
-    if status == "err" then return "SEALED", cell end
-    if status == "nil" then return "nil", cell end
-    if status == "secret" then return "secret", cell end
-    -- Booleans are state, not noise: track the VALUE so a predicate flipping
-    -- false->true in combat shows in the diff. Numbers (cooldown clocks etc.)
-    -- churn constantly - class-only for those.
-    if type(v) == "boolean" then return "ok:" .. text, cell end
-    return "ok", cell
+local function ValidateCell(fn)
+    local status, text = ProbeRead(fn, 24)
+    return ProbeColour(status) .. (status == "err" and "SEALED" or text) .. "|r"
 end
 
 -- First spell on the action bars that is a real ability: not Attack or an auto-repeat
@@ -589,17 +580,9 @@ local function BuildValidateProbes()
     -- present plate's hostility and threat are the raw reads; engagedCount is the addon's
     -- count built on them (a secret read silently counts as zero, so watch both).
     local function FirstPlate()
-        -- The session's one cached nameplate pass when it exists (fields plain or nil).
-        if Common.PlateScan then
-            for _, plate in ipairs(Common.PlateScan() or {}) do
-                if plate.exists == true then return plate.unit end
-            end
-            return nil
-        end
-        for i = 1, 40 do
-            local unit = "nameplate" .. i
-            local exists = UnitExists(unit)
-            if not IsSecret(exists) and exists then return unit end
+        -- The session's one cached nameplate pass (fields plain or nil).
+        for _, plate in ipairs(Common.PlateScan() or {}) do
+            if plate.exists == true then return plate.unit end
         end
         return nil
     end
@@ -1043,7 +1026,7 @@ local function PrintValidateSnapshot(addon)
     end
     for _, p in ipairs(BuildValidateProbes()) do
         local key, fn = p[1], p[2]
-        local _, disp = ValidateClassify(fn)
+        local disp = ValidateCell(fn)
         local group, rest = key:match("^([^.]+)%.(.+)$")
         if group ~= curGroup then
             flush()

@@ -984,7 +984,6 @@ function DebugCommands.StartDiagnostics(addon, arg)
         s.frame:RegisterUnitEvent(event, "target")
     end
     if s.signalEvent then
-        s.frame:RegisterUnitEvent("UNIT_COMBAT", "player")
         for _, event in ipairs({"ACTION_RANGE_CHECK_UPDATE", "SPELL_RANGE_CHECK_UPDATE",
             "UI_ERROR_MESSAGE", "DAMAGE_METER_COMBAT_SESSION_UPDATED",
             "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",

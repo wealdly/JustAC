@@ -781,16 +781,6 @@ function MaintenanceTracker.ApplyViewerVisibility(profile)
     end
 end
 
---- Drop a bridge request that is never going to be answered. pendingCastAt is cleared on a
---- successful bind, but a cast can produce no bindable aura at all - then GetState would
---- answer "unknown" forever instead of "down", and the glow never fires. Time it out.
-local function ExpireStalePendingCast(entry)
-    local s = S(entry)
-    if s and s.pendingCastAt and (GetTime() - s.pendingCastAt) > BRIDGE_WINDOW then
-        s.pendingCastAt = nil
-    end
-end
-
 --- Still live? An instance id we hold is only meaningful while the engine still knows it.
 --- true: the instance is on the player; false: the game confirms it is not; nil: unknown. The
 --- read requires unit aura access (RequiresUnitAuraAccess) and is refused while auras are
@@ -871,8 +861,6 @@ local function UpdateEntry(entry, updateInfo)
     if not s then return false end
     local changed = false
 
-    ExpireStalePendingCast(entry)
-
     -- Removal first: authoritative "it dropped".
     -- 12.1.0: the payload lists are secret in combat, so unwrap before iterating -
     -- ipairs() on a secret throws. Unreadable means we lose the authoritative drop
@@ -899,7 +887,7 @@ local function UpdateEntry(entry, updateInfo)
         -- So: bind only when the batch offers exactly ONE candidate. Two or more is genuinely
         -- ambiguous, and this module's fail direction is to stay UNKNOWN (icon, no swipe, no
         -- glow) rather than state a confident wrong number. pendingCastAt is deliberately left
-        -- set so a later, cleaner batch can still bind before ExpireStalePendingCast drops it.
+        -- set so a later, cleaner batch can still bind inside BRIDGE_WINDOW.
         local only, count = nil, 0
         local added = Unsecret(updateInfo.addedAuras)
         if added then
@@ -1141,7 +1129,6 @@ local function EntryState(entry)
     local s = S(entry)
     if not (entry and s) then return "none", nil, nil end
     local trackedInstance = s.trackedInstance
-    ExpireStalePendingCast(entry)
 
     local alive = trackedInstance and InstanceAlive(trackedInstance)
     if alive == true then

@@ -788,54 +788,6 @@ function BlizzardAPI.MarkResolvedIDs(spellList, spellIDSet)
     end
 end
 
---------------------------------------------------------------------------------
--- Item Spell Detection
---------------------------------------------------------------------------------
-
-local ITEM_USE_SLOTS = {
-    6,   -- Belt
-    10,  -- Gloves
-    13,  -- Trinket1
-    14,  -- Trinket2
-    15,  -- Cloak
-}
-
-local itemSpellCache = {}
-local itemSpellCacheBuilt = false
-
-local C_Item_GetItemSpell = C_Item and C_Item.GetItemSpell
-
-local function RebuildItemSpellCache()
-    wipe(itemSpellCache)
-    for _, slot in ipairs(ITEM_USE_SLOTS) do
-        local itemID = GetInventoryItemID("player", slot)
-        if itemID then
-            local _, spellID
-            if C_Item_GetItemSpell then _, spellID = C_Item_GetItemSpell(itemID) end
-            if spellID and spellID > 0 then
-                itemSpellCache[spellID] = itemID
-            end
-        end
-    end
-    itemSpellCacheBuilt = true
-end
-
--- Event-only invalidation: rebuilt on PLAYER_EQUIPMENT_CHANGED and
--- once at login (delayed by InitializeCaches to cover cold item cache).
-function BlizzardAPI.IsItemSpell(spellID)
-    if not spellID or spellID == 0 then return false end
-
-    if not itemSpellCacheBuilt then
-        RebuildItemSpellCache()
-    end
-
-    return itemSpellCache[spellID] ~= nil
-end
-
-function BlizzardAPI.RefreshItemSpellCache()
-    RebuildItemSpellCache()
-end
-
 local attackWeaponTypes = {
     [75] = {"Bows", "Guns", "Crossbow"},
     [2480] = {"Bows"},

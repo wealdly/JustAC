@@ -132,7 +132,6 @@ L["Scope All Specs"] = "all specs"
 L["List Right Click Hint"] = "Right-click for all of this ability's settings"
 L["List Click Hint"] = "Click to open its settings, again to close them"
 L["Item Settings"] = "Item Settings"
-L["Custom Priority Disabled"] = "My List is not in use"
 L["Your Customizations"] = "Your Customizations"
 L["No Customizations"] = "Nothing customized yet. Search for an ability above to hide it, pin it or give it a hotkey label."
 

@@ -96,9 +96,6 @@ local spellHotkeyCacheValid = false
 -- Cache slot mappings so hotkey lookups don't fail when spell changes mid-GCD
 local spellSlotCache = {}
 local startsAttackCache = {}   -- [spellID] = does its hotkey button start melee (/startattack)
--- Parallel cache: true when slot directly represents the spell (safe for
--- C_ActionBar slot-based queries), false when behind a macro modifier.
-local slotDirectCache = {}
 local directSpellSlotCache = {}
 -- [spellID] = when its last direct-slot search found nothing. Held for one refresh
 -- interval so an off-bar or macro-only spell is not re-searched on every read; expiring
@@ -436,7 +433,6 @@ local function WipeSpellCaches()
     wipe(spellHotkeyCache)
     wipe(spellSlotCache)
     wipe(startsAttackCache)
-    wipe(slotDirectCache)
     wipe(directSpellSlotCache)
     wipe(directSpellMissAt)
     wipe(hotkeyRetryAt)
@@ -956,7 +952,6 @@ function ActionBarScanner.GetSpellHotkey(spellID)
     local spellInfo = C_Spell.GetSpellInfo(spellID)
     if not spellInfo or not spellInfo.name or spellInfo.name == "" then
         spellHotkeyCache[spellID] = ""
-        slotDirectCache[spellID] = false
         return previousValue or ""
     end
 
@@ -969,26 +964,16 @@ function ActionBarScanner.GetSpellHotkey(spellID)
         local baseKey = GetOptimizedKeybind(slot)
         if not baseKey then
             if not unbound then
-                local t = BlizzardAPI.GetActionInfo(slot)
-                unbound = { slot = slot, direct = t == "spell" or t == "item", extra = extraCacheID }
+                unbound = { slot = slot, extra = extraCacheID }
             end
             return nil
         end
         local finalHotkey = Label(baseKey, modifiers, FormatHotkeyWithModifiers(AbbreviateKeybind(baseKey), modifiers))
         spellHotkeyCache[cacheID] = finalHotkey
         spellSlotCache[cacheID] = slot
-        -- "Direct" means the slot's action IS this spell/item, so slot-based cooldown
-        -- queries are safe. A macro slot is never direct: its resolved spell - and thus
-        -- GetActionCooldown(slot) - changes with modifiers even when our target is the
-        -- macro's no-modifier branch (empty modifiers). Marking it direct made the swipe
-        -- read the modifier-branch spell's cooldown, mismatching the displayed icon.
-        local slotActionType = BlizzardAPI.GetActionInfo(slot)
-        local isDirect = slotActionType == "spell" or slotActionType == "item"
-        slotDirectCache[cacheID] = isDirect
         if extraCacheID then
             spellHotkeyCache[extraCacheID] = finalHotkey
             spellSlotCache[extraCacheID] = slot
-            slotDirectCache[extraCacheID] = isDirect
         end
         spellHotkeyCacheValid = true
         return finalHotkey
@@ -1038,12 +1023,8 @@ function ActionBarScanner.GetSpellHotkey(spellID)
 
     spellHotkeyCache[spellID] = ""
     if unbound then
-        spellSlotCache[spellID], slotDirectCache[spellID] = unbound.slot, unbound.direct
-        if unbound.extra then
-            spellSlotCache[unbound.extra], slotDirectCache[unbound.extra] = unbound.slot, unbound.direct
-        end
-    else
-        slotDirectCache[spellID] = false
+        spellSlotCache[spellID] = unbound.slot
+        if unbound.extra then spellSlotCache[unbound.extra] = unbound.slot end
     end
     spellHotkeyCacheValid = true
     return previousValue or ""
@@ -1173,7 +1154,6 @@ function ActionBarScanner.GetItemHotkey(itemID, castSpellID)
                     -- Cross-populate spell caches for unified slot-based lookups.
                     if castSpellID and castSpellID > 0 then
                         spellSlotCache[castSpellID] = slot
-                        slotDirectCache[castSpellID] = true
                     end
                     local baseKey = GetOptimizedKeybind(slot)
                     if baseKey and baseKey ~= "" then
@@ -1428,8 +1408,10 @@ function ActionBarScanner.GetSlotForSpell(spellID)
     return spellSlotCache[spellID]
 end
 
--- Returns slot only when it directly represents the spell/item (not behind
--- a macro modifier). Safe for C_ActionBar slot-based queries.
+-- Is the slot's own action this spell (or an item that casts it), so that C_ActionBar
+-- slot-based queries answer for it? A macro slot never is: the spell it resolves to, and
+-- thus its cooldown, changes with modifiers even when our target is its no-modifier branch.
+-- Counting one as direct made the swipe read the modifier branch's cooldown.
 local function DirectSpellSlotMatches(slot, spellID)
     local ok, kind, id = pcall(BlizzardAPI.GetActionInfo, slot)
     if not ok then

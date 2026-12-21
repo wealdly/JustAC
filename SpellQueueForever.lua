@@ -966,7 +966,6 @@ function SpellQueue._PrepareWeaponFillers(rotationList, b)
     local below = PushbackRead(BlizzardAPI.IsUnitPowerBelow, "player", pct, Enum.PowerType.Mana)
     if below == true and b.inCombat then weaponManaLow = true end
     fillers.manaPlenty = below == false and not weaponManaLow
-    lastCtx.weaponManaPlenty = fillers.manaPlenty
     local hitRate = Hits.Rate(b.now)
     local regen = not fillers.manaPlenty and BlizzardAPI.GetBaselineManaRegen and BlizzardAPI.GetBaselineManaRegen()
     local bestToggle = ToggleAttack(best)

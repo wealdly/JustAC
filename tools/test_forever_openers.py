@@ -91,7 +91,6 @@ BlizzardAPI = {
         return not unusable[base] and not starved[base], starved[base] == true
     end,
     GetDisplaySpellID = function(id) return id end,
-    IsItemSpell = function() return false end,
     RunningAutoSwing = function() end,
     IsSpellLoCLocked = function(id) return locked[RI.RankBase(id)] == true end,
     IsSpellProcced = function(id) return procs[RI.RankBase(id)] == true end,

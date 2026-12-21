@@ -412,7 +412,6 @@ L["Only Suggest For Real Gaps desc"] = "Sugerir un acercamiento solo cuando el o
 
 -- Abilities tab: card sections, index rows, Done/Reset
 L["Item Settings"] = "Ajustes del objeto"
-L["Custom Priority Disabled"] = "Mi lista no está en uso"
 L["Remove Customizations confirm"] = "¿Eliminar todas las personalizaciones de %s?"
 
 -- Situational sets (keybind-toggled ability groups)

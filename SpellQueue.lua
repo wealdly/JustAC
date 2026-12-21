@@ -483,7 +483,7 @@ local function PassesSpellFilters(spellID, profile)
         or (BlizzardAPI.IsPlayerAbilityLockout and BlizzardAPI.IsPlayerAbilityLockout())
     local result = BlizzardAPI.IsSpellAvailable(spellID)
        and isUsable
-       and SpellQueue.ResolvePetRecoveryPick(spellID, profile.spellBlacklist) == spellID
+       and SpellQueue.ResolvePetRecoveryPick(spellID) == spellID
        and (not RedundancyFilter or not RedundancyFilter.IsSpellRedundant(spellID, profile))
     filterResultCache[spellID] = result
     return result
@@ -530,7 +530,7 @@ local function PassesRotationFilters(spellID, profile, sourceID)
        -- a dagger or Shield Slam without a shield is no press at all, not one cooling down.
        and not (BlizzardAPI.IsGearRuledOut and BlizzardAPI.IsGearRuledOut(spellID))
        and not (totemSlot and BlizzardAPI.IsTotemSlotOccupied(totemSlot) ~= false)
-       and SpellQueue.ResolvePetRecoveryPick(spellID, profile.spellBlacklist) == spellID
+       and SpellQueue.ResolvePetRecoveryPick(spellID) == spellID
        and (not RedundancyFilter or not RedundancyFilter.IsSpellRedundant(spellID, profile))
        -- Upkeep never belongs in the TAIL: poisons, imbues and long raid buffs are offered
        -- before the pull by the pre-combat reminder, and in positions 2+ they are just
@@ -1034,11 +1034,9 @@ end
 --- refills every GCD) is transient and must NOT sink here or the queue churns every
 --- press, so notEnoughResources is excluded. A secret/unknown read fails open to
 --- "usable" (BlizzardAPI.IsSpellUsable handles that fallback) and leaves order alone.
-local function IsUnusableNonResource(spellID, usable, notEnoughResources)
+local function IsUnusableNonResource(spellID)
     if IsRearAttackBlocked(spellID) then return true end
-    if usable == nil then
-        usable, notEnoughResources = BlizzardAPI.IsSpellUsable(spellID, true)
-    end
+    local usable, notEnoughResources = BlizzardAPI.IsSpellUsable(spellID, true)
     if usable == false then return notEnoughResources == false end
     return IsBarGreyedOut(spellID)
 end
@@ -1305,7 +1303,6 @@ local function PointGateCap(spellID, resource, cap)
     end
     return cap
 end
-SpellQueue._PointGateCap = PointGateCap   -- diagnostics / tests
 
 
 --- Points worth pooling against the current target, or nil for "follow the source".
@@ -1571,7 +1568,6 @@ local function DotWontStart(id)
     end
     return false
 end
-SpellQueue._DotWontStart = DotWontStart   -- tests
 
 --- ONE gate's verdict: true (holds), false (does not), nil (cannot tell). Every gate
 --- question in the queue reduces to this plus three-valued and/or, which is what lets a
@@ -1913,7 +1909,7 @@ local function GatesConfirmed(gates, resCount, resName, resMax, applicator)
 end
 
 local PROC_CONTEXT_GATES = {
-    dot = true, debuff = true, known = true, near = true, prev = true, stealth = true,
+    dot = true, known = true, near = true, prev = true, stealth = true,
     targets = true, totem = true, unconfirmed = true,
 }
 
