@@ -258,6 +258,12 @@ Form the bear list is installed whatever the tree, and an unlisted class ability
 (client `SpellShapeshift.ShapeshiftMask`, generated per ability) leaves out the current form is
 left out (`RotationImport.IsLeftOut`): casting Moonfire from Bear Form left the form and cost a
 global cooldown to shift back (2026-11-22 report).
+An attack only a shapeshift casts (Claw, Maul: a form mask, no "castable unshifted" flag in
+`SpellMisc`, no stance or stealth form in the mask) is left out in any form that cannot cast it, no
+form included, even where the list names it (`RotationImport.NeedsOtherShape`, 2026-12-21 report:
+Claw led outside Cat Form when mana was short of the shift). The form press leads; what needs no
+form (Faerie Fire) stays behind it, or leads while mana is short. It is drawn as the attack only when
+the macro on its key is read to shift and then cast it (`SpellQueue.GetShiftFace`).
 **Model** (2026-11-20, `behind` gear, `--other-lists`): a shield warrior on the Arms list was
 46% slower at 20 and 134% at 40; an Arms warrior on the Protection list was within 2% to
 level 20 and 19% slower at 30. Not covered: a tree with no gear-bound attack of its own
