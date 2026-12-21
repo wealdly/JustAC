@@ -93,14 +93,19 @@ local TOPIC_SECTIONS = {
 }
 
 --- Run the section `arg` names, passing on the rest of the text. False when it names none.
+--- A section that is not loaded says what it needs.
 function DebugCommands.RunSection(addon, topic, arg)
     local name, rest = (arg or ""):match("^(%S+)%s*(.-)$")
     if not name then return false end
     name = name:lower()
     if rest == "" then rest = nil end
     for _, section in ipairs(TOPIC_SECTIONS[topic]) do
-        if section[1] == name and type(DebugCommands[section[2]]) == "function" then
-            DebugCommands[section[2]](addon, rest)
+        if section[1] == name then
+            if type(DebugCommands[section[2]]) == "function" then
+                DebugCommands[section[2]](addon, rest)
+            else
+                addon:Print(topic .. ": '" .. name .. "' needs the optional JustAC_Research companion.")
+            end
             return true
         end
     end
