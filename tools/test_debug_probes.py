@@ -220,6 +220,9 @@ def test_topic_sections():
         assert ran("SecrecyTopic", "MAP") == ["SecrecyMapProbe:nil"]
         assert ran("SecrecyTopic", "nope") == [] and "no section 'nope'" in lines(lua)
         assert ran("SecrecyTopic", "frames") == (["FrameStateProbe:nil"] if research else [])
+        assert ("secrecy: 'frames' needs the optional JustAC_Research companion." in lines(lua)) != research
+        assert ran("ThresholdTopic", "durcurve 123") == (["DurationCurveProbe:123"] if research else [])
+        assert ("threshold: 'durcurve' needs" in lines(lua)) != research
         assert ran("ThresholdTopic", "health 50") == ["ThresholdDiagnostics:health 50"]
         assert ran("ThresholdTopic", "durprobe Rip") == ["DurationProbe:Rip"]
         assert ran("ImmuneTopic", "clear") == ["CCImmunityDB:clear", "DotImmunityDB:clear"]
