@@ -6,7 +6,8 @@
 # C_Spell.GetSpellCharges) are secret in combat, so a spell never seen out of combat
 # has no readable base cooldown. BlizzardAPI.PeekBaseCooldownSeconds then answers from
 # the flat entries (base values, unmodified by talents); it does not read the charge
-# entries. OFF_GCD feeds BlizzardAPI.IsOffGCDSpell.
+# entries. OFF_GCD feeds BlizzardAPI.IsOffGCDSpell; on Forever, gen_forever_defaults.py's own
+# list replaces it (RegisterOffGCD).
 #
 # Inputs (same folder, wago.tools CSV exports):
 #   SpellCooldowns.csv     - per-spell RecoveryTime / CategoryRecoveryTime
@@ -35,6 +36,43 @@ DEFAULT_CSV_DIR = Path(__file__).resolve().parent.parent / "Documentation" / "wo
 def read_csv(path):
     with open(path, encoding="utf-8-sig", newline="") as f:
         yield from csv.DictReader(f)
+
+
+def off_gcd_ids(rows, universe):
+    """The player spells that start no global cooldown, from one client's tables.
+
+    rows(table) yields a table's rows; universe is the client's player-learnable spell ids.
+    Shared with gen_forever_defaults.py: the two clients differ (Kick has a global cooldown on
+    Forever), the rule does not.
+    """
+    # Off-GCD: triggers no global cooldown, so the next ability can be pressed immediately.
+    #   StartRecoveryTime == 0     - REQUIRED, and the row must exist. This is the positive
+    #                                evidence: the spell explicitly starts no global recovery.
+    #   StartRecoveryCategory == 0 - required only IF the row exists. A MISSING categories row
+    #                                means no recovery category is assigned, which is exactly
+    #                                what off-GCD looks like - so absent is treated as 0.
+    # The asymmetry is deliberate and was got wrong once. Requiring a SpellCooldowns row is the
+    # safety catch: ~1900 learnable spells carry StartRecoveryCategory=0 with NO cooldown row -
+    # legacy duplicate ids, mounts, tracking and profession casts - and category alone would
+    # flag every one of them. But ALSO demanding a categories row wrongly rejected real
+    # abilities that simply have no category assigned (Tiger's Fury 5217 is the proof case:
+    # StartRecoveryTime=0, no SpellCategories row at all), leaving the marker dark on them.
+    # A false positive is worse than a miss - it tells a player to move on while a real GCD
+    # is running - so the cooldown row stays mandatory while the category row does not.
+    # Widened universe, for the off-GCD set only - the cooldown table above keeps its own.
+    # The grant tables are not enough: some live abilities (Symbols of Death) appear in
+    # NONE of SkillLineAbility / TraitDefinition / SpecializationSpells / CooldownSetSpell,
+    # so they are reachable only via the class spell family. Dropping the universe entirely
+    # is not an option either - that is 13.5k spells, nearly all of them NPC.
+    gcd_universe = set(universe)
+    for row in rows("SpellClassOptions"):
+        if int(row["SpellClassSet"] or 0) > 0 and int(row["SpellID"] or 0) > 0:
+            gcd_universe.add(int(row["SpellID"]))
+    start_time = {int(r["SpellID"]): int(r["StartRecoveryTime"] or 0) for r in rows("SpellCooldowns")
+                  if int(r["DifficultyID"] or 0) == 0}
+    start_cat = {int(r["SpellID"]): int(r["StartRecoveryCategory"] or 0) for r in rows("SpellCategories")
+                 if int(r["DifficultyID"] or 0) == 0}
+    return {sid for sid in gcd_universe if start_time.get(sid) == 0 and start_cat.get(sid, 0) == 0}
 
 
 def main():
@@ -81,7 +119,6 @@ def main():
 
     # Per-spell charge assignment (base difficulty only)
     charges = {}
-    start_cat = {}
     for row in read_csv(find("SpellCategories")):
         if int(row["DifficultyID"] or 0) != 0:
             continue
@@ -89,11 +126,9 @@ def main():
         cat = categories.get(int(row["ChargeCategory"] or 0))
         if cat:
             charges[sid] = cat
-        start_cat[sid] = int(row["StartRecoveryCategory"] or 0)
 
     # Flat cooldowns (base difficulty only)
     flat = {}
-    start_time = {}
     for row in read_csv(find("SpellCooldowns")):
         if int(row["DifficultyID"] or 0) != 0:
             continue
@@ -101,34 +136,8 @@ def main():
         eff = max(int(row["RecoveryTime"] or 0), int(row["CategoryRecoveryTime"] or 0))
         if eff > 0:
             flat[sid] = eff
-        start_time[sid] = int(row["StartRecoveryTime"] or 0)
 
-    # Off-GCD: triggers no global cooldown, so the next ability can be pressed immediately.
-    #   StartRecoveryTime == 0     - REQUIRED, and the row must exist. This is the positive
-    #                                evidence: the spell explicitly starts no global recovery.
-    #   StartRecoveryCategory == 0 - required only IF the row exists. A MISSING categories row
-    #                                means no recovery category is assigned, which is exactly
-    #                                what off-GCD looks like - so absent is treated as 0.
-    # The asymmetry is deliberate and was got wrong once. Requiring a SpellCooldowns row is the
-    # safety catch: ~1900 learnable spells carry StartRecoveryCategory=0 with NO cooldown row -
-    # legacy duplicate ids, mounts, tracking and profession casts - and category alone would
-    # flag every one of them. But ALSO demanding a categories row wrongly rejected real
-    # abilities that simply have no category assigned (Tiger's Fury 5217 is the proof case:
-    # StartRecoveryTime=0, no SpellCategories row at all), leaving the marker dark on them.
-    # A false positive is worse than a miss - it tells a player to move on while a real GCD
-    # is running - so the cooldown row stays mandatory while the category row does not.
-    # Widened universe, for the off-GCD set only - the cooldown table above keeps its own.
-    # The grant tables are not enough: some live abilities (Symbols of Death) appear in
-    # NONE of SkillLineAbility / TraitDefinition / SpecializationSpells / CooldownSetSpell,
-    # so they are reachable only via the class spell family. Dropping the universe entirely
-    # is not an option either - that is 13.5k spells, nearly all of them NPC.
-    gcd_universe = set(universe)
-    for row in read_csv(find("SpellClassOptions")):
-        if int(row["SpellClassSet"] or 0) > 0 and int(row["SpellID"] or 0) > 0:
-            gcd_universe.add(int(row["SpellID"]))
-
-    off_gcd = {sid for sid in gcd_universe
-               if start_time.get(sid) == 0 and start_cat.get(sid, 0) == 0}
+    off_gcd = off_gcd_ids(lambda table: read_csv(find(table)), universe)
 
     # Guards the rule in BOTH directions. The FLAGGED ids are known off-GCD abilities - 5217
     # Tiger's Fury specifically has NO SpellCategories row, so it fails the moment anyone
@@ -191,6 +200,11 @@ def main():
         "--- @return boolean",
         "function lib.IsOffGCD(spellID)",
         "    return spellID ~= nil and OFF_GCD[spellID] == true",
+        "end",
+        "",
+        "--- Replace the off-GCD set with another client's (Data/Forever/Defaults.lua).",
+        "function lib.RegisterOffGCD(ids)",
+        "    OFF_GCD = ids",
         "end",
         "",
         "--- @return number|nil cooldownMs, number|nil maxCharges, number|nil rechargeMs",

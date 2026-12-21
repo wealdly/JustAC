@@ -61,7 +61,8 @@ function BlizzardAPI.ResolveBaseSpellID(spellID)
 end
 
 -- Static base cooldown/charge data generated from the Retail client's data
--- (Data/SpellCooldowns.lua). Read on Forever too, where a shared spell id can differ.
+-- (Data/SpellCooldowns.lua). Its cooldowns are read on Forever too, where a shared spell id can
+-- differ; its off-GCD list is replaced there by Forever's own.
 -- Unlike every runtime CD API, it can't be secreted - the only source that works
 -- for a spell first seen mid-combat (battle res, first engage after login).
 local staticCooldownData
@@ -1964,12 +1965,10 @@ local function GCDLookahead()
     return lookaheadSecs
 end
 
---- True if casting this spell starts no global cooldown. Static data (never a secret read, so
---- combat-safe) from the Retail client: on Forever a shared id can be wrong (its client data gives
---- Fade, Recklessness and Kick a GCD). The table is keyed on BASE spell ids, so an
---- override/form variant
---- is resolved first. Unknown id -> false: a missing marker is harmless, a wrong one tells
---- the player to clip a real GCD.
+--- True if casting this spell starts no global cooldown. Static data, never a secret read, so
+--- combat-safe; each client has its own list (Kick starts one on Forever and none on Retail).
+--- Keyed on BASE spell ids, so an override/form variant is resolved first. Unknown id -> false:
+--- a missing marker is harmless, a wrong one tells the player to clip a real GCD.
 local offGcdCache = {}
 local function IsOffGCD(spellID)
     if not spellID then return false end

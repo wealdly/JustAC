@@ -2398,6 +2398,11 @@ function lib.IsOffGCD(spellID)
     return spellID ~= nil and OFF_GCD[spellID] == true
 end
 
+--- Replace the off-GCD set with another client's (Data/Forever/Defaults.lua).
+function lib.RegisterOffGCD(ids)
+    OFF_GCD = ids
+end
+
 --- @return number|nil cooldownMs, number|nil maxCharges, number|nil rechargeMs
 function lib.Get(spellID)
     local v = D[spellID]

@@ -3146,7 +3146,8 @@ local function RenderQueueIcon(icon, i, ctx)
         end
     else
         ClearExecuteCue(icon)
-        if icon.spellID then
+        -- A plain wait carries no spell id.
+        if icon.spellID or icon.isWaitingSpell then
             ClearIconState(icon)
         end
 

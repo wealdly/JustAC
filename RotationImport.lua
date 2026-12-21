@@ -155,6 +155,18 @@ function RotationImport.HighestKnownRank(id)
     return nil
 end
 
+-- The skill line of each talent tree, from the Forever client's SkillLine table. The game shows
+-- tree names in the player's language, so the name alone matches only on an English client.
+local TREE_SKILL_LINES = {
+    [6] = "frost", [8] = "fire", [26] = "arms", [38] = "combat", [39] = "subtlety",
+    [50] = "beast_mastery", [51] = "survival", [56] = "holy", [78] = "shadow",
+    [134] = "feral", [163] = "marksmanship", [184] = "retribution", [237] = "arcane",
+    [253] = "assassination", [256] = "fury", [257] = "protection", [267] = "protection",
+    [354] = "demonology", [355] = "affliction", [373] = "enhancement", [374] = "restoration",
+    [375] = "elemental", [573] = "restoration", [574] = "balance", [593] = "destruction",
+    [594] = "holy", [613] = "discipline",
+}
+
 --- "Beast Mastery" -> "beast_mastery".
 local function TreeSlug(name)
     if type(name) ~= "string" then return nil end
@@ -344,9 +356,12 @@ local function FirstPlayable(trees, specKey)
     return nil
 end
 
---- The tree's key for one of the game's talent groups, or nil when the data has no such tree.
-local function TreeKey(trees, displayName)
-    local slug = TreeSlug(displayName)
+--- The tree's key for one of the game's talent groups (a TraitGroupDisplayInfo), or nil when the
+--- data has no such tree. The English name is the fallback for a skill line not listed above.
+local function TreeKey(trees, display)
+    local bySkill = TREE_SKILL_LINES[display.skillLineID or 0]
+    if bySkill and trees[bySkill] then return bySkill end
+    local slug = TreeSlug(display.displayName)
     local first = slug and slug:match("^[^_]+")   -- "feral_combat" -> "feral"
     if slug and trees[slug] then return slug end
     if first and trees[first] then return first end
@@ -388,7 +403,7 @@ local function PickTree(trees, specKey, automatic, displays, spent)
         for _, d in ipairs(displays or {}) do
             local n = spent and spent[d.groupID]
             if type(n) == "number" and not (issecretvalue and issecretvalue(n)) and n > 0 then
-                local key = TreeKey(trees, d.displayName)
+                local key = TreeKey(trees, d)
                 if key then
                     local playable, why = Playable(trees, specKey, key)
                     if n > mostSpent then most, mostSpent, mostWhy = key, n, why end
@@ -523,7 +538,7 @@ function RotationImport.PlayStyleChoices()
     displays = displays or {}
     local choices, names = {}, {}
     for _, d in ipairs(displays) do
-        local key = TreeKey(trees, d.displayName)
+        local key = TreeKey(trees, d)
         if key and not names[key] then
             names[key] = d.displayName
             choices[#choices + 1] = { key = key, name = d.displayName }

@@ -1356,39 +1356,48 @@ function BlizzardAPI.UnitHasAbsorb(unit)
     return not zero
 end
 
---- Is this aura at or above `threshold` stacks? The engine renders the count
---- ONLY at/above the threshold, and this takes any non-nil answer as "at or above":
---- the count is never read, and `~= nil` on a secret string is a type-mismatch
---- short-circuit (field-proven safe, no compare).
---- UNVERIFIED: both clients' API docs say an EMPTY STRING, not nil, comes back below
---- the threshold. If so, this reads true at any count while auras are readable.
---- The call is refused while auras are secret (RequiresUnitAuraAccess, 12.1.0).
+--- Is this aura at or above `threshold` stacks? The engine returns the count as text at or
+--- above the threshold and an EMPTY string below it (captured on Forever, and documented on both
+--- clients), so the count itself is never read. nil = refused (RequiresUnitAuraAccess, 12.1.0)
+--- or a secret string, whose emptiness cannot be tested.
+--- An aura that does not stack has 0 applications: it is empty at every threshold, 1 included.
 function BlizzardAPI.AuraStacksAtLeast(unit, auraInstanceID, threshold)
     local fn = C_UnitAuras and C_UnitAuras.GetAuraApplicationDisplayCount
     if not (fn and unit and auraInstanceID and threshold) then return nil end
     local ok, text = pcall(fn, unit, auraInstanceID, threshold)
-    if not ok then return nil end
-    return text ~= nil
+    if not ok or IsSecretValue(text) then return nil end
+    return text ~= nil and text ~= ""
 end
 
+local stackRotationImport
 --- The same question addressed by SPELL id instead of instance id - the form SimC
---- speaks. The spellID -> auraInstanceID hop is the one IsBuffWindowActive has used
---- in production since the buff-window gates shipped.
+--- speaks. Any rank of the spell counts (on Forever the aura carries its own rank's id), and an
+--- aura that is up counts as one stack, as SimC counts it.
 --- @return boolean|nil true / false / nil when the answer cannot be trusted
 function BlizzardAPI.GetAuraStackAtLeast(unit, spellID, threshold)
     if not (unit and spellID and threshold and C_UnitAuras
             and BlizzardAPI.AuraStacksAtLeast) then return nil end
     if threshold <= 0 then return true end          -- "at least zero" is always true
-    local ok, aura
-    if unit == "player" and C_UnitAuras.GetPlayerAuraBySpellID then
-        ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
-    elseif C_UnitAuras.GetUnitAuraBySpellID then
-        ok, aura = pcall(C_UnitAuras.GetUnitAuraBySpellID, unit, spellID)
-    else
-        return nil
+    local onPlayer = unit == "player" and C_UnitAuras.GetPlayerAuraBySpellID
+    local lookup = onPlayer or C_UnitAuras.GetUnitAuraBySpellID
+    if not lookup then return nil end
+    if stackRotationImport == nil then
+        stackRotationImport = LibStub("JustAC-RotationImport", true) or false
     end
-    if not ok then return nil end
-    local instId = aura and aura.auraInstanceID
+    local chain = stackRotationImport and stackRotationImport.RankChain
+        and stackRotationImport.RankChain(spellID)
+    local instId
+    for i = 1, chain and #chain or 1 do
+        local id = chain and chain[i] or spellID
+        local ok, aura
+        if onPlayer then ok, aura = pcall(lookup, id) else ok, aura = pcall(lookup, unit, id) end
+        if not ok then return nil end
+        if aura then
+            instId = aura.auraInstanceID
+            if IsSecretValue(instId) then return nil end
+            if instId then break end
+        end
+    end
     if not instId then
         -- Nothing came back. That means ZERO STACKS only where the lookup can be
         -- trusted: these queries are RequiresNonSecretAura, so under aura secrecy a
@@ -1397,6 +1406,7 @@ function BlizzardAPI.GetAuraStackAtLeast(unit, spellID, threshold)
         if BlizzardAPI.AreAurasSecret and BlizzardAPI.AreAurasSecret() then return nil end
         return false
     end
+    if threshold <= 1 then return true end
     return BlizzardAPI.AuraStacksAtLeast(unit, instId, threshold)
 end
 
@@ -1851,9 +1861,9 @@ function BlizzardAPI.GetTargetCreatureTypeID()
 end
 
 -- spellID -> allowed-creature-type bitmask (bit (typeID-1) set = type allowed), from
--- SpellTargetRestrictions.TargetCreatureType. An entry here wins over the client's own data
--- (SpellDB.GetCreatureTypeMask, Forever only, where Repentance is 64); a spell in neither is
--- never dropped. Incomplete: of the Retail CC spells we suggest, Seduction (6358) and
+-- SpellTargetRestrictions.TargetCreatureType on Retail. The client's own data comes first where
+-- there is any (SpellDB.GetCreatureTypeMask, Forever only, where Repentance is 64); a spell in
+-- neither is never dropped. Incomplete: of the Retail CC spells we suggest, Seduction (6358) and
 -- Mesmerize (115268) are restricted too (64 = Humanoid only) and are not listed.
 -- Regenerate per patch by intersecting INTERRUPT_ABILITIES cc spells with non-zero
 -- TargetCreatureType. Retail's 118 = Dragonkin/Demon/Giant/Undead/Humanoid (blocks
@@ -1863,8 +1873,8 @@ local CC_TYPE_MASK = {
 }
 
 --- True unless the target's creature type is KNOWN and the spell's type restriction excludes
---- it: the curated CC mask above, else the spell data's (SpellDB.GetCreatureTypeMask: Forever
---- Exorcism, Holy Wrath, Shackle Undead...). Fail-open (unknown type or unrestricted spell ->
+--- it: the spell data's own mask (SpellDB.GetCreatureTypeMask: Forever Exorcism, Holy Wrath,
+--- Shackle Undead...), else the curated CC mask above. Fail-open (unknown type or unrestricted spell ->
 --- true) so we never suppress a spell we can't prove is invalid.
 -- SpellDB loads after this module: resolved on first use.
 local spellDBRef
@@ -1879,8 +1889,7 @@ local function SpellTypeMask(spellID)
     if mask == nil then
         local db = GetSpellDB()
         if not db then return CC_TYPE_MASK[spellID] or false end
-        mask = CC_TYPE_MASK[spellID]
-            or (db.GetCreatureTypeMask and db.GetCreatureTypeMask(spellID))
+        mask = db.GetCreatureTypeMask and db.GetCreatureTypeMask(spellID) or CC_TYPE_MASK[spellID]
         if type(mask) ~= "number" or mask == 0 then mask = false end
         typeMaskBySpell[spellID] = mask
     end

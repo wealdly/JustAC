@@ -27,10 +27,8 @@ def main():
         listed, hits, cycles = {}, { [116] = 300, [133] = 450, [5143] = 380 }, { [116] = 2.5, [133] = 3, [5143] = 5 }
         sunkSet, lastCtx = {}, {}
         function UnitGUID() return guid end
-        function UnitCastingInfo()
-            if casting == true then return "Shoot" end
-            if casting then return casting end   -- a secret name
-        end
+        -- Forever keeps an enemy's cast name secret; the cast events are plain.
+        function UnitCastingInfo() if casting then return secret end end
         function UnitChannelInfo() return nil end
         tanking = true   -- the target is attacking the player
         function UnitDetailedThreatSituation()
@@ -39,6 +37,7 @@ def main():
         end
         BlizzardAPI = {
             IsForever = function() return true end,
+            GetTargetCastInterruptState = function() return casting, true, false end,
             IsSecretValue = function(v) return rawequal(v, secret) end,
             GetDisplaySpellID = function(id) return id end,
             GetDirectSpellHit = function(id) return hits[id] end,
@@ -145,9 +144,9 @@ def main():
     lua.execute("beats = true")
     assert build_with(75, wait_fields) == FIREBALL, "one that beats the weapon may still take the place"
     lua.execute("beats = false")
-    lua.execute("hits[133] = 450; casting = secret; guid = 'Creature-F'")
+    lua.execute("hits[133] = 450; casting = false; guid = 'Creature-F'")
     first, _, holds = build(50)
-    assert first == FROSTBOLT and holds is False, "an unreadable cast is no evidence"
+    assert first == FROSTBOLT and holds is False, "no cast and no hit is no evidence"
     print("Ranged filler: a target holding range swaps a slowing filler for a stronger one")
     return 0
 

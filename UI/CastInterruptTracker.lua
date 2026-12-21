@@ -363,7 +363,7 @@ end
 --- Three-state: true reachable, false proven out of reach, NIL unanswerable. Nil only
 --- happens for a self-centered CC this character can never prove (the probes short enough
 --- to answer an 8yd radius are melee attacks, so every caster reads nil forever - which
---- silently hid War Stomp, Psychic Scream, Howl of Terror and Arcane Torrent from them).
+--- silently hid War Stomp, Psychic Scream and Howl of Terror from them).
 --- The caller keeps a nil as a dimmed last resort instead of dropping it.
 local function IsReachable(entry)
     if entry.reach == "pbaoe" then

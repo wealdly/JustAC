@@ -223,7 +223,6 @@ local HEALING_SPELLS = {
     [322118] = true,  -- Invoke Yu'lon
     [325197] = true,  -- Invoke Chi-Ji
     [388615] = true,  -- Restoral
-    [388193] = true,  -- Faeline Stomp (heal)
     [399491] = true,  -- Sheilun's Gift
     -- SKIPPED: Chi Burst (123986) and Celestial Conduit (443028) - heal as
     -- Mistweaver but are rotational damage for Windwalker; flat entries would
@@ -434,7 +433,6 @@ local CROWD_CONTROL_SPELLS = {
     [2094] = true,    -- Blind
     [6770] = true,    -- Sap
     [1766] = true,    -- Kick (interrupt)
-    [315341] = true,  -- Between the Eyes (no stun in 12.1.7 client data: a damage finisher)
     [207777] = true,  -- Dismantle
     
     -- Shaman
@@ -446,7 +444,6 @@ local CROWD_CONTROL_SPELLS = {
     [118905] = true,  -- Static Charge (stun)
     [192058] = true,  -- Capacitor Totem
     [196932] = true,  -- Voodoo Totem
-    [197214] = true,  -- Sundering (12.1.7 client data: damage only, no incapacitate effect)
     [210873] = true,  -- Hex (Compy)
     [211004] = true,  -- Hex (Spider)
     [211010] = true,  -- Hex (Snake)
@@ -480,21 +477,11 @@ local CROWD_CONTROL_SPELLS = {
     [386071] = true,  -- Disrupting Shout (interrupt)
 
     -- Racials (cross-class; race-gated). Here for the same reason as the class CCs:
-    -- keep them out of the DPS queue. Arcane Torrent is the one that matters - every
-    -- Blood Elf has it on the bar, one variant per resource type.
+    -- keep them out of the DPS queue.
     [20549] = true,   -- War Stomp (Tauren)
     [107079] = true,  -- Quaking Palm (Pandaren)
     [255654] = true,  -- Bull Rush (Highmountain)
     [287712] = true,  -- Haymaker (Kul Tiran)
-    [28730] = true,   -- Arcane Torrent (mana)
-    [25046] = true,   -- Arcane Torrent (energy)
-    [50613] = true,   -- Arcane Torrent (runic power)
-    [69179] = true,   -- Arcane Torrent (rage)
-    [80483] = true,   -- Arcane Torrent (focus)
-    [129597] = true,  -- Arcane Torrent (chi)
-    [155145] = true,  -- Arcane Torrent (holy power)
-    [202719] = true,  -- Arcane Torrent (fury)
-    [232633] = true,  -- Arcane Torrent (insanity)
 }
 
 --------------------------------------------------------------------------------
@@ -505,6 +492,18 @@ local CROWD_CONTROL_SPELLS = {
 -- are intentionally EXCLUDED from this list so they remain offensive spells in queue
 --------------------------------------------------------------------------------
 local UTILITY_SPELLS = {
+    -- Arcane Torrent (Blood Elf), one variant per resource type: a dispel and a resource gain.
+    -- Listed to keep it out of the DPS queue: every Blood Elf has it on the bar.
+    [28730] = true,   -- Arcane Torrent (mana)
+    [25046] = true,   -- Arcane Torrent (energy)
+    [50613] = true,   -- Arcane Torrent (runic power)
+    [69179] = true,   -- Arcane Torrent (rage)
+    [80483] = true,   -- Arcane Torrent (focus)
+    [129597] = true,  -- Arcane Torrent (chi)
+    [155145] = true,  -- Arcane Torrent (holy power)
+    [202719] = true,  -- Arcane Torrent (fury)
+    [232633] = true,  -- Arcane Torrent (insanity)
+
     -- Movement Abilities (pure mobility, no damage)
     [2983] = true,    -- Sprint (Rogue)
     -- REMOVED: Shadowstep (36554) - Offensive gap closer, enables DPS
@@ -611,7 +610,6 @@ local UTILITY_SPELLS = {
     [111400] = true,  -- Burning Rush (Warlock)
     [131347] = true,  -- Glide (DH)
     [202138] = true,  -- Sigil of Chains (DH)
-    [375087] = true,  -- Dragonrage (Evoker - Devastation damage cooldown, not utility)
     [192077] = true,  -- Wind Rush Totem (Shaman - movement speed)
     [16191] = true,   -- Mana Tide Totem (Shaman - mana restoration)
     [108839] = true,  -- Ice Floes (Mage - cast while moving)

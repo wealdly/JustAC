@@ -22,8 +22,6 @@ local UnitExists = UnitExists
 local UnitCanAttack = UnitCanAttack
 local UnitClassification = UnitClassification ---@diagnostic disable-line: undefined-global
 local UnitGUID = UnitGUID ---@diagnostic disable-line: undefined-global
-local UnitCastingInfo = UnitCastingInfo ---@diagnostic disable-line: undefined-global
-local UnitChannelInfo = UnitChannelInfo ---@diagnostic disable-line: undefined-global
 local UnitDetailedThreatSituation = UnitDetailedThreatSituation ---@diagnostic disable-line: undefined-global
 local UnitAffectingCombat = UnitAffectingCombat ---@diagnostic disable-line: undefined-global
 local wipe = wipe
@@ -1088,15 +1086,11 @@ end
 local HOLD_RANGE_AFTER = 3
 local holdGUID, holdSince, holdConfirmed
 
-local CAST_READS = { UnitCastingInfo, UnitChannelInfo }
+-- From the cast events: the client keeps an enemy cast's name secret, in combat and out
+-- (measured on build 70245), so reading it would never see one.
 local function TargetCasting()
-    for _, read in ipairs(CAST_READS) do
-        if read then
-            local ok, name = pcall(read, "target")
-            if ok and name ~= nil and not BlizzardAPI.IsSecretValue(name) then return true end
-        end
-    end
-    return false
+    return BlizzardAPI.GetTargetCastInterruptState ~= nil
+        and BlizzardAPI.GetTargetCastInterruptState() == true
 end
 
 function SpellQueue._TargetHoldsRange(b)

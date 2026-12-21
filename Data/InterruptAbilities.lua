@@ -97,25 +97,13 @@ SpellDB.RegisterInterruptAbilities({
     [46968]  = { kind="cc", mech=12, reach="pbaoe", radius=10, pri=3 }, -- Shockwave
     [5246]   = { kind="cc", mech=5,  reach="ranged", pri=4 },           -- Intimidating Shout (fear)
 
-    -- Racials. Cross-class (race-gated); IsSpellAvailable filters by race, and for
-    -- Arcane Torrent it also auto-picks the player's per-resource variant. pri=9 keeps
-    -- them after class abilities within the same reliability tier (racial = fallback).
+    -- Racials. Cross-class (race-gated); IsSpellAvailable filters by race. pri=9 keeps them after
+    -- class abilities within the same reliability tier (racial = fallback). Arcane Torrent is not
+    -- here: 12.1.7 client data gives it a dispel and a resource gain, nothing that stops a cast.
     [20549]  = { kind="cc", mech=12, reach="pbaoe", radius=8, pri=9 },  -- War Stomp (Tauren)
     [107079] = { kind="cc", mech=14, reach="ranged", pri=9 },           -- Quaking Palm (Pandaren)
     [255654] = { kind="cc", mech=12, reach="ranged", pri=9 },           -- Bull Rush (Highmountain) [+knockback]
     [287712] = { kind="cc", mech=12, reach="ranged", pri=9 },           -- Haymaker (Kul Tiran) [+knockback]
-    -- Arcane Torrent (Blood Elf); one per-resource variant per class. Listed as an AoE silence
-    -- (mech 9), but 12.1.7 client data gives it only a dispel of one beneficial effect and a
-    -- resource gain. That it stops a cast is unverified.
-    [28730]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (mana)
-    [25046]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (energy)
-    [50613]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (runic power)
-    [69179]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (rage)
-    [80483]  = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (focus)
-    [129597] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (chi)
-    [155145] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (holy power)
-    [202719] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (fury)
-    [232633] = { kind="cc", mech=9, reach="pbaoe", radius=8, pri=9 },   -- Arcane Torrent (insanity)
 })
 
 -- Enrage dispels ("soothe" family). Shown as a sink-gated green cue over the interrupt

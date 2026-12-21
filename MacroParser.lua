@@ -529,7 +529,7 @@ local function EvaluateConditions(conditionString, currentSpec, currentForm, any
         local trimmed = GetLowercase(condition:match("^%s*(.-)%s*$"))
 
         if trimmed:match("^mod") then
-            local modType = trimmed:match("^mod:?(.*)") or "any"
+            local modType = trimmed:match("^modifier:?(.*)") or trimmed:match("^mod:?(.*)")
             if modType == "" then modType = "any" end
             modifiers.mod = modType
             requiresModifier = true  -- Mark clause as modifier-dependent for keybind detection

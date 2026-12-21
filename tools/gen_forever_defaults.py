@@ -24,7 +24,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "Data", "Forever", "Defaults.lua")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import check_forever_apl as cfa  # noqa: E402
+from gen_spell_cooldowns import off_gcd_ids  # noqa: E402
 
+GLOBAL_COOLDOWN_CATEGORY = "133"   # SpellCategory "Global"
 CLASSES = ["warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid"]
 
 # --- per-class lists (order matters where the table is a priority) ---------------------
@@ -1069,6 +1071,28 @@ def main():
         lines.append(f"    [{sid}] = {type_masks[sid]},  -- {names.get(str(sid), '?')}")
     lines.append("}")
 
+    # Spells that start no global cooldown. Retail's list is wrong for ids both clients share
+    # (Kick, Recklessness and Barkskin have one here), so this one replaces it.
+    learnable = {int(r["Spell"]) for r in cfa.rows("SkillLineAbility")}
+    for r in cfa.rows("TraitDefinition"):
+        learnable |= {int(r[k] or 0) for k in ("SpellID", "VisibleSpellID", "OverridesSpellID")}
+    off_gcd = off_gcd_ids(cfa.rows, learnable)
+    # Riposte has no StartRecoveryTime, but its category cooldown is in the global category: the
+    # same global cooldown written another way.
+    in_global = {r["SpellID"] for r in cfa.rows("SpellCategories")
+                 if r["DifficultyID"] == "0" and r["Category"] == GLOBAL_COOLDOWN_CATEGORY}
+    off_gcd -= {int(r["SpellID"]) for r in cfa.rows("SpellCooldowns")
+                if r["DifficultyID"] == "0" and r["SpellID"] in in_global
+                and int(r["CategoryRecoveryTime"] or 0) > 0}
+    for sid in (3045, 2973, 2139, 5217):   # Rapid Fire, Raptor Strike, Counterspell, Tiger's Fury
+        assert sid in off_gcd, f"expected {sid} to be off-GCD"
+    for sid in (1766, 1719, 1953, 75, 14251):   # Kick, Recklessness, Blink, Auto Shot, Riposte
+        assert sid not in off_gcd, f"{sid} must NOT be flagged off-GCD"
+    lines.append("local OFF_GCD = {")
+    for sid in sorted(off_gcd):
+        lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
+    lines.append("}")
+
     if res.missing:
         print("UNRESOLVED - not learnable on Forever:\n  " + "\n  ".join(sorted(set(res.missing))))
         sys.exit(1)
@@ -1166,6 +1190,8 @@ def main():
         "if SpellDB.RegisterPureHots then SpellDB.RegisterPureHots(PURE_HOTS) end",
         "if SpellDB.RegisterCreatureTypes then SpellDB.RegisterCreatureTypes(CREATURE_TYPES) end",
         "if SpellDB.RegisterSlowingAttacks then SpellDB.RegisterSlowingAttacks(SLOWING_ATTACKS) end",
+        "local CooldownData = LibStub(\"JustAC-CooldownData\", true)",
+        "if CooldownData and CooldownData.RegisterOffGCD then CooldownData.RegisterOffGCD(OFF_GCD) end",
         "for id, share in pairs(FRONTAL_DOTS) do SpellDB.FRONTAL_DOTS[id] = share end",
         "for id in pairs(NEXT_SWING) do SpellDB.NEXT_SWING_SPELLS[id] = true end",
         "for id in pairs(STARTS_ATTACK) do SpellDB.STARTS_AUTO_ATTACK[id] = true end",
