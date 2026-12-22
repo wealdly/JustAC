@@ -349,6 +349,11 @@ Two consequences:
   fishing needs no pole in hand. No signal for the bite is known to be readable. Not confirmed in
   game: that a lure reads as a temporary enchant (type 2) on slot 0, and that the bag-use check
   answers for the fishing skill a lure needs.
+  Its key: a fishing addon can point a key (Space) at its own hidden button while the pole is out, with
+  `SetOverrideBindingClick`. `GetBindingKey` does not list overrides, so the calls are noted by a hook,
+  then checked with `GetBindingAction(key, true)` and the button's macro text. During the cast the
+  same key waits on a second button until the bobber lands, then is the interact action, which catches
+  the fish; clearing that uncovers the first button again without a new call, so all are remembered.
 
 In combat and on the pull, the one narrow exception is the ranged opener on a melee target: a ranged class pulling a
 mob that will close to melee may open with a damaging slow (a mage's Frostbolt while the mob

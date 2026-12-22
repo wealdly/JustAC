@@ -3853,6 +3853,34 @@ index 0000000..3ba9071
 +		},
 +	})
 +}
+diff --git a/sim/paladin/hammer_of_wrath.go b/sim/paladin/hammer_of_wrath.go
+index cb766ef..44c20ff 100644
+--- a/sim/paladin/hammer_of_wrath.go
++++ b/sim/paladin/hammer_of_wrath.go
+@@ -30,6 +30,14 @@ func (paladin *Paladin) registerHammerOfWrath() {
+ 	// Instrument of Law: 0.5 sec a rank, confirmed by the beta client's talent data.
+ 	castTime := time.Second - time.Millisecond*500*time.Duration(paladin.Talents.InstrumentOfLaw)
+ 
++	// LOCAL FIX (2026-12-22): the cast restarts the melee swing. The general Forever rule in cast.go names
++	// this spell but skips ranged specials, which its proc mask makes it. The client row (24275) has no
++	// Do Not Reset Combat Timers flag. With 2/2 Instrument of Law it is instant and resets nothing.
++	flags := core.SpellFlagMeleeMetrics | core.SpellFlagAPL
++	if castTime > 0 {
++		flags |= core.SpellFlagResetAttackSwing
++	}
++
+ 	for i, rank := range ranks {
+ 		rank := rank
+ 		spellID := []int32{24275, 24274, 24239}[i]
+@@ -42,7 +50,7 @@ func (paladin *Paladin) registerHammerOfWrath() {
+ 			SpellSchool: core.SpellSchoolHoly,
+ 			DefenseType: core.DefenseTypeRanged,
+ 			ProcMask:    core.ProcMaskRangedSpecial, // TODO to be tested
+-			Flags:       core.SpellFlagMeleeMetrics | core.SpellFlagAPL,
++			Flags:       flags,
+ 			CastType:    proto.CastType_CastTypeRanged,
+ 
+ 			Rank:          i + 1,
 diff --git a/sim/paladin/holy_shield.go b/sim/paladin/holy_shield.go
 index df6aaf8..3aee29d 100644
 --- a/sim/paladin/holy_shield.go
