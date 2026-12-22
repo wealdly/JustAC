@@ -67,6 +67,21 @@ def runtime():
         function IsStealthed() return stealthed end
         function IsOutdoors() return outdoors end
         function GetShapeshiftFormID() return form end
+        -- Keys other addons set: base = the player's own bindings, over = overrides.
+        base, over, lent = { SPACE = "JUMP" }, {}, {}
+        function SetOverrideBindingClick(_, _, key, name, mouse) over[key] = "CLICK " .. name .. ":" .. (mouse or "LeftButton") end
+        function hooksecurefunc(name, fn)
+            local old = _G[name]
+            _G[name] = function(...) old(...) fn(...) end
+        end
+        function GetBindingAction(key, override) return override and over[key] or base[key] or "" end
+        function SecureButton(name, text)
+            _G[name] = { type = "macro", macrotext = text, GetAttribute = function(self, k) return self[k] end }
+        end
+        LibStub:NewLibrary("JustAC-ActionBarScanner").SetLentKeys = function(keys)
+            lent = {}
+            for id, key in pairs(keys) do lent[id] = key end
+        end
         now, last, attacks = 0, {}, { 11, 12 }
         -- One build as the queue makes it: take the old boost off, build (an empty build keeps
         -- the last queue), then the Town stage. Returns the finished queue.
@@ -156,9 +171,85 @@ def check_fishing():
     assert lua.eval(held) == "11,12"
 
 
+def check_fishing_key():
+    """The key a fishing addon points at its own button is the key of Fishing and of the lure it uses."""
+    def ready(setup=""):
+        lua = runtime()
+        lua.execute("pole, moving, resting = true, false, false; known[7620] = true; bags[6529] = 1;"
+                    "SecureButton('FishCast', '/cast Angeln');"
+                    "function Space() SetOverrideBindingClick({}, false, 'SPACE', 'FishCast', 'LeftButton') end;" + setup)
+        def keys():
+            lua.globals().Build()
+            return lua.eval("lent[7620]"), lua.eval("lent[-6529]")
+        return lua, keys
+    lua, keys = ready()
+    assert keys() == (None, None), "no addon, no key"
+    lua.execute("Space()")
+    assert keys() == ("SPACE", None), "it casts: the lure is not on this key"
+    assert lua.eval("lent[18248]") == "SPACE", "at every rank"
+    lua.execute("FishCast.macrotext = '/use item:6529\\n/use 16'")
+    assert keys() == ("SPACE", "SPACE"), "the lure first, then the cast, on one key"
+    lua.execute("FishCast.macrotext = '/use item:6533\\n/use 16'")
+    assert keys() == ("SPACE", None), "it would use another lure than the one shown"
+    lua.execute("FishCast.type = nil")
+    assert keys() == ("SPACE", None), "waiting (eating): still the fishing key"
+    lua.execute("FishCast.type = 'macro'; over.SPACE = 'INTERACTTARGET'")
+    assert keys() == ("SPACE", None), "the line is out: the same key catches"
+    lua.execute("base.SPACE = 'INTERACTTARGET'; over.SPACE = nil")
+    assert keys() == (None, None), "the player's own interact key is not a fishing key"
+    lua.execute("base.SPACE = 'JUMP'")
+    assert keys() == (None, None), "given back when the addon clears it"
+    lua.execute("Space(); assert(Build() and lent[7620] == 'SPACE'); pole = false")
+    assert keys() == (None, None), "and dropped with the pole"
+    # A whole cast as such an addon runs it: the key waits on a second button until the bobber lands,
+    # catches, and then goes back to the first with no new call.
+    lua, keys = ready("FishWait = { GetAttribute = function() end }; Space()")
+    assert keys() == ("SPACE", None)
+    lua.execute("mine = over.SPACE; SetOverrideBindingClick({}, true, 'SPACE', 'FishWait', 'LeftButton')")
+    keys()
+    lua.execute("over.SPACE = 'INTERACTTARGET'")
+    assert keys() == ("SPACE", None), "catching"
+    lua.execute("over.SPACE = mine")
+    assert keys() == ("SPACE", None), "and the next cast"
+    for fields in ("{ inCombat = true }", "{}"):
+        assert keys() == ("SPACE", None)
+        lua.execute(f"enemy = {'true' if fields == '{}' else 'false'}; Build({fields})")
+        assert lua.eval("lent[7620]") is None, "taken off in combat and with an enemy targeted"
+        lua.execute("enemy = false")
+    # Before the first cast is ever seen, a bare pole's button is only known to use the lure.
+    lua, keys = ready("FishCast.macrotext = '/use item:6529\\n/use 16'; Space()")
+    assert keys() == (None, "SPACE")
+    lua.execute("FishCast.macrotext = '/cast Angeln'")
+    assert keys() == ("SPACE", None)
+    # A key that only ever uses the lure is never Fishing's, whatever the cast button holds just now.
+    for text in ("/use item:999", "/use item:6529\\n/use 16"):
+        lua, keys = ready("SecureButton('FishLure', '/use item:6529\\n/use 16');"
+                          "SetOverrideBindingClick({}, false, 'L', 'FishLure'); Space();"
+                          f"FishCast.macrotext = '{text}'")
+        assert keys() == (None, "L"), text
+        lua.execute("FishCast.macrotext = '/cast Angeln'")
+        assert keys() == ("SPACE", "L")
+    # A button can also cast the spell or use the item with no macro.
+    for spell in ("'Angeln'", "7620"):
+        assert ready(f"FishCast.type = 'spell'; FishCast.spell = {spell}; Space()")[1]() == ("SPACE", None), spell
+    assert ready("FishCast.type = 'item'; FishCast.item = 'item:6529'; Space()")[1]() == (None, "SPACE")
+    for setup in ("FishCast.type = 'spell'; Space()", "FishCast.type = 'spell'; FishCast.spell = secret; Space()"):
+        assert ready(setup)[1]() == (None, None), setup
+    # Not a fishing key: other spells, bar buttons, a missing button, a borrowed mouse click.
+    for setup in ("FishCast.macrotext = '/cast Angeln lernen'; Space()", "FishCast.type = 'action'; Space()",
+                  "FishCast = nil; Space()", "SetOverrideBindingClick({}, true, 'BUTTON2', 'FishCast')",
+                  "FishCast.macrotext = secret; Space()"):
+        assert ready(setup)[1]() == (None, None), setup
+    # A side button is a key like any other. A lure button with a key of its own keeps it.
+    assert ready("SetOverrideBindingClick({}, false, 'BUTTON4', 'FishCast')")[1]() == ("BUTTON4", None)
+    assert ready("Space(); SecureButton('FishLure', '/use item:6529\\n/use 16');"
+                 "SetOverrideBindingClick({}, false, 'L', 'FishLure')")[1]() == ("SPACE", "L")
+
+
 def main():
     check_queue_call()
     check_fishing()
+    check_fishing_key()
     # Each class's speed ability; the queue alone for a class without one, or one not learned yet.
     check_class("DRUID", [TRAVEL], [TRAVEL])
     check_class("DRUID", [], [])

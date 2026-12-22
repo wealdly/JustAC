@@ -303,7 +303,7 @@ def check_item_macros():
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute(SCANNER_PRELUDE)
         lua.execute("""
-            NAMES, WORN, MACROS = { [6529] = 'Shiny Bauble', [118] = 'Minor Healing Potion' }, {}, {}
+            NAMES, WORN, MACROS, ITEMS = { [6529] = 'Shiny Bauble', [118] = 'Minor Healing Potion' }, {}, {}, {}
             C_Item.GetItemNameByID = function(id) return NAMES[id] end
             GetInventoryItemID = function(_, slot) return WORN[slot] end
             C_SpecializationInfo = { GetSpecialization = function() return 0 end }
@@ -312,7 +312,7 @@ def check_item_macros():
             B.GetSpellInfo = function() return nil end
             GetActionInfo = function(slot)
                 if MACROS[slot] then return 'macro', slot end
-                if ITEMS and ITEMS[slot] then return 'item', ITEMS[slot] end
+                if ITEMS[slot] then return 'item', ITEMS[slot] end
                 if BAR[slot] then return 'spell', BAR[slot] end
             end
             B.GetActionInfo = GetActionInfo
@@ -393,6 +393,17 @@ def check_item_macros():
             scanner.GetItemHotkey(6529)
             lua.execute("clock = clock + 1 / 60")
         assert 1 <= lua.eval("names") <= most, (body, lua.eval("names"))
+    # A key another addon lends an item or a spell answers before the bars, until it is taken back.
+    lua, scanner = runtime("/use Shiny Bauble", setup="BAR[3] = 111; redraws = 0;"
+                           "LibStub.libs['JustAC-UIRenderer'] = { InvalidateHotkeyCache = function() redraws = redraws + 1 end }")
+    for _ in range(3):
+        scanner.SetLentKeys(lua.eval("{ [111] = 'SPACE', [-6529] = 'SPACE' }"))
+    assert scanner.GetSpellHotkey(111) == "Spc" and scanner.GetItemHotkey(6529) == "Spc"
+    assert scanner.GetNormalizedHotkey("Spc") == "SPACE", "the press flash knows the key"
+    assert lua.eval("redraws") == 1, "icons look again only when it changes"
+    scanner.SetLentKeys(lua.eval("{}"))
+    assert scanner.GetSpellHotkey(111) == "3" and scanner.GetItemHotkey(6529) == "1"
+    assert lua.eval("redraws") == 2
     # Kept between scans, and dropped with the other caches.
     lua, scanner = runtime("/use Shiny Bauble")
     assert scanner.GetItemHotkey(6529) == "1"

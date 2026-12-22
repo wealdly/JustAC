@@ -919,13 +919,34 @@ function ActionBarScanner.GetOwnHotkey(spellID)
     return nil
 end
 
+-- [spellID or -itemID] = the raw key another addon has given it for now, off the bars (a fishing
+-- addon's key while a pole is in hand). It takes the key from whatever the bars bind it to, so it
+-- answers before them. Filled by the queue stage that knows of it.
+local lentKeys = {}
+local function LentKeyLabel(id)
+    local key = lentKeys[id]
+    return key and Label(key, nil, AbbreviateKeybind(key))
+end
+
+--- @param keys table [spellID or -itemID] = raw binding key; replaces the last set
+function ActionBarScanner.SetLentKeys(keys)
+    local changed = false
+    for id, key in pairs(keys) do if lentKeys[id] ~= key then changed = true end end
+    for id in pairs(lentKeys) do if not keys[id] then changed = true end end
+    if not changed then return end
+    wipe(lentKeys)
+    for id, key in pairs(keys) do lentKeys[id] = key end
+    local UIRenderer = LibStub("JustAC-UIRenderer", true)
+    if UIRenderer and UIRenderer.InvalidateHotkeyCache then UIRenderer.InvalidateHotkeyCache() end
+end
+
 function ActionBarScanner.GetSpellHotkey(spellID)
     if not spellID or spellID == 0 then
         return ""
     end
 
     -- User override takes priority
-    local override = ActionBarScanner.GetOwnHotkey(spellID)
+    local override = ActionBarScanner.GetOwnHotkey(spellID) or LentKeyLabel(spellID)
     if override then return override end
 
     -- FAST PATH: Valid cache hit - return immediately
@@ -1186,6 +1207,8 @@ function ActionBarScanner.GetItemHotkey(itemID, castSpellID)
         local override = addon:GetHotkeyOverride(-itemID)
         if override and override ~= "" then return override end
     end
+    local lent = LentKeyLabel(-itemID)
+    if lent then return lent end
 
     -- This runs per frame from the renderer, and the scan is ~100 HasAction/GetActionInfo
     -- calls: its outcome is kept either way.

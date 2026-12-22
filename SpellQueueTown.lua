@@ -13,9 +13,11 @@ if not SpellQueue then return end
 local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
 local SpellDB = LibStub("JustAC-SpellDB", true)
 local RotationImport = LibStub("JustAC-RotationImport", true)
+local ActionBarScanner = LibStub("JustAC-ActionBarScanner", true)
 
 local C_Item = C_Item
 local C_UnitAuras = C_UnitAuras
+local GetBindingAction = GetBindingAction
 local GetShapeshiftFormID = GetShapeshiftFormID
 local IsMounted = IsMounted
 local IsOutdoors = IsOutdoors
@@ -25,7 +27,7 @@ local IsStealthed = IsStealthed
 local UnitChannelInfo = UnitChannelInfo
 local UnitClass = UnitClass
 local UnitOnTaxi = UnitOnTaxi
-local pcall, rawequal, wipe = pcall, rawequal, wipe
+local pairs, pcall, rawequal, tonumber, type, wipe = pairs, pcall, rawequal, tonumber, type, wipe
 local table_insert, table_remove = table.insert, table.remove
 
 -- Speed abilities per class, best first. form: the GetShapeshiftFormID the spell needs (Dash: Cat).
@@ -61,6 +63,25 @@ local LURES = { 6533, 7307, 6532, 291005, 6811, 6530, 6529, 268880 }
 
 local placed = {}        -- what the last build put first, in order
 local placedFishing = false
+
+-- A fishing addon can point a key (Space) at a hidden button of its own while a pole is in hand:
+-- an override binding, which GetBindingKey does not list. So the keys are noted as they are set,
+-- [key][button name] = true, and asked about when needed: nothing tells when one is cleared. Every
+-- button is kept: a key lent to a second one for a while (until the bobber lands) goes back to the
+-- first without being set again.
+-- Left and right click are left out: a double click borrows one for a moment.
+local clickKeys = {}
+local fishingButtons = {}   -- [button name] = true once seen casting Fishing
+local lentKeys = {}
+if BlizzardAPI.IsForever() and hooksecurefunc and SetOverrideBindingClick then
+    hooksecurefunc("SetOverrideBindingClick", function(_, _, key, button)
+        if type(key) == "string" and type(button) == "string" and not key:find("BUTTON[12]$") then
+            local buttons = clickKeys[key] or {}
+            clickKeys[key] = buttons
+            buttons[button] = true
+        end
+    end)
+end
 
 --- A plain true from a client call; anything missing, denied, secret or false is false.
 local function Confirmed(fn, ...)
@@ -155,6 +176,58 @@ local function LureToUse()
     return nil
 end
 
+-- What a secure button runs, by its type: the attribute that holds it, and its macro command.
+local BUTTON_ATTRIBUTES = { macro = "macrotext", spell = "spell", item = "item" }
+local BUTTON_COMMANDS = { macro = "", spell = "/cast ", item = "/use " }
+
+--- What a secure button runs, as macro text in lowercase; nil when it runs nothing known.
+local function ButtonMacro(name)
+    local button = _G[name]
+    if type(button) ~= "table" or not button.GetAttribute then return nil end
+    local ok, kind = pcall(button.GetAttribute, button, "type")
+    if not ok or BlizzardAPI.IsSecretValue(kind) or not kind or not BUTTON_ATTRIBUTES[kind] then return nil end
+    local okText, text = pcall(button.GetAttribute, button, BUTTON_ATTRIBUTES[kind])
+    if not okText or BlizzardAPI.IsSecretValue(text) then return nil end
+    if kind == "spell" and tonumber(text) then
+        local info = BlizzardAPI.GetCachedSpellInfo(tonumber(text))
+        text = info and info.name
+    end
+    if type(text) ~= "string" then return nil end
+    return (BUTTON_COMMANDS[kind] .. text):lower()
+end
+
+--- Does this key still press that button? While the line is out the same key catches the fish
+--- (the interact action, which is not its own binding), so that counts for a fishing button.
+local function KeyPresses(key, name)
+    local ok, action = pcall(GetBindingAction, key, true)
+    if not ok or type(action) ~= "string" then return false end
+    if action:find("CLICK " .. name .. ":", 1, true) == 1 then return true end
+    return fishingButtons[name] == true and action == "INTERACTTARGET" and GetBindingAction(key) ~= action
+end
+
+--- The key a fishing addon has set for Fishing, and for the lure (queue entry -itemID). One button
+--- can do both, the lure first on a bare pole, so a button seen casting Fishing keeps that key.
+--- Until then a key that uses the lure is only the lure's: it may never cast.
+local function FindFishingKeys(lure)
+    local info = BlizzardAPI.GetCachedSpellInfo(FISHING[#FISHING])
+    local castLine = info and info.name and "/cast " .. info.name:lower()
+    local fishing = nil
+    for key, buttons in pairs(clickKeys) do
+        for name in pairs(buttons) do
+            local text = ButtonMacro(name)
+            if text and castLine and (text .. "\n"):find(castLine .. "\n", 1, true) then fishingButtons[name] = true end
+            if (text or fishingButtons[name]) and KeyPresses(key, name) then
+                if fishingButtons[name] and (not fishing or key < fishing) then fishing = key end
+                if text and lure and tonumber(text:match("item:(%d+)")) == -lure
+                   and (not lentKeys[lure] or key < lentKeys[lure]) then
+                    lentKeys[lure] = key
+                end
+            end
+        end
+    end
+    for i = 1, #FISHING do lentKeys[FISHING[i]] = fishing end
+end
+
 --- Standing with a fishing pole in hand: Fishing, and before it a lure for a bare pole.
 local function FishingPresses(out)
     if not BlizzardAPI.IsForever() or BlizzardAPI.HasEquippedItemClass(WEAPON, FISHING_POLE) ~= true
@@ -197,9 +270,13 @@ end
 
 --- After a build, on the finished queue: the inserts lead and the rest moves down.
 function SpellQueue._StageInserts(b, queue)
-    if b.inCombat or SpellQueue._IsLiveAttackableTarget() then return end
-    FishingPresses(placed)
+    local calm = not (b.inCombat or SpellQueue._IsLiveAttackableTarget())
+    if calm then FishingPresses(placed) end
     placedFishing = #placed > 0
+    wipe(lentKeys)
+    if placedFishing then FindFishingKeys(#placed > 1 and placed[1] or nil) end
+    if ActionBarScanner then ActionBarScanner.SetLentKeys(lentKeys) end
+    if not calm then return end
     if not placedFishing and b.profile.townMode and Confirmed(IsResting) then placed[1] = SpeedBoost() end
     for n = #placed, 1, -1 do
         for i = #queue, 1, -1 do
