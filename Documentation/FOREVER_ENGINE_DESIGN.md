@@ -342,8 +342,15 @@ Two consequences:
   only after a melee hit; Blink goes where the player faces, not to the target. Travel only, so
   Town Mode (`SpellQueueTown.lua`) and never a gap closer: Travel Form, Ghost Wolf, Aspect of the
   Cheetah, and the Skysight racial (+15%, 0.5 s cast). Not swept: items and engineering.
+- Fishing (2026-12-22, approved exception to the damage-only queue; `SpellQueueTown.lua`): with a
+  fishing pole in hand, standing, out of combat and no live enemy targeted, Fishing leads the damage
+  row, with the strongest usable lure before it while the pole carries none. The pole is the switch
+  (`SpellEquippedItems`: class 2, subclass 20); hiding Fishing turns it off. Not on Retail, where
+  fishing needs no pole in hand. No signal for the bite is known to be readable. Not confirmed in
+  game: that a lure reads as a temporary enchant (type 2) on slot 0, and that the bag-use check
+  answers for the fishing skill a lure needs.
 
-The one narrow exception is the ranged opener on a melee target: a ranged class pulling a
+In combat and on the pull, the one narrow exception is the ranged opener on a melee target: a ranged class pulling a
 mob that will close to melee may open with a damaging slow (a mage's Frostbolt while the mob
 closes). That belongs to opener and pull handling, decided from readable range and combat
 state, never to a list entry added for the slow. Explicit non-pulling target setup
