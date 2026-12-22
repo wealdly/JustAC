@@ -334,6 +334,14 @@ Two consequences:
   lists, exact order and Always Show pins are unchanged. A damaging ability no tree of its class
   names is never offered; `tools/test_closed_lists.py` lists those and fails when the set
   changes, so each is added to a list or recorded as left to the player.
+- Movement abilities (2026-12-22, build 1.60.1.71542: every spell on a skill line or talent whose
+  effect, or the effect it triggers, is a charge, leap, teleport or run speed). The gap closer lists
+  are complete for class abilities: Charge, Intercept, Sprint, Feral Charge (bear), Dash (cat).
+  Paladin, shaman and hunter have none. In the data, but with no trainer or talent that teaches
+  them to a player: Skull Bash, Shadowstrike, Demon Charge. Strider Kick and Bloodthirst raise speed
+  only after a melee hit; Blink goes where the player faces, not to the target. Travel only, so
+  Town Mode (`SpellQueueTown.lua`) and never a gap closer: Travel Form, Ghost Wolf, Aspect of the
+  Cheetah, and the Skysight racial (+15%, 0.5 s cast). Not swept: items and engineering.
 
 The one narrow exception is the ranged opener on a melee target: a ranged class pulling a
 mob that will close to melee may open with a damaging slow (a mage's Frostbolt while the mob
