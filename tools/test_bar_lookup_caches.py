@@ -9,7 +9,8 @@ What is under test is when a remembered answer is reused and when it is dropped:
 - each keyless spell retries its hotkey on its own clock, so one cannot starve another
 - the main bar's page is re-read when the page changes, and the shown page owns the keys
 - a proc's override id is cleared with the proc, even after the override has ended
-- one walk of the macro list per slot, however many spells are looked for in it
+- one walk of the macro list, however many slots and spells are looked for in it
+- a macro body is split into its lines once, and again when the macros change
 - a spell's instant or hardcast class follows the cast time of the info it is asked with
 - an enrage dispel that needs a passive talent is offered when that talent is known
 
@@ -248,21 +249,52 @@ def check_macro_candidates():
     assert parser.GetMacroSpellInfo(1, 116, "Frostbolt") is None, "not in the macro on this slot"
     assert reads() == 3, "more spells looked for in the same slot: no more walks"
     assert parser.GetMacroSpellInfo(2, 585, "Smite") is not None
-    assert reads() == 6, "another slot walks once for itself"
+    assert reads() == 3, "another slot shares the walk"
     # The slot is given another macro: only that slot is read again.
     run("texts[1] = 'Other'")
     parser.InvalidateMacroSlot(1)
     assert parser.GetMacroSpellInfo(1, 116, "Frostbolt") is not None, "the slot's new macro"
     assert parser.GetMacroSpellInfo(1, 585, "Smite") is None
     assert parser.GetMacroSpellInfo(2, 133, "Fireball") is not None, "the other slot kept its list"
-    assert reads() == 9
+    assert reads() == 6, "a changed slot reads the list again, once"
     # A macro is edited: everything is read again.
     run("bodies[1] = '/cast Frostbolt'")
     parser.InvalidateMacroCache()
     assert parser.GetMacroSpellInfo(2, 585, "Smite") is None, "the edited body"
     assert parser.GetMacroSpellInfo(2, 116, "Frostbolt") is not None
-    assert reads() == 12
-    print("macros: the macro list is walked once per slot until the slot or the macros change")
+    assert reads() == 9
+    # The login frames ask for every (slot, spell) pair: the bodies are split once, not per pair.
+    fresh = LuaRuntime(unpack_returned_tuples=True)
+    fresh.execute(MACRO_PRELUDE)
+    fresh.execute("""
+        local gmatch = string.gmatch
+        splits = 0
+        string.gmatch = function(s, p)
+            if p == "[^\\r\\n]+" then splits = splits + 1 end
+            return gmatch(s, p)
+        end
+    """)
+    fresh.execute((ROOT / "MacroParser.lua").read_text(encoding="utf-8"))
+    parser = fresh.eval('LibStub.libs["JustAC-MacroParser"]')
+    for spell in range(1000, 1025):
+        for slot in (1, 2):
+            assert parser.GetMacroSpellInfo(slot, spell, f"Spell {spell}") is None
+            parser.MacroHoldsSpell(slot, spell, f"Spell {spell}")
+    assert fresh.eval("splits") <= 3, f"three bodies, split {fresh.eval('splits')} times"
+    # /startattack is matched by Attack's name in the player's language. Read before the client has
+    # that name, the line must not be kept under the English stand-in.
+    late = LuaRuntime(unpack_returned_tuples=True)
+    late.execute(MACRO_PRELUDE)
+    late.execute("""
+        bodies[1] = "/startattack"
+        C_Spell.GetSpellInfo = function() local name = rawget(_G, "attack"); return name and { name = name } or nil end
+    """)
+    late.execute((ROOT / "MacroParser.lua").read_text(encoding="utf-8"))
+    parser = late.eval('LibStub.libs["JustAC-MacroParser"]')
+    assert parser.GetMacroSpellInfo(1, 133, "Feuerball") is None
+    late.execute("attack = 'Angreifen'")
+    assert parser.GetMacroSpellInfo(1, 6603, "Angreifen") is not None, "found once the name is known"
+    print("macros: the list is walked and its bodies split once until a slot or the macros change")
 
 
 def spelldb_runtime():

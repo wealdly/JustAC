@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Macro Parser Module - Resolves macro conditionals to find actionable spells
-local MacroParser = LibStub:NewLibrary("JustAC-MacroParser", 25)
+local MacroParser = LibStub:NewLibrary("JustAC-MacroParser", 26)
 if not MacroParser then return end
 
 local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
@@ -29,6 +29,8 @@ local FindBaseSpellByID = C_SpellBook and C_SpellBook.FindBaseSpellByID
 
 local parsedMacroCache = {}
 local spellOverrideCache = {}
+local bodyLines = {}    -- [macro body] = its command lines, already split (MacroLines)
+local cleanNames = {}   -- [clause text] = the spell name in it (CleanSpellName)
 local lastPrintTime = {}
 local DEBUG_THROTTLE_INTERVAL = 5
 
@@ -197,9 +199,33 @@ end
 -- otherwise every same-named macro is a candidate and the caller keeps the one that casts
 -- the spell it is looking for.
 -- Kept per slot (slotCandidates) until that slot or the macros change: the list depends
--- only on the slot, yet every (slot, spell) parse asks for it, and the walk below reads
--- every macro the account has. Callers read the list, never change it.
+-- only on the slot, yet every (slot, spell) parse asks for it. Callers read the list, never
+-- change it.
 local slotCandidates = {}
+-- Every macro by name, in list order, from one walk shared by all slots; nil = read again.
+local macrosByName
+local function MacrosNamed(wanted)
+    if not macrosByName then
+        local okN, numAccount, numChar = pcall(GetNumMacros)
+        if not okN or not numAccount then return nil end
+        macrosByName = {}
+        local charBase = MAX_ACCOUNT_MACROS or 120
+        local function Read(i)
+            local name, _, body = SafeGetMacroInfo(i)
+            if name and body and body ~= "" then
+                local list = macrosByName[name]
+                if not list then
+                    list = {}
+                    macrosByName[name] = list
+                end
+                list[#list + 1] = { name = name, body = body }
+            end
+        end
+        for i = 1, numAccount do Read(i) end
+        for i = charBase + 1, charBase + (numChar or 0) do Read(i) end
+    end
+    return macrosByName[wanted]
+end
 local function MacroCandidates(slot, actionText)
     local kept = slotCandidates[slot]
     if kept and kept.text == actionText then return kept end
@@ -213,17 +239,9 @@ local function MacroCandidates(slot, actionText)
             return out
         end
     end
-    local okN, numAccount, numChar = pcall(GetNumMacros)
-    if okN and numAccount then
-        local charBase = MAX_ACCOUNT_MACROS or 120
-        local function Try(i)
-            local name, _, body = SafeGetMacroInfo(i)
-            if name == actionText and body and body ~= "" then
-                out[#out + 1] = { name = name, body = body }
-            end
-        end
-        for i = 1, numAccount do Try(i) end
-        for i = charBase + 1, charBase + (numChar or 0) do Try(i) end
+    local named = MacrosNamed(actionText)
+    if named then
+        for i = 1, #named do out[i] = named[i] end
     end
     if #out == 0 then
         local name, _, body = SafeGetMacroInfo(actionText)
@@ -236,6 +254,9 @@ function MacroParser.InvalidateMacroCache()
     wipe(parsedMacroCache)
     wipe(spellOverrideCache)
     wipe(slotCandidates)
+    wipe(bodyLines)
+    wipe(cleanNames)
+    macrosByName = nil
 end
 
 --- Drop cached parses for a single action slot (ACTIONBAR_SLOT_CHANGED).
@@ -243,6 +264,7 @@ end
 --- a slot change can't alter spell overrides.
 function MacroParser.InvalidateMacroSlot(slot)
     slotCandidates[slot] = nil
+    macrosByName = nil
     local prefix = slot .. "_"
     local len = #prefix
     for key in pairs(parsedMacroCache) do
@@ -288,27 +310,30 @@ local function GetSpellAndOverride(spellID, spellName)
     return spells
 end
 
+-- A clause's spell name in lowercase, without a leading ! (repeat-cast toggle), target specifiers
+-- (@mouseover, @player, etc.) and trailing markers.
+local function CleanSpellName(lowerSpellPart)
+    local clean = cleanNames[lowerSpellPart]
+    if clean then return clean end
+    clean = lowerSpellPart:gsub("^!", ""):gsub("%s*@[%w]+%s*$", ""):gsub("%s*%(@[%w]+%)%s*$", "")
+    clean = clean:gsub("%s*%(.-%)%s*$", "")
+    clean = clean:match("^%s*(.-)%s*$") or clean
+    cleanNames[lowerSpellPart] = clean
+    return clean
+end
+
 local function DoesSpellMatch(spellPart, targetSpells)
     if not spellPart or spellPart == "" then return false end
-    
+
     local lowerSpellPart = GetLowercase(spellPart)
-    
-    -- Strip leading ! (repeat-cast toggle), target specifiers (@mouseover, @player, etc.) and trailing markers
-    local cleanSpellPart = lowerSpellPart:gsub("^!", ""):gsub("%s*@[%w]+%s*$", ""):gsub("%s*%(@[%w]+%)%s*$", "")
-    cleanSpellPart = cleanSpellPart:gsub("%s*%(.-%)%s*$", "")
-    cleanSpellPart = cleanSpellPart:match("^%s*(.-)%s*$") or cleanSpellPart
-    
-    local checkOriginal = cleanSpellPart ~= lowerSpellPart
+    local cleanSpellPart = CleanSpellName(lowerSpellPart)
     for spellID, spellName in pairs(targetSpells) do
         local lowerSpellName = GetLowercase(spellName)
-        if cleanSpellPart == lowerSpellName then
-            return true, spellID, spellName
-        end
-        if checkOriginal and lowerSpellPart == lowerSpellName then
+        if cleanSpellPart == lowerSpellName or lowerSpellPart == lowerSpellName then
             return true, spellID, spellName
         end
     end
-    
+
     return false
 end
 
@@ -319,6 +344,7 @@ end
 -- a command (/say /cast X) is not one. Every command splits into semicolon-separated branches
 -- with their own [condition] brackets. /castsequence, /castrandom and /userandom then hold a
 -- comma-separated list in each branch, after any reset= clause.
+-- The split lines are kept per body and shared: a callback reads them, never changes them.
 -- A non-nil callback return stops the walk and is returned. onStop, when given, gets the condition
 -- groups of each /stopmacro line, and the walk ends with nil when it returns true.
 local CLAUSE_COMMANDS = { ["/cast"] = true, ["/use"] = true }
@@ -360,15 +386,22 @@ local function StartAttackCommand(lowerLine)
     return conds .. " " .. name
 end
 
-local function ForEachCommandLine(macroBody, callback, onStop)
+-- The body's lines that matter to the walk, in order: { stop = groups } for a /stopmacro, else
+-- { index, entries, isAttackLine, isList }. Every (slot, spell) pair asks for the same few
+-- bodies, and splitting them each time cost megabytes of garbage in the frames after login.
+local function MacroLines(macroBody)
+    local lines = bodyLines[macroBody]
+    if lines then return lines end
+    lines = {}
     local commandIndex = 0
+    local keep = true
 
     for line in string_gmatch(macroBody, "[^\r\n]+") do
         local lowerLine = GetLowercase(line)
-        if onStop and STOP_COMMANDS[string_match(lowerLine, "^%s*(/[^%s%[]+)")] then
+        if STOP_COMMANDS[string_match(lowerLine, "^%s*(/[^%s%[]+)")] then
             local groups = {}
             for group in string_gmatch(lowerLine, "%[([^%]]*)%]") do table_insert(groups, group) end
-            if onStop(groups) then return nil end
+            lines[#lines + 1] = { stop = groups }
         end
         local slashCommand, arguments = string_match(lowerLine, "^%s*(/%S+)%s+(.+)$")
         local isList = LIST_COMMANDS[slashCommand] == true
@@ -378,6 +411,8 @@ local function ForEachCommandLine(macroBody, callback, onStop)
         if not command then
             command = StartAttackCommand(lowerLine)
             isAttackLine = command ~= nil
+            -- Attack's name was not ready: split again once the client has it.
+            if isAttackLine and not attackName then keep = false end
         end
 
         if command then
@@ -408,11 +443,25 @@ local function ForEachCommandLine(macroBody, callback, onStop)
                 end
             end
 
-            local result = callback(index, entries, isAttackLine, isList)
-            if result ~= nil then return result end
+            lines[#lines + 1] = { index = index, entries = entries, isAttackLine = isAttackLine, isList = isList }
         end
     end
 
+    if keep then bodyLines[macroBody] = lines end
+    return lines
+end
+
+local function ForEachCommandLine(macroBody, callback, onStop)
+    local lines = MacroLines(macroBody)
+    for i = 1, #lines do
+        local line = lines[i]
+        if line.stop then
+            if onStop and onStop(line.stop) then return nil end
+        else
+            local result = callback(line.index, line.entries, line.isAttackLine, line.isList)
+            if result ~= nil then return result end
+        end
+    end
     return nil
 end
 
@@ -692,6 +741,18 @@ local function PressStops(groups, spec, form, held, read, except)
     return false
 end
 
+-- Does any clause name one of the spells, whatever its conditions? Most (slot, spell) pairs do not.
+local function BodyNamesSpell(macroBody, targetSpells)
+    local lines = MacroLines(macroBody)
+    for i = 1, #lines do
+        local entries = lines[i].entries
+        for j = 1, entries and #entries or 0 do
+            if DoesSpellMatch(entries[j].spellPart, targetSpells) then return true end
+        end
+    end
+    return false
+end
+
 --- @param anyForm boolean|nil true reads form and stance conditions as met (see EvaluateConditions)
 function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellName, anyForm)
     if not macroBody or not targetSpellID or not targetSpellName or targetSpellName == "" then 
@@ -699,6 +760,7 @@ function MacroParser.ParseMacroForSpell(macroBody, targetSpellID, targetSpellNam
     end
 
     local targetSpells = GetSpellAndOverride(targetSpellID, targetSpellName)
+    if not BodyNamesSpell(macroBody, targetSpells) then return false, nil end
     local currentSpec = SafeGetSpecialization()
     -- Use FormCache which returns form index (1-N), not GetShapeshiftFormID which returns constant IDs
     local currentForm = FormCache and FormCache.GetActiveForm() or 0
