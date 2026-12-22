@@ -2,6 +2,8 @@
 -- Copyright (C) 2024-2026 wealdly
 -- JustAC: Town Mode. In a city or inn, out of combat and with no live enemy targeted, a speed
 -- ability the player can use leads the queue. The rest of the queue follows it: nothing is hidden.
+-- And fishing (WoW Forever), in the same way: a fishing pole in hand is the player saying so, so it
+-- needs no setting. Hiding Fishing turns it off.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua.
 local SUBMAJOR, SUBMINOR = "JustAC-SpellQueue-Town", 1
 local Sub = LibStub:NewLibrary(SUBMAJOR, SUBMINOR)
@@ -12,6 +14,7 @@ local BlizzardAPI = LibStub("JustAC-BlizzardAPI", true)
 local SpellDB = LibStub("JustAC-SpellDB", true)
 local RotationImport = LibStub("JustAC-RotationImport", true)
 
+local C_Item = C_Item
 local C_UnitAuras = C_UnitAuras
 local GetShapeshiftFormID = GetShapeshiftFormID
 local IsMounted = IsMounted
@@ -19,9 +22,10 @@ local IsOutdoors = IsOutdoors
 local IsPlayerMoving = IsPlayerMoving
 local IsResting = IsResting
 local IsStealthed = IsStealthed
+local UnitChannelInfo = UnitChannelInfo
 local UnitClass = UnitClass
 local UnitOnTaxi = UnitOnTaxi
-local pcall, rawequal = pcall, rawequal
+local pcall, rawequal, wipe = pcall, rawequal, wipe
 local table_insert, table_remove = table.insert, table.remove
 
 -- Speed abilities per class, best first. form: the GetShapeshiftFormID the spell needs (Dash: Cat).
@@ -48,7 +52,15 @@ local PACK = 13159
 -- GetShapeshiftFormID of the forms that already travel fast: Travel, Aquatic, Ghost Wolf, Flight.
 local FAST_FORMS = { [3] = true, [4] = true, [16] = true, [27] = true, [29] = true }
 
-local placed   -- the ability Town Mode put first in the last build, nil when it did not
+-- Fishing, highest rank first, and what it needs in hand: item class 2 (weapon), subclass 20
+-- (fishing pole), as SpellEquippedItems gives it. On Retail fishing needs no pole in hand.
+local FISHING = { 18248, 7732, 7731, 7620 }
+local WEAPON, FISHING_POLE = 2, 2 ^ 20
+-- Lures, strongest first (ItemSparse, build 1.60.1.71542): +100, +75, +75, +60, +50, +50, +25, +25.
+local LURES = { 6533, 7307, 6532, 291005, 6811, 6530, 6529, 268880 }
+
+local placed = {}        -- what the last build put first, in order
+local placedFishing = false
 
 --- A plain true from a client call; anything missing, denied, secret or false is false.
 local function Confirmed(fn, ...)
@@ -128,23 +140,72 @@ local function SpeedBoost()
     return FirstReady(boosts, form) or FirstReady(racials, form)
 end
 
---- Before a build: take the last build's speed ability off the kept queue. A build that finds
---- nothing holds that queue, and the ability must not stay on in it after town.
-function SpellQueue._EndTownBoost(queue)
-    if placed and rawequal(queue[1], placed) then table_remove(queue, 1) end
-    placed = nil
+--- The strongest lure in the bags the player has the skill for, as a queue entry (-itemID), while
+--- the pole carries none. An unreadable pole counts as having one.
+local function LureToUse()
+    if BlizzardAPI.GetWeaponEnhancementInfo(0, false) ~= false
+       or BlizzardAPI.GetWeaponEnhancementInfo(0, true) ~= false then return nil end
+    for i = 1, #LURES do
+        local ok, count = pcall(C_Item.GetItemCount, LURES[i])
+        if ok and not BlizzardAPI.IsSecretValue(count) and (count or 0) > 0
+           and SpellDB.IsItemUsable(LURES[i]) == true then
+            return -LURES[i]
+        end
+    end
+    return nil
 end
 
---- After a build, on the finished queue: the speed ability leads and the rest moves down one.
-function SpellQueue._StageTown(b, queue)
-    if b.inCombat or not b.profile.townMode or not Confirmed(IsResting)
-       or SpellQueue._IsLiveAttackableTarget() then return end
-    local boost = SpeedBoost()
-    if not boost then return end
-    for i = #queue, 1, -1 do
-        if not BlizzardAPI.IsSecretValue(queue[i]) and queue[i] == boost then table_remove(queue, i) end
+--- Standing with a fishing pole in hand: Fishing, and before it a lure for a bare pole.
+local function FishingPresses(out)
+    if not BlizzardAPI.IsForever() or BlizzardAPI.HasEquippedItemClass(WEAPON, FISHING_POLE) ~= true
+       or Confirmed(IsPlayerMoving) or Confirmed(IsMounted) or Confirmed(UnitOnTaxi, "player") then return end
+    -- Hidden at any rank is hidden: no rank chain has these, so training the next one would undo it.
+    for i = 1, #FISHING do
+        if SpellQueue.IsSpellBlacklisted(FISHING[i]) then return end
     end
-    table_insert(queue, 1, boost)
+    for i = 1, #FISHING do
+        local id = FISHING[i]
+        if BlizzardAPI.IsSpellAvailable(id) then
+            if BlizzardAPI.IsSpellUsable(id, false) ~= true then return end
+            out[1] = LureToUse()
+            out[#out + 1] = id
+            return
+        end
+    end
+end
+
+--- Is the player's channel the Fishing cast? By name, which every rank shares.
+local function IsFishing()
+    local ok, channel = pcall(UnitChannelInfo, "player")
+    if not ok or channel == nil or BlizzardAPI.IsSecretValue(channel) then return false end
+    local info = BlizzardAPI.GetCachedSpellInfo(FISHING[#FISHING])
+    return info ~= nil and channel == info.name
+end
+
+--- Before a build: take the last build's inserts off the kept queue. A build that finds nothing
+--- holds that queue, and they must not stay on in it. While a channel holds the queue (channeling),
+--- Fishing stays: it is what is being cast.
+function SpellQueue._EndInserts(queue, channeling)
+    if channeling and placedFishing and IsFishing() then return end
+    for i = 1, #placed do
+        if not rawequal(queue[1], placed[i]) then break end
+        table_remove(queue, 1)
+    end
+    wipe(placed)
+    placedFishing = false
+end
+
+--- After a build, on the finished queue: the inserts lead and the rest moves down.
+function SpellQueue._StageInserts(b, queue)
+    if b.inCombat or SpellQueue._IsLiveAttackableTarget() then return end
+    FishingPresses(placed)
+    placedFishing = #placed > 0
+    if not placedFishing and b.profile.townMode and Confirmed(IsResting) then placed[1] = SpeedBoost() end
+    for n = #placed, 1, -1 do
+        for i = #queue, 1, -1 do
+            if not BlizzardAPI.IsSecretValue(queue[i]) and queue[i] == placed[n] then table_remove(queue, i) end
+        end
+        table_insert(queue, 1, placed[n])
+    end
     for i = #queue, b.maxIcons + 1, -1 do queue[i] = nil end
-    placed = boost
 end

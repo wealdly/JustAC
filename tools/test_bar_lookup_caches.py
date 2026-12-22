@@ -297,6 +297,113 @@ def check_macro_candidates():
     print("macros: the list is walked and its bodies split once until a slot or the macros change")
 
 
+def check_item_macros():
+    """An item's key through a macro that uses it: by name, by number, or by the slot it is worn in."""
+    def runtime(*bodies, setup=""):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute(SCANNER_PRELUDE)
+        lua.execute("""
+            NAMES, WORN, MACROS = { [6529] = 'Shiny Bauble', [118] = 'Minor Healing Potion' }, {}, {}
+            C_Item.GetItemNameByID = function(id) return NAMES[id] end
+            GetInventoryItemID = function(_, slot) return WORN[slot] end
+            C_SpecializationInfo = { GetSpecialization = function() return 0 end }
+            local B = LibStub.libs["JustAC-BlizzardAPI"]
+            B.GetDebugMode = function() return false end
+            B.GetSpellInfo = function() return nil end
+            GetActionInfo = function(slot)
+                if MACROS[slot] then return 'macro', slot end
+                if ITEMS and ITEMS[slot] then return 'item', ITEMS[slot] end
+                if BAR[slot] then return 'spell', BAR[slot] end
+            end
+            B.GetActionInfo = GetActionInfo
+            HasAction = function(slot) return GetActionInfo(slot) ~= nil end
+            GetActionText = function(slot) return MACROS[slot] and 'm' .. slot or nil end
+            GetMacroInfo = function(i)
+                if type(i) == 'number' and MACROS[i] then return 'm' .. i, 0, MACROS[i] end
+            end
+            GetNumMacros = function() return 12, 0 end
+            for i = 1, 12 do BINDS['ACTIONBUTTON' .. i] = tostring(i % 10) end
+        """)
+        for i, body in enumerate(bodies, 1):
+            lua.globals().MACROS[i] = body
+        lua.execute(setup)
+        lua.execute((ROOT / "MacroParser.lua").read_text(encoding="utf-8"))
+        lua.execute((ROOT / "ActionBarScanner.lua").read_text(encoding="utf-8"))
+        scanner = lua.eval('LibStub.libs["JustAC-ActionBarScanner"]')
+        scanner.RebuildKeybindCache()
+        return lua, scanner
+
+    for body in ("/use Shiny Bauble", "/use item:6529", "#showtooltip\n/cast [combat] Alpha; shiny bauble",
+                 "/castsequence Alpha, Shiny Bauble"):
+        assert runtime(body)[1].GetItemHotkey(6529) == "1", body
+    for body in ("/use item:65291", "/use Shiny Bauble Box", "/use Minor Healing Potion", "/say Shiny Bauble"):
+        assert runtime(body)[1].GetItemHotkey(6529) == "", body
+    assert runtime("/use [mod:shift] Shiny Bauble; Alpha")[1].GetItemHotkey(6529) == "S1", "with its modifier"
+    # Worn: by slot number, and only the item in that slot.
+    lua, scanner = runtime("/use 13", setup="WORN[13] = 118")
+    assert scanner.GetItemHotkey(118) == "1" and scanner.GetItemHotkey(6529) == ""
+    # The item's own button wins; an unbound one does not hide a keyed macro.
+    assert runtime("/use Shiny Bauble", setup="ITEMS = { [2] = 6529 }")[1].GetItemHotkey(6529) == "2"
+    assert runtime("/use Shiny Bauble", setup="ITEMS = { [2] = 6529 }; BINDS.ACTIONBUTTON2 = nil"
+                   )[1].GetItemHotkey(6529) == "1"
+    # The item's name can arrive after the first look.
+    lua, scanner = runtime("/use Shiny Bauble", setup="NAMES[6529] = nil")
+    assert scanner.GetItemHotkey(6529) == ""
+    lua.execute("NAMES[6529] = 'Shiny Bauble'; clock = clock + 10")
+    assert scanner.GetItemHotkey(6529) == "1", "asked again once the client has it"
+    # Also with another keyless item asked for first each pass, and with an unbound button of its own.
+    for setup in ("NAMES[6529] = nil", "NAMES[6529] = nil; ITEMS = { [2] = 6529 }; BINDS.ACTIONBUTTON2 = nil"):
+        lua, scanner = runtime("/use Shiny Bauble", setup=setup)
+        scanner.GetItemHotkey(999)
+        assert scanner.GetItemHotkey(6529) == ""
+        lua.execute("NAMES[6529] = 'Shiny Bauble'; clock = clock + 0.3")
+        scanner.GetItemHotkey(999)
+        assert scanner.GetItemHotkey(6529) == "1", setup
+    # Two keyed macros: the plainer one, then the lower slot.
+    assert runtime("/cast Alpha\n/use Shiny Bauble", "/use Shiny Bauble")[1].GetItemHotkey(6529) == "2"
+    assert runtime("/say hi", "/use Shiny Bauble", "/use Shiny Bauble", "/use Shiny Bauble")[1].GetItemHotkey(6529) == "2"
+    # Under a form bar (slots 73-84 on the same keys) page 1's buttons are hidden: only a fallback.
+    form = "BONUS = 1; "
+    macro = "MACROS[77] = '/use Shiny Bauble'"
+    assert runtime("/say hi", "/use [combat] Shiny Bauble", setup=form + macro)[1].GetItemHotkey(6529) == "5"
+    assert runtime("/say hi", "/use Shiny Bauble", setup=form)[1].GetItemHotkey(6529) == "2"
+    assert runtime(setup=form + "ITEMS = { [2] = 6529, [77] = 6529 }")[1].GetItemHotkey(6529) == "5"
+    assert runtime(setup=form + "ITEMS = { [2] = 6529 }; " + macro)[1].GetItemHotkey(6529) == "5"
+    # Hidden button first seen without the item's name: the visible macro wins once it loads. The
+    # item's own slot stays known for the slot-based reads.
+    lua, scanner = runtime(setup=form + "ITEMS = { [2] = 6529 }; NAMES[6529] = nil; " + macro)
+    assert scanner.GetItemHotkey(6529) == "2"
+    lua.execute("NAMES[6529] = 'Shiny Bauble'; clock = clock + 0.3")
+    assert scanner.GetItemHotkey(6529) == "5" and scanner.GetDirectSlotForItem(6529) == 2
+    # The use spell's own lookup records the item's slot first: macros are still looked at.
+    lua, scanner = runtime("/use Shiny Bauble", setup="ITEMS = { [2] = 6529 }; BINDS.ACTIONBUTTON2 = nil;"
+                           "SPELLS[8087] = 'Lure'; GetItemSpell = function() return 'Lure', 8087 end;"
+                           "C_Item.GetItemSpell = GetItemSpell")
+    scanner.GetSpellHotkey(8087)
+    assert scanner.GetDirectSlotForItem(6529) == 2 and scanner.GetItemHotkey(6529, 8087) == "1"
+    # An unbound button is still the item's slot.
+    lua, scanner = runtime(setup="ITEMS = { [2] = 6529 }; BINDS.ACTIONBUTTON2 = nil")
+    assert scanner.GetItemHotkey(6529) == "" and scanner.GetDirectSlotForItem(6529) == 2
+    # Asked for every frame: a found item is scanned for once, a missing one four times a second.
+    for body, most in (("/use Shiny Bauble", 1), ("/say hi", 5)):
+        lua, scanner = runtime(body)
+        # Each scan reads the item's name once.
+        lua.execute("names = 0; local name = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) names = names + 1 return name(id) end")
+        for _ in range(60):
+            scanner.GetItemHotkey(6529)
+            lua.execute("clock = clock + 1 / 60")
+        assert 1 <= lua.eval("names") <= most, (body, lua.eval("names"))
+    # Kept between scans, and dropped with the other caches.
+    lua, scanner = runtime("/use Shiny Bauble")
+    assert scanner.GetItemHotkey(6529) == "1"
+    lua.execute("MACROS = {}")
+    assert scanner.GetItemHotkey(6529) == "1"
+    lua.eval('LibStub.libs["JustAC-MacroParser"]').InvalidateMacroCache()
+    scanner.InvalidateHotkeyCache()
+    assert scanner.GetItemHotkey(6529) == ""
+    print("items: a keyed macro that uses the item gives it a key")
+
+
 def spelldb_runtime():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(SPELLDB_PRELUDE)
@@ -349,6 +456,7 @@ def main():
     check_bar_page()
     check_proc_alias()
     check_macro_candidates()
+    check_item_macros()
     check_move_cast_class()
     check_soothe_talent_gate()
 

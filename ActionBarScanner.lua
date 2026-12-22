@@ -103,8 +103,9 @@ local directSpellSlotCache = {}
 local directSpellMissAt = {}
 -- Item → action slot cache (items are always direct matches on the bar).
 local itemSlotCache = {}
--- Shared stale-retry stamp for negative-cached item slots (false entries above).
-local lastItemMissScanTime = 0
+-- [itemID] = { slot, modifiers, retryAt }: the button whose key uses the item (ScanForItem). Apart
+-- from itemSlotCache, which other lookups fill too: a slot known there says nothing about macros.
+local itemScanCache = {}
 
 -- PERFORMANCE: Cache abbreviated keybinds (50+ gsub calls per abbreviation is expensive)
 -- Key: raw binding string, Value: abbreviated string
@@ -437,6 +438,7 @@ local function WipeSpellCaches()
     wipe(directSpellMissAt)
     wipe(hotkeyRetryAt)
     wipe(itemSlotCache)
+    wipe(itemScanCache)
 end
 
 local function InvalidateKeybindCache()
@@ -1118,7 +1120,62 @@ function ActionBarScanner.GetShiftMacroHotkey(spellID, formSpellID, formIndex, e
     return Label(bestKey, bestMods, FormatHotkeyWithModifiers(AbbreviateKeybind(bestKey), bestMods)), bestMods.mod ~= nil
 end
 
--- Item hotkey lookup: override → direct bar scan → cast-spell fallback.
+--- Which button's key uses this item: its own, else the best macro that uses it. Under a form
+--- bar, page 1's own slots are hidden and their keys press the form bar's buttons: only a
+--- fallback, as for spells (FindSpellInActions). Also records the item's own slot, keyed or not.
+local function ScanForItem(itemID, castSpellID)
+    -- nil until the client has loaded the item.
+    local okName, itemName = pcall(C_Item.GetItemNameByID, itemID)
+    if not okName or not (MacroParser and MacroParser.GetMacroSpellInfo) then itemName = nil end
+    local slotMapping = GetCachedSlotMapping()
+    local covered = CalculateActionSlot(1, "main") > 1
+    local scan, ownSlot = {}, nil
+    for pass = 1, covered and 2 or 1 do
+        local keyed, macroSlot, macroMods, macroScore
+        for slot in pairs(slotMapping) do
+            local hidden = covered and slot <= NUM_ACTIONBAR_BUTTONS
+            if hidden == (pass == 2) and HasAction(slot) then
+                local actionType, actionID = BlizzardAPI.GetActionInfo(slot)
+                if actionType == "item" and actionID == itemID then
+                    local baseKey = GetOptimizedKeybind(slot)
+                    if baseKey and baseKey ~= "" then
+                        keyed = slot
+                        break
+                    end
+                    ownSlot = ownSlot or slot
+                elseif actionType == "macro" and itemName then
+                    local entry = MacroParser.GetMacroSpellInfo(slot, -itemID, itemName)
+                    local baseKey = entry and GetOptimizedKeybind(slot)
+                    if baseKey and baseKey ~= "" then
+                        local score = entry.qualityScore or 0
+                        if not macroSlot or score > macroScore or (score == macroScore and slot < macroSlot) then
+                            macroSlot, macroMods, macroScore = slot, entry.modifiers, score
+                        end
+                    end
+                end
+            end
+        end
+        ownSlot = ownSlot or keyed
+        if not scan.slot then
+            if keyed then
+                scan.slot = keyed
+                ownSlot = keyed
+            elseif macroSlot then
+                scan.slot, scan.modifiers = macroSlot, macroMods
+            end
+        end
+    end
+    itemSlotCache[itemID] = ownSlot or false
+    -- Cross-populate spell caches for unified slot-based lookups.
+    if ownSlot and castSpellID and castSpellID > 0 then spellSlotCache[castSpellID] = ownSlot end
+    -- A miss goes stale, and so does an answer found before the item's name was known.
+    if not itemName or not (scan.slot or ownSlot) then
+        scan.retryAt = GetTime() + HOTKEY_REFRESH_INTERVAL
+    end
+    return scan
+end
+
+-- Item hotkey lookup: override → direct bar scan → macros that use it → cast-spell fallback.
 -- Uses GetOptimizedKeybind + AbbreviateKeybind for consistent formatting.
 function ActionBarScanner.GetItemHotkey(itemID, castSpellID)
     if not itemID or itemID == 0 then return "" end
@@ -1130,43 +1187,16 @@ function ActionBarScanner.GetItemHotkey(itemID, castSpellID)
         if override and override ~= "" then return override end
     end
 
-    -- Cached slot first: this runs per frame from the renderer, and the full
-    -- bar scan below is ~100 HasAction/GetActionInfo calls. A known slot with no
-    -- keybind skips the scan too - rescanning would only re-find the same slot.
-    local cachedSlot = itemSlotCache[itemID]
-    if cachedSlot then
-        local baseKey = GetOptimizedKeybind(cachedSlot)
-        if baseKey and baseKey ~= "" then
-            return Label(baseKey, nil, AbbreviateKeybind(baseKey))
-        end
-    elseif cachedSlot == nil
-        or (GetTime() - lastItemMissScanTime) >= HOTKEY_REFRESH_INTERVAL then
-        -- Unknown item, or a negative-cached miss (false) gone stale: scan once and
-        -- cache the outcome either way - mirrors GetSpellHotkey's "" negative cache.
-        -- Without this, an item defensive that isn't on any bar (the Emergency
-        -- Potion tile with the potion unbound) costs a full scan per render pass.
-        local slotMapping = GetCachedSlotMapping()
-        for slot in pairs(slotMapping) do
-            if HasAction(slot) then
-                local actionType, actionID = BlizzardAPI.GetActionInfo(slot)
-                if actionType == "item" and actionID == itemID then
-                    itemSlotCache[itemID] = slot
-                    -- Cross-populate spell caches for unified slot-based lookups.
-                    if castSpellID and castSpellID > 0 then
-                        spellSlotCache[castSpellID] = slot
-                    end
-                    local baseKey = GetOptimizedKeybind(slot)
-                    if baseKey and baseKey ~= "" then
-                        return Label(baseKey, nil, AbbreviateKeybind(baseKey))
-                    end
-                    break
-                end
-            end
-        end
-        if not itemSlotCache[itemID] then
-            itemSlotCache[itemID] = false
-            lastItemMissScanTime = GetTime()
-        end
+    -- This runs per frame from the renderer, and the scan is ~100 HasAction/GetActionInfo
+    -- calls: its outcome is kept either way.
+    local scan = itemScanCache[itemID]
+    if not scan or (scan.retryAt and GetTime() >= scan.retryAt) then
+        scan = ScanForItem(itemID, castSpellID)
+        itemScanCache[itemID] = scan
+    end
+    local baseKey = scan.slot and GetOptimizedKeybind(scan.slot)
+    if baseKey and baseKey ~= "" then
+        return Label(baseKey, scan.modifiers, FormatHotkeyWithModifiers(AbbreviateKeybind(baseKey), scan.modifiers))
     end
 
     -- Fall back to cast spell lookup (handles macros with the item's "use" spell)

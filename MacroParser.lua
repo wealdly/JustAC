@@ -283,7 +283,21 @@ local function GetSpellAndOverride(spellID, spellName)
     end
 
     local spells = {}
-    if spellID and spellID > 0 then
+    -- An item (-itemID): a macro names it, gives its number (/use item:6529), or uses the slot it is
+    -- worn in (/use 13). Worn gear is safe to keep here: a change of it wipes this cache.
+    if spellID < 0 then
+        spells[spellID] = spellName
+        spells.id = "item:" .. -spellID
+        for worn = 1, 19 do
+            local ok, itemID = pcall(GetInventoryItemID, "player", worn)
+            if ok and not (issecretvalue and issecretvalue(itemID)) and itemID == -spellID then
+                spells["worn" .. worn] = tostring(worn)
+            end
+        end
+        spellOverrideCache[spellID] = spells
+        return spells
+    end
+    if spellID > 0 then
         spells[spellID] = spellName
     end
 
@@ -999,6 +1013,7 @@ local function AutoAttackOnly(macroBody, targetSpellID, targetSpellName)
     return found and not other
 end
 
+--- targetSpellID: a spell, or -itemID for an item (with the item's name).
 function MacroParser.GetMacroSpellInfo(slot, targetSpellID, targetSpellName)
     if not slot or not targetSpellID or not targetSpellName or targetSpellName == "" then
         return nil
