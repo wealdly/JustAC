@@ -2309,15 +2309,16 @@ local function ShowDefensiveFrame(frame)
     end
 end
 
-function UIRenderer.ShowDefensiveIcons(addon, queue)
+--- @param keepEmpty boolean|nil the row is set to show now: keep its slots with nothing to suggest
+function UIRenderer.ShowDefensiveIcons(addon, queue, keepEmpty)
     if not addon or not addon.defensiveIcons then return end
 
     local icons = addon.defensiveIcons
 
     -- When at least one defensive is suggested, pad the remaining positions with empty
     -- placeholder slots (up to maxIcons) so the cluster keeps a consistent width like the
-    -- DPS queue, instead of collapsing. When nothing is suggested, hide the slots entirely
-    -- (the whole cluster fades out below).
+    -- DPS queue, instead of collapsing. When nothing is suggested and the row's display mode
+    -- does not ask for it now (keepEmpty), hide the slots entirely (the cluster fades out below).
     -- "Suggested" means drawn: an entry whose icon the client has not loaded yet draws nothing
     -- (ShowDefensiveIcon bails out and retries), and a row of placeholders around nothing is an
     -- empty bar. So the entries render first and the placeholders follow what they drew.
@@ -2335,7 +2336,7 @@ function UIRenderer.ShowDefensiveIcons(addon, queue)
     local hasReal = drawn > 0
     -- A detached cluster can be placed in Edit Mode, so it shows there even when empty.
     local editing = addon.defensiveFrame and EditingPanel() or false
-    if editing then hasReal = true end
+    if editing or keepEmpty then hasReal = true end
     local anyVisible = hasReal
 
     for i, icon in ipairs(icons) do
@@ -3334,7 +3335,8 @@ function UIRenderer.ApplyInteractionMode(addon, profile)
     UIFrameFactory.ShowHandlesForEditMode(addon)
 end
 
-function UIRenderer.RenderSpellQueue(addon, spellIDs)
+--- @param nothingToPress boolean|nil the player's spells cannot be cast at all (dead, a vehicle, paused): hide
+function UIRenderer.RenderSpellQueue(addon, spellIDs, nothingToPress)
     if not addon then return end
     local spellIconsRef = addon.spellIcons
 
@@ -3349,7 +3351,8 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
     local spellCount = hasSpells and #spellIDs or 0
     
     -- Visibility conditions (OOC, healer, mounted, hostile target) are owned by
-    -- SpellQueue; UIRenderer only checks display mode and whether spells exist.
+    -- SpellQueue; UIRenderer only checks display mode. An empty queue is not a reason to hide:
+    -- the panel keeps its place with empty slots, and the defensive row and bars stay with it.
     local displayMode = profile.displayMode or "queue"
     -- "Show in" is checked HERE rather than in SpellQueue's visibility gate: that gate
     -- empties the build the nameplate overlay shares, so hiding this panel in raids would
@@ -3358,7 +3361,7 @@ function UIRenderer.RenderSpellQueue(addon, spellIDs)
     local shouldShowFrame = displayMode ~= "disabled"
         and displayMode ~= "overlay"
         and (EditingPanel()
-            or (hasSpells
+            or (not nothingToPress
                 and SpellQueue.ShouldShowQueue()
                 and not BlizzardAPI.HiddenInContent(profile.hideIn)))
 

@@ -150,6 +150,7 @@ def test_health_dispatch():
         function HideDefensiveIconFrames() end
         function ResizeHealthBars() end
         function ApplyMainPanelQueue() end
+        function DefensiveRowIsUp() return true end
         function ApplyOverlayQueue() end
         DefensiveEngine = {}
         DefensiveEngine.GetDefensiveSpellQueue = function(_, _, _, exclusions, overrides)

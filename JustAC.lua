@@ -98,6 +98,7 @@ local defaults = {
         firstIconScale = 1.0,
         frameOpacity = 1.0,            -- Global opacity for entire frame (0.0-1.0)
         hideQueueWhenMounted = false,  -- Hide the queue while mounted
+        townMode = false,              -- In cities and inns: a speed ability leads the queue, class buffs the defensive row
         displayMode = "queue",         -- "disabled" / "queue" / "overlay" / "both"
         queueVisibility = "always",    -- "always", "combatOnly", or "requireHostile"
         hideIn = {},                   -- content kinds the panel is hidden in: hideIn.raid = true (see BlizzardAPI.GetContentType)
@@ -944,6 +945,7 @@ function JustAC:OnEnable()
 
     -- ── Target + range + usability ────────────────────────────────────────────────
     self:RegisterEvent("PLAYER_TARGET_CHANGED", "OnTargetChanged")
+    self:RegisterEvent("PLAYER_UPDATE_RESTING", "MarkQueueDirty")   -- Town Mode
     self:RegisterEvent("ACTION_USABLE_CHANGED", "OnActionUsableChanged")
 
     -- ── Pet + equipment ────────────────────────────────────────────────────────────
@@ -1550,7 +1552,7 @@ function JustAC:UpdateSpellQueue()
         end
         -- EMPTY_QUEUE is a shared read-only constant (renderers only iterate it);
         -- two fresh tables per tick here ran at 40-66/sec for a whole vehicle ride.
-        UIRenderer.RenderSpellQueue(self, EMPTY_QUEUE)
+        UIRenderer.RenderSpellQueue(self, EMPTY_QUEUE, true)
         if UINameplateOverlay then UINameplateOverlay.Render(self, EMPTY_QUEUE) end
         return
     end
@@ -2160,7 +2162,7 @@ function JustAC:OnTargetChanged()
     if SpellDB and SpellDB.InvalidateRangeCache then SpellDB.InvalidateRangeCache() end
     if DefensiveEngine and DefensiveEngine.OnTargetChanged then DefensiveEngine.OnTargetChanged() end
     local preparation = LibStub("JustAC-PrecombatEngine", true)
-    if preparation and preparation.InvalidateTargetDebuffs then preparation.InvalidateTargetDebuffs() end
+    if preparation and preparation.ClearCache then preparation.ClearCache() end   -- reminders ask about the target
     -- Neither distance evidence nor approach debounce belongs to the previous target.
     if GapCloserEngine then
         GapCloserEngine.ClearRangeState()

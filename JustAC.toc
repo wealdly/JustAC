@@ -85,6 +85,7 @@ AuraClock.lua
 SpellQueue.lua
 SpellQueueForever.lua
 SpellQueueMovement.lua
+SpellQueueTown.lua
 SpellQueueBars.lua
 
 # UI  (UIAnimations → UIHealthBar/CastInterruptTracker → UIFrameFactory → UISootheCue/UIMaintenanceAura → UIRenderer → UINameplateOverlay)

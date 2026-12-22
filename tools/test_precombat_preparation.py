@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
 # Preparation through real generated groups and shared checklist/filter.
+import re
 from pathlib import Path
+
+from lupa import LuaRuntime  # type: ignore[import-not-found]
 
 from test_support_queue_fixes import new_runtime, seq
 from test_forever_openers import create_runtime
@@ -341,6 +344,87 @@ def test_paladin_blessing_upkeep():
     lua.execute("auraByID[19834]={duration=300,expirationTime=now+200}")
     assert seq(query()) == [], "the active learned rank satisfies blessing upkeep"
 
+def test_target_change_drops_the_answer():
+    """The travel-aspect and stealth reminders ask about the target: a new one is asked at once,
+    not after the half-second cache."""
+    source = (ROOT / "JustAC.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+    start = source.index("function JustAC:OnTargetChanged()")
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        cleared = 0
+        JustAC, SpellDB, DefensiveEngine, GapCloserEngine = {}, nil, nil, nil
+        function LibStub(name)
+            if name == "JustAC-PrecombatEngine" then
+                return { ClearCache = function() cleared = cleared + 1 end }
+            end
+        end
+    """ + source[start:source.index("    -- Neither distance evidence", start)] + "end")
+    lua.execute("JustAC:OnTargetChanged()")
+    assert lua.globals().cleared == 1
+
+
+def test_town_mode_buffs():
+    """Resting, a buff reminder waits; Town Mode lets the long class buffs through, and only those."""
+    lua, _ = new_runtime(precombat=False)
+    lua.execute("""
+        playerClass="PALADIN";known={[19740]=true,[20154]=true}
+        resting,combat,mounted=true,false,false
+        function IsResting() return resting end
+        function IsMounted() return mounted end
+        function InCombatLockdown() return combat end
+        LibStub("JustAC-BlizzardAPI").AreAurasSecret=function() return false end
+    """)
+    lua.execute((ROOT / "PrecombatEngine.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        P=LibStub("JustAC-PrecombatEngine")
+        function Query(town) P.ClearCache();return P.GetMissingClassBuffs(false,80,false,nil,town) end
+    """)
+    query = lua.globals().Query
+    assert seq(query(False)) == [] and seq(query(None)) == [], "resting without Town Mode: nothing"
+    assert seq(query(True)) == [19740], "the blessing, not the seal"
+    for state in ("mounted=true", "mounted=false;combat=true"):
+        lua.execute(state)
+        assert seq(query(True)) == [], state
+    lua.execute("combat=false;resting=false")
+    assert 20154 in seq(query(True)) and seq(query(True)) == seq(query(False)), "outside town nothing changes"
+    engine = (ROOT / "DefensiveEngine.lua").read_text(encoding="utf-8")
+    assert re.search(r"precombatBuffs\.categories,\s+profile\.townMode\)", engine), "the row passes the setting"
+
+    # Retail: the game's own list of group buffs comes through too. Weapon enchants, stealth and
+    # consumables wait, and a weapon enchant the game asks for does not silence the buffs.
+    lua, _ = new_runtime(False, precombat=False)
+    lua.execute("""
+        playerClass="SHAMAN";known={[192106]=true,[33757]=true,[990001]=true};resting=true;demand=nil
+        function IsResting() return resting end
+        function IsStealthed() return false end
+        C_SpellBook=C_SpellBook or {}; C_SpellBook.IsSpellInSpellBook=function() return false end
+        local B=LibStub("JustAC-BlizzardAPI")
+        B.AreAurasSecret=function() return false end
+        B.GetWeaponEnhancementInfo=function() return false end
+        B.GetAnyNextCastSpell=function() return demand end
+        B.GetGroupBuffItems=function() return {{spellID=990001,isKnown=true}} end
+    """)
+    lua.execute((ROOT / "PrecombatEngine.lua").read_text(encoding="utf-8"))
+    lua.execute("""
+        P=LibStub("JustAC-PrecombatEngine")
+        P.GetMissingBuffs=function() return {{category="flask",entry={id=77}}} end
+        P.AddRecoveryItems=function() end
+        function Query(town) P.ClearCache();return P.GetMissingClassBuffs(false,80,true,nil,town) end
+        function Items() P.ClearCache();return P.GetMissingBuffItems({}) end
+    """)
+    query, items = lua.globals().Query, lua.globals().Items
+    assert seq(query(True)) == [192106, 990001], "shield and group buff, no weapon enchant"
+    assert seq(query(False)) == [] and seq(items()) == [], "consumables wait in town"
+    lua.execute("demand=33757")
+    assert seq(query(True)) == [192106, 990001], "a demanded weapon enchant"
+    lua.execute("demand=nil;resting=false")
+    assert 33757 in seq(query(True)) and seq(items()) == [77], "both on the road"
+    lua.execute("playerClass='ROGUE';known={[1784]=true}")
+    assert 1784 in seq(query(True)), "stealth on the road"
+    lua.execute("resting=true")
+    assert 1784 not in seq(query(True)), "not in town"
+
+
 def test_shaman_shield_default():
     lua, _ = new_runtime(precombat=False)
     lua.execute("""
@@ -390,7 +474,15 @@ def test_upkeep_family_gaps():
         assert seq(lua.globals().Query()) == [base], "reminder returns after the equivalent buff expires"
 
     for alternate in (5118, 13159, 20043, 415423, 469145):
-        lua, _ = new_runtime()
+        lua, _ = new_runtime(precombat=False)
+        lua.execute("""
+            targetExists,canAttack,inCombat=false,false,false
+            function UnitExists(unit) return unit=="target" and targetExists end
+            function UnitCanAttack() return canAttack end
+            function UnitIsDeadOrGhost(unit) return unit=="target" and targetDead==true end
+            function InCombatLockdown() return inCombat end
+        """)
+        lua.execute((ROOT / "PrecombatEngine.lua").read_text(encoding="utf-8"))
         lua.execute(f"""
             playerClass="HUNTER";known={{[13165]=true}}
             auraByID[{alternate}]={{duration=0,expirationTime=0}}
@@ -398,6 +490,25 @@ def test_upkeep_family_gaps():
             function Query() P.ClearCache();return P.GetMissingClassBuffs(false,80,false) end
         """)
         assert seq(lua.globals().Query()) == [], "active Hunter alternatives are never replaced with Hawk"
+        # Cheetah and Pack are for walking: with an enemy targeted before a pull they count as no
+        # aspect at all. In combat the player's choice stands.
+        travel = alternate in (5118, 13159)
+        lua.execute("targetExists=true;canAttack=true")
+        assert seq(lua.globals().Query()) == ([13165] if travel else []), "a travel aspect before a pull"
+        assert lua.globals().P.IsPreparationFamilySatisfied(13165) is (not travel)
+        lua.execute("canAttack=false")
+        assert seq(lua.globals().Query()) == [], "a friendly target is no pull"
+        lua.execute("canAttack=true;targetDead=true")
+        assert seq(lua.globals().Query()) == [], "a corpse targeted is no pull"
+        # The same through a Cooldown Manager record instead of the aura itself.
+        lua.execute(f"""
+            targetDead=false;auraByID[{alternate}]=nil;P.ClearCache()
+            LibStub:NewLibrary("JustAC-MaintenanceTracker").IsTrackedAuraActive=function(id) return id=={alternate} end
+        """)
+        assert lua.globals().P.IsPreparationFamilySatisfied(13165) is (not travel)
+        lua.execute(f"auraByID[{alternate}]={{duration=0,expirationTime=0}};inCombat=true;P.ClearCache()")
+        assert lua.globals().P.IsPreparationFamilySatisfied(13165) is True, "kiting in Cheetah is the player's call"
+        lua.execute("inCombat=false;targetExists=false;canAttack=false")
         lua.execute("auraByID={}")
         assert seq(lua.globals().Query()) == [13165]
 
@@ -528,7 +639,7 @@ def test_critical_preparation_context():
             lua.execute(f"auraByID[{spell}]=nil;now=now+0.251")
             assert p.ShouldEmphasizePreparation(spell) is True, "expired cached unknown evidence is re-read"
             if cls in ("PALADIN", "HUNTER"):
-                alternative = 20165 if cls == "PALADIN" else 5118
+                alternative = 20165 if cls == "PALADIN" else 20043
                 lua.execute(f"auraByID[{alternative}]={{duration=0,expirationTime=0}}")
                 p.ClearCache()
                 assert p.ShouldEmphasizePreparation(spell) is False, "unlearned active alternatives satisfy the family"
@@ -1088,6 +1199,8 @@ def main():
     test_rites_and_preparation_priority()
     test_learned_rank_preparation()
     test_paladin_blessing_upkeep()
+    test_target_change_drops_the_answer()
+    test_town_mode_buffs()
     test_shaman_shield_default()
     test_upkeep_family_gaps()
     test_critical_preparation_context()

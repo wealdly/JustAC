@@ -4414,6 +4414,8 @@ function SpellQueue.GetCurrentSpellQueue()
     -- skipped the whole render pass - the channeled spell then still LOOKED available.)
     -- Own-channel info is plain in combat (validated 2026-07-24).
     if BlizzardAPI.IsPlayerChanneling and BlizzardAPI.IsPlayerChanneling() then
+        -- Town Mode's speed ability is not what the player is casting: no Sprint through a fishing cast.
+        if SpellQueue._EndTownBoost then SpellQueue._EndTownBoost(lastSpellIDs) end
         return lastSpellIDs or {}
     end
 
@@ -4505,6 +4507,8 @@ function SpellQueue.GetCurrentSpellQueue()
         SpellQueue.InvalidateRotationCache(true)
     end
 
+    if SpellQueue._EndTownBoost then SpellQueue._EndTownBoost(lastSpellIDs) end
+
     -- Position 1: Blizzard's primary suggestion. A full blacklist entry hides it here too
     -- (which can stall Blizzard's dynamic recommendation); a 2+-only entry is exempt at
     -- position 1 (isPrimary=true) so the rotation keeps advancing.
@@ -4527,6 +4531,7 @@ function SpellQueue.GetCurrentSpellQueue()
     -- Out of combat: a shown spell on no action bar leads (SpellQueueBars.lua). After the
     -- copy-out, so it only ever moves an entry the finished queue kept.
     if SpellQueue._StageMissingBar then SpellQueue._StageMissingBar(b, lastSpellIDs) end
+    if SpellQueue._StageTown then SpellQueue._StageTown(b, lastSpellIDs) end   -- in town: a speed ability first
     if AuraClock then AuraClock.EndQueueHolds() end
     return lastSpellIDs
 end

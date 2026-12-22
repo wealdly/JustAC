@@ -372,7 +372,8 @@ def test_surface_dispatch():
         UINameplateOverlay = {}
         dpsQueueExclusions, overlayExclusions = {}, {}
         function FillExclusions(set) wipe(set) end
-        function ResolveHealthState() return false end
+        low = false
+        function ResolveHealthState() return low end
         function HideDefensiveIconFrames() mainShown = nil end
         function ResizeHealthBars() end
         baseCount = 0
@@ -381,7 +382,7 @@ def test_surface_dispatch():
             for i = 1, baseCount do results[i] = {spellID = 900 + i} end
             return results, {}
         end
-        function ApplyMainPanelQueue(_, results) mainShown = results end
+        function ApplyMainPanelQueue(_, results, rowIsUp) mainShown, rowUp = results, rowIsUp end
         function ApplyOverlayQueue(_, results) overlayShown = results end
     """)
     lua.execute(extract_helper(source, "PetNeedsRez", "IsPetCombatPrioritySpec"))
@@ -393,6 +394,18 @@ def test_surface_dispatch():
     start = source.index("-- The last situation read (ResolveSituation, below).")
     end = source.index("\n--------------------------------------------------------------------------------", start)
     lua.execute(source[start:end])
+    start = source.index("local function DefensiveRowIsUp(")
+    lua.execute(source[start:source.index("\nend\n", start) + 5].replace("local function", "function", 1))
+    # An empty row stays up when its display mode asks for it now.
+    for mode, low, combat, up in (
+        ("always", False, False, True), ("combatOnly", True, False, False), ("combatOnly", False, True, True),
+        ("healthBased", False, True, False), ("healthBased", True, False, True),
+    ):
+        lua.execute(f"profile.defensives.displayMode = '{mode}'; low = {str(low).lower()};"
+                    f"inCombat = {str(combat).lower()}; rowUp = nil; now = now + 1")
+        lua.globals().DefensiveEngine.OnHealthChanged(lua.globals().addon, None, "player")
+        assert lua.globals().rowUp is up, (mode, low, combat)
+    lua.execute("profile.defensives.displayMode = nil; low = false; inCombat = true")
     for is_forever in (False, True):
         lua.globals().forever = is_forever
         lua.execute("foreverTree = 'beast_mastery'; specKey = 'HUNTER_1'; playerClass = 'HUNTER'")

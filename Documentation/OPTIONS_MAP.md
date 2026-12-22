@@ -53,6 +53,7 @@ Every settings control, in panel order: where it sits, what it saves (`profile.`
 | Queue Visibility (`queueVisibility`) | select | basic | `queueVisibility` | Always | Always | Always: show at all times. |
 | Show in (`showIn`) | multiselect | advanced | `hideIn` |  |  | Where the queue appears. |
 | Hide When Mounted (`hideQueueWhenMounted`) | toggle | advanced | `hideQueueWhenMounted` | off | off | Hide while mounted Hides the whole panel, including attached defensive icons, Preparation reminders and bars. |
+| Town Mode (`townMode`) | toggle | basic | `townMode` | off | off | In a city or inn, with no enemy targeted, the first icon shows a speed ability you can use, such as Sprint, Travel Form or Ghost Wolf. |
 | Dock to Target Frame (`targetFrameAnchor`) | select | basic | `queueOrientation, targetFrameAnchor` | Auto | Auto | No target frame to dock to: the default one was replaced and no other was found |
 | Queue Layout (`queueOrientation`) | select | basic | `queueOrientation` | Left to Right, Sidebar Above | Left to Right, Sidebar Above | Which way the queue grows, and where defensives and health bars sit. |
 | Icon Size (`iconSize`) | range | basic | `iconSize` | 42 | 42 | Size of spell icons in pixels. |
@@ -308,4 +309,4 @@ Every settings control, in panel order: where it sits, what it saves (`profile.`
 | Set 2 name (`setName2`) | input | basic |  |  |  | Name shown in the toggle message and on screen while the set is off. |
 | Set 3 name (`setName3`) | input | basic |  |  |  | Name shown in the toggle message and on screen while the set is off. |
 
-144 controls.
+145 controls.

@@ -152,6 +152,7 @@ read_globals = {
   "IsShiftKeyDown",
   "IsSpellKnown",
   "IsSpellKnownOrOverridesKnown",
+  "IsOutdoors",
   "IsStealthed",
   "IsUsableAction",
   "LibStub",

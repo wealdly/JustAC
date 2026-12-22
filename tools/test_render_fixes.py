@@ -241,6 +241,16 @@ def test_undrawable_entry_is_not_a_suggestion() -> None:
         kept = {}
         drawn = UIRenderer.ShowDefensiveIcons(addon, { { spellID = 1 }, { spellID = 2 }, { spellID = 3 } })
         assert(drawn == 3 and #kept == 0, "a full row hides nothing")
+        -- Set to show now: the slots stay with nothing to suggest, and so does a detached frame.
+        kept = {}
+        addon.defensiveFrame = { shown = false, IsShown = function(self) return self.shown end,
+                                 Show = function(self) self.shown = true end }
+        drawn = UIRenderer.ShowDefensiveIcons(addon, {}, true)
+        assert(drawn == 0 and #kept == 3 and kept[1] and kept[2] and kept[3], "empty slots stay")
+        assert(addon.defensiveFrame.shown, "and their frame")
+        kept = {}
+        UIRenderer.ShowDefensiveIcons(addon, {}, false)
+        assert(#kept == 3 and not kept[1] and not addon.defensiveFrame.shown, "not asked for: hidden")
     """)
     print("Defensive row: an entry that cannot be drawn yet leaves no empty placeholder row")
 
@@ -266,6 +276,71 @@ def test_empty_slot_drops_the_wait() -> None:
         assert(cleared == 1, "an already empty slot is left alone")
         Empty(Icon({ spellID = 5 }), {})
         assert(cleared == 2, "a spell is cleared as before")
+    """)
+
+
+def test_empty_queue_keeps_the_panel() -> None:
+    """Nothing to suggest is not a reason to hide the panel: the defensive row and bars sit on it."""
+    at = RENDERER.index('    local displayMode = profile.displayMode or "queue"\n', RENDERER.index("function UIRenderer.RenderSpellQueue("))
+    show = RENDERER[at:RENDERER.index("    local frameStateChanged", at)]
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        visible, hiddenHere, editing = true, false, false
+        function EditingPanel() return editing end
+        BlizzardAPI = { HiddenInContent = function() return hiddenHere end }
+        SpellQueue = { ShouldShowQueue = function() return visible end }
+        function Shown(mode, nothingToPress)
+            local profile = { displayMode = mode }
+    """ + show + """
+            return shouldShowFrame
+        end
+        assert(Shown("queue") == true and Shown("both") == true, "empty: the panel stays")
+        assert(not Shown("queue", true), "dead, a vehicle or paused: hidden")
+        assert(not Shown("disabled") and not Shown("overlay"), "display mode")
+        visible = false
+        assert(not Shown("queue"), "a visibility rule still hides it")
+        visible, hiddenHere = true, true
+        assert(not Shown("queue"), "Show in still hides it")
+        editing = true
+        assert(Shown("queue", true), "Edit Mode shows it for placing")
+    """)
+    core = (ROOT / "JustAC.lua").read_text(encoding="utf-8")
+    assert "RenderSpellQueue(self, EMPTY_QUEUE, true)" in core, "the suppressed pass says so"
+
+
+def test_defensive_row_is_up() -> None:
+    engine = (ROOT / "DefensiveEngine.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+    at = engine.index("local function DefensiveRowIsUp(")
+    body = engine[at:engine.index("-- Show or hide nameplate overlay defensive icons", at)]
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        math_min = math.min
+        function HideDefensiveIconFrames() hidden = true end
+        function ResizeHealthBars(_, n) bars = n end
+        UIRenderer = { ShowDefensiveIcons = function(_, q, keep) kept = keep; return #q end }
+        local addon = { defensiveIcons = { {} }, GetProfile = function() return { defensives = { maxIcons = 3 } } end }
+    """ + body + """
+        local up = DefensiveRowIsUp
+        assert(up({}, false, false) and up({ displayMode = "always" }, false, false), "always")
+        assert(not up({ displayMode = "combatOnly" }, true, false) and up({ displayMode = "combatOnly" }, false, true))
+        assert(not up({ displayMode = "healthBased" }, false, true) and up({ displayMode = "healthBased" }, true, false))
+        ApplyMainPanelQueue(addon, {}, true)
+        assert(kept and bars == 3 and not hidden, "empty but up: slots and full-width bars")
+        ApplyMainPanelQueue(addon, {}, false)
+        assert(hidden and bars == 0, "empty and not asked for: hidden")
+    """)
+
+
+def test_intro_tip_waits_for_an_icon() -> None:
+    factory = (ROOT / "UI" / "UIFrameFactory.lua").read_text(encoding="utf-8").replace("\r\n", "\n")
+    at = factory.index("function UIFrameFactory.ShowIntroTip(")
+    guard = factory[at:factory.index("local tip = CreateFrame", at)] + "return true end"
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("UIFrameFactory = {}; function InCombatLockdown() return false end\n" + guard + """
+        local icon = { spellID = 1, IsVisible = function() return true end }
+        assert(UIFrameFactory.ShowIntroTip({ spellIcons = { icon } }) == true)
+        icon.spellID = nil
+        assert(UIFrameFactory.ShowIntroTip({ spellIcons = { icon } }) == false, "an empty slot: nothing to point at")
     """)
 
 
@@ -579,6 +654,9 @@ def main() -> None:
     test_sustain_slot_on_empty_queue()
     test_undrawable_entry_is_not_a_suggestion()
     test_empty_slot_drops_the_wait()
+    test_empty_queue_keeps_the_panel()
+    test_defensive_row_is_up()
+    test_intro_tip_waits_for_an_icon()
     test_interaction_mode_reapplied_after_rebuild()
     test_defensive_glow_arbitrated_once()
     test_cast_bar_rearms_per_cast()

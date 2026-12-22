@@ -1086,7 +1086,7 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
                 #inRot > 0 and table.concat(inRot, ", ") or "|cff888888none|r"))
         end
         for _, s in ipairs(Engine.GetMissingClassBuffs(pre.topoffHeal,
-                pre.topoffThreshold, pre.stealth, pre.categories) or {}) do
+                pre.topoffThreshold, pre.stealth, pre.categories, addon.db.profile.townMode) or {}) do
             addon:Print("  offering: " .. SpellName(s))
         end
     end
@@ -1173,7 +1173,7 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
         addon:Print("  health-bar fill-width probe: " .. FillRatio())
         local surfaced = false
         for _, s in ipairs(Engine.GetMissingClassBuffs(pre.topoffHeal,
-                pre.topoffThreshold, pre.stealth, pre.categories) or {}) do
+                pre.topoffThreshold, pre.stealth, pre.categories, addon.db.profile.townMode) or {}) do
             if s == sid then surfaced = true break end
         end
         addon:Print("  would surface: " .. (surfaced and "|cff00ff00YES|r" or "|cffff6666NO|r"))
@@ -2009,7 +2009,7 @@ local function TopoffState(addon)
     local topoffPct = pre and pre.topoffThreshold
     -- Ask the engine for the live list, exactly as the defensive queue does.
     local list = Engine.GetMissingClassBuffs and Engine.GetMissingClassBuffs(offerTopoff, topoffPct,
-        pre and pre.stealth, pre and pre.categories) or {}
+        pre and pre.stealth, pre and pre.categories, pre and addon.db.profile.townMode) or {}
     local offered = Engine.offeredTopoffHeal
     local inList = false
     for i = 1, #list do if list[i] == offered then inList = true break end end

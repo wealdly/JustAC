@@ -177,6 +177,12 @@ function StandardQueue.CreateTabArgs(addon)
                         onSet = function() addon:ForceUpdate() end,
                         disabled = panelDisabled,
                     }),
+                    townMode = W.toggle(addon, "townMode", {
+                        name = L["Town Mode"], desc = L["Town Mode desc"],
+                        order = 4, width = "full",
+                        onSet = function() addon:ForceUpdate() end,
+                        disabled = panelDisabled,
+                    }),
                     -- ICON LAYOUT (10-19)
                     iconLayoutHeader = {
                         type = "header",
@@ -548,6 +554,7 @@ function StandardQueue.CreateTabArgs(addon)
             local D = addon.db.defaults.profile
             p.queueVisibility      = D.queueVisibility
             p.hideQueueWhenMounted  = D.hideQueueWhenMounted
+            p.townMode              = D.townMode
             if p.hideIn then wipe(p.hideIn) end
             -- Clear legacy visibility keys
             p.hideQueueOutOfCombat  = nil

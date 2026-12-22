@@ -185,14 +185,22 @@ local function ResizeHealthBars(addon, count)
     if UIHealthBar and UIHealthBar.ReanchorPower then UIHealthBar.ReanchorPower(addon) end
 end
 
+--- Does the row's display mode ask for it now? It then keeps its slots even with nothing to suggest.
+local function DefensiveRowIsUp(def, isLow, inCombat)
+    local mode = def.displayMode or "always"
+    if mode == "healthBased" then return isLow == true end
+    if mode == "combatOnly" then return inCombat == true end
+    return true
+end
+
 -- Show or hide main-panel defensive icons based on a resolved queue.
-local function ApplyMainPanelQueue(addon, defensiveQueue)
-    if #defensiveQueue > 0 then
+local function ApplyMainPanelQueue(addon, defensiveQueue, rowIsUp)
+    if #defensiveQueue > 0 or rowIsUp then
         local drawn
         if addon.defensiveIcons and #addon.defensiveIcons > 0 and UIRenderer and UIRenderer.ShowDefensiveIcons then
-            drawn = UIRenderer.ShowDefensiveIcons(addon, defensiveQueue)
+            drawn = UIRenderer.ShowDefensiveIcons(addon, defensiveQueue, rowIsUp)
         end
-        if drawn == 0 then
+        if drawn == 0 and not rowIsUp then
             -- Nothing could be drawn yet (icons not loaded): the row is empty, so are the bars.
             ResizeHealthBars(addon, 0)
             return
@@ -788,7 +796,7 @@ function DefensiveEngine.OnHealthChanged(addon, event, unit)
         end
 
         -- (Pet heals are rendered by the Sustain slot now - see the note above.)
-        ApplyMainPanelQueue(addon, defensiveQueue)
+        ApplyMainPanelQueue(addon, defensiveQueue, DefensiveRowIsUp(def, isLow, inCombat))
     else
         -- Defensives disabled on main panel: ensure icons are hidden
         HideDefensiveIconFrames(addon)
@@ -2069,7 +2077,8 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
                 profile.precombatBuffs.topoffHeal == true,
                 profile.precombatBuffs.topoffThreshold,
                 profile.precombatBuffs.stealth ~= false,
-                profile.precombatBuffs.categories)
+                profile.precombatBuffs.categories,
+                profile.townMode)
         end
         -- Restock (conjure food / drink while the bags hold none) leads, then combat
         -- preparation; both must fit before optional consumables can fill the bar. Restock

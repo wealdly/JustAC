@@ -59,7 +59,7 @@ def check_readying():
         function UnitInVehicle() return state.vehicle end
         function UnitIsDeadOrGhost() return state.dead end
         function Ready(key, value) state = {}; if key then state[key] = value end return ReadyingForFight() end
-    """ + cut("PrecombatEngine.lua", "ReadyingForFight = function()", "\n--- The player's stealth"))
+    """ + cut("PrecombatEngine.lua", "ReadyingForFight = function(", "\n--- The player's stealth"))
     ready = lua.globals().Ready
     assert ready(None, None) is True, "standing in the world"
     for key in ("mounted", "flying", "taxi", "resting", "vehicle", "dead"):

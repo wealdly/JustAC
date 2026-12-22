@@ -1792,7 +1792,8 @@ end
 --- @return boolean shown
 function UIFrameFactory.ShowIntroTip(addon)
     local icon = addon.spellIcons and addon.spellIcons[1]
-    if not (icon and icon:IsVisible()) or InCombatLockdown() or addon.introTip then return false end
+    -- An empty slot is visible too: there is no ability to point at yet.
+    if not (icon and icon:IsVisible() and icon.spellID) or InCombatLockdown() or addon.introTip then return false end
     -- A child of the panel: it hides whenever the panel does (dead, a vehicle, no target).
     local tip = CreateFrame("Frame", nil, addon.mainFrame, "GlowBoxTemplate")
     addon.introTip = tip

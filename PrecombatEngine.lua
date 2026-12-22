@@ -972,6 +972,18 @@ end
 
 local maintenanceTracker   -- looked up on first use, then kept
 
+-- Aspect of the Cheetah and of the Pack (WoW Forever) are for walking: being hit in them dazes.
+-- With an enemy targeted before a pull they do not count as the hunter's aspect, so the fighting
+-- one is offered again. In combat, and with nothing targeted, the player's choice stands.
+local TRAVEL_ASPECTS = { [5118] = true, [13159] = true }
+
+local function TravelAspectBeforePull(spellID)
+    return TRAVEL_ASPECTS[spellID] == true and not InCombatLockdown()
+        and SafeAuraCall(UnitExists, "UnitExists", "target") == true
+        and SafeAuraCall(UnitCanAttack, "UnitCanAttack", "player", "target") == true
+        and SafeAuraCall(UnitIsDeadOrGhost, "UnitIsDeadOrGhost", "target") == false
+end
+
 local function PreparationAuraActive(group)
     local now = GetTime()
     local cached = preparationAuraCache[group]
@@ -995,7 +1007,8 @@ local function PreparationAuraActive(group)
             end
             if tracker and tracker.IsTrackedAuraActive then
                 for _, member in ipairs(group.group) do
-                    if SafeAuraCall(tracker.IsTrackedAuraActive, "IsTrackedAuraActive", member) == true then
+                    if SafeAuraCall(tracker.IsTrackedAuraActive, "IsTrackedAuraActive", member) == true
+                       and not TravelAspectBeforePull(member) then
                         trackedActive = true
                         break
                     end
@@ -1014,7 +1027,7 @@ local function PreparationAuraActive(group)
     local active, activeAura, activeAuraID = false, nil, nil
     for _, auraID in ipairs(group.auraIDs or group.group) do
         local aura, known = SafeAuraCall(get, "GetPlayerAuraBySpellID", auraID)
-        if known and aura ~= nil then
+        if known and aura ~= nil and not TravelAspectBeforePull(auraID) then
             active, activeAura, activeAuraID = true, aura, auraID
             break
         end
@@ -1128,10 +1141,11 @@ PrecombatEngine.StealthSpecMatches = StealthSpecMatches
 
 --- Is the player somewhere a fight could start? Not in a city or inn, mounted, flying, on a
 --- taxi, in a vehicle or dead: there a reminder to buff up asks for nothing useful.
-ReadyingForFight = function()
+--- @param inTown boolean|nil  a city or inn does not count against it (Town Mode's class buffs)
+ReadyingForFight = function(inTown)
     return not ((IsMounted and IsMounted())
         or (IsFlying and IsFlying()) or (UnitOnTaxi and UnitOnTaxi("player"))
-        or (IsResting and IsResting())
+        or (not inTown and IsResting and IsResting())
         or ReadableBool(UnitInVehicle and UnitInVehicle("player")) == true
         or ReadableBool(UnitIsDeadOrGhost("player")) ~= false)
 end
@@ -1171,7 +1185,8 @@ end
 ---   than read here for the same reason as offerTopoff: this module never touches the
 ---   profile. nil falls back to RECUPERATE_HEALTH_PCT.
 --- @param offerStealth boolean|nil  include the stealth reminder (precombatBuffs.stealth).
-function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerStealth, settings)
+--- @param townMode boolean|nil  Town Mode: offer the long class buffs in a city or inn too.
+function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerStealth, settings, townMode)
     local now = GetTime()
     if cachedClassBuffs and (now - cachedClassBuffsAt) < 0.5 then
         return cachedClassBuffs
@@ -1206,14 +1221,17 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- Buff upkeep only where a fight could start. Restock above and the heal below keep their
     -- own rules: a city is where you stock up and top off.
     local readying = (not InCombatLockdown()) and ReadyingForFight()
-    local groups = readying and SpellDB and SpellDB.CLASS_MAINTAINED_BUFFS
+    -- In town with Town Mode on: the buffs worth wearing out of a fight. Stances, seals, shouts and
+    -- weapon enchants are for the pull and still wait for the road.
+    local buffing = readying or (townMode == true and not InCombatLockdown() and ReadyingForFight(true))
+    local groups = buffing and SpellDB and SpellDB.CLASS_MAINTAINED_BUFFS
     local class = groups and select(2, UnitClass("player"))
     groups = class and SpellDB.CLASS_MAINTAINED_BUFFS[class]
     local allGroups = groups
     if groups then
         local matching = {}
         for _, group in ipairs(groups) do
-            if PreparationMatches(group) then matching[#matching + 1] = group end
+            if PreparationMatches(group) and (readying or not group.preparation) then matching[#matching + 1] = group end
         end
         groups = matching
     end
@@ -1260,8 +1278,9 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
             -- enchants), so without this the shield default could fire while AC's
             -- shield pick is still hidden behind the imbue demand - the same
             -- displacement trap the hold exists for. The imbue itself is offered
-            -- by the enchant tail below, so holding here hides nothing.
-            if not pendingDemand and SpellDB and SpellDB.WEAPON_ENCHANT_SPELLS
+            -- by the enchant tail below, so holding here hides nothing. In town that tail
+            -- waits, so there is no hold either.
+            if not pendingDemand and readying and SpellDB and SpellDB.WEAPON_ENCHANT_SPELLS
                and SpellDB.WEAPON_ENCHANT_SPELLS[nextCast] then
                 pendingDemand = true
             end
@@ -1289,6 +1308,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
                     end
                 end
                 if not groupKnown then break end
+                if a and TravelAspectBeforePull(spellID) then a = nil end
                 if a then active, aura, activeAuraID = spellID, a, detectedAuraID; break end
                 -- Applied-latch: the cast landed a moment ago but the aura hasn't
                 -- registered yet. Treat as active with UNKNOWN timing (aura nil -
@@ -1395,7 +1415,7 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- have skipped precisely those classes - the gap it was added to close.
     -- `get`/`restricted` are still required: without a readable aura probe every buff
     -- reads as missing and we would nag for buffs already up.
-    local engineBuffs = readying and get and not restricted
+    local engineBuffs = buffing and get and not restricted
         and SpellDB and SpellDB.IsHealingSpell
         and BlizzardAPI and BlizzardAPI.GetGroupBuffItems and BlizzardAPI.GetGroupBuffItems()
     if engineBuffs then

@@ -144,6 +144,7 @@ for _, path in ipairs({
     "general.cdmTrackGroup.cdmTrackAdd", "general.cdmTrackGroup.cdmTrackRemove",
     "disruption.threatCues", "disruption.interruptMode",
     "display.main.layout.enableStandard", "display.main.layout.queueVisibility",
+    "display.main.layout.townMode",
     "display.main.layout.targetFrameAnchor", "display.main.layout.queueOrientation",
     "display.main.layout.iconSize", "display.main.layout.panelInteraction",
     "display.main.barsDisplay.showHealthBar", "display.main.barsDisplay.showPetHealthBar",
