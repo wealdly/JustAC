@@ -1084,6 +1084,9 @@ def test_ooc_item_click_stack():
             assert(unitOf(6991,true)==nil,"Feed Pet, on a layer that just held a buff")
             assert(unitOf(774,true)=="player","the top-off heal")
             assert(unitOf(774,nil)==nil,"a defensive suggestion keeps the game's targeting")
+            LibStub("JustAC-PrecombatEngine").offeredCures={[1152]=true}
+            assert(unitOf(1152,true)=="player","a cure, whoever is targeted")
+            LibStub("JustAC-PrecombatEngine").offeredCures=nil
             combat=true;Fire("BAG_UPDATE_DELAYED");O.Refresh()
             assert(#timers==0,"bag events must not schedule combat overlay work")
             combat=false;Fire("PLAYER_REGEN_ENABLED");RunTimers()

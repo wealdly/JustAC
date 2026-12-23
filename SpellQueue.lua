@@ -4532,7 +4532,7 @@ function SpellQueue.GetCurrentSpellQueue()
     -- Out of combat: a shown spell on no action bar leads (SpellQueueBars.lua). After the
     -- copy-out, so it only ever moves an entry the finished queue kept.
     if SpellQueue._StageMissingBar then SpellQueue._StageMissingBar(b, lastSpellIDs) end
-    if SpellQueue._StageInserts then SpellQueue._StageInserts(b, lastSpellIDs) end   -- fishing, or a speed ability in town
+    if SpellQueue._StageInserts then SpellQueue._StageInserts(b, lastSpellIDs) end   -- fishing, a convergence, or a speed ability in town
     if AuraClock then AuraClock.EndQueueHolds() end
     return lastSpellIDs
 end

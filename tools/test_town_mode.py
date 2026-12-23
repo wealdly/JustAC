@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2024-2026 wealdly
-"""Fishing with a pole in hand on Forever, and Town Mode: in a city or inn, out of combat and with no enemy targeted, a speed ability the
+"""Fishing with a pole in hand and the Skyborne racial at a convergence on Forever, and Town Mode: in a city or inn, out of combat and with no enemy targeted, a speed ability the
 player can use leads the damage queue and the rest follows it. Loads the real SpellQueueTown.lua.
 
 Run: python tools/test_town_mode.py
@@ -60,6 +60,8 @@ def runtime():
         LibStub("JustAC-SpellDB").IsItemUsable = function(id) return not unskilled[id] end
         C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return auras[id] end }
         function UnitClass() return "", cls end
+        clock = 0
+        function GetTime() return clock end
         function IsResting() return resting end
         function IsPlayerMoving() return moving end
         function IsMounted() return mounted end
@@ -171,6 +173,50 @@ def check_fishing():
     assert lua.eval(held) == "11,12"
 
 
+def check_convergence():
+    """Beside a convergence or ley line without its hour-long buff, the Skyborne racial leads."""
+    for near, racial, charged in ((1271953, SKYSIGHT, 1270893), (1271952, 1259705, 1259691)):
+        def ready(setup=""):
+            lua = runtime()
+            lua.execute(f"cls = 'WARRIOR'; resting = false; known[{racial}] = true; castTime[{racial}] = 500;"
+                        f"auras[{near}] = {{}}; {setup}")
+            return lua, lua.globals().Build
+        lua, build = ready()
+        assert lua.eval("Build({ profile = { townMode = false } })") == f"{racial},11,12", "no setting, no town"
+        lua.execute(f"auras[{charged}] = {{}}")
+        assert build() == "11,12", "charged for the hour"
+        lua.execute(f"auras[{charged}] = nil")
+        assert build() == f"{racial},11,12", "and again once it is gone"
+        # Spots are far apart, so one is worth a top-up from 90% of the hour down.
+        for left, want in ((3600, ""), (3241, ""), (3240, f"{racial},"), (1, f"{racial},")):
+            lua.execute(f"clock = 5000; auras[{charged}] = {{ duration = 3600, expirationTime = 5000 + {left} }}")
+            assert build() == want + "11,12", left
+        for unread in ("duration = secret, expirationTime = 5001", "duration = 3600, expirationTime = secret",
+                       "duration = 0, expirationTime = 0", "duration = 3600"):
+            lua.execute(f"auras[{charged}] = {{ {unread} }}")
+            assert build() == "11,12", unread
+        lua.execute(f"auras[{charged}] = nil")
+        lua.execute(f"auras[{near}] = nil; attacks = {{}}")
+        assert build() == "11,12", "out of range, also when the build finds nothing"
+        # Riding or running past is when it is worth seeing, even if mounted the client calls it unusable.
+        for setup in ("moving = false", "mounted = true", f"mounted = true; unusable[{racial}] = true",
+                      f"auras[{SKYSIGHT_BUFF}] = {{}}"):
+            assert ready(setup)[1]() == f"{racial},11,12", setup
+        for setup in ("enemy = true", "taxi = true", "stealthed = true", "forever = false", "aurasSecret = true",
+                      f"known[{racial}] = nil", f"cooling[{racial}] = true", f"blocked[{racial}] = true",
+                      f"unusable[{racial}] = true", f"auras[{near}] = secret", f"auras[{charged}] = secret",
+                      "C_UnitAuras.GetPlayerAuraBySpellID = function() error('denied') end", "C_UnitAuras.GetPlayerAuraBySpellID = nil"):
+            assert ready(setup)[1]() == "11,12", setup
+        assert ready()[0].eval("Build({ inCombat = true })") == "11,12"
+        # A pole in hand is the player fishing. In town it goes before the speed ability, once.
+        assert ready("pole, moving = true, false; known[7620] = true")[1]() == "7620,11,12"
+        assert ready("cls = 'DRUID'; resting = true; known[783] = true")[1]() == f"{racial},11,12"
+    # The other faction's spot does nothing for this one.
+    lua = runtime()
+    lua.execute(f"cls = 'WARRIOR'; resting = false; known[{SKYSIGHT}] = true; auras[1271952] = {{}}")
+    assert lua.globals().Build() == "11,12"
+
+
 def check_fishing_key():
     """The key a fishing addon points at its own button is the key of Fishing and of the lure it uses."""
     def ready(setup=""):
@@ -250,6 +296,7 @@ def main():
     check_queue_call()
     check_fishing()
     check_fishing_key()
+    check_convergence()
     # Each class's speed ability; the queue alone for a class without one, or one not learned yet.
     check_class("DRUID", [TRAVEL], [TRAVEL])
     check_class("DRUID", [], [])
@@ -337,7 +384,7 @@ def main():
     assert 'RegisterEvent("PLAYER_UPDATE_RESTING"' in core, "entering or leaving an inn rebuilds the queue"
     panel = (ROOT / "Options" / "StandardQueue.lua").read_text(encoding="utf-8")
     assert re.search(r"p\.townMode\s*= D\.townMode", panel), "the page's reset covers it"
-    print("inserts: a speed ability in town, Fishing and a lure with a pole in hand; the queue follows")
+    print("inserts: a speed ability in town, Fishing and a lure with a pole in hand, the racial at a convergence; the queue follows")
 
 
 if __name__ == "__main__":

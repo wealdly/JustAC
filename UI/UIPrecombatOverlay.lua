@@ -191,7 +191,7 @@ local function EnsurePool()
 end
 
 --- Who a click on this pre-combat offer is for, or a friendly target would get it: the player for
---- an item (food, flask, scroll), the top-off heal and a maintained buff, unless the buff is
+--- an item (food, flask, scroll), the top-off heal, a cure and a maintained buff, unless the buff is
 --- offered for a party member. nil keeps the game's own targeting (Feed Pet, Revive Pet).
 local function ClickUnit(icon)
     if not icon.isPrecombatBuff then return nil end
@@ -199,6 +199,7 @@ local function ClickUnit(icon)
     local PE = LibStub("JustAC-PrecombatEngine", true)
     if not PE then return nil end
     if PE.offeredTopoffHeal and PE.offeredTopoffHeal == icon.spellID then return "player" end
+    if PE.offeredCures and PE.offeredCures[icon.spellID] then return "player" end
     local SDB = LibStub("JustAC-SpellDB", true)
     local members = SDB and SDB.MAINTAINED_BUFF_MEMBERS
     return members and members[icon.spellID] and PE.GetBuffTarget(icon.spellID) or nil

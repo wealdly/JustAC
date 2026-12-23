@@ -1085,6 +1085,11 @@ function DebugCommands.PrecombatBuffDiagnostics(addon)
             addon:Print(string.format("  group %d: rotation-listed: %s", gi,
                 #inRot > 0 and table.concat(inRot, ", ") or "|cff888888none|r"))
         end
+        if Engine.GetBuffLevelGap then
+            local gap, seen = Engine.GetBuffLevelGap()
+            addon:Print(string.format("  a buff rank may be %d levels above a party member (%s)", gap,
+                seen and "from a cast the game refused" or "assumed"))
+        end
         for _, s in ipairs(Engine.GetMissingClassBuffs(pre.topoffHeal,
                 pre.topoffThreshold, pre.stealth, pre.categories, addon.db.profile.townMode) or {}) do
             addon:Print("  offering: " .. SpellName(s))

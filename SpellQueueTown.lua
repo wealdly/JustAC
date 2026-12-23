@@ -4,6 +4,8 @@
 -- ability the player can use leads the queue. The rest of the queue follows it: nothing is hidden.
 -- And fishing (WoW Forever), in the same way: a fishing pole in hand is the player saying so, so it
 -- needs no setting. Hiding Fishing turns it off.
+-- And the Skyborne racial (WoW Forever) beside a convergence or ley line, where casting it also gives
+-- an hour-long buff. Hiding the racial turns it off.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua.
 local SUBMAJOR, SUBMINOR = "JustAC-SpellQueue-Town", 1
 local Sub = LibStub:NewLibrary(SUBMAJOR, SUBMINOR)
@@ -19,6 +21,7 @@ local C_Item = C_Item
 local C_UnitAuras = C_UnitAuras
 local GetBindingAction = GetBindingAction
 local GetShapeshiftFormID = GetShapeshiftFormID
+local GetTime = GetTime
 local IsMounted = IsMounted
 local IsOutdoors = IsOutdoors
 local IsPlayerMoving = IsPlayerMoving
@@ -48,6 +51,12 @@ local RETAIL_BOOSTS = {
 }
 -- Racial, after the class's own: Skysight (Skyborne), +15% for 30 s.
 local FOREVER_RACIALS = { { id = 1259686, aura = 1259688 } }
+-- The Skyborne racials, Skysight and Read Leyline. near: the aura the game puts on the player beside
+-- a convergence or ley line. charged: the hour-long buff from casting there, which doubles the racial.
+local CONVERGENCES = {
+    { id = 1259686, near = 1271953, charged = 1270893 },
+    { id = 1259705, near = 1271952, charged = 1259691 },
+}
 local NONE = {}
 -- Aspect of the Pack: the same speed as Cheetah, for the group.
 local PACK = 13159
@@ -90,12 +99,18 @@ local function Confirmed(fn, ...)
     return ok and not BlizzardAPI.IsSecretValue(value) and value == true
 end
 
---- Is this aura on the player? Unreadable counts as on: no ability is offered on a guess.
-local function AuraUp(spellID)
+--- Is this aura on the player? nil when it cannot be read. The second value is the aura.
+local function ReadAura(spellID)
     local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
-    if not get then return true end
+    if not get then return nil end
     local ok, aura = pcall(get, spellID)
-    return not ok or BlizzardAPI.IsSecretValue(aura) or aura ~= nil
+    if not ok or BlizzardAPI.IsSecretValue(aura) then return nil end
+    return aura ~= nil, aura
+end
+
+--- The same, unreadable counting as on: no ability is offered on a guess.
+local function AuraUp(spellID)
+    return ReadAura(spellID) ~= false
 end
 
 --- Is this ability's speed on the player already, at any rank?
@@ -159,6 +174,35 @@ local function SpeedBoost()
     local form = CurrentForm()
     if NeedsNoBoost(boosts, racials, form) then return nil end
     return FirstReady(boosts, form) or FirstReady(racials, form)
+end
+
+--- Is the hour-long buff gone, or down to 90%? Spots are far apart, so one is worth a top-up.
+--- A buff whose time cannot be read counts as fresh.
+local function NeedsCharge(spellID)
+    local up, aura = ReadAura(spellID)
+    if up ~= true then return up == false end
+    local duration, expires = aura.duration, aura.expirationTime
+    if BlizzardAPI.IsSecretValue(duration) or BlizzardAPI.IsSecretValue(expires)
+       or not duration or not expires or duration <= 0 then return false end
+    return expires - GetTime() <= duration * 0.9
+end
+
+--- Beside a convergence and due its hour-long buff: the racial that gives it. Offered while moving
+--- too, though walking may break the cast (Read Leyline): a spot is mostly met in passing, and this is the cue to stop.
+--- Mounted, the usable check may answer for the mount, so it is not asked.
+local function ConvergenceRacial()
+    if not RotationImport or not BlizzardAPI.IsForever() or BlizzardAPI.AreAurasSecret()
+       or Confirmed(UnitOnTaxi, "player") or Confirmed(IsStealthed) then return nil end
+    for i = 1, #CONVERGENCES do
+        local spot = CONVERGENCES[i]
+        if RotationImport.HighestKnownRank(spot.id) and not SpellQueue.IsSpellBlacklisted(spot.id)
+           and ReadAura(spot.near) == true and NeedsCharge(spot.charged)
+           and (Confirmed(IsMounted) or BlizzardAPI.IsSpellUsable(spot.id, false) == true)
+           and BlizzardAPI.IsSpellReady(spot.id) == true then
+            return spot.id
+        end
+    end
+    return nil
 end
 
 --- The strongest lure in the bags the player has the skill for, as a queue entry (-itemID), while
@@ -277,7 +321,10 @@ function SpellQueue._StageInserts(b, queue)
     if placedFishing then FindFishingKeys(#placed > 1 and placed[1] or nil) end
     if ActionBarScanner then ActionBarScanner.SetLentKeys(lentKeys) end
     if not calm then return end
-    if not placedFishing and b.profile.townMode and Confirmed(IsResting) then placed[1] = SpeedBoost() end
+    if not placedFishing then
+        placed[1] = ConvergenceRacial()
+        if not placed[1] and b.profile.townMode and Confirmed(IsResting) then placed[1] = SpeedBoost() end
+    end
     for n = #placed, 1, -1 do
         for i = #queue, 1, -1 do
             if not BlizzardAPI.IsSecretValue(queue[i]) and queue[i] == placed[n] then table_remove(queue, i) end

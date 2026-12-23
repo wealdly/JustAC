@@ -86,6 +86,7 @@ function UnitExists(unit) return unit == "party1" end
 function UnitIsVisible() return visible end
 function UnitIsPlayer() return true end
 function UnitCanAssist() return true end
+function UnitLevel() return 60 end
 function UnitIsConnected() return true end
 function UnitInRange() return true end
 function GetSpellBaseCooldown() return 0 end

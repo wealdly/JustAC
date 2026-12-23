@@ -719,14 +719,37 @@ local function UnitHasHelpfulAura(unit, auraIDs)
     return found
 end
 
+-- A friendly target too low for a rank refuses it ("target is too low level"). ASSUMED: a rank may be
+-- up to 10 levels above its target, as in Classic; the client data does not say. A refusal in game
+-- narrows it for the session (NoteErrorLine).
+local buffLevelGap, buffLevelGapSeen = 10, false
+function PrecombatEngine.GetBuffLevelGap() return buffLevelGap, buffLevelGapSeen end
+
+--- The rank of a group buff to cast on a party member: the player's highest, or the highest they know
+--- that a member of this level can take, from any spell of the family. nil when there is none.
+local function RankForLevel(grp, castID, level)
+    local best = KnownClassBuff(castID)
+    local levels = grp.rankLevels
+    if not best or not levels or IsSecret(level) or type(level) ~= "number" or level <= 0 then return best end
+    local top = level + buffLevelGap
+    if (levels[best] or 0) <= top then return best end
+    best = nil
+    for _, id in ipairs(grp.auraIDs) do
+        local need = levels[id]
+        if need and need <= top and (not best or need > levels[best]) and IsPlayerSpell(id) then best = id end
+    end
+    return best
+end
+
 -- The first PARTY member (unit token) who could receive the buff right now and is missing it,
--- or nil.
+-- and the rank to cast on them, or nil.
 -- Party only (party1-4): raid scale would be up to 39 unit scans per refresh and would
 -- cue constantly for people out of range or freshly resurrected, so raids are skipped
 -- outright. Dead / disconnected / out-of-range members are excluded so every cue is one
 -- the player can act on immediately. Range is the buff's own; the UnitInRange fallback is
 -- ~40yd while these buffs reach further, which errs toward silence, never a false cue.
-local function PartyMemberMissingBuff(castID, auraIDs)
+local function PartyMemberMissingBuff(grp, active)
+    local auraIDs = grp.auraIDs or grp.group
     -- An unknown group context means we can't establish there's a party to check, so
     -- offer nothing.
     if not (BlizzardAPI and BlizzardAPI.GetGroupContext and BlizzardAPI.GetGroupContext() == "party") then
@@ -753,6 +776,7 @@ local function PartyMemberMissingBuff(castID, auraIDs)
             -- is also the truer question - "can my recast reach them". The generic probe
             -- stays as fallback when the spell query has no answer.
             local inRange
+            local castID = RankForLevel(grp, active, UnitLevel(unit))
             if castID and C_Spell and C_Spell.IsSpellInRange then
                 local ok, sr = pcall(C_Spell.IsSpellInRange, castID, unit)
                 if ok then inRange = ReadableBool(sr) end
@@ -760,10 +784,10 @@ local function PartyMemberMissingBuff(castID, auraIDs)
             if inRange == nil then
                 inRange = ReadableBool(UnitInRange(unit))
             end
-            if isPlayer == true and canAssist == true
+            if castID and isPlayer == true and canAssist == true
                and connected == true and dead == false and inRange == true
                and not UnitHasHelpfulAura(unit, auraIDs) then
-                return unit
+                return unit, castID
             end
         end
     end
@@ -831,6 +855,7 @@ end
 local REFUSAL_WINDOW = 1.0
 local refusedBuffs = {}            -- [rank base] = true
 local triedBuff, triedAt
+local triedMember, triedMemberAt, triedMemberLevel   -- the same, for a cast at someone else
 
 --- The player sent a cast of spellID at `target` (the name UNIT_SPELLCAST_SENT carries). Only a
 --- maintained buff sent at the player is remembered: an empty or missing name is a self cast,
@@ -840,25 +865,52 @@ local triedBuff, triedAt
 --- another on every cast (FOREVER_COMBAT_SIGNALS.md, 2026-11-16 and 17; DefensiveEngine's
 --- NoteSpellcastSent reads it the same way).
 function PrecombatEngine.NoteBuffTried(spellID, target)
-    triedBuff, triedAt = nil, nil
+    triedBuff, triedAt, triedMember = nil, nil, nil
     if IsSecret(spellID) or type(spellID) ~= "number" or IsSecret(target) then return end
     local members = SpellDB and SpellDB.MAINTAINED_BUFF_MEMBERS
     if not (members and members[spellID]) then return end
     if type(target) == "string" and target ~= "" then
         local ok, isSelf = pcall(UnitIsUnit, target, "player")
-        if not ok or IsSecret(isSelf) or isSelf ~= true then return end
+        if not ok or IsSecret(isSelf) then return end
+        if isSelf ~= true then
+            local okLevel, level = pcall(UnitLevel, target)
+            if okLevel and not IsSecret(level) and type(level) == "number" and level > 0 then
+                triedMember, triedMemberAt, triedMemberLevel = spellID, GetTime(), level
+            end
+            return
+        end
     end
     triedBuff, triedAt = spellID, GetTime()
 end
 
 --- That cast succeeded: there is nothing left for a later error line to be about.
 function PrecombatEngine.NoteBuffLanded(spellID)
-    if triedBuff and not IsSecret(spellID) and spellID == triedBuff then triedBuff, triedAt = nil, nil end
+    if IsSecret(spellID) then return end
+    if triedBuff and spellID == triedBuff then triedBuff, triedAt = nil, nil end
+    if triedMember and spellID == triedMember then triedMember = nil end
 end
 
---- A red error line. Only "a more powerful spell is already active" is read, and only as the
---- answer to a try just before it.
+--- "Target is too low level", right after a buff sent at someone else: that many levels is too many.
+local function NoteTooLowLevel()
+    local tried, at, level = triedMember, triedMemberAt, triedMemberLevel
+    triedMember = nil
+    local class = select(2, UnitClass("player"))
+    if not tried or GetTime() - at > REFUSAL_WINDOW then return end
+    for _, grp in ipairs(SpellDB.CLASS_MAINTAINED_BUFFS[class] or {}) do
+        local need = grp.rankLevels and grp.rankLevels[tried]
+        if need and need > level and need - level <= buffLevelGap then
+            buffLevelGap, buffLevelGapSeen = need - level - 1, true
+            PrecombatEngine.ClearCache()
+            return
+        end
+    end
+end
+
+--- A red error line. Only "a more powerful spell is already active" and "target is too low level"
+--- are read, and only as the answer to a try just before them.
 function PrecombatEngine.NoteErrorLine(text)
+    local tooLow = rawget(_G, "SPELL_FAILED_LOWLEVEL")
+    if not IsSecret(text) and type(text) == "string" and text == tooLow then return NoteTooLowLevel() end
     local bounced = rawget(_G, "SPELL_FAILED_AURA_BOUNCED")
     if IsSecret(text) or type(text) ~= "string" or type(bounced) ~= "string" or text ~= bounced then return end
     local tried, at = triedBuff, triedAt
@@ -1178,6 +1230,71 @@ local function StealthReminderSpell()
     return known and entry.spell or nil
 end
 
+-- WoW Forever: what removes each debuff type from the player, best first (SpellEffect 38, by dispel
+-- type). Cleanse leads: one press can take several types. The racials (Stoneform, Shatter Curse) come
+-- last, being defensive cooldowns too. hot: the aura of a cure that goes on curing by itself.
+local CURES = {
+    Poison  = { 4987, 1152, 2893, 8946, 526, 20594, hot = 2893 },
+    Disease = { 4987, 1152, 552, 528, 2870, 20594, hot = 552 },
+    Curse   = { 2782, 475, 1299026 },
+    Magic   = { 4987, 988, 527 },
+}
+local CURE_MIN_SECONDS = 5   -- a debuff about to end by itself is not worth a press
+
+--- The first of these the player can press now. A form that refuses the spell but is left by casting it
+--- (Cat Form) does not count against it; too little mana does.
+local function ReadyCure(list)
+    local queue = LibStub("JustAC-SpellQueue", true)
+    for i = 1, #list do
+        local id = list[i]
+        if IsPlayerSpell(id) and not (queue and queue.IsSpellBlacklisted(id)) then
+            local usable, noMana = BlizzardAPI.IsSpellUsable(id, false)
+            if (usable == true or (noMana ~= true and SpellDB.BreaksForm(id)))
+               and BlizzardAPI.IsSpellReady(id) == true then
+                return id
+            end
+        end
+    end
+    return nil
+end
+
+--- Puts a cure for each type of debuff on the player in `out`, and returns them as a set, or nil.
+--- Out of combat only: in combat the game hides what a debuff is.
+local function AddCures(out)
+    if not SpellDB.IsForever() or InCombatLockdown() or BlizzardAPI.AreAurasSecret()
+       or (IsStealthed and IsStealthed()) or not ReadyingForFight(true) then return nil end
+    local auras, known = SafeAuraList("player", "HARMFUL")
+    if not known then return nil end
+    local cures, seen
+    for i = 1, #auras do
+        local aura = auras[i]
+        local kind
+        if not IsSecret(aura) then kind = aura.dispelName end
+        local list = kind ~= nil and not IsSecret(kind) and CURES[kind] or nil
+        if list and not (seen and seen[kind]) then
+            local duration, expires = aura.duration, aura.expirationTime
+            local ending = not IsSecret(duration) and not IsSecret(expires)
+                and type(duration) == "number" and type(expires) == "number"
+                and duration > 0 and expires - GetTime() < CURE_MIN_SECONDS
+            if not ending then
+                seen = seen or {}
+                seen[kind] = true
+                local curing, readable
+                if list.hot then
+                    curing, readable = SafeAuraCall(C_UnitAuras.GetPlayerAuraBySpellID, "GetPlayerAuraBySpellID", list.hot)
+                end
+                local cure = not (list.hot and (curing or not readable)) and ReadyCure(list)
+                if cure and not (cures and cures[cure]) then
+                    cures = cures or {}
+                    cures[cure] = true
+                    out[#out + 1] = cure
+                end
+            end
+        end
+    end
+    return cures
+end
+
 --- @param offerTopoff boolean|nil  include the OOC top-off self-heal (gated by the
 ---   precombatBuffs.topoffHeal option; passed by the caller which owns the profile). Poisons
 ---   and imbues are unaffected - only the health top-off reminder honors this flag.
@@ -1209,11 +1326,14 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
     -- produced that cache, or the cue would blink off for the rest of the cache window.
     PrecombatEngine.offeredTopoffHeal = nil
     wipe(buffTargets)
-    -- Restock first: until the bags hold food and drink, conjuring leads the list. The set
+    -- The player's own poison, disease, curse or magic debuff goes before everything.
+    PrecombatEngine.offeredCures = AddCures(out)
+    local cures = #out
+    -- Restock next: until the bags hold food and drink, conjuring leads the rest. The set
     -- lets the bar place these ahead of everything else it shows.
     PrecombatEngine.AddRecoveryConjures(out, settings)
     local restock
-    for i = 1, #out do
+    for i = cures + 1, #out do
         restock = restock or {}
         restock[out[i]] = true
     end
@@ -1365,9 +1485,8 @@ function PrecombatEngine.GetMissingClassBuffs(offerTopoff, topoffPct, offerSteal
                 -- carrying the sibling member (the single-target rank beside the group
                 -- version) is buffed.
                 if not offered and not grp.preparation and grp.raidWide and not latchedActive then
-                    local member = PartyMemberMissingBuff(active, grp.auraIDs or grp.group)
-                    local recast = member and KnownClassBuff(active)
-                    if recast then
+                    local member, recast = PartyMemberMissingBuff(grp, active)
+                    if member then
                         out[#out + 1] = recast
                         buffTargets[recast] = member
                     end

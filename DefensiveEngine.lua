@@ -2080,17 +2080,17 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
                 profile.precombatBuffs.categories,
                 profile.townMode)
         end
-        -- Restock (conjure food / drink while the bags hold none) leads, then combat
-        -- preparation; both must fit before optional consumables can fill the bar. Restock
-        -- sits at the head of classBuffs, so list order places it first.
+        -- A cure for the player's own debuff leads, then restock (conjure food / drink while the
+        -- bags hold none), then combat preparation; all must fit before optional consumables can
+        -- fill the bar. classBuffs lists them in that order.
         local preparation = SpellDB and SpellDB.PREPARATION_BUFF_MEMBERS
         local enchants = SpellDB and SpellDB.WEAPON_ENCHANT_SPELLS
-        local restock = PrecombatEngine.offeredRestock
+        local restock, cures = PrecombatEngine.offeredRestock, PrecombatEngine.offeredCures
         for _, spellID in ipairs(classBuffs or {}) do
             if #results >= maxIcons then break end
             -- The DPS exclusion set may still contain this offer from the previous
             -- pass. This destination owns the tie, so it must not wait for DPS to yield.
-            if (restock and restock[spellID]) or (preparation and preparation[spellID])
+            if (cures and cures[spellID]) or (restock and restock[spellID]) or (preparation and preparation[spellID])
                or (enchants and enchants[spellID]) then
                 PushEntry(results, spellID, false, false, nil, nil, true)
                 alreadyAdded[spellID] = true
@@ -2133,7 +2133,7 @@ function DefensiveEngine.GetDefensiveSpellQueue(addon, passedIsLow, passedInComb
         if classBuffs then
             for _, spellID in ipairs(classBuffs) do
                 if #results >= maxIcons then break end
-                if spellID ~= topoffHeal and not (restock and restock[spellID])
+                if spellID ~= topoffHeal and not (cures and cures[spellID]) and not (restock and restock[spellID])
                    and not ((preparation and preparation[spellID]) or (enchants and enchants[spellID])) then
                     PushEntry(results, spellID, false, false, nil, nil, true)
                     alreadyAdded[spellID] = true

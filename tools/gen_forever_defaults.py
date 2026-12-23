@@ -533,6 +533,7 @@ def main():
     lines.append(f"local MAINTAINED_PROTECTION = {{ [{stoneskin}] = true }}")
 
     secs = {r["ID"]: int(r["Duration"] or 0) / 1000 for r in cfa.rows("SpellDuration")}
+    spell_level = {r["SpellID"]: r["SpellLevel"] for r in cfa.rows("SpellLevels")}
 
     def duration(sid):
         m = misc.get(str(sid))
@@ -593,6 +594,8 @@ def main():
                 }
             if raid:
                 e["raidWide"] = True
+                # A low-level target refuses a rank too far above it (PrecombatEngine.RankForLevel).
+                e["rankLevels"] = {i: int(spell_level[str(i)]) for i in auras}
             e["auraIDs"] = auras          # every rank's aura: a rank-3 cast applies the rank-3 buff
             out.append(e)
         if out:
