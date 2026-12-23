@@ -3,8 +3,71 @@
 Read 2026-12-07. The `stats:` line in each order file is the decision; this file records what
 the guides said. Each section is one research pass: the lines it proposed, then its notes. Where
 a `stats:` line differs from the proposal here, the decision took the cautious side: a list was
-cut at a weakly supported step, or a disputed pair was written as a tie (`=`). Warlock
-Demonology has no line: no pair of attributes had a clear majority.
+cut at a weakly supported step, or a disputed pair was written as a tie (`=`).
+
+## What decides an order
+
+The gear addon that shares these lines scores items with simulated weights, so the two sources are
+weighed the same way in both addons:
+
+1. Damage the simulator measures (Strength against Agility for a damage build; Intellect where a
+   talent turns it into damage): the simulator is evidence as good as the guides. Where it
+   contradicts most guides, write a tie.
+2. What the simulator cannot see (it fights one target once: no Spirit, Stamina, Intellect as mana,
+   tank defences or healing): the guides decide.
+3. Guides split: a tie or a shorter list. A tie claims nothing about its pair.
+
+## Second pass, 2026-12-22
+
+Disputed pairs only, again through a summarising fetch (second-hand). Conquest Capped and WoW
+Handbook refused fetches, so their votes below are the 2026-12-07 readings. This pass replaces the
+older section's conclusion for the builds it names; talent levels are counted from our order files.
+
+```text
+druid_feral: Agility = Strength > Stamina (was Agility > Strength > Stamina)
+  Agility first: Timesaver, stillsixty, Classic WoW Forever, Forever Upgrades, Conquest Capped.
+  Strength first: games.gg, foreverspec. Tied: Warcraft Tavern.
+  Simulator, Strength as a share of Agility: 1.35 / 1.30 / 1.12 / 0.99 / 0.91 at 20/30/40/50/60.
+  That includes Heart of the Wild's 10% Strength from 20, which our order takes at 50 to 54; without
+  it about 1.23 / 1.18 / 1.02 at 20/30/40 (arithmetic, not simulated again). Strength is 2 attack
+  power; Agility is 1, in Cat Form only, plus crit. Rule 1: a tie.
+
+hunter_beast_mastery: Agility > Intellect = Stamina (was Agility > Intellect). The closest call.
+  Intellect second: Warcraft Tavern, Timesaver, foreverspec, Classic WoW Forever, WoW Handbook;
+  Forever Upgrades in a list it does not call a ranking. Stamina second: stillsixty, Fextralife,
+  wowforeverclasses, RankedBoost to level 40.
+  foreverspec and Classic WoW Forever name Careful Aim as the reason, which our order reaches at 46
+  to 50; before it Intellect is mana. Stamina over Spirit: only Warcraft Tavern disagrees.
+  Marksmanship keeps its line: it has Careful Aim by 19 and no levelling list puts Stamina second.
+
+mage_fire: Intellect > Stamina = Spirit (was Intellect > Spirit)
+  Stamina first: Warcraft Tavern, Classic WoW Forever (no Spirit); Gamingcy and Fextralife, written
+  around Frost. Spirit first: stillsixty, Conquest Capped; Timesaver and foreverspec list Spirit and
+  leave Stamina out.
+
+paladin_protection: Stamina > Intellect = Strength (was Stamina > Intellect > Strength)
+  Intellect first: PC Games, Warcraft Tavern, foreverspec, wow.gg (reads like a level 60 list).
+  Strength first: stillsixty, Classic WoW Forever, The Forever Log. The older note that no
+  levelling guide reverses Intellect over Strength no longer holds.
+
+priest_holy: Intellect = Spirit > Stamina (was Intellect > Spirit > Stamina)
+  Intellect first: foreverspec, Warcraft Tavern, Fextralife, WoW Handbook. Spirit first: Classic
+  WoW Forever (Holy page), Timesaver with Maxroll (near-identical wording, one voice), Conquest
+  Capped. Spiritual Guidance turns Spirit into healing and spell damage from 33 to 37.
+
+warlock_demonology: Stamina = Intellect > Spirit (had no line)
+  Stamina first: foreverspec, Fextralife, Conquest Capped, stillsixty. Intellect first: Warcraft
+  Tavern, Classic WoW Forever (same author as foreverwow, one voice). Pages written for Demonology
+  are split, so a tie. Intellect over Spirit 4 to 2, one tie; Stamina over Spirit 4 to 1, one tie.
+
+Checked and kept: druid_feral_bear, druid_balance, druid_restoration, mage_frost, paladin_holy,
+  paladin_retribution, priest_shadow, both rogues, all three shamans, warlock_affliction, arms,
+  fury, warrior_protection, hunter_marksmanship.
+  Bear: Method's 11 December weights are Stamina 0.87, Agility 0.56, Strength 0.49, the reverse of
+  its Strength over Agility on 1 December, so second place stays open.
+  Affliction: guides now put Spirit third (Intellect over Spirit 5 to 2, Stamina over Spirit 4 to 2,
+  one tie each). The line stops at two on purpose: pages written for Affliction are split on Spirit.
+```
 
 ## druid
 

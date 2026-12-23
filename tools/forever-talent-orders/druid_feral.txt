@@ -41,4 +41,5 @@ Natural Shapeshifter 1
 
 # Stat priority for the character sheet: primary attributes only, best first, '=' where guides
 # agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
-stats: Agility > Strength > Stamina
+# Agility = Strength is the simulator's doing: most guides put Agility first.
+stats: Agility = Strength > Stamina

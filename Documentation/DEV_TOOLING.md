@@ -333,8 +333,16 @@ An order file may end with one `stats:` line, the primary attributes the build w
 (`stats: Agility > Strength > Stamina`, or `Spirit = Intellect > Stamina` where guides agree on
 a pair but not its order). The character sheet marks those attributes with their rank while the
 highlight is on, and the build tooltips list them. Same evidence rule: only what two independent
-levelling guides support, cut short or tied where they split, and no line at all when nothing is
-clear. What the guides said is recorded in `tools/forever-talent-orders/STAT_SOURCES.md`.
+levelling guides support, cut short or tied where they split or where the simulator contradicts
+them, and no line at all when nothing is clear. What the guides said, and what wins when they
+disagree with the simulator, is recorded in `tools/forever-talent-orders/STAT_SOURCES.md`.
+
+These lines and the class default builds are the one source for the gear addon too: it generates its
+copy from `Data/Forever/TalentOrders.lua`, and its tests fail while the copy is out of date or its
+weights contradict an order. So after changing a `stats:` line or a default build, regenerate here,
+then in the `JustGear` checkout beside this one run `python tools/gen_forever_leveling.py` and
+`python tools/run_lua_tests.py`. Both read the main JustAC checkout: for an edit made in a worktree,
+set `JUSTAC_ROOT` to that worktree first, or they bring the old orders back.
 
 ### Changing a Forever priority list
 

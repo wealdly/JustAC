@@ -312,8 +312,9 @@ def main():
     check("druid: a pick with no build falls back", builds()[2], "feral")
     # Stat priority: best first, two that share a rank joined by "="; nil for a build with none.
     stat_line = fv.eval('LibStub("JustAC-TalentGuide").StatLine')
-    check("stat line, three ranks", stat_line("DRUID", "feral"), "AGILITY > STRENGTH > STAMINA")
+    check("stat line, three ranks", stat_line("ROGUE", "combat"), "AGILITY > STRENGTH > STAMINA")
     check("stat line, a shared rank", stat_line("PRIEST", "shadow"), "SPIRIT = INTELLECT > STAMINA")
+    fv.execute('LibStub("JustAC-SpellDB").TALENT_ORDERS.WARLOCK.demonology.stats = nil')
     check("stat line, a build with none", stat_line("WARLOCK", "demonology"), None)
     # The switch: the profile's own value, on by default.
     on = fv.eval('LibStub("JustAC-TalentGuide").IsEnabled')

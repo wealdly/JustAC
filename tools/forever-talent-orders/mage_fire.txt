@@ -86,4 +86,4 @@ Arcane Blast 1
 
 # Stat priority for the character sheet: primary attributes only, best first, '=' where guides
 # agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
-stats: Intellect > Spirit
+stats: Intellect > Stamina = Spirit
