@@ -206,10 +206,12 @@ EXTRA = {
                dict(spell="volley", trees=["survival"], tiers=["aoe"], at="before:raptor_strike"),
                dict(spell="arcane_shot", trees=["survival"], at="end"),
                # Launch guides (read 2026-11-16). Beast Mastery keeps two hawks up ahead of
-               # Aimed Shot; Multi-Shot is a multi-target shot for BM and MM.
+               # Aimed Shot; Multi-Shot is a multi-target shot for BM and MM. It leads Aimed Shot,
+               # which shares its 6 s cooldown (2026-12-22 simulation: 7 to 27% more damage on two
+               # targets and 5 to 46% on three, but Marksmanship at 60 lost 1% on two).
                dict(spell="summon_hawk", trees=["beast_mastery"], at="before:aimed_shot", move=True),
                dict(spell="multi_shot", trees=["beast_mastery", "marksmanship"],
-                    tiers=["cleave", "aoe"], at="after:aimed_shot", move=True),
+                    tiers=["cleave", "aoe"], at="before:aimed_shot", move=True),
                # Survival melee: Immolation Trap and hawks before Raptor Strike; Aimed Shot
                # joins the ranged shots for a target out of melee.
                dict(spell="immolation_trap", trees=["survival"], at="before:raptor_strike", move=True),

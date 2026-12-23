@@ -187,8 +187,8 @@ RotationImport.RegisterForever({
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
         {id=1293241,gates={}},  -- Summon Hawk
-        {id=19434,gates={}},  -- Aimed Shot
         {id=2643,gates={{t="targets",op=">=",n=2}}},  -- Multi-Shot
+        {id=19434,gates={}},  -- Aimed Shot
         {id=3044,gates={}},  -- Arcane Shot
         {id=2973,gates={}},  -- Raptor Strike
         {id=1495,gates={}},  -- Mongoose Bite
@@ -204,8 +204,8 @@ RotationImport.RegisterForever({
         {id=1510,gates={{t="targets",op=">=",n=4}}},  -- Volley
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
         {id=1293241,gates={}},  -- Summon Hawk
-        {id=19434,gates={}},  -- Aimed Shot
         {id=2643,gates={{t="targets",op=">=",n=2}}},  -- Multi-Shot
+        {id=19434,gates={}},  -- Aimed Shot
         {id=3044,gates={}},  -- Arcane Shot
         {id=2973,gates={}},  -- Raptor Strike
         {id=1495,gates={}},  -- Mongoose Bite
@@ -236,8 +236,8 @@ RotationImport.RegisterForever({
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
         {id=1310687,gates={{t="buff",id=415407}}},  -- Sniper Shot
-        {id=19434,gates={}},  -- Aimed Shot
         {id=2643,gates={{t="targets",op=">=",n=2}}},  -- Multi-Shot
+        {id=19434,gates={}},  -- Aimed Shot
         {id=1293241,gates={{t="swing",op=">",n=1,ranged=true}}},  -- Summon Hawk
         {id=3044,gates={{t="power",res="mana",op=">=",n=30,ispct=true},{t="cd",id=19434,neg=true}}},  -- Arcane Shot
         {id=2973,gates={}},  -- Raptor Strike
@@ -253,8 +253,8 @@ RotationImport.RegisterForever({
         {id=1510,gates={{t="targets",op=">=",n=3}}},  -- Volley
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
         {id=1310687,gates={{t="buff",id=415407}}},  -- Sniper Shot
-        {id=19434,gates={}},  -- Aimed Shot
         {id=2643,gates={{t="targets",op=">=",n=2}}},  -- Multi-Shot
+        {id=19434,gates={}},  -- Aimed Shot
         {id=1293241,gates={{t="swing",op=">",n=1,ranged=true}}},  -- Summon Hawk
         {id=3044,gates={{t="power",res="mana",op=">=",n=30,ispct=true},{t="cd",id=19434,neg=true}}},  -- Arcane Shot
         {id=2973,gates={}},  -- Raptor Strike

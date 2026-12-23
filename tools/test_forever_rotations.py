@@ -499,6 +499,12 @@ for context in ("st", "aoe"):
     ids = ids_of(classes.HUNTER_F.survival[context])
     assert ids[-1] == 3044 and max(ids.index(s) for s in (2973, 1495)) < ids.index(3044), \
         (context, "Survival keeps a ranged shot behind its melee attacks")
+# Multi-Shot shares Aimed Shot's cooldown, so on several targets it is only pressed when listed first.
+for tree in ("beast_mastery", "marksmanship"):
+    for context in ("cleave", "aoe"):
+        shots = ids_of(classes.HUNTER_F[tree][context])
+        assert shots.index(2643) + 1 == shots.index(19434), (tree, context, shots)
+    assert 2643 not in ids_of(classes.HUNTER_F[tree].st), tree
 assert 2643 in ids_of(classes.HUNTER_F.survival.aoe) and 2643 not in ids_of(classes.HUNTER_F.survival.st)
 for cls, tree, sid in (("WARRIOR_F", "arms", 402927), ("WARRIOR_F", "fury", 402927),
                        ("ROGUE_F", "combat", 14251), ("HUNTER_F", "survival", 19306)):
