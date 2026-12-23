@@ -36,7 +36,7 @@ SpellDB.TALENT_ORDERS = {
             { 104958, 2, opt = true, alt = { 110844, 104936 } },  -- Heart of the Wild | Overgrowth | Dreamstate
         },
         feral = {
-            stats = { { "AGILITY" }, { "STRENGTH" }, { "STAMINA" } },
+            stats = { { "AGILITY", "STRENGTH" }, { "STAMINA" } },
             { 104938, 3 },  -- Ferocity
             { 104939, 5 },  -- Furor
             { 104943, 2 },  -- Feral Swiftness
@@ -106,7 +106,7 @@ SpellDB.TALENT_ORDERS = {
     HUNTER = {
         default = "beast_mastery",
         beast_mastery = {
-            stats = { { "AGILITY" }, { "INTELLECT" } },
+            stats = { { "AGILITY" }, { "INTELLECT", "STAMINA" } },
             { 104960, 5 },  -- Deadly Aspects
             { 104975, 2 },  -- Focused Fire
             { 104972, 2 },  -- Improved Revive Pet
@@ -156,7 +156,7 @@ SpellDB.TALENT_ORDERS = {
     MAGE = {
         default = "frost",
         fire = {
-            stats = { { "INTELLECT" }, { "SPIRIT" } },
+            stats = { { "INTELLECT" }, { "STAMINA", "SPIRIT" } },
             { 105795, 5 },  -- Accelerant
             { 105794, 5 },  -- Ignite
             { 105790, 1 },  -- Pyroblast
@@ -232,7 +232,7 @@ SpellDB.TALENT_ORDERS = {
             { 105632, 1, opt = true, alt = { 105638 } },  -- Sacred Duty | Precision
         },
         protection = {
-            stats = { { "STAMINA" }, { "INTELLECT" }, { "STRENGTH" } },
+            stats = { { "STAMINA" }, { "INTELLECT", "STRENGTH" } },
             { 105626, 5 },  -- Redoubt
             { 105638, 3 },  -- Precision
             { 105632, 2 },  -- Sacred Duty
@@ -281,7 +281,7 @@ SpellDB.TALENT_ORDERS = {
     PRIEST = {
         default = "shadow",
         holy = {
-            stats = { { "INTELLECT" }, { "SPIRIT" }, { "STAMINA" } },
+            stats = { { "INTELLECT", "SPIRIT" }, { "STAMINA" } },
             { 105850, 2 },  -- Wand Specialization
             { 105866, 3, alt = { 105867 } },  -- Improved Renew | Twilight Focus
             { 110855, 2 },  -- Holy Specialization
@@ -483,6 +483,7 @@ SpellDB.TALENT_ORDERS = {
             { 105884, 1, opt = true, alt = { 110876, 105925 } },  -- Shadowburn | Malevolence | Suppression
         },
         demonology = {
+            stats = { { "STAMINA", "INTELLECT" }, { "SPIRIT" } },
             { 105906, 5 },  -- Unholy Power
             { 105899, 2 },  -- Demonic Energies
             { 105903, 3 },  -- Fel Vitality

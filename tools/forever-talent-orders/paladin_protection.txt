@@ -78,4 +78,4 @@ Anticipation 4
 
 # Stat priority for the character sheet: primary attributes only, best first, '=' where guides
 # agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
-stats: Stamina > Intellect > Strength
+stats: Stamina > Intellect = Strength

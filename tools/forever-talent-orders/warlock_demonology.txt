@@ -49,3 +49,7 @@ Suppression 5
 Pandemic 3
 ? Improved Bane of Agony 2 | Improved Life Tap
 ? Malevolence 5
+
+# Stat priority for the character sheet: primary attributes only, best first, '=' where guides
+# agree on the pair but not its order. Sources and counts: STAT_SOURCES.md, beside this file.
+stats: Stamina = Intellect > Spirit
