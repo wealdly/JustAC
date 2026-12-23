@@ -354,6 +354,23 @@ Two consequences:
   then checked with `GetBindingAction(key, true)` and the button's macro text. During the cast the
   same key waits on a second button until the bobber lands, then is the interact action, which catches
   the fish; clearing that uncovers the first button again without a new call, so all are remembered.
+- Skyborne convergences (2026-12-22, exception to the damage-only queue; `SpellQueueTown.lua`): the
+  game keeps a 10 s aura on a player beside a spot, Elemental Convergence (1271953, Horde) or
+  Leyline Convergence (1271952, Alliance). Skysight (1259686) or Read Leyline (1259705) cast there
+  also gives an hour of Charged (1270893) or Attuned (1259691), which doubles that racial. Out of
+  combat with no live enemy targeted, the racial leads while that buff is missing or at 90% of its time or less (spots are far apart, so top it up). Confirmed in game:
+  `C_UnitAuras.GetPlayerAuraBySpellID(1271953)` is nil away from a spot and a table on it. Not
+  confirmed: the ley line aura, and whether the usable check passes while mounted (so it is not asked).
+- Cures (2026-12-22, defensive row; `PrecombatEngine.lua`, `CURES`): out of combat, a poison, disease,
+  curse or magic debuff on the player offers the first cure they know and can press, ahead of
+  everything else in the row. Read from `GetUnitAuras("player", "HARMFUL")` and its `dispelName`;
+  in combat those reads are withheld. The spells are the client's dispel effects (SpellEffect 38,
+  by dispel type; Banes are type 2, Curse). Not confirmed in game: that Forever fills `dispelName` in
+  English on every client language, as Blizzard's own aura code assumes.
+- Buff ranks for low-level party members (2026-12-22, `PrecombatEngine.lua`, `RankForLevel`): the game
+  refuses a rank too far above its target. The client data gives each rank's level but not the allowed
+  gap, so 10 (the Classic rule) is ASSUMED, and a "target is too low level" refusal right after such a
+  cast narrows it for the session. `/jac inspect buffs` prints the gap and where it came from.
 
 In combat and on the pull, the one narrow exception is the ranged opener on a melee target: a ranged class pulling a
 mob that will close to melee may open with a damaging slow (a mage's Frostbolt while the mob
