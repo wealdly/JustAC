@@ -2907,6 +2907,14 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     -- Every reason the press is barred that waiting on its cooldown or cost does
                     -- not explain. The buckets below each add their own wait and range terms.
                     local blocked = held or locLocked or missingResource or burstHeld or castBarred
+                    -- Held as a slow payoff alone, and it reaches: it may still be the pull
+                    -- (_StageReachingPull), where its global cooldown displaces nothing.
+                    if burstHeld and not b.heldPullID and b.inCombat == false and abilityRange == true
+                       and ready == true and usable == true and not notEnough and not gateBlocked
+                       and not (held or locLocked or missingResource or castBarred)
+                       and SpellQueue._lowValueTarget ~= "others" then
+                        b.heldPullID = displayID
+                    end
                     local probeBucket
                     if runningToggle and displayID ~= b.weaponFillerID then
                         addedSpellIDs[spellID], addedSpellIDs[displayID] = nil, nil
@@ -3237,6 +3245,7 @@ function SpellQueue.OnTargetChanged()
     targetFightStartedAt = nil
     SpellQueue.ResetNearMeleeHint()
     if SpellQueue._ClearLanding then SpellQueue._ClearLanding() end   -- a charge was at the old target
+    if SpellQueue._ClearRunIn then SpellQueue._ClearRunIn() end
     if FightWindow then FightWindow.TargetChanged() end
 end
 
@@ -4215,6 +4224,18 @@ function SpellQueue._StageGapCloser(b)
            and not SpellQueue.IsSpellBlacklisted(primarySpellID, b.blacklist, true) then
             gcSpell, gcBase = primarySpellID, nil
         end
+        -- One that only moves the player (Dash, Sprint) is not offered while the enemy just pulled
+        -- runs in, and before a pull may yet follow an attack the list names later: one more slot
+        -- until then (_StageReachingPull gives it back).
+        if gcSpell and not BlizzardAPI.HasGamePick() and not SpellQueue._rotationIsCustom
+           and not (SpellDB.LandsAtTarget and SpellDB.LandsAtTarget(shiftFor or gcSpell)) then
+            if SpellQueue._EnemyRunsIn(b.now) then
+                gcSpell = nil
+            else
+                b.movingCloser = gcSpell
+                b.maxIcons = b.maxIcons + 1
+            end
+        end
         if gcSpell then
             local gcDisplay = BlizzardAPI.GetDisplaySpellID(gcSpell)
             -- The wait sentinel rides this shift to position 2 ON PURPOSE: the gap
@@ -4520,6 +4541,7 @@ function SpellQueue.GetCurrentSpellQueue()
     SpellQueue._StageResolveSource(b)  -- D: rotation source (fills cachedRotationList)
     SpellQueue._StageContext(b)        -- E: context inference (fills b.ctx*)
     SpellQueue._StageTail(b)           -- F: tail ordering + assembly over positions 2+
+    SpellQueue._StageReachingPull(b)   -- before a pull: an attack that reaches, ahead of Dash or Sprint
     SpellQueue._StageFightEndRefresh(b, cachedRotationList)
     SpellQueue._StageRangedFiller(b, cachedRotationList) -- a target holding range: no slow filler
     SpellQueue._StageOnTheMove(b)      -- moving: attacks castable on the move come first

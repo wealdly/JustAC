@@ -340,6 +340,10 @@ function UIFrameFactory.OpenPanelMenu(addon, owner, icon, opts)
                 root:CreateButton(L["Menu Reset Position"], function() run("reset") end)
             end
         end
+        local Guide = LibStub("JustAC-UIRotationGuide", true)
+        if Guide and Guide.HasGuide() then
+            root:CreateButton(L["Rotation Guide"], function() Guide.Toggle() end)
+        end
         root:CreateButton(OPTIONS or "Options", function() OpenOptions(addon) end)
     end)
 end

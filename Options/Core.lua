@@ -497,6 +497,14 @@ local function HandleSlashCommand(addon, input)
             addon:Print("Debug HUD module not available")
         end
 
+    elseif command == "guide" then
+        local Guide = LibStub("JustAC-UIRotationGuide", true)
+        if Guide and Guide.HasGuide() then
+            Guide.Toggle()
+        else
+            addon:Print("There is no rotation guide for this class.")
+        end
+
     elseif command == "enable" then
         -- Un-disable the current spec (clears the "DISABLED" spec-profile
         -- sentinel: "(Disabled)" on the Profiles page, or what earlier versions

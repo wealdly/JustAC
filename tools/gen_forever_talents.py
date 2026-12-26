@@ -74,6 +74,7 @@ class ClassTree:
     def __init__(self):
         self.node_by_name = {}       # talent name -> node id, None when two nodes share it
         self.name_by_node = {}
+        self.spell_by_node = {}
         self.max_ranks = {}
         self.requires = collections.defaultdict(list)   # node -> [(points, set of nodes)]
         self.parents = collections.defaultdict(list)    # node -> [node its arrow comes from]
@@ -127,6 +128,7 @@ def read_trees():
         nid = int(node["ID"])
         tree.node_by_name[name] = None if name in tree.node_by_name else nid
         tree.name_by_node[nid] = name
+        tree.spell_by_node[nid] = int(definition_spell[entry["TraitDefinitionID"]])
         tree.max_ranks[nid] = int(entry["MaxRanks"])
         tree.parents[nid] = edges[node["ID"]]
         for group in node_groups[node["ID"]]:

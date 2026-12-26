@@ -18,7 +18,7 @@ exclude_files = { "Libs/", "dist/", "tools/", ".claude/" }
 
 -- Intentional writable globals: the addon's namespace export, the `_` throwaway,
 -- and StaticPopupDialogs (WoW's global dialog registry that addons add keys to).
-globals = { "JustACGlobal", "_", "StaticPopupDialogs" }
+globals = { "JustACGlobal", "_", "StaticPopupDialogs", "UISpecialFrames" }
 
 -- Noise codes suppressed (cosmetic or idiomatic for WoW callback code). Kept ON:
 -- 113/143 (undefined global/field - the whole point), 211 (unused local - catches
@@ -36,6 +36,13 @@ ignore = {
 }
 
 read_globals = {
+  "GameFontDisable",
+  "GameFontHighlight",
+  "PanelTemplates_SetNumTabs",
+  "PanelTemplates_SetTab",
+  "PanelTemplates_TabResize",
+  "PlaySound",
+  "SOUNDKIT",
   "ActionButton_ApplyCooldown",
   "BOOKTYPE_SPELL",
   "BlizzardAPI",

@@ -299,6 +299,7 @@ that spine:
 | `gen_aura_durations.py` | `SpellDuration` | *(retained, not shipped - durations are secret in combat)* |
 | `gen_archetypes.sh` | `SpellTargetRestrictions`, `SpellEffect` (role heuristics) | `SpellArchetypes.lua` |
 | `gen_forever_talents.py` | `tools/forever-talent-orders/*.txt` + Forever trait tables (`TraitNode`, `TraitNodeEntry`, `TraitNodeXTraitNodeEntry`, `TraitDefinition`, `TraitNodeGroupXTraitNode`, `TraitNodeGroupXTraitCond`, `TraitCond`, `TraitEdge`, `SkillLineXTraitTree`) | `Forever/TalentOrders.lua` (levelling talent orders for the next talent highlight) |
+| `gen_forever_guide.py` | `tools/forever-guide/<class>.toml` (hand-written guide text), Forever spell and trait tables, the talent orders and the generated `Forever/Rotations.lua` (run it last) | `Forever/Guide.lua`, the rotation guide window's pages (`UI/UIRotationGuide.lua`) |
 | `gen_simc_rotations.py` | SimC APL text + `Data/` token bridge (not a straight DB2 read) | `SimcRotations.lua` |
 
 Curated-by-hand (no generator, no CSV): `SpellCategories.lua`,
@@ -343,6 +344,16 @@ weights contradict an order. So after changing a `stats:` line or a default buil
 then in the `JustGear` checkout beside this one run `python tools/gen_forever_leveling.py` and
 `python tools/run_lua_tests.py`. Both read the main JustAC checkout: for an edit made in a worktree,
 set `JUSTAC_ROOT` to that worktree first, or they bring the old orders back.
+
+### Rotation guide text
+
+`tools/forever-guide/<class>.toml` holds what the guide window says; a class without a file has no
+guide. Write it from the class file in `Documentation/forever-guides/` (what guides agree on, what
+was simulated) and the client's spell data, in our own words, and say only what those support. The
+generator refuses a page whose fight rows are not the queue's list for the same enemies in the same
+order, or wait for a different talent or spell. It cannot read the prose: after changing a list or
+its conditions, read that spell's note, when and why again.
+A row may say more than the queue does (Searing Totem when mana is short), never the opposite.
 
 ### Changing a Forever priority list
 

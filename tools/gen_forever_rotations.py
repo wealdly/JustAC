@@ -664,9 +664,12 @@ def regate(cls, tree, entries, chains):
 #      Form, Bear Form: the runtime reads those lists up to that press). The runtime holds any self buff
 #      on a cooldown of two minutes or more for a hard fight, which is all of them. One the source
 #      already places keeps its place and conditions (warlocks wait for their DoTs). A tree that
-#      fights in melee presses them within CONTACT_YARDS. Where the list opens from stealth, one
-#      that would break it (Berserking) waits for the opener. Elune's Light on the bear list: elites
+#      fights in melee presses them within CONTACT_YARDS. Elune's Light on the bear list: elites
 #      die 2% faster at 25, 40 and 60 (2026-12-02 simulation).
+#  14. Stealth is spent on an attack (spare_stealth). Where a list opens from stealth, an entry that
+#      deals no damage and would break stealth (SpellMisc: Faerie Fire, Slice and Dice, Shifting
+#      Power, Berserking) waits until the player is out of it. A form press is left alone, and so
+#      is a stealth opener that deals no damage (Cheap Shot).
 # ---------------------------------------------------------------------------------------------
 FINISHER_MIN_POINTS = 4
 NOMINAL_POWER_MAX = 100
@@ -885,8 +888,6 @@ def stealth_safe():
 
 def damage_racials(cls, entries):
     """Rule 13."""
-    from_stealth = any(g.get("t") == "stealth" or (g.get("t") == "buff" and g.get("id") == PROWL)
-                       for e in entries for g in e["gates"])
     melee = cls not in RANGED_TREES and any(is_melee(e["id"]) for e in entries)
     near = {"t": "near", "n": CONTACT_YARDS}
     at = sum(1 for e in entries if keeps_own_buff(e))   # sorted: those lead
@@ -901,8 +902,21 @@ def damage_racials(cls, entries):
         for e in entries:
             if e["id"] in racials:
                 e["gates"], e["w"] = list(e["gates"]) + [near], True
-                if from_stealth and e["id"] not in stealth_safe():
-                    e["gates"].append({"t": "stealth", "neg": True})
+
+
+def opens_from_stealth(e):
+    return any(not g.get("neg") and (g.get("t") == "stealth" or (g.get("t") == "buff" and g.get("id") == PROWL))
+               for g in e["gates"])
+
+
+def spare_stealth(entries):
+    """Rule 14."""
+    if not any(opens_from_stealth(e) for e in entries):
+        return
+    for e in entries:
+        if not (deals_damage(e["id"]) or e["id"] in stealth_safe() or keeps_combat_form(e["id"])
+                or opens_from_stealth(e)):
+            e["gates"] = list(e["gates"]) + [{"t": "stealth", "neg": True}]
 
 
 def early_level_fallback(cls, entries, chains):
@@ -2380,6 +2394,7 @@ def main():
             early_level_fallback(cls, entries, chains)
             entries.sort(key=lambda e: 0 if keeps_own_buff(e) else 1)   # stable: sim order otherwise
             damage_racials(cls, entries)
+            spare_stealth(entries)
             lists = tier_lists(entries)
             apply_core_gates(lists)
             one_stack_on_packs(lists)

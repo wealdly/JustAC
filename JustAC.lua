@@ -88,6 +88,7 @@ local defaults = {
         tooltipMode = "outOfCombat",  -- "never", "outOfCombat", or "always"; mid-fight a hover tooltip covers the play
         highlightNextTalent = true,       -- WoW Forever: glow the next levelling talent in the talent window (TalentGuide.lua)
         talentBuild = {},                 -- [class token] = tree of the levelling build chosen; absent = this character's starting build (char.talentBuild)
+        guidePosition = {},               -- WoW Forever: where the rotation guide window was dragged (UI/UIRotationGuide.lua)
         glowMode = "all",                 -- Shared highlight mode: "all", "primaryOnly", "procOnly", "none".
                                           -- Per-surface glow keys default "shared" = follow this one.
         showFlash = true,                 -- Flash icon on matching key press

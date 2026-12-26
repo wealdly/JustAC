@@ -3,7 +3,7 @@
 -- JustAC: WoW Forever context stages of the queue build: the pushback model, the enemy swing and
 -- arrival predictions, the flee signal, a pull by another, the weapon filler comparison, the
 -- near-melee hint, the opt-in mana-efficiency finish, the filler for a target holding its range,
--- the slot 2 forecast, the next-swing lead and the charge look-ahead.
+-- the slot 2 forecast, the next-swing lead, the charge look-ahead and the pull that reaches.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua, whose
 -- shared build state it captures once below. A separate file keeps SpellQueue.lua's main
 -- chunk under Lua 5.1's 200-local cap.
@@ -579,6 +579,7 @@ end
 --- finished harmful cast counts, so a buff, Life Tap or a cast cancelled before the pull is not an
 --- attack. A verdict that cannot be read counts as an attack.
 function SpellQueue.NotePlayerCast(spellID, started)
+    if not started then SpellQueue._NoteRangedPull(spellID) end
     if attackedSinceFight then return end
     if InCombatLockdown() then
         attackedSinceFight = true
@@ -1395,4 +1396,84 @@ function SpellQueue._IsMeleeReach(spellID)
     local maxRange = info.maxRange
     if BlizzardAPI.IsSecretValue(maxRange) then return false end
     return maxRange == nil or (type(maxRange) == "number" and maxRange <= 5)
+end
+
+-- The pull from range. Before a fight a closer that only moves the player (Dash, Sprint) waits behind
+-- an attack that is ready and already reaches: that starts the fight and the enemy does the running,
+-- where Dash would spend a long cooldown. When the enemy is confirmed out of melee and no attack on
+-- offer reaches (Claw does not, and a bear before a pull has no rage for any), one the list holds only
+-- as a slow payoff (Faerie Fire on an ordinary enemy) is the pull:
+-- nothing else can be pressed, so its global cooldown displaces nothing (2026-12-25 capture, level
+-- 21 cat: it was left off the queue at range and pressed by hand). A closer that carries the player
+-- in (Charge) still leads.
+function SpellQueue._StageReachingPull(b)
+    local queue, closer = b.recommendedSpells, b.movingCloser
+    if b.inCombat == false and BlizzardAPI.IsForever() and not SpellQueue._rotationIsCustom
+       and b.contextOrder ~= "off" and IsLiveAttackableTarget() then
+        local first = 1
+        if closer and queue[1] == closer then first = 2 end
+        local pullAt, outOfReachAt, unknown
+        for i = first, b.spellCount do
+            local id = queue[i]
+            if type(id) == "number" and id > 0 and not sunkSet[id]
+               and PushbackRead(C_Spell.IsSpellHarmful, id) == true then
+                local reach = PushbackRead(BlizzardAPI.AbilityInRange, id)
+                if reach == true then
+                    pullAt = i
+                    break
+                elseif reach == false then
+                    outOfReachAt = outOfReachAt or i
+                else
+                    unknown = true
+                end
+            end
+        end
+        local heldPull = b.heldPullID
+        if heldPull and b.ctxOutOfMelee == true and not (pullAt or unknown)
+           and PushbackRead(C_Spell.IsSpellHarmful, heldPull) == true then
+            pullAt = outOfReachAt or first
+            local position
+            for i = first, b.spellCount do
+                if queue[i] == heldPull then position = i; break end
+            end
+            sunkSet[heldPull] = nil
+            PlaceQueueSpell(b, heldPull, pullAt, position)
+        end
+        if first == 2 and pullAt then
+            for i = 1, pullAt - 1 do queue[i] = queue[i + 1] end
+            queue[pullAt] = closer
+        end
+    end
+    if closer then
+        b.maxIcons = b.maxIcons - 1
+        while b.spellCount > b.maxIcons do
+            queue[b.spellCount] = nil
+            b.spellCount = b.spellCount - 1
+        end
+    end
+end
+
+-- After the player's own pull from range the enemy runs to them, so a closer that only moves the
+-- player has nothing to close (_StageGapCloser does not offer it), unless it runs at someone else.
+local RUN_IN_SECONDS = 4      -- 30 yards at a running enemy's 7 to 8 yards a second
+local PULL_AND_TARGET = 0.5   -- one macro press casts and targets: that target change is the pull's own
+local rangedPullAt
+
+--- The player finished a harmful cast: a pull from range when no fight was on.
+function SpellQueue._NoteRangedPull(spellID)
+    if InCombatLockdown() or not (C_Spell and C_Spell.IsSpellHarmful) then return end
+    if PushbackRead(C_Spell.IsSpellHarmful, spellID) ~= true or SpellQueue._IsMeleeReach(spellID)
+       or (SpellDB.LandsAtTarget and SpellDB.LandsAtTarget(spellID)) then return end
+    rangedPullAt = GetTime()
+end
+
+--- A new target: the enemy running in was the last one.
+function SpellQueue._ClearRunIn()
+    if not Recent(rangedPullAt, GetTime(), PULL_AND_TARGET) then rangedPullAt = nil end
+end
+
+function SpellQueue._EnemyRunsIn(now)
+    if not Recent(rangedPullAt, now, RUN_IN_SECONDS) then return false end
+    return not (PushbackRead(UnitExists, "targettarget") == true
+        and BlizzardAPI.SafeUnitIsUnit("targettarget", "player") == false)
 end

@@ -22,7 +22,7 @@ def load(in_combat=False):
         function InCombatLockdown() return startCombat end
         forever, onMe, exists, hit, harmful = true, false, true, false, {}
         function UnitExists(unit) assert(unit == "targettarget"); return exists end
-        SpellQueue = {_BeingHit = function() return hit end}
+        SpellQueue = {_BeingHit = function() return hit end, _NoteRangedPull = function() end}
         BlizzardAPI = {
             IsForever = function() return forever end,
             IsSecretValue = function() return false end,

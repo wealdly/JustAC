@@ -83,9 +83,9 @@ RotationImport.RegisterForever({
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=417141,gates={{t="near",n=10}},w=true},  -- Berserk
-        {id=1322605,gates={{t="power",res="energy",op="<",n=50,required=true}},w=true},  -- Shifting Power
+        {id=1322605,gates={{t="power",res="energy",op="<",n=50,required=true},{t="stealth",neg=true}},w=true},  -- Shifting Power
         {id=6785,gates={{t="buff",id=5215}}},  -- Ravage
-        {id=770,gates={{t="debuff",id=770,neg=true,refresh=true}}},  -- Faerie Fire
+        {id=770,gates={{t="debuff",id=770,neg=true,refresh=true},{t="stealth",neg=true}}},  -- Faerie Fire
         {id=1328618,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1079,op=">",n=3},{t="buff",id=16870,dur=15,neg=true}}},  -- Ferocious Bite
         {id=1079,gates={{t="resource",res="combo_points",op=">=",n=4},{t="debuff",id=1079,neg=true,refresh=true}}},  -- Rip
         {id=1822,gates={{t="debuff",id=1822,neg=true,refresh=true}}},  -- Rake
@@ -661,7 +661,7 @@ RotationImport.RegisterForever({
     default = "combat",
     assassination = {  -- presets/rogue/dps/forever_mutilate
       st = {
-        {id=5171,gates={{t="buff",id=5171,dur=6,neg=true},{t="resource",res="combo_points",op=">=",n=1}}},  -- Slice and Dice
+        {id=5171,gates={{t="buff",id=5171,dur=6,neg=true},{t="resource",res="combo_points",op=">=",n=1},{t="stealth",neg=true}}},  -- Slice and Dice
         {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
@@ -681,7 +681,7 @@ RotationImport.RegisterForever({
     },
     combat = {  -- presets/rogue/dps/combat_sinister_strike
       st = {
-        {id=5171,gates={{t="resource",res="combo_points",op=">=",n=1},{t="buff",id=5171,dur=6,neg=true}}},  -- Slice and Dice
+        {id=5171,gates={{t="resource",res="combo_points",op=">=",n=1},{t="buff",id=5171,dur=6,neg=true},{t="stealth",neg=true}}},  -- Slice and Dice
         {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
@@ -690,7 +690,7 @@ RotationImport.RegisterForever({
         {id=703,gates={{t="stealth"},{t="debuff",id=703,neg=true,refresh=true}}},  -- Garrote
         {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
         {id=14251,gates={}},  -- Riposte
-        {id=13750,gates={{t="power",res="energy",op="<",n=59}},delegated=true},  -- Adrenaline Rush
+        {id=13750,gates={{t="power",res="energy",op="<",n=59},{t="stealth",neg=true}},delegated=true},  -- Adrenaline Rush
         {id=1943,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1943,neg=true,refresh=true}}},  -- Rupture
         {id=1329283,gates={{t="power",res="energy",op="<",n=80}}},  -- Shank
         {id=2098,gates={{t="resource",res="combo_points",op=">=",n=2},{t="any",g={{t="buff",id=5171,dur=6},{t="power",res="energy",op=">=",n=79}}}}},  -- Eviscerate
@@ -698,7 +698,7 @@ RotationImport.RegisterForever({
         {id=1752,gates={}},  -- Sinister Strike
       },
       aoe = {
-        {id=5171,gates={{t="resource",res="combo_points",op=">=",n=1},{t="buff",id=5171,dur=6,neg=true}}},  -- Slice and Dice
+        {id=5171,gates={{t="resource",res="combo_points",op=">=",n=1},{t="buff",id=5171,dur=6,neg=true},{t="stealth",neg=true}}},  -- Slice and Dice
         {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
@@ -707,8 +707,8 @@ RotationImport.RegisterForever({
         {id=703,gates={{t="stealth"},{t="debuff",id=703,neg=true,refresh=true}}},  -- Garrote
         {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
         {id=14251,gates={}},  -- Riposte
-        {id=13877,gates={{t="near",n=10}},w=true},  -- Blade Flurry
-        {id=13750,gates={{t="power",res="energy",op="<",n=59}},delegated=true},  -- Adrenaline Rush
+        {id=13877,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Blade Flurry
+        {id=13750,gates={{t="power",res="energy",op="<",n=59},{t="stealth",neg=true}},delegated=true},  -- Adrenaline Rush
         {id=1943,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1943,neg=true,refresh=true}}},  -- Rupture
         {id=1329283,gates={{t="power",res="energy",op="<",n=80}}},  -- Shank
         {id=2098,gates={{t="resource",res="combo_points",op=">=",n=2},{t="any",g={{t="buff",id=5171,dur=6},{t="power",res="energy",op=">=",n=79}}}}},  -- Eviscerate
@@ -718,7 +718,7 @@ RotationImport.RegisterForever({
     },
     subtlety = {  -- presets/rogue/dps/forever_hemorrhage
       st = {
-        {id=5171,gates={{t="buff",id=5171,dur=6,neg=true},{t="resource",res="combo_points",op=">=",n=1}}},  -- Slice and Dice
+        {id=5171,gates={{t="buff",id=5171,dur=6,neg=true},{t="resource",res="combo_points",op=">=",n=1},{t="stealth",neg=true}}},  -- Slice and Dice
         {id=20554,gates={{t="near",n=10},{t="stealth",neg=true}},w=true},  -- Berserking
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light

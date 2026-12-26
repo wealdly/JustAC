@@ -1,0 +1,401 @@
+# Rotation guide text for WoW Forever shamans, read by tools/gen_forever_guide.py.
+# Written for this addon from Documentation/forever-guides/druid-shaman.md (what guides agree on and
+# what was simulated) and the client's spell data. Keep it in our own words, plain and short, and say
+# only what those support. The order of every `fight` row is checked against Data/Forever/Rotations.lua.
+#
+# A row: spell (or best = [...], preferred first, for "the best of these you know"), note (the few
+# words on the row), when, why. needs = a talent the row depends on. from / until = show the row only
+# once / only before that spell is learned. levels: the line shown from that level on.
+# quest: spells a class quest gives, not a trainer. books: ranks that come from an item (the client
+# has a tablet for each), so they are never listed as something to train.
+class = "SHAMAN"
+quest = ["Searing Totem"]
+books = [25361, 29228]
+
+[enhancement]
+about = "Melee with a big two-handed weapon. Your swings do most of the work, and shocks and totems fill the gaps between them."
+levels = [
+  [1, "Lightning Bolt is your only attack spell, so keep casting it until Earth Shock at level 4."],
+  [4, "Open with one Lightning Bolt from range, then swing your weapon and use Earth Shock whenever it is ready."],
+  [10, "Searing Totem (from a class quest) and Strength of Earth Totem arrive. Drop them where you mean to fight, then swing and shock."],
+  [25, "Stormstrike changes your rhythm: use it first, then follow with Earth Shock while the target takes extra damage from it."],
+  [35, "Maelstrom Weapon turns your swings into stronger, faster Lightning Bolts. Wait for five stacks."],
+  [40, "Rage of the Farseer is the last big talent of this build. Save it for fights that last."],
+]
+
+[[enhancement.before]]
+best = ["Windfury Weapon", "Flametongue Weapon", "Rockbiter Weapon"]
+note = "on your weapon"
+when = "Before you set out. It lasts an hour."
+why = "One press improves every swing. Windfury Weapon can give extra attacks. Until you learn it, Flametongue Weapon adds fire damage to each hit and Rockbiter Weapon adds attack power."
+
+[[enhancement.before]]
+spell = "Lightning Shield"
+note = "between fights"
+when = "When it has run out, before you pull."
+why = "Enemies that hit you take damage back. In the middle of a fight your mana does more as shocks."
+
+[[enhancement.before]]
+spell = "Lightning Bolt"
+from = "Earth Shock"
+note = "one, to open"
+when = "From range, as the first hit of the fight."
+why = "It hurts the enemy while they run to you. Once they reach you, stop: a full-length cast costs you swings."
+
+[[enhancement.tab]]
+for = ["st", "cleave"]
+about = "Keep swinging, use Stormstrike and Earth Shock as they come up, and let the totems work on their own."
+
+[[enhancement.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "In melee, at the start of a fight that will last."
+why = "It is a short boost to your damage, so it is wasted on an enemy that is about to die."
+
+[[enhancement.tab.fight]]
+spell = "Strength of Earth Totem"
+note = "when none is up"
+when = "When you have no Earth totem out. It lasts five minutes."
+why = "More Strength makes every swing hit harder, for you and your party. It lasts so long that one can cover several fights in the same spot."
+
+[[enhancement.tab.fight]]
+spell = "Magma Totem"
+note = "when none is up"
+when = "When you have no Fire totem out and plenty of mana. It lasts 20 seconds and reaches 8 yards."
+why = "It burns everything next to it while you keep swinging, and Fire Nova needs a Fire totem to work. It costs far more mana than Searing Totem, so use that one when you are running low."
+
+[[enhancement.tab.fight]]
+spell = "Searing Totem"
+note = "the cheap Fire totem"
+when = "When you have no Fire totem out, and Magma Totem is not learned yet or costs too much."
+why = "It shoots at one enemy on its own, for very little mana. Only one Fire totem can stand at a time, so choose one."
+
+[[enhancement.tab.fight]]
+spell = "Flame Shock"
+note = "in a group"
+when = "In a group, when the target does not have it."
+why = "It shares a cooldown with Earth Shock, and its burn takes 12 seconds to pay off. Alone, most enemies die before that, so Earth Shock is the better shock. A tough enemy that lives longer is worth burning."
+
+[[enhancement.tab.fight]]
+spell = "Rage of the Farseer"
+note = "for tough fights"
+when = "At the start of an elite, a boss or a pack."
+why = "You attack much faster for 25 seconds, and it takes three minutes to come back. Use it where all 25 seconds will count."
+
+[[enhancement.tab.fight]]
+spell = "Stormstrike"
+note = "on cooldown"
+when = "Whenever it is ready."
+why = "It hits with your weapon, and the target takes more damage from your next Earth Shock or Lightning Bolt. Using it first makes the spell after it stronger."
+
+[[enhancement.tab.fight]]
+spell = "Lightning Bolt"
+until = "Earth Shock"
+note = "keep casting"
+when = "All the time, at range and in melee."
+why = "You have no other attack spell yet. At level 4, Earth Shock takes over and you can swing between shocks."
+
+[[enhancement.tab.fight]]
+spell = "Lightning Bolt"
+needs = "Maelstrom Weapon"
+note = "at five stacks"
+when = "When Maelstrom Weapon reaches five stacks."
+why = "Each stack makes the next bolt faster, cheaper and stronger. At five it is instant and free, so it costs you no swings. Cast earlier, it does."
+
+[[enhancement.tab.fight]]
+spell = "Earth Shock"
+note = "on cooldown"
+when = "Alone, whenever it is ready. In a group, once Flame Shock is burning on the target."
+why = "It is instant, so it fits between swings. It also interrupts: when the enemy is a caster, hold it for their next spell."
+
+[[enhancement.tab.fight]]
+spell = "Fire Nova"
+note = "with mana to spare"
+when = "When a Fire totem is standing within 10 yards of the target and nothing above is ready."
+why = "It explodes around your Fire totem, wherever that stands. Against one or two enemies it is a filler, so skip it when mana is short."
+
+[[enhancement.tab]]
+for = ["aoe"]
+about = "Fire Nova moves up, because it hits every enemy around your totem. Fight right next to it."
+
+[[enhancement.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "In melee, at the start of the fight."
+why = "A pack takes a while to kill, so the boost has time to pay off."
+
+[[enhancement.tab.fight]]
+spell = "Strength of Earth Totem"
+note = "when none is up"
+when = "When you have no Earth totem out. It lasts five minutes."
+why = "More Strength makes every swing hit harder, for you and your party."
+
+[[enhancement.tab.fight]]
+spell = "Magma Totem"
+note = "in the middle of them"
+when = "When you have no Fire totem out. Drop it where the enemies stand: it reaches 8 yards."
+why = "It burns every enemy around it at once, which is worth its mana cost on a pack. Fire Nova explodes from it too."
+
+[[enhancement.tab.fight]]
+spell = "Searing Totem"
+note = "until Magma Totem"
+when = "When you have no Fire totem out, and Magma Totem is not learned yet or costs too much."
+why = "It only shoots one enemy, but any Fire totem lets you use Fire Nova, and that hits them all."
+
+[[enhancement.tab.fight]]
+spell = "Fire Nova"
+note = "on cooldown"
+when = "Whenever it is ready and the enemies are within 10 yards of your Fire totem."
+why = "It hits everyone around the totem, so with three or more enemies it beats your single-target attacks."
+
+[[enhancement.tab.fight]]
+spell = "Flame Shock"
+note = "when missing"
+when = "When your target does not have it."
+why = "A pack takes longer to kill, so the burn has time to finish."
+
+[[enhancement.tab.fight]]
+spell = "Rage of the Farseer"
+note = "for big packs"
+when = "At the start of a pack that will take a while."
+why = "You attack much faster for 25 seconds, and it takes three minutes to come back."
+
+[[enhancement.tab.fight]]
+spell = "Stormstrike"
+note = "on cooldown"
+when = "Whenever it is ready."
+why = "It hits with your weapon and strengthens your next Earth Shock or Lightning Bolt on that enemy."
+
+[[enhancement.tab.fight]]
+spell = "Lightning Bolt"
+until = "Earth Shock"
+note = "keep casting"
+when = "All the time, at range and in melee."
+why = "You have no other attack spell yet. Three enemies at once is a lot at this level, so fight fewer if you can."
+
+[[enhancement.tab.fight]]
+spell = "Lightning Bolt"
+needs = "Maelstrom Weapon"
+note = "at five stacks"
+when = "When Maelstrom Weapon reaches five stacks."
+why = "At five stacks it is instant and free, so it costs you no swings."
+
+[[enhancement.tab.fight]]
+spell = "Earth Shock"
+note = "to finish one off"
+when = "Once Flame Shock is burning on the target, or to interrupt."
+why = "It shares a cooldown with Flame Shock and hits only one enemy, so on a pack it comes last. Hold it if one of them is a caster."
+
+[elemental]
+about = "A ranged caster. Keep a totem and Flame Shock working for you, and cast lightning the rest of the time. Save Earth Shock for interrupting."
+levels = [
+  [1, "Lightning Bolt is your only attack spell. Start from as far away as you can and keep casting."],
+  [4, "Keep casting Lightning Bolt. Learn Earth Shock from your trainer, and save it to interrupt enemy spells."],
+  [10, "Searing Totem (from a class quest) and Flame Shock arrive, and both keep hurting the enemy while you cast."],
+  [32, "Chain Lightning joins in. Use it when it is ready, with Lightning Bolt in between."],
+  [40, "Lightning Mastery is your burst. For 15 seconds your bolts are faster and Chain Lightning has no cooldown."],
+]
+
+[[elemental.before]]
+best = ["Water Shield", "Lightning Shield"]
+note = "between fights"
+when = "When it has run out, before you pull."
+why = "Water Shield gives mana back when you are hit and when your spells crit, so you drink less. Until you have it, Lightning Shield hurts enemies that reach you."
+
+[[elemental.tab]]
+for = ["st", "cleave"]
+about = "Totem down, Flame Shock on, then lightning until they fall."
+
+[[elemental.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "At the start of a fight that will last."
+why = "It is a short boost to your damage, so it is wasted on an enemy that is about to die."
+
+[[elemental.tab.fight]]
+spell = "Searing Totem"
+note = "when none is up"
+when = "When you have no Fire totem out. It reaches 20 yards."
+why = "It attacks by itself for very little mana. Leaving it out makes kills noticeably slower, most of all at low levels."
+
+[[elemental.tab.fight]]
+spell = "Flame Shock"
+note = "keep it burning"
+when = "When the target does not have it, or it is about to run out."
+why = "It is instant and keeps burning while you cast other spells. Skip it on an enemy that is nearly dead."
+
+[[elemental.tab.fight]]
+spell = "Lightning Mastery"
+note = "for burst"
+when = "At the start of a fight that will last, once the totem and Flame Shock are up."
+why = "Faster bolts for 15 seconds, every two minutes. With the totem and Flame Shock already up, you can spend the whole time casting."
+
+[[elemental.tab.fight]]
+spell = "Chain Lightning"
+note = "on cooldown"
+when = "Whenever it is ready, except during Lightning Mastery."
+why = "It hits hard and jumps to a second enemy. It costs a lot of mana, so drop it in a long fight. During Lightning Mastery the faster Lightning Bolts are the better cast."
+
+[[elemental.tab.fight]]
+spell = "Lightning Bolt"
+note = "the rest of the time"
+when = "Whenever nothing above is ready."
+why = "It has no cooldown and is cheap for its damage. You will cast it more than everything else together."
+
+[[elemental.tab]]
+for = ["aoe"]
+about = "Use the spells that hit everyone first, and Lightning Bolt only when they are all waiting."
+
+[[elemental.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "At the start of the fight."
+why = "A pack takes a while to kill, so the boost has time to pay off."
+
+[[elemental.tab.fight]]
+spell = "Magma Totem"
+note = "in the middle of them"
+when = "When you have no Fire totem out. It reaches 8 yards, so it has to stand where the enemies are."
+why = "It burns every enemy around it, where Searing Totem only shoots one."
+
+[[elemental.tab.fight]]
+spell = "Searing Totem"
+note = "until Magma Totem"
+when = "When you have no Fire totem out, and Magma Totem is not learned yet or costs too much."
+why = "It only shoots one enemy, but any Fire totem lets you use Fire Nova."
+
+[[elemental.tab.fight]]
+spell = "Lightning Mastery"
+note = "for big packs"
+when = "At the start of a pack that will take a while."
+why = "It takes the cooldown off Chain Lightning for 15 seconds, so you can cast it again and again."
+
+[[elemental.tab.fight]]
+spell = "Chain Lightning"
+note = "on cooldown"
+when = "Whenever it is ready."
+why = "It hits three enemies for one cast."
+
+[[elemental.tab.fight]]
+spell = "Fire Nova"
+note = "on cooldown"
+when = "Whenever it is ready and the enemies are within 10 yards of your Fire totem."
+why = "It is instant and hits everyone around the totem. You can stand well back: it explodes from the totem, not from you."
+
+[[elemental.tab.fight]]
+spell = "Flame Shock"
+note = "when missing"
+when = "When your target does not have it and has a while to live."
+why = "It hurts one enemy only, so it comes after the spells that hit them all."
+
+[[elemental.tab.fight]]
+spell = "Lightning Bolt"
+note = "the rest of the time"
+when = "Whenever nothing above is ready."
+why = "It fills the gaps. When mana is running low, wait for Chain Lightning and Fire Nova instead."
+
+[restoration]
+about = "A healer. This page is for the damage you do when nobody needs healing, or when you quest alone."
+levels = [
+  [1, "Lightning Bolt is your only attack spell. Start from as far away as you can and keep casting."],
+  [4, "Keep casting Lightning Bolt. Learn Earth Shock from your trainer, and save it to interrupt enemy spells."],
+  [10, "Open with Flame Shock, then cast Lightning Bolt."],
+  [12, "Fire Nova gives you something for packs. It needs a Fire totem standing near them."],
+  [32, "Chain Lightning arrives. Use it when there is more than one enemy."],
+]
+
+[[restoration.before]]
+best = ["Water Shield", "Lightning Shield"]
+note = "between fights"
+when = "When it has run out, before you pull."
+why = "Water Shield gives mana back when you are hit and when your spells crit, and mana is what a healer runs out of. Until you have it, Lightning Shield hurts enemies that hit you."
+
+[[restoration.before]]
+spell = "Searing Totem"
+note = "as the fight starts"
+when = "When you have no Fire totem out."
+why = "It attacks on its own while you heal, and Fire Nova only works with a Fire totem out."
+
+[[restoration.tab]]
+for = ["st"]
+about = "Flame Shock, then Lightning Bolt. Keep enough mana to heal."
+
+[[restoration.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "At the start of a fight that will last."
+why = "It is a short boost, so it is wasted on an enemy that is about to die."
+
+[[restoration.tab.fight]]
+spell = "Flame Shock"
+note = "keep it burning"
+when = "When the target does not have it, or it is about to run out."
+why = "It is instant and burns while you do something else, so it fits between heals."
+
+[[restoration.tab.fight]]
+spell = "Lightning Bolt"
+note = "the rest of the time"
+when = "Whenever nobody needs you."
+why = "It has no cooldown and is cheap for its damage."
+
+[[restoration.tab]]
+for = ["cleave"]
+about = "With two enemies close together, Chain Lightning comes first."
+
+[[restoration.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "At the start of a fight that will last."
+why = "It is a short boost, so it is wasted on enemies that are about to die."
+
+[[restoration.tab.fight]]
+spell = "Chain Lightning"
+note = "on cooldown"
+when = "Whenever it is ready."
+why = "It hits both enemies for one cast. It costs a lot of mana, so hold it when your group needs healing."
+
+[[restoration.tab.fight]]
+spell = "Flame Shock"
+note = "keep it burning"
+when = "When the target does not have it, or it is about to run out."
+why = "It is instant and burns while you do something else."
+
+[[restoration.tab.fight]]
+spell = "Lightning Bolt"
+note = "the rest of the time"
+when = "Whenever nobody needs you."
+why = "It has no cooldown and is cheap for its damage."
+
+[[restoration.tab]]
+for = ["aoe"]
+about = "Use the spells that hit several enemies first."
+
+[[restoration.tab.fight]]
+racial = true
+note = "with your cooldowns"
+when = "At the start of the fight."
+why = "A pack takes a while to kill, so the boost has time to pay off."
+
+[[restoration.tab.fight]]
+spell = "Fire Nova"
+note = "on cooldown"
+when = "Whenever it is ready and the enemies are within 10 yards of your Fire totem."
+why = "It is instant and hits everyone around the totem. Put a Fire totem next to them first."
+
+[[restoration.tab.fight]]
+spell = "Chain Lightning"
+note = "on cooldown"
+when = "Whenever it is ready."
+why = "It hits three enemies for one cast. It costs a lot of mana, so hold it when your group needs healing."
+
+[[restoration.tab.fight]]
+spell = "Flame Shock"
+note = "when missing"
+when = "When your target does not have it and has a while to live."
+why = "It hurts one enemy only, so it comes after the spells that hit them all."
+
+[[restoration.tab.fight]]
+spell = "Lightning Bolt"
+note = "the rest of the time"
+when = "Whenever nobody needs you."
+why = "It fills the gaps."

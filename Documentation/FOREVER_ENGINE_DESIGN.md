@@ -342,6 +342,19 @@ Two consequences:
   only after a melee hit; Blink goes where the player faces, not to the target. Travel only, so
   Town Mode (`SpellQueueTown.lua`) and never a gap closer: Travel Form, Ghost Wolf, Aspect of the
   Cheetah, and the Skysight racial (+15%, 0.5 s cast). Not swept: items and engineering.
+- Pull from range (`SpellQueue._StageReachingPull`, 2026-12-25). Before a fight a closer that only
+  moves the player (Dash, Sprint; not `LandsAtTarget`) waits behind the first ready attack that reaches;
+  the list's own order does not change. When the enemy is confirmed out of melee and no attack on
+  offer reaches (out of range, or unaffordable as a bear's are before a pull), a spell held only as a slow payoff that does reach becomes the pull: nothing else can be pressed, so its
+  global cooldown displaces nothing. No class is named; Faerie Fire on the two Feral lists is the case
+  it was built for. For 4 s after the player's own cast from range starts a fight, such a closer is not
+  offered at all, unless the enemy is confirmed on someone else. Found in the 2026-12-25 capture (level 21 cat, build
+  1.60.1.71619): Faerie Fire ready and in range, held on an ordinary enemy and so off the queue, pressed
+  by hand. A replay that did not load `HoldAutomaticBurst`'s data had shown it leading. The same capture
+  shows a cooldown of its own on Faerie Fire in Cat Form.
+- Stealth is spent on an attack (generator rule 14, `spare_stealth`): where a list opens from stealth, an
+  entry that deals no damage and breaks stealth by `SpellMisc` waits (Faerie Fire, Shifting Power, Slice
+  and Dice, Adrenaline Rush, Blade Flurry, Berserking).
 - Fishing (2026-12-22, approved exception to the damage-only queue; `SpellQueueTown.lua`): with a
   fishing pole in hand, standing, out of combat and no live enemy targeted, Fishing leads the damage
   row, with the strongest usable lure before it while the pole carries none. The pole is the switch

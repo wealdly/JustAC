@@ -536,7 +536,9 @@ def check_badge():
         C_Item = { GetItemNameByID = function() return "Item" end }
         C_Spell = { GetSpellName = function() return "Spell" end }
         local SQ = { SetMissingBarIgnored = function(id, _, on) calls[#calls + 1] = id .. ":" .. tostring(on) end }
-        function LibStub() return SQ end
+        guide = false
+        local Guide = { HasGuide = function() return guide end, Toggle = function() calls[#calls + 1] = "guide" end }
+        function LibStub(name) return name == "JustAC-UIRotationGuide" and Guide or SQ end
         MenuUtil = { CreateContextMenu = function(_, build)
             entries = {}
             build(nil, { CreateTitle = function() end, CreateDivider = function() end,
@@ -559,6 +561,11 @@ def check_badge():
     assert g.Open("ignored", 8198, None, False) == "Menu Key Label|Menu Lock|Menu Reminder On|Options"
     menu.execute('entries["Menu Reminder On"]()')
     assert list(g.calls.values()) == ["8198:true", "8198:false"] and list(g.hidden.values()) == [8198]
+    # The rotation guide is offered only to a class that has one.
+    menu.execute("guide = true")
+    assert g.Open("key", 8198, None, False) == "Menu Key Label|Menu Lock|Options|Rotation Guide"
+    menu.execute('entries["Rotation Guide"](); guide = false')
+    assert list(g.calls.values())[-1] == "guide"
     for presence in ("key", "otherForm", "unbound"):
         assert "Reminder" not in g.Open(presence, 8198, None, False), presence
     assert g.Open("absent", 8198, True, True) == "Menu Key Label|Menu Lock|Options", "an item has no spell entries"

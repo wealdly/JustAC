@@ -651,6 +651,17 @@ for _cls, _trees in classes.items():
                 _waits = any(g["t"] == "stealth" and g["neg"] for g in gate_list(_e))
                 assert _waits == (_sid == 20554 and (_cls == "ROGUE_F" or (_cls, _tree) == ("DRUID_F", "feral"))), (
                     _cls, _tree, _context, _sid, _waits)
+# Rule 14, stealth is spent on an attack: with a stealth opener on the list, whatever deals no damage
+# and would break stealth waits; attacks, stealth-safe buffs and Cheap Shot do not.
+for _cls, _tree, _waiting, _free in (
+        ("DRUID_F", "feral", (770, 1322605), (768, 417141, 1822, 1082, 6785)),
+        ("DRUID_F", "feral_bear", (), (770, 5229)),
+        ("ROGUE_F", "combat", (5171, 13750), (1833, 8676, 1752)),
+        ("ROGUE_F", "subtlety", (5171,), (14183, 1833, 1752))):
+    for _sid in _waiting + _free:
+        _e = entry_of(classes[_cls][_tree].st, _sid)
+        assert _e is not None, (_cls, _tree, _sid)
+        assert any(g["t"] == "stealth" and g["neg"] for g in gate_list(_e)) == (_sid in _waiting), (_cls, _tree, _sid)
 # The runtime reads a druid list up to its form press (FormLearned, AttacksBeforeForm): with a racial
 # ahead of Cat Form a level 14 Feral druid was given the cat list (2026-12-02 capture).
 assert classes.DRUID_F.feral.st[1].id == 768 and classes.DRUID_F.feral.st[1].form, "Cat Form leads the cat list"

@@ -36,6 +36,7 @@ def runtime():
         UnitAffectingCombat = function() return false end
         BlizzardAPI = LibStub:NewLibrary("JustAC-BlizzardAPI")
         BlizzardAPI.IsForever = function() return true end
+        BlizzardAPI.HasGamePick = function() return false end
         BlizzardAPI.IsSecretValue = function() return false end
         BlizzardAPI.GetDisplaySpellID = function(id) return id end
         SpellQueue = LibStub:NewLibrary("JustAC-SpellQueue")
@@ -102,6 +103,8 @@ def check_closer():
             if id == 100 and form == 2457 then return "F1", false end
         end
         local DB = LibStub:NewLibrary("JustAC-SpellDB")
+        SpellQueue._EnemyRunsIn = function() return false end
+        SpellDB = DB   -- the queue's own local
         DB.GetSpecKey = function() return "WARRIOR_F" end
         DB.CLASS_GAPCLOSER_DEFAULTS = { WARRIOR_F = { 100 } }
         DB.IsTargetWithin = function() return within end

@@ -65,6 +65,7 @@ Data\Forever\Defaults.lua
 Data\Forever\Consumables.lua
 Data\Forever\KillTime.lua
 Data\Forever\TalentOrders.lua
+Data\Forever\Guide.lua
 BlizzardAPI.lua
 BlizzardAPI\CooldownTracking.lua
 BlizzardAPI\SecretValues.lua
@@ -98,6 +99,7 @@ UI\UIMaintenanceAura.lua
 UI\UIRenderer.lua
 UI\UINameplateOverlay.lua
 UI\UIPrecombatOverlay.lua
+UI\UIRotationGuide.lua
 
 # Engines  (depend on full UI stack)
 DefensiveEngine.lua

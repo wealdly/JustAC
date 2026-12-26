@@ -238,6 +238,8 @@ function DebugCommands.ShowHelp(addon)
     addon:Print("/jac toggle - Pause/resume display")
     addon:Print("/jac debug - Toggle debug mode")
     addon:Print("/jac reset - Unlock and undock the panel and move it to its default spot near the target frame (use if you can't find or move it)")
+    local Guide = LibStub("JustAC-UIRotationGuide", true)
+    if Guide and Guide.HasGuide() then addon:Print("/jac guide - Open the rotation guide for your class") end
     addon:Print("/jac enable - Enable the addon for the current spec (if it was disabled)")
     addon:Print("/jac profile <name> - Switch profile")
     addon:Print("/jac profile list - List profiles")
