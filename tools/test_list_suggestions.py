@@ -52,7 +52,21 @@ def extract(text, start_marker, end_marker):
     return text[start:end + len("\nend\n")]
 
 
+def check_group_phrases():
+    """The settings list words a group condition, and the one a short fight is left out of."""
+    text = (ROOT / "Options" / "PriorityList.lua").read_text(encoding="utf-8")
+    start, end = text.index("local GatePhrase\n"), text.index("--- One line of plain words for an entry's")
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("LibStub = function() end; L = setmetatable({}, {__index=function(_, k) return k end})\n"
+                + text[start:end].replace("local GatePhrase\n", "", 1))
+    for gate, want in (('{t="group"}', "Priority Cond Grouped"), ('{t="group",neg=true}', "Priority Cond Solo"),
+                       ('{t="group",short=8042}', "Priority Cond Grouped Lasting"),
+                       ('{t="group",short=8042,neg=true}', "Priority Cond Solo Or Short")):
+        assert lua.eval("GatePhrase(%s)" % gate) == want, (gate, want)
+
+
 def main():
+    check_group_phrases()
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
     pl = (ROOT / "Options" / "PriorityList.lua").read_text(encoding="utf-8").replace("\r\n", "\n")

@@ -1650,6 +1650,13 @@ class Converter:
             have = self.talents[name] > 0
             self.note(EXACT, "talent %s %s in this build" % (name, "taken" if have else "not taken"))
             return self.neg(self.const("true" if have else "false"), g.get("neg"))
+        if t == "group" and g.get("short") and GROUPED["on"] and self.rules and self.rules.short_group:
+            # The runtime also asks that the named spell is not kept back as an interrupt; the
+            # bench's targets never cast.
+            seconds = self.rules.d["long_fight"]
+            self.note(APPROX, "short group fight: counts as solo for the first %d s" % seconds)
+            return self.neg({"cmp": {"op": OPS[">="], "lhs": {"currentTime": {}},
+                                     "rhs": {"const": {"val": "%gs" % seconds}}}}, g.get("neg"))
         if t == "group":
             self.note(APPROX, "in a group: %s (the bench fights alone; --grouped answers yes)"
                       % ("yes" if GROUPED["on"] else "no"))

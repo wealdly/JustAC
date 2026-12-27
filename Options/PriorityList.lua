@@ -470,7 +470,11 @@ GatePhrase = function(g)
     elseif g.t == "stealth" then
         piece = g.neg and L["Priority Cond Unstealthed"] or L["Priority Cond Stealthed"]
     elseif g.t == "group" then
-        piece = g.neg and L["Priority Cond Solo"] or L["Priority Cond Grouped"]
+        if g.short then
+            piece = g.neg and L["Priority Cond Solo Or Short"] or L["Priority Cond Grouped Lasting"]
+        else
+            piece = g.neg and L["Priority Cond Solo"] or L["Priority Cond Grouped"]
+        end
     elseif (g.t == "resource" or g.t == "power") and g.op and g.n then
         piece = ResourcePhrase(g)
     elseif (g.t == "execute" or g.t == "health") and g.pct then

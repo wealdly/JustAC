@@ -742,14 +742,17 @@ for context in ("st", "cleave", "aoe"):
             ("debuff", 8050, ">", 4), (context, "Earth Shock waits on Flame Shock's time left", shock)
         continue
     # One or two targets: alone Earth Shock is the shock on cooldown; in a group it waits on
-    # Flame Shock, which is offered in a group only (Icy Veins leveling, 2026-11-13).
+    # Flame Shock, which is offered in a group only (Icy Veins leveling, 2026-11-13). A short
+    # group fight counts as alone (`short`, tools/test_gate_groups.py).
     group = shock[0]["g"] if len(shock) == 1 and shock[0]["t"] == "any" else None
     branches = [group[i] for i in range(1, len(group) + 1)] if group else []
     assert len(branches) == 2 and branches[0]["t"] == "group" and branches[0]["neg"] is True \
+        and branches[0]["short"] == 8042 \
         and (branches[1]["t"], branches[1]["id"], branches[1]["op"], branches[1]["n"]) == ("debuff", 8050, ">", 4), \
         (context, "Earth Shock free alone, waiting on Flame Shock in a group", shock)
     flame = gate_list(entry_of(classes.SHAMAN_F.enhancement[context], 8050))
-    assert any(g["t"] == "group" and not g["neg"] for g in flame), (context, "Flame Shock in a group only")
+    assert any(g["t"] == "group" and not g["neg"] and g["short"] == 8042 for g in flame), \
+        (context, "Flame Shock in a lasting group fight only")
 assert ids_of(classes.SHAMAN_F.enhancement.aoe).index(408341) < \
     ids_of(classes.SHAMAN_F.enhancement.aoe).index(17364), "AoE Nova precedes Stormstrike"
 def maelstrom_or_instant(e):

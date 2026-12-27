@@ -72,9 +72,9 @@ why = "It shoots at one enemy on its own, for very little mana. Only one Fire to
 
 [[enhancement.tab.fight]]
 spell = "Flame Shock"
-note = "in a group"
-when = "In a group, when the target does not have it."
-why = "It shares a cooldown with Earth Shock, and its burn takes 12 seconds to pay off. Alone, most enemies die before that, so Earth Shock is the better shock. A tough enemy that lives longer is worth burning."
+note = "in longer group fights"
+when = "In a group, on an enemy that will last, when it does not have it."
+why = "It shares a cooldown with Earth Shock, and its burn takes 12 seconds to pay off. Alone, or on an ordinary enemy your group kills fast, it dies before that, so Earth Shock is the better shock. A tough enemy that lives longer is worth burning."
 
 [[enhancement.tab.fight]]
 spell = "Rage of the Farseer"
@@ -105,7 +105,7 @@ why = "Each stack makes the next bolt faster, cheaper and stronger. At five it i
 [[enhancement.tab.fight]]
 spell = "Earth Shock"
 note = "on cooldown"
-when = "Alone, whenever it is ready. In a group, once Flame Shock is burning on the target."
+when = "Alone or in a quick group fight, whenever it is ready. In a longer group fight, once Flame Shock is burning on the target."
 why = "It is instant, so it fits between swings. It also interrupts: when the enemy is a caster, hold it for their next spell."
 
 [[enhancement.tab.fight]]

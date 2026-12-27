@@ -965,6 +965,16 @@ def main():
     ]:
         lead, reason, _, _ = run(setup + "\nSpellQueue._StageContext(b)")
         assert lead == expected, (setup, lead, expected, reason)
+    # A short group fight (the `group` gate's `short`): an ordinary enemy in a group, from the
+    # pull on. Never alone, on an unread group, on a boss, in a pack or on a game-pick client.
+    for setup, expected in [
+        ("grouped=true", True), ("grouped=true;b.inCombat=false", True), ("grouped=false", False),
+        ("grouped=nil", False), ("grouped=true;boss=true", False), ("grouped=true;enemies=2", False),
+        ("grouped=true;nativePick=true;forever=false", False),
+    ]:
+        run(setup + "\nSpellQueue._StageContext(b)")
+        got = lua.eval("SpellQueue._shortGroupTarget")
+        assert got is expected, (setup, got, expected)
     # Melee reach is read only against an enemy that can still be attacked: a dead target reads
     # as out of reach, and sank every melee attack for a frame at each kill.
     lua.execute("""

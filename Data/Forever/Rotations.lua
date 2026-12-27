@@ -785,11 +785,11 @@ RotationImport.RegisterForever({
         {id=8075,gates={{t="totem",slot=2,neg=true}}},  -- Strength of Earth Totem
         {id=8190,gates={{t="totem",slot=1,neg=true}}},  -- Magma Totem
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
-        {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group"}}},  -- Flame Shock
+        {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group",short=8042}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
         {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true},{t="known",id=8042,neg=true}}}},w=true},  -- Lightning Bolt
-        {id=8042,gates={{t="any",g={{t="group",neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
+        {id=8042,gates={{t="any",g={{t="group",short=8042,neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
       cleave = {
@@ -799,11 +799,11 @@ RotationImport.RegisterForever({
         {id=8075,gates={{t="totem",slot=2,neg=true}}},  -- Strength of Earth Totem
         {id=8190,gates={{t="totem",slot=1,neg=true}}},  -- Magma Totem
         {id=3599,gates={{t="totem",slot=1,neg=true}}},  -- Searing Totem
-        {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group"}}},  -- Flame Shock
+        {id=8050,gates={{t="debuff",id=8050,neg=true,refresh=true},{t="group",short=8042}}},  -- Flame Shock
         {id=425336,gates={}},  -- Rage of the Farseer
         {id=17364,gates={}},  -- Stormstrike
         {id=403,gates={{t="any",g={{t="stack",id=408505,op=">=",n=5,required=true,castOnly=true},{t="cast",id=403,op="<=",n=0,required=true},{t="known",id=8042,neg=true}}}},w=true},  -- Lightning Bolt
-        {id=8042,gates={{t="any",g={{t="group",neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
+        {id=8042,gates={{t="any",g={{t="group",short=8042,neg=true},{t="debuff",id=8050,op=">",n=4}}}}},  -- Earth Shock
         {id=408341,gates={{t="totem",slot=1}},w=true},  -- Fire Nova
       },
       aoe = {

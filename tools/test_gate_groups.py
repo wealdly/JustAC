@@ -559,6 +559,19 @@ def main():
         assert run('return GateVerdict({t="group"}, ctx)') is expected, grouped
         assert run('return GateVerdict({t="group",neg=true}, ctx)') is (not expected), grouped
         signal_cases += 2
+    # A short group fight gives the turn to the spell the gate names (Earth Shock over Flame
+    # Shock), but only while that spell is on offer: kept back as an interrupt, nothing changes.
+    for grouped, short, free, expected in (
+            (True, False, True, True), (True, True, True, False), (True, True, False, True),
+            (False, False, True, False), (False, True, True, False), (None, True, True, False)):
+        lua.globals().grouped = grouped
+        lua.globals().SpellQueue._ShortFightGoesTo = lua.eval("function(id) return id == 8042 and yields end")
+        lua.globals().yields = short and free
+        assert run('return GateVerdict({t="group",short=8042}, ctx)') is expected, (grouped, short, free)
+        assert run('return GateVerdict({t="group",short=8042,neg=true}, ctx)') is (not expected), (grouped, short, free)
+        assert run('return GateVerdict({t="group"}, ctx)') is (grouped is True), "a plain group gate ignores it"
+        signal_cases += 3
+    lua.execute("SpellQueue._ShortFightGoesTo = nil")
     # Being hit (Fire Blast's "a cast would not finish as planned"): the fallback on our own hits,
     # never unknown. The window test asked first (SpellQueue._CastWouldBeHit) is in test_foresight.py.
     lua.execute("beingHit = nil; SpellQueue._BeingHit = function() return beingHit end")

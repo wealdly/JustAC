@@ -348,6 +348,12 @@ def main():
         grouped_elite = bench.RuntimeRules(data, "warrior", "fury", 1, True, False)
         assert "20 s" not in grouped_elite.dot(Conv, rend, "absent")[1], "an elite is not a short group fight"
         assert grouped.dot(Conv, fireball, "absent")[0] == "absent", "a spell that is mostly its hit still goes"
+        # A group gate naming the shock a short fight belongs to: solo for 20 s there, a group elsewhere.
+        for rules, neg, want in ((grouped, False, ("OpGe", "20s")), (grouped, True, ("not", "20s")),
+                                 (grouped_elite, False, ("'true'",)), (grouped_elite, True, ("not", "'true'"))):
+            conv = bench.Converter(None, {}, "melee", None, rules, None)
+            text = str(conv.gate({"t": "group", "short": 8042, "neg": neg}))
+            assert all(part in text for part in want), (neg, text)
     finally:
         bench.GROUPED["on"] = False
     apl = {"priorityList": [{"action": {"castSpell": {"spellId": {"spellId": 1719}}}},

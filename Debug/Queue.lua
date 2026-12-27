@@ -980,8 +980,11 @@ function DebugCommands.SimcGateProbe(addon, ctx)
                     return string.format("%sstealthed [now %s]", g.neg and "!" or "",
                         tostring(IsStealthed and IsStealthed() or false))
                 elseif g.t == "group" then
-                    return string.format("%sgrouped [now %s]", g.neg and "!" or "",
-                        tostring(BAPI.IsGrouped and BAPI.IsGrouped()))
+                    local yields = g.short and SQ._ShortFightGoesTo
+                        and (" [short fight goes to " .. g.short .. ": "
+                             .. tostring(SQ._ShortFightGoesTo(g.short)) .. "]") or ""
+                    return string.format("%sgrouped [now %s]%s", g.neg and "!" or "",
+                        tostring(BAPI.IsGrouped and BAPI.IsGrouped()), yields)
                 elseif g.t == "stack" and g.id and g.n then
                     -- Ask the runtime's own verdict, then show the raw ">= n" read
                     -- beside it: the two disagree exactly when the operator logic is

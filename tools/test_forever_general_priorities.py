@@ -766,6 +766,29 @@ def check_shaman_priorities():
     assert list(lua.globals().Build().values()) == [403, 8042]
     assert lua.eval("SpellQueue._GateVerdict({t='stack',id=408505,op='>=',n=5},{})") is None
 
+    # The shocks share a cooldown. In a group Flame Shock leads, but a short fight gives its turn
+    # to Earth Shock, unless Earth Shock is kept back as an interrupt or hidden, or the list is
+    # the player's own.
+    text = (Path(__file__).resolve().parent.parent / "SpellQueue.lua").read_text(encoding="utf-8")
+    start = text.index("function SpellQueue._ShortFightGoesTo(")
+    lua.execute(text[start:text.index("\nend\n", start) + len("\nend\n")])
+    lua.execute("SpellQueue._InterruptFreeForDamage = function() return shockFree end")
+    for grouped, short, free, extra, expected in (
+            (True, False, True, "", 8050), (True, True, True, "", 8042), (True, True, False, "", 8050),
+            (True, True, True, "blacklisted[8042]=true", 8050),
+            (True, True, True, "SpellQueue._rotationIsCustom=true", 8050), (False, True, True, "", 8042)):
+        for context in ("st", "cleave"):
+            lua.globals().Shaman("enhancement", context)
+            lua.globals().grouped, lua.globals().shockFree = grouped, free
+            lua.execute("BlizzardAPI.IsGrouped = function() return grouped end; pool={8050,8042,17364}; " + extra)
+            lua.globals().SpellQueue._shortGroupTarget = short
+            shocks = list(lua.globals().Build().values())
+            if expected == 8050:
+                assert shocks[0] == 8050, (grouped, short, free, extra, context, shocks)
+            else:
+                assert shocks == [17364, 8042, 8050], (grouped, short, free, extra, context, shocks)
+    lua.execute("SpellQueue._InterruptFreeForDamage, SpellQueue._shortGroupTarget, BlizzardAPI.IsGrouped = nil, nil, nil")
+
     for context, expected in (("st", 17364), ("aoe", 408341)):
         lua.globals().Shaman("enhancement", context)
         lua.execute("pool={17364,408341,403}")

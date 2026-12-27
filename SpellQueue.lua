@@ -1569,6 +1569,15 @@ local function DotWontStart(id)
     return false
 end
 
+--- Does a short group fight give its turn to this spell? Only while the queue offers it: not on the
+--- player's own list, not hidden by the player, not kept back as an interrupt.
+function SpellQueue._ShortFightGoesTo(spellID)
+    return SpellQueue._shortGroupTarget == true and not SpellQueue._rotationIsCustom
+        and SpellQueue._InterruptFreeForDamage ~= nil
+        and SpellQueue._InterruptFreeForDamage(spellID) == true
+        and not SpellQueue.IsSpellBlacklisted(spellID)
+end
+
 --- ONE gate's verdict: true (holds), false (does not), nil (cannot tell). Every gate
 --- question in the queue reduces to this plus three-valued and/or, which is what lets a
 --- GROUP nest: an `any` holds the moment a member holds and fails only when every member
@@ -1611,7 +1620,11 @@ local function GateVerdict(g, ctx)
     if t == "group" then
         -- In a party or raid, on a confirmed read only. Unknown is not a group: what this guards
         -- (Vanish, which resets a fight fought alone) must never be offered on a guess.
-        return (g.neg == true) ~= (BlizzardAPI.IsGrouped() == true)
+        local grouped = BlizzardAPI.IsGrouped() == true
+        -- `short` names a spell with a faster payoff on the same cooldown (Earth Shock for Flame
+        -- Shock): a short fight that gives that spell the turn counts as solo.
+        if grouped and g.short and SpellQueue._ShortFightGoesTo(g.short) then grouped = false end
+        return (g.neg == true) ~= grouped
     end
     if t == "known" then
         -- Forever lists: a talent / rank check (Improved Slam). The spellbook, not the fight,
@@ -3398,7 +3411,9 @@ function SpellQueue._StageContext(b)
         b.ctxCooldownFight = IsWorthwhileFight(b, false, true)   -- for a long cooldown: age is no reason
     end
     local grouped = BlizzardAPI.IsGrouped()
-    shortGroupFight = inCombat and b.ctxWorthwhile == false and grouped == true
+    -- The pull counts too for the `group` gate's `short`; the damage over time hold is combat only.
+    SpellQueue._shortGroupTarget = b.ctxWorthwhile == false and grouped == true
+    shortGroupFight = inCombat and SpellQueue._shortGroupTarget
     lastCtx.shortGroupFight = shortGroupFight
     -- Every clause is a positive read: an unknown level, kind, group state or enemy count is
     -- not a fast fight, and neither is a target that has already lasted (ctxTargetWorthwhile).

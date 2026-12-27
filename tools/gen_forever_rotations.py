@@ -427,6 +427,12 @@ WARRIOR_SPENDERS = {"arms": ["mortal_strike", "slam", "whirlwind", "bloodthirst"
 ENERGY_FLOOR = {"t": "power", "res": "energy", "op": ">="}
 HEATING_UP_BRANCH = {"t": "all", "has": {"t": "known", "id": 400624}}
 IN_A_GROUP = {"t": "group"}
+# The same, but a short group fight counts as solo while the named spell is offered (a faster payoff
+# on the same cooldown).
+def in_a_lasting_group(sid):
+    return {"t": "group", "short": sid}
+
+
 CONDITIONS_ONLY = {"trees", "at", "was", "drop", "add"}   # REGATE options that add no safety gate
 # A self buff has no range, so with every attack out of reach it led: Recklessness at 25 yards runs
 # its damage-taken penalty with nothing to hit. 10 yards is melee reach plus a step, and the
@@ -1785,9 +1791,11 @@ def generalize_entries(cls, tree, entries, chains):
                     # ticks pay only in a longer group fight; solo it took the shared shock
                     # cooldown from Earth Shock (2026-11-24 simulation, Earth Shock leading: kills
                     # 2 to 6% faster at 10, 15 and 25 on regular targets, even at 20 and 30, 2 to
-                    # 4% slower on elites at 10, 15 and 30).
+                    # 4% slower on elites at 10, 15 and 30). A short group fight is the same
+                    # case (2026-12-27 simulation: Earth Shock leading does 12 to 20% more damage
+                    # in 4 seconds at 19 to 60, within 3% over 8 seconds).
                     if tree == "enhancement" and context == "st":
-                        gates.append(IN_A_GROUP)
+                        gates.append(in_a_lasting_group(rank1(chains["earth_shock"])))
                 elif name == "earth_shock":
                     # The shocks share one cooldown (SpellCooldowns category, 6s in 1.60.1.70938),
                     # so a filler Earth Shock locks Flame Shock out for that long. Asking for more
@@ -1797,9 +1805,10 @@ def generalize_entries(cls, tree, entries, chains):
                     # (2026-11-20 simulation: kills 9 to 13% faster at 14 and 30, no change at 60).
                     gates = [{"t": "debuff", "id": rank1(chains["flame_shock"]), "op": ">",
                               "n": spell_meta(sid)[1] - EARTH_SHOCK_LATE_SECONDS}]
-                    # Alone it is the shock on cooldown: the Flame Shock wait applies in a group only.
+                    # Alone, or in a short group fight, it is the shock on cooldown: the Flame
+                    # Shock wait applies in a lasting group fight only.
                     if tree == "enhancement" and context == "st":
-                        gates = [{"t": "any", "g": [dict(IN_A_GROUP, neg=True)] + gates}]
+                        gates = [{"t": "any", "g": [dict(in_a_lasting_group(sid), neg=True)] + gates}]
                 elif name == "lightning_bolt" and tree == "enhancement":
                     # Levels 1 to 3 have no shock, so the bolt is the only spell. Not longer: at 10
                     # to 20 full-length bolts in melee made kills 28 to 50% longer, and at 4 to 9

@@ -164,7 +164,7 @@ def main():
           "Before the fight; Flametongue Weapon (on your weapon); Lightning Shield (between fights); "
           "Lightning Bolt (one, to open); In the fight, first one that fits; 1 20572 (with your cooldowns); "
           "2 Strength of Earth Totem (when none is up); 3 Searing Totem (the cheap Fire totem); "
-          "4 Flame Shock (in a group); 5 Earth Shock (on cooldown); Train now; Fire Nova (new spell); "
+          "4 Flame Shock (in longer group fights); 5 Earth Shock (on cooldown); Train now; Fire Nova (new spell); "
           "Earth Shock (rank 3); Lightning Bolt (rank 3); Coming up; "
           "Stormstrike (talent, about level 25); Magma Totem (level 26); Windfury Weapon (level 30); "
           "Maelstrom Weapon (talent, about level 35)")
