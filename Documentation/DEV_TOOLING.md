@@ -562,6 +562,14 @@ every tree):
   the short ones. Both stand. The coverage sweep at 10 to 60 failed nothing and found nothing
   pressed without damage. Regenerating also refreshed Defaults.lua, which had missed Holy Shield's
   shield in Protection paladin's tree gear.
+- Short group fights (2026-12-27). Recorded kills of ordinary enemies take a median 6.6 s in a group
+  (229 kills) and 10.6 s alone (428). The bench's own group kills are longer and its enemy dies only
+  to the player's damage, so a slow cast always lands; a scratch copy instead ended every fight at a
+  fixed 3 to 12 seconds. Kept: Enhancement's shock (druid-shaman guide). Not kept: dropping every
+  setup press (5 to 30% less damage in most trees from 5 seconds on); holding damage over time
+  before the pull as well (warlock and Balance gains vanish once a cast opens, as the queue already
+  does; priests 4 to 16% worse). Open: Holy and Discipline open with Holy Fire in a group, 20 to 59%
+  worse than their list's own first press at 40, less at 20 and 60.
 - Warrior pass (2026-11-24, `average` gear, 3 to 4 batches of 300, levels 10 to 60, solo, grouped
   and packs): the full Sunder stack now applies on elites and bosses only. On grouped regular
   targets Arms stacked five Sunders on a target dying in 5 to 10 seconds (20 to 70% slower kills at

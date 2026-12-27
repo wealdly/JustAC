@@ -527,6 +527,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - AoE: Magma Totem, Fire Nova, Flame Shock cycled across targets, Rage of the Farseer, Stormstrike, Lightning Bolt at 5 stacks, Earth Shock.
 - Leveling (Icy Veins leveling guide, updated 2026-11-13, read 2026-11-24 in a browser): Earth Shock on cooldown; "Alternate Flame Shock & Earth Shock in groups"; Fire Nova with a Fire Totem and spare Mana; Magma Totem only if Mana allows.
 - JustAC (2026-11-24): on one or two targets, Earth Shock is the shock on cooldown alone and Flame Shock is offered in a group only. Simulated at 10 to 30: kills 2 to 6% faster at 10, 15 and 25 on regular targets, even at 20 and 30, 2 to 4% slower on elites at 10, 15 and 30 (the Flame Shock ticks pay in long fights). Searing before Magma made no difference before Magma is learned and split by fight length at 30, so the totem order stays.
+- JustAC (2026-12-27): a short group fight (grouped, an ordinary enemy, no pack, the first 20 seconds) counts as alone: Earth Shock leads, Flame Shock waits for elites, bosses, packs and longer fights. Where Earth Shock is kept back as an interrupt (an instance, an enemy that casts) Flame Shock is still offered in a group, or there would be no shock. Simulated in fights of a fixed length, since a group kills an ordinary enemy in about 5 seconds: 12 to 20% more damage in 4 seconds at 19, 30, 45 and 60, within 3% over 8. Model only, not measured in game.
 
 **Sources**
 
