@@ -2157,7 +2157,7 @@ def direct_damage_estimates(spell_ids):
     """Simple single-target, non-scaling rank damage; omit formulas we cannot model."""
     effects, levels, schools, durations = {}, {}, {}, {}
     duration_ms = {r["ID"]: int(r["Duration"]) for r in cfa.rows("SpellDuration")}
-    for row in cfa.rows("SpellEffect"):
+    for row in cfa.damage_rows():
         if row["SpellID"].isdigit() and int(row["SpellID"]) in spell_ids:
             effects.setdefault(int(row["SpellID"]), []).append(row)
     for row in cfa.rows("SpellLevels"):

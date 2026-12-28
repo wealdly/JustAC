@@ -43,6 +43,45 @@ def rows(table):
         return tuple(csv.DictReader(f))
 
 
+# Blizzard's Mage raises of 2026-12-22 (us.forums.blizzard.com/en/wow/t/2457893), which client build
+# 1.60.1.71542 does not carry. Every rank's direct hit: (71542's base, the raised base and per-level
+# gain as build 1.60.1.71619 has them). A row is raised only while it still holds the old base, so the
+# table does nothing once newer client data is accepted; delete it then. Arcane Missiles was raised too,
+# but no generated value uses its damage.
+MAGE_RAISES = {
+    # Pyroblast, +11%
+    11366: (110, 122, 1.7), 12505: (134, 149, 1.9), 12522: (191, 212, 2.3), 12523: (245, 272, 2.7),
+    12524: (311, 345, 3), 12525: (394, 437, 3.3), 12526: (481, 534, 3.8), 18809: (583, 647, 5.1),
+    # Fire Blast, +9%
+    2136: (28, 31, 0.7), 2137: (58, 63, 1.1), 2138: (100, 109, 1.5), 8412: (163, 178, 2),
+    8413: (236, 257, 2.4), 10197: (331, 361, 2.8), 10199: (438, 477, 3.3),
+    # Fireball, +13%
+    133: (18, 20, 0.2), 143: (32, 36, 0.3), 145: (51, 58, 0.7), 3140: (77, 87, 1), 8400: (120, 136, 1.6),
+    8401: (153, 173, 2), 8402: (187, 211, 2.6), 10148: (235, 266, 2.5), 10149: (300, 339, 2.7),
+    10150: (374, 423, 3.1), 10151: (451, 510, 3.4), 25306: (483, 546, 3.4),
+    # Scorch, +12%
+    2948: (39, 44, 0.9), 8444: (55, 62, 1.1), 8445: (69, 77, 1.1), 8446: (93, 104, 1.3),
+    10205: (116, 130, 1.6), 10206: (150, 168, 1.7), 10207: (178, 199, 1.9),
+    # Arcane Blast, +14%
+    400574: (32, 36, 0.6), 1239696: (78, 89, 0.9), 1239697: (101, 115, 1.1), 1239699: (168, 192, 1.5),
+    1239700: (236, 269, 1.8),
+    # Arcane Wrath, +19%
+    1326079: (120, 143, 1.7), 1326080: (187, 223, 2.7), 1326081: (300, 357, 2.9), 1326082: (451, 537, 3.6),
+}
+
+
+@lru_cache(maxsize=None)
+def damage_rows():
+    """SpellEffect's rows with the raises the client data lacks."""
+    out = []
+    for r in rows("SpellEffect"):
+        raised = MAGE_RAISES.get(int(r["SpellID"])) if r["SpellID"].isdigit() and r["Effect"] == "2" else None
+        if raised and float(r["EffectBasePointsF"]) == raised[0]:
+            r = dict(r, EffectBasePointsF=str(raised[1]), EffectRealPointsPerLevel=str(raised[2]))
+        out.append(r)
+    return tuple(out)
+
+
 @lru_cache(maxsize=None)
 def racials():
     """slug -> sorted spell ids for every racial ability (skill lines named "... Racial";

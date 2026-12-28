@@ -24,6 +24,20 @@ assert damage_estimates[133][6] == 1 and damage_estimates[14914][6] == 1, \
     "A hit followed by its own damage over time is priced but flagged partial"
 for actual, expected in zip(damage_estimates[14914][7:], (20, 0, 0.25)):
     assert abs(actual - expected) < 0.000001, "Holy Fire: five 4-damage ticks with a 0.05 share each"
+# The Mage raises of 2026-12-22, which the accepted client data lacks: every rank's hit, nothing else.
+raised = direct_damage_estimates({133, 25306, 18809, 10199, 10207, 1239700, 1326082, 25304})
+assert {sid: tuple(round(v, 4) for v in row[:2]) for sid, row in raised.items() if sid != 25304} == {
+    133: (20, 0.2), 25306: (546, 3.4), 18809: (647, 5.1), 10199: (477, 3.3), 10207: (199, 1.9),
+    1239700: (269, 1.8), 1326082: (537, 3.6)}, raised
+assert raised[25306][7] == 60 and raised[18809][4] == 1, "the damage over time and the coefficient stay"
+frostbolt = [r for r in cfa.rows("SpellEffect") if r["SpellID"] == "25304" and r["Effect"] == "2"][0]
+assert raised[25304][0] == float(frostbolt["EffectBasePointsF"]), "Frostbolt was not raised"
+old_base = {int(r["SpellID"]): float(r["EffectBasePointsF"]) for r in cfa.rows("SpellEffect")
+            if r["Effect"] == "2" and r["SpellID"].isdigit() and int(r["SpellID"]) in cfa.MAGE_RAISES}
+assert set(old_base) == set(cfa.MAGE_RAISES), "every raised rank has a hit row"
+assert {base in cfa.MAGE_RAISES[sid][:2] for sid, base in old_base.items()} == {True}, "a third value: check the table"
+if all(base != cfa.MAGE_RAISES[sid][0] for sid, base in old_base.items()):
+    print("NOTE: the client data carries the Mage raises now: delete MAGE_RAISES")
 immolate = direct_damage_estimates({348, 172, 589, 980})
 assert set(immolate) == {348, 172, 589, 980}, \
     "Immolate is priced despite its script effect; a hitless damage over time too (Bane of Agony's zero-point side auras do not block it)"

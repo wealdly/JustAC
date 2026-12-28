@@ -688,7 +688,7 @@ def main():
     # The damage racials too: every list has them (gen_forever_rotations core rule 13).
     class_ids = set().union(cfa.racial_ids("offensive"), *(res.by_class[cls][1] for cls in CLASSES))
     effects = {}   # every SpellEffect row by spell id (string), shared by the passes below
-    for r in cfa.rows("SpellEffect"):
+    for r in cfa.damage_rows():
         effects.setdefault(r["SpellID"], []).append(r)
     rows_by_spell = {}
     for r in cfa.rows("SpellEffect"):
