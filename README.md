@@ -29,6 +29,7 @@ A World of Warcraft addon that shows what to press next, with your keybinds, so 
 - **On the Move:** while you keep moving, attacks you can cast on the move go ahead of spells that need you to stand still. On by default for ranged and healers, and for every class on WoW Forever.
 - **Town Mode** (off by default, under Display > Main Queue): in a city or inn, with no enemy targeted, the first icon shows a speed ability you can use, and your normal queue follows it: Travel Form, Ghost Wolf or Sprint, and on WoW Forever also Dash in Cat Form, Aspect of the Cheetah and the Skysight racial. Missing class buffs, such as Mark of the Wild or Arcane Intellect, are offered there too, in the defensive row.
 - **Fishing** (WoW Forever): with a fishing pole in hand, Fishing leads the queue while you stand still out of combat with no enemy targeted, after a lure from your bags when the pole has none. Hide Fishing to turn it off.
+- **Rotation Guide** (WoW Forever, shamans for now): a page to read at your own pace, listing what to press for one enemy and for a pack at your level, with the reason on hover. Open it with `/jac guide` or from the right-click menu.
 - **Mana Conservation:** against a single enemy, a free attack can lead ahead of a mana-costing one when your mana is running low. Off by default on Retail, Solo Only on WoW Forever.
 - **Prioritize Your Own Targets** (off by default): enemies other players tagged that are not fighting you stop counting as extra targets. On WoW Forever, long cooldowns and burst also wait for an enemy you get credit for, and damage over time is held on enemies others tagged. Openers are never held.
 - A suggested spell that is on none of your action bars dims and reads "drag": drag its icon onto a bar to place it (out of combat, panel unlocked), or right-click it to stop the reminder.
@@ -81,6 +82,7 @@ Out of combat, the defensive icons show what you are **missing but own**, as ico
 - Flasks, food, augment runes, weapon enchants, poisons, shields, imbues and group buffs. A group buff is offered again when a party member is missing it.
 - Class preparation: on Retail, your spec's druid form, Shadowform and Paladin weapon rites; on WoW Forever, Righteous Fury, Shadowform, Moonkin Form, Battle Shout, a missing Paladin seal or a missing aspect. Form reminders never replace an active form or ask you to shift while mounted.
 - A self-heal reminder when you are hurt between pulls (on by default). On WoW Forever it can also offer food or a bandage, and your best drink when your mana is low; it never repeats what you are already eating or drinking.
+- On WoW Forever, a cure when a poison, disease, curse or magic effect on you is one you can remove. A click casts it on you.
 - Timed buffs are offered again out of combat once they could run out during your next fight.
 - Covers every expansion's consumables, so levelling characters are covered too.
 
