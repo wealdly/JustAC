@@ -8,9 +8,11 @@ folder is the copy that survives a fresh checkout.
   team). The patch is a derived work of that code and stays under its MIT License.
 - Base revision: `8a956cdd4edb51560c02c3a330f93e4b9b2459f7`.
 
-Apply and build (from the simulator checkout; the rank tables are generated, not in the patch):
+Apply and build (from the simulator checkout; the protocol code and the rank tables are generated, not in the patch).
+Checked on 2026-12-28 from a clean checkout of the base revision: same damage as the working copy to the last digit.
 
     git apply <JustAC>/tools/forever-sim-patches/local.patch
+    protoc -I=./proto --go_out=./sim/core ./proto/*.proto
     python <JustAC>/tools/forever-sim-patches/gen_class_ranks.py --sim .
     python <JustAC>/tools/forever-sim-patches/gen_pet_levelstats.py --sim . --db <vmangos world database as SQLite>
     python tools/database/compile_forever_equipment.py
@@ -21,10 +23,10 @@ The two database lines rebuild the simulator's item database (`assets/db_inputs/
 `assets/database/db.json` and `db.bin`) with the caster weapon rows below; those three files are generated,
 not in the patch.
 
-The patch's hotfix multipliers for Arcane Shot (x0.70, `hunter/hotfixes_local.go`) and for Eviscerate
-(x1.11), Garrote and Rupture (x1.18, `rogue/tuning_local.go`) were written against rank tables of client
-1.60.1.71309, which did not carry those changes. The tables of 1.60.1.71542 do: with rank tables
-generated from that client data, set these multipliers to 1, or each change is applied twice.
+Server-side tuning the client rows do not carry yet is a multiplier in the class's `tuning_local.go` or
+`hotfixes_local.go`. Now only the mage's (2026-12-22). When the rank tables come from a client that carries it,
+remove the multiplier, or the change counts twice; `python tools/forever_sim_client_check.py --sim <checkout>`
+shows which it is.
 
 Then `python tools/forever_sim_sweep.py --sim <checkout>` shows, per class, tree and level, whether
 the simulator presses what the generated list names, flags damage far from the client's, and lists
@@ -70,6 +72,92 @@ target arrives, so a list can cast first and shift into Bear Form. It breaks the
 | `sim/warrior/warrior.go`, `heroic_strike_cleave.go`: one pending next-swing slot for Heroic Strike and Cleave | Each queued attack waits out a reaction delay; during it the other could queue as well and replace it when its own delay ended, so a list with Cleave above Heroic Strike never landed a Cleave on a pack | The queue never displaces a queued next-swing attack; pressing both remains possible in game |
 | Warrior Spearing Strike and Mortal Strike (`warrior/spearing_strike.go`, `mortal_strike.go`), tuning of 2026-12-15: Spearing Strike is free, generates 15 rage, 15 s cooldown, 75% weapon damage (was 40%) and 75% more against Giants and Dragonkin; Mortal Strike deals 150% of the sum of weapon damage and its flat bonus | The simulator predates the tuning | Values from client 1.60.1.71542. The rage is granted on a miss too, as the official simulator models it. ASSUMED: Mortal Strike's 150% also multiplies its flat bonus, as Backstab's multiplier does here. NOT applied: the Enrage rework (Fury) and the other changes of that day. 2026-12-19: dropping the rage and cooldown conditions from Arms' Spearing Strike kills 7 to 14% faster at 30 to 50 and 2 to 5% at 60 on one target |
 | Feral cat attacks (`druid/claw.go`, `shred.go`, `rake.go`, `rip.go`, `ferocious_bite.go`): Claw 140% weapon damage (was 110%), Shred 200% (was 155%), and Rake, Rip and Ferocious Bite (ranks 2 and up) at the client's damage per rank, a fifth to a quarter higher | The simulator held older client values | Values from client 1.60.1.71542. ASSUMED: Ferocious Bite's damage spread is scaled with its base. Unchanged: the attack power shares of Rake and Rip, and every bear attack |
+
+## Refresh of 2026-12-28
+
+Rows of the table above that this replaces: the hunter hotfixes, Arcane Shot and Serpent Sting shares, the
+rogue tuning multipliers, the attack power shares of Rake and Rip, and every caster rank table taken at its level cap.
+
+| Change | Source |
+|---|---|
+| Every class's spells against client 1.60.1.71542 with `tools/forever_sim_client_check.py`: 311 mismatches (per rank and level) before, 22 after. The commonest fault: a rank dealt its level-cap damage from the level it is learned, usually 1 to 6% too much and up to 31%. Largest single faults: Sniper Shot and Frost Shock at about half damage; Arcane Shot, Eviscerate, Garrote and Rupture with their December tuning counted twice; Frostbrand at its top rank's 169 at every level; Slam, Shifting Power, Chain Lightning and Pummel with old cooldowns, cast times or costs | Client rows; tests in each class's `*_local_test.go` |
+| Rogue: Cheap Shot (26) and Shank (24, with Venom as its buff), poison ranks by level, attack power shares, Preparation's list, Ghostly Strike's opener window. A stealthed rogue stands behind the target until the opener lands (`stealth.go`); before, a fight from the front never cast Garrote | Client rows; attack power shares EV-0086, Preparation EV-0269, Blade Flurry's copy EV-0233 |
+| Warlock: Hellfire (new), Rain of Fire's growth, roll to hit and resistance, Drain Life ranks. Wrack and Bane of Havoc register under the client's ids: under the old ones a JustAC list never cast them | Client rows; EV-0142, EV-0229 |
+| Hunter: Summon Hawk's dive and body, tamed pet attack power, Focus and speed, Volley, Serpent Sting and trap shares | Client rows; EV-0073, EV-0074, EV-0302. ASSUMED below 60 for the hawk's body |
+| Druid, shaman, priest, paladin, mage: rank growth, Lightning Overload, Lava Burst, Rake, Rip and Bite shares; Blizzard, Hurricane, Arcane Explosion, Blast Wave and Flamestrike roll to hit; a missed Wrath grants no Eclipse charge | Client rows; EV-0029, EV-0040, EV-0137. Eclipse itself was already simulated |
+| Shaman: every weapon imbue takes the highest rank learned. Before, all four had ranks only at 25, 40, 50 and 60, so at other levels the weapon had none | Client rows |
+| Mage tuning of 2026-12-22 (`mage/tuning_local.go`): base damage of Pyroblast +11%, Fire Blast +9%, Fireball +13%, Scorch +12%, Arcane Missiles +13%, Arcane Blast +14%, Arcane Wrath +19% | Blizzard, us.forums.blizzard.com/en/wow/t/2457893; not in the client's rows. ASSUMED for every rank |
+| Live weapon values (`tools/database/import_forever_live_weapons.py`, `assets/db_inputs/forever_live_weapons.json`): 66 weapons. All 16 shared wands dealt about two thirds of what they do in game, about half of the bows and guns five thirds, some caster staves lacked their spell power. 23 weapons of another item level (level 60 honor and rare gear) are listed as skipped | MythicSim engine's item data, revision 02a5dd8769; 16 of them compared with public tooltips, all equal |
+| Group fights (`core/group_fights_local.go`, `WOWSIM_WAND_WAITS`): packs that die one by one, damage over time conditions that follow a new target, a wand that waits for the opening cast | The bench's `--mobs-die`, `--fight-seconds` and `--pull` need it |
+| `wowsimcli spells` and its `--probe`: what a character can press, and what each spell deals with fixed dice | `forever_sim_bench.py` and the client check |
+
+The 22 that remain: Holy Shield's and Lightning Shield's hit and crit rules (6 and 7 rows) and Blade Flurry's copy (1), kept as
+the simulator's server behaviour; Judgement of Command's roll to hit (5) and Mutilate's off-hand bonus (3) need
+a combat log.
+
+Not modelled: the client's current talent trees (seven classes' trees here are older than the game's: all but
+hunter and warlock, so partial talents of those classes are approximations), Ravage, Death Mark, Starshards,
+warlock health loss that kills, stuns on ordinary targets, moving enemies.
+
+Still failing in the simulator's own suite, before and after these changes: the stored-result tests of most
+class specs (their gear names items the database lacks, or their stored numbers predate the local changes) and
+`sim/core/simsignals`; the `_restoration` packages of druid and shaman do not build. Run the tests with `-tags=with_db`.
+
+### Past conclusions, checked again
+
+Each entry of every single-target list was dropped in turn, on the simulator before and after this refresh:
+levels 20, 40 and 60, an even target solo, an ordinary enemy and an elite in a group (4 batches of 200; "changed"
+means at least 2%, with the 95% interval clear of zero). Of 2,367 results 16 reversed, and 37 more went from no
+clear effect, or already negative, to a cost. The guides carry the figures unless given here.
+
+- Changed: Cheap Shot and Slice and Dice in the rogue lists (`warrior-rogue.md`); Hurricane is worth about three
+  times the damage, not seven (`druid-shaman.md`); Hellfire now comes before Rain of Fire on packs close by.
+- Unchanged, new figures: Blade Flurry, Volley, and Multi-Shot ahead of Aimed Shot (Marksmanship, three enemies: 10%
+  more damage at 40, 5% at 60). Enhancement's Earth Shock still leads short group fights: 16 to 30% less without it.
+- Fireball (Fire) and Shadow Bolt (Affliction, Demonology) cost damage in most group fights of about 4 s and pay by
+  6.6 to 10 s (at 60 Affliction's already at 4 s, and Fireball breaks even there). Solo, Fireball now costs 3.5% at 20 and
+  still pays at 40 and 60. The simulator's group kills are that short, so this is no reason to
+  change a list.
+- Other changes, not followed up: Shred, Devouring Plague and Bane of Agony on level 20 elites, Holy Fire at 40,
+  Premeditation, Ambush at 20 for Assassination, Immolate at 40, and Holy Shield
+  on ordinary group enemies at 40 (it now costs 24% of a 2 s fight).
+- Not run again: every other dated figure in the guides. Do not reuse a kill time from before this date.
+  Most moved by less than 20%, but rogues by -45 to +249% (the largest in group fights of a few seconds) and bears,
+  mages, priests, warlocks, Restoration druids and Protection paladins by 25% or more somewhere. The order of two
+  lists held far more often than not.
+
+### Sources and licences
+
+| Project | Revision | Licence | Used for |
+|---|---|---|---|
+| github.com/gunba/wow-forever-sim | 8a956cdd4e (2026-11-01, its last) | MIT, Copyright (c) 2024 wowsims team | The base. Its author has retired it |
+| github.com/wowsims/forever | 3081201d8 (2026-12-27) | MIT, Copyright (c) 2022 wowsims team | Shank, Hellfire's burn, hawk and pet body, the EV measurements. Level 60 only |
+| github.com/sage3648/mythicsim-forever-engine | 02a5dd8769 (2026-12-27) | MIT | Live weapon values; spell miss by level; the cross-check below |
+
+Searched on 2026-12-27 and not used: a dozen front ends and copies of the second project (not independent
+evidence), and guides (copyrighted: facts only). No theorycraft spreadsheet for WoW Forever was found.
+
+### Cross-check against MythicSim (2026-12-28)
+
+The third project is a separate engine in Rust with levels 10 to 60, current talents, items and tuning. With the
+same list, the same weapon values, no talents and enemies that die by health, the two agree on kill time:
+
+| | 20 | 40 | 60 |
+|---|---|---|---|
+| Shadow priest | 0% | 0% | -1% |
+| Combat rogue | +2% | +4% | -1% |
+
+(MythicSim against this simulator.) With each tree's talents mapped by name the gap is -8 to +3%, and +13% for a
+Combat rogue at 60, which is not explained. Before the weapon values were corrected it was up to 18%. MythicSim
+needed local changes for this (fights sized by health, the pull model, a wand, a stealthed rogue behind its
+target); they are not in this folder.
+
+### How far to trust it
+
+No measured fight above level 19 exists in this project, and none compares two lists. Solo kill times are within
+about 25% for a Protection warrior at 14 to 16 and a warlock at 4 to 9; hunters at 15 came out 20 to 40% too fast
+before the pet changes above. Everything else ranks lists only. A group's kill time is too short (3.9 s simulated,
+6.6 s measured): use `--fight-seconds` there.
 
 ## Changes from logs and official notes (2026-12-13)
 
@@ -126,8 +214,8 @@ Checked on 2026-11-27 and left as they are:
   damage; 40% with the 2.0 s swing). With the Classic table and this swing the pet is 40 to 48%
   of the damage at 10 to 60 and a hunter still kills about twice as fast as other classes at 10
   to 30. That matches two damage sources, but no Forever pet damage has been measured in game.
-- A rogue casts Stealth a second before every pull, in every arm, so Ambush can open. Garrote
-  still needs the rogue behind the target, which a fight from the front never gives.
+- A rogue casts Stealth a second before every pull, in every arm, so Ambush and Garrote can open: the
+  simulator counts a stealthed rogue as behind the target until the opener lands (2026-12-27).
 - An entry cast to keep up an aura the simulator does not have is left out, not cast forever.
 - The rank tables exist for every class but the bench reads them as simulator ids only for
   rogue, druid, hunter and warlock, whose code registers spells from them.
@@ -152,10 +240,8 @@ The client value was taken unless noted:
 
 ## Still not at every level
 
-- Rogue poisons use the highest bracket row at or below the level and nothing below 20; Mutilate likewise.
-- Shaman weapon imbues are ranked at 25, 40, 50 and 60.
 - `core.FaerieFireAura` and `core.DemoralizingRoarAura` are the top rank at every level.
-- The simulator has no Shank, Cheap Shot, Bash, Pounce or Ravage.
+- The simulator has no Bash, Pounce or Ravage.
 
 ## Regenerate the patch after changing the working copy
 

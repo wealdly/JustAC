@@ -49,7 +49,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Keep Insect Swarm and Moonfire up without early refreshes; fill with one Wrath then two Starfires.
 - AoE: DoTs on every target; Hurricane at 5+ enemies; at 2-4 the single-target pattern with more DoT upkeep.
 - Leveling (Icy Veins leveling guide, updated 2026-11-04, read 2026-11-24 in a browser): Moonfire and Insect Swarm (25) kept up, Wrath as the filler; with 3/3 Eclipse one Wrath then two Starfires, dropping Starfire when low on mana; do not refresh DoTs on an enemy close to dead.
-- JustAC (2026-11-24): the list matches except for Hurricane, which the AoE list offers from 3 enemies (the aoe tier starts at 3) rather than Icy's 5; no change. Starfire's Eclipse aura is not in the simulator, so it cannot be simulated.
+- JustAC (2026-11-24): the list matches except for Hurricane, which the AoE list offers from 3 enemies (the aoe tier starts at 3) rather than Icy's 5; no change. (Corrected 2026-12-28: the simulator does model Eclipse.)
 
 **Sources**
 
@@ -385,7 +385,7 @@ Nature's Grasp, Entangling Roots; Rebirth (combat res) and new Revive (out of co
 - Improved Tranquility reduces its cooldown (to 2 min) and threat; Tranquility trained at 30.
 - Nature's Grace = 3 s haste/GCD window; Moonglow now damage-spells only.
 - Missing vs later games: Lifebloom, Nourish, Efflorescence, Tree of Life.
-- JustAC (2026-12-19): Hurricane at three or more enemies; the list had no area attack. Simulated on three enemies at 40 and 60: at least seven times the damage. Not checked in game.
+- JustAC (2026-12-19): Hurricane at three or more enemies; the list had no area attack. Simulated on three enemies at 40 and 60: about three times the damage (3.1 and 2.7 times, rerun 2026-12-28; "at least seven times" before Hurricane's ticks rolled to hit and the wand and spell values were corrected). Not checked in game.
 
 **Gaps**: Wild Growth level and healing curve untested; HoT haste scaling unknown (Icy FAQ not
 read); exact downrank penalty curve unknown.

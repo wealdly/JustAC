@@ -284,7 +284,11 @@ No official Blizzard Rogue deep dive exists as of 2026-10-07. The series has cov
 - Key levels: Slice and Dice 10, Expose Armor 14, **Ambush 18**, poisons 20, Hemorrhage 30 (Subtlety talent) [R-MTH, Icy Sub].
 - No new defensive buttons found; the Human, Gnome and Dwarf racials matter most [R-MOO, 2026-09-18].
 - **No rogue tank** exists: no source publishes one, and lfcarry and mythicsim state there are only three DPS specs.
-- **Default queue (2026-11-17):** Assassination and Combat open from stealth with Ambush ahead of Garrote and Cheap Shot, following the Method and Warcraft Tavern leveling guides (both read 2026-11-17; Tavern undated and beta-era). Without a main-hand dagger the game reports Ambush unusable and Garrote leads. Subtlety keeps its sim placement. Cheap Shot stays as the stealth opener when Garrote cannot be used (decided 2026-11-26): its 2 combo points feed the first finisher, though it deals no damage itself. The simulator has no Cheap Shot, so this is not measured.
+- **Default queue (2026-11-17):** Assassination and Combat open from stealth with Ambush ahead of Garrote and Cheap Shot, following the Method and Warcraft Tavern leveling guides (both read 2026-11-17; Tavern undated and beta-era). Without a main-hand dagger the game reports Ambush unusable and Garrote leads. Subtlety keeps its sim placement. Cheap Shot stays as the stealth opener when Garrote cannot be used (decided 2026-11-26): its 2 combo points feed the first finisher, though it deals no damage itself. Unmeasured then: the simulator had no Cheap Shot.
+- **Cheap Shot and Slice and Dice, simulated 2026-12-28** (corrected simulator, average gear, 4 batches of 300; no list changed, not checked in game). Until that date the simulator lacked Cheap Shot, and every arm opened from the front.
+  - Subtlety lists Cheap Shot first. Without it, solo kills on even targets take 14.4 s instead of 16.3 at 40 and 16.3 instead of 17.6 at 60 (Garrote opens instead); in fixed group fights of 4, 6.6 and 10 s it does 174, 93 and 40% more damage at 40, and 229, 59 and 31% more at 60. Part of that gap is Vanish, which re-opens with a second Cheap Shot.
+  - Combat never reaches Cheap Shot when it pulls. When an ally pulls, Garrote is not pressed and Cheap Shot is: without it 15 to 39% more damage at 40 and 60.
+  - Slice and Dice in the same fixed group fights, damage without it: Combat +11 to +33% at 4 s, about even at 6.6 s, -1 to -14% at 10 s; Assassination +2 to +9%, -2 to -17%, -1 to -18%. It pays from about 7 s. For Subtlety at 40 and 60 it still costs 23 to 29% at 10 s, with Cheap Shot opening.
 
 ---
 
@@ -415,7 +419,7 @@ Disagreement on Slice and Dice while leveling: Icy and wowtbc say keep it up. Ol
 - No Blade Flurry/Adrenaline Rush timing guidance for raids.
 
 - **Default queue (2026-11-20):** Eviscerate from 2 combo points, not 5. The source list made this change after our pin (engine commit 69fcaca9c1, app #1021) and it is taken by hand; the rest of that refresh was measured and left out (Protection warrior 10 to 19% slower at 40 and 60, Affliction mixed, Fury unchanged). Kills are 2 to 4% faster at 25 and 40, 14 to 17% at 60, 7% on a level 60 elite. Simulation of 2026-11-20 (client 1.60.1, `behind` gear, 4 batches of 300, not checked in game). Rupture's 5 point entry is no longer reached on this list.
-- JustAC (2026-12-19): Blade Flurry at two or more enemies, ahead of Adrenaline Rush. Simulated on two and three enemies: 74 to 78% more damage at 40 and 60; on one enemy 0 to 1%, so it stays off the single-target list. Not checked in game.
+- JustAC (2026-12-19): Blade Flurry at two or more enemies, ahead of Adrenaline Rush. Simulated on two and three enemies: 62 to 73% more damage at 40 and 60 (rerun 2026-12-28 with stealth working; 74 to 78% before), and a pack of two or three that dies one by one falls 40 to 46% sooner. On one enemy 0 to 1% (2026-12-19), so it stays off the single-target list. Not checked in game.
 
 ---
 

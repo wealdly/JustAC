@@ -458,8 +458,7 @@ and tree with a generated list has an entry (`--class`, `--tree`). Results rank 
 under the same assumptions; they are not absolute damage numbers.
 
 Per-class limits the report states and the header lists: with the local simulator changes every
-tree runs at every level, but rogue poisons and Mutilate still take the values of the last of
-levels 25, 40, 50 and 60 reached, and shaman imbues have a rank only at those four levels; a healer
+tree runs at every level; a healer
 tree (restoration, holy, discipline) runs its damage
 list on the class's damage spec with the healer build; a hunter shoots from 30 yards beside a cat
 from level 10 (`--pet <family>` picks another and `--pet none` leaves it out; its stats by level
@@ -514,6 +513,26 @@ grouped pack. In every scenario a cooldown of ten minutes or more (Recklessness)
 against a boss: no arm, presets included, has it for every trash fight. The simulator's autocast
 of its own major cooldowns is not reached by that.
 
+**Group-fight options (2026-12-27).** They combine (except `--mobs-die` with
+`--fight-seconds`; `--walk-in` needs `--group`), need the local simulator changes, and leave every other run
+as it was:
+- `--fight-seconds 4,9`: an ordinary enemy that dies on time whatever the player does (each length varies by half
+  either way). A group's real kills take a median 6.6 s and the health-sized group fight ends sooner, so prefer
+  this for grouped ordinary enemies.
+- `--pull me|ally`: on the player's own pull the first cast is free; on an ally's it costs its time. With either, a
+  wand waits for the opening cast; without the option it still fires a free shot at time zero, which adds 4 to 31%
+  damage in a 4 to 9 s fight.
+- `--opener queue`: the first cast as the queue picks it (the hardcast with the biggest estimated hit) instead of
+  the list's first entry. Use it with `--pull me`.
+- `--walk-in YARDS`: a melee tree starts away from a target the tank holds and presses what reaches on the way.
+- `--mobs N --mobs-die`: each enemy has its own health and dies; the kill time of the pack is reported.
+- `--context live`: the area list at three or more enemies left, cleave at two, single target at one, as the queue
+  shows them. The least useful: 2 of 292 verdicts turned round.
+
+Why they are kept: each turned some verdicts on list entries round (both signs at 2% or more, 95% interval clear of
+zero): fixed length 12 of 360, own pull 20 of 564, queue's opener 30 of 564, walking in 6 of 172, dying packs 15 of
+292. That many comparisons turn a few round by chance, so read a small one as a lead.
+
 **Group pass, 2026-11-24** (client 1.60.1, `average` gear, 3 batches of 300, levels 20 to 60,
 every tree):
 - A grouped elite is still a long fight. Treating it as a short one (no DoT for 20 seconds, no
@@ -563,7 +582,7 @@ every tree):
   pressed without damage. Regenerating also refreshed Defaults.lua, which had missed Holy Shield's
   shield in Protection paladin's tree gear.
 - Short group fights (2026-12-27). Recorded kills of ordinary enemies take a median 6.6 s in a group
-  (229 kills) and 10.6 s alone (428). The bench's own group kills are longer and its enemy dies only
+  (229 kills) and 10.6 s alone (428). The bench's health-sized group kills differ in length (often shorter) and its enemy dies only
   to the player's damage, so a slow cast always lands; a scratch copy instead ended every fight at a
   fixed 3 to 12 seconds. Kept: Enhancement's shock (druid-shaman guide). Not kept: dropping every
   setup press (5 to 30% less damage in most trees from 5 seconds on); holding damage over time
@@ -601,7 +620,8 @@ The bench needs the simulator's local changes in
 wand for priests and mages, every class's ranks at every level and per-level crit rates.
 `python tools/forever_sim_sweep.py --sim <checkout>` is the coverage check: per class, tree and
 level (5 to 30 by default) it says which learned list entries the simulator pressed, never
-pressed, or does not have. Run it after any simulator or list change; a comparison of two lists
+pressed, or does not have; the silent and missing ones lead the report. It runs trees side by side (`--jobs`,
+`--threads`); on a machine in use, `--jobs 2 --threads 1`. Run it after any simulator or list change; a comparison of two lists
 means nothing at a level where the entries they differ in are missing. It also lists any spell
 whose simulated damage per cast is far from the client's spell data. 2026-11-23: 46 of 168
 tree-levels failed before the rank changes, 1 of 164 after (the enhancement shaman at level 5),
@@ -609,6 +629,23 @@ with nothing flagged by the damage check. 2026-11-24 at levels 10 to 40: 1 of 11
 the simulator's own rows were taken from; no WoW Forever pet damage has been measured in game. Every report says which kill time clock it used; a report on the
 target-swing clock is from an unpatched build and runs slow under Thunder Clap. Results before
 2026-11-23 used that clock, and priest and mage results before that date had no wand at all.
+
+2026-12-28 at 5 to 60 after the refresh: 12 of 257 fail (Ravage from 40, the caster druid's Bear Form, Enhancement at 5).
+
+`python tools/forever_sim_client_check.py --sim <checkout>` compares every spell the simulator registers with the
+client data: cost, cast time, cooldown, damage at the level, growth, spell power share, whether it can miss or
+crit. It casts each spell alone with fixed dice, so it reads what the simulator does, not its source. About 20
+seconds. `ACCEPTED` in the file holds the explained differences with their reasons; exit status 1 means an
+unexplained one. Run it after new client data or a simulator change. It cannot see server-side tuning, attack power
+shares no tooltip states, or items (weapon values: `tools/database/import_forever_live_weapons.py` in the
+simulator checkout). `python tools/test_forever_sim_client_check.py` and `python tools/test_forever_sim_sweep.py`
+cover the two tools without the simulator.
+
+Results before 2026-12-28 to read with care: rogue runs since 2026-12-26 (every condition "not from stealth" read
+the wrong way round, so Slice and Dice, Blade Flurry and Adrenaline Rush were never pressed), Enhancement with
+Flametongue or Frostbrand at levels other than 25, 40, 50 and 60, lists with Wrack or Bane of Havoc (never
+cast), and any close result for a wand user or a hunter (wands a third too weak, half the bows and guns too strong).
+What was rerun is in [the simulator notes](../tools/forever-sim-patches/README.md#refresh-of-2026-12-28).
 
 Read the model's code, not run it, for these limits. Each is a reason a result may not carry
 over to the game:
@@ -622,10 +659,10 @@ over to the game:
 | The weapon stage (the queue's wand-or-cast rule) is applied from paper damage: a single-target cast-time spell without damage over time is pressed over the wand only while its client damage per second, its cast pushed back by the expected hits, beats the wand's; before the target arrives it is weighed unhindered. Wand Specialization (13% a rank) counts, and priest and mage levelling builds take it first, as the guides do. Spell power, crit and the mana margin are not in the comparison; `--no-weapon-rule` runs the list as written | A level 13 priest went from 20.9 s to 15.8 s; about 10 s is logged in game with a better wand and talents than the generated setup, so prefer a character file (`--gear file:`) |
 | Targets are immune to stuns, roots and slows (most classes do not even apply them) | Charge, Intercept and stuns are worth nothing; damage taken is overstated for them |
 | Elites: health x3 matches the simulator's planner; damage x1.5 has no source | Warrior and bear rage from damage taken, so their elite kill times |
-| Packs: every target attacks for the whole pull and none dies; area damage counts in full on each | Area attacks and late-pull damage taken are overstated |
+| Packs without `--mobs-die`: every target attacks for the whole pull and none dies; area damage counts in full on each | Area attacks and late-pull damage taken are overstated |
 | Calibration scales target health to match recorded kill times. A recorded kill also holds multi-mob pulls (area damage split between targets) and chases after fleeing mobs | Dead time in the game (the run to the target, travel time, a chase) becomes extra health: more casts, more mana, more value for damage over time. 2026-11-23, 88 solo warrior kills at 14 to 16: recorded kills ran 17% longer than simulated (median), 1.6 to 1.8 times for mobs two or three levels below |
 | One stance for the whole fight (the tree's own, or `--stance`); no stance swaps | Protection is simulated in Defensive Stance, so Revenge is always available; logged level 15 to 16 Protection play spent 26 to 56% of samples there and pressed Revenge about half as often. Battle Stance (no Revenge) simulated 5% slower |
-| Upstream, rogue attacks, feral Maul, Shred, Swipe and Claw, hunter melee and pet abilities and warlock demons exist at 25, 40, 50 and 60 only, and crit per agility and intellect is the level 60 rate. The local changes fix these from client data; rogue poisons, Mutilate and shaman imbues are still bracket-only, and the simulator has no Shank, Cheap Shot, Victory Rush, Bash, Pounce or Ravage | A run on an unpatched simulator; the listed abilities |
+| Upstream, rogue attacks, feral Maul, Shred, Swipe and Claw, hunter melee and pet abilities and warlock demons exist at 25, 40, 50 and 60 only, and crit per agility and intellect is the level 60 rate. The local changes fix these from client data; the simulator has no Victory Rush, Bash, Pounce or Ravage | A run on an unpatched simulator; the listed abilities |
 | Priest Spirit Tap never triggers; warlock Life Tap costs no health; caster staff swings are missing; weapon skill is always full for the level | Priest and warlock mana, and weapon versus spell comparisons |
 | Hunter pet and warlock demon stats by level are Classic server data (the table the simulator's own rows come from), not measured on WoW Forever | Any run with a pet |
 | Warrior: flat rage per swing, glancing damage and the swing reset after a cast are provisional | Heroic Strike against white swings |
