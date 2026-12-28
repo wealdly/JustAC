@@ -195,12 +195,13 @@ def check_fight_options():
         assert dying["useHealth"] and [t["stats"][34] for t in dying["targets"]] == [1000.0] * 3, "own health each"
         assert bench.summarize(result, 2.0)["kill"] == 4.0
         env = bench.sim_environment()
-        assert env["WOWSIM_PACK_DEATHS"] == "1" and env["WOWSIM_FIXED_PULL"] == "" == env["WOWSIM_WAND_WAITS"]
+        assert env["WOWSIM_PACK_DEATHS"] == "1" and env["WOWSIM_FIXED_PULL"] == ""
+        assert env["WOWSIM_WAND_WAITS"] == "1", "a wand never shoots before the opening cast"
         bench.PULL.update(die=False, by="me")
         assert bench.sim_environment()["WOWSIM_FIXED_PULL"] == "me"
         bench.PULL.update(by="ally")
         env = bench.sim_environment()
-        assert env["WOWSIM_FIXED_PULL"] == "" and env["WOWSIM_WAND_WAITS"] == "1", "a caster starts with a cast"
+        assert env["WOWSIM_FIXED_PULL"] == "" and env["WOWSIM_WAND_WAITS"] == "1"
     finally:
         bench.PULL.update(before)
 

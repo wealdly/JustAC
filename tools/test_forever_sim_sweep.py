@@ -76,7 +76,8 @@ def main():
     check_replaced_and_unlearned()
     trees = [("mage", "arcane"), ("mage", "fire"), ("mage", "frost")]
     data = sweep.ClientData(learn_level=LEARN, chains={}, optional=set(), client={}, names={}, later={})
-    args = sweep.parse_args(["--sim", tempfile.gettempdir(), "--levels", "10,20", "--jobs", "3", "--threads", "2"])
+    args = sweep.parse_args(["--sim", tempfile.gettempdir(), "--levels", "10,20", "--jobs", "3", "--threads", "2",
+                             "--mythic", "engine folder"])
     seen = []
     run = fake_bench({"arcane": 0.3}, "fire")
 
@@ -86,6 +87,7 @@ def main():
     results = sweep.sweep_trees(trees, args, data, run=spy)
     assert [(r["cls"], r["tree"]) for r in results] == trees, "the slowest tree still comes first"
     assert all(c[c.index("--threads") + 1] == "2" for c in seen), seen
+    assert all(c[c.index("--mythic") + 1] == "engine folder" and "--engine" not in c for c in seen), seen
     assert results[1]["error"] == "ValueError: no / build", results[1]
     assert results[0]["error"] is None and results[2]["error"] is None
 

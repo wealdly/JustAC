@@ -15,6 +15,8 @@ What it does
      and damage per second with 95% confidence intervals, plus casts per fight per ability.
 
 What it needs (none of it is vendored here)
+  - A checkout of the MythicSim engine, patched and built (tools/mythicsim-patches/README.md): it
+    runs the fights. forever_mythicsim.py translates each request.
   - A checkout of the WoW Forever simulator (MIT, https://github.com/gunba/wow-forever-sim)
     with its protocol code generated, and its command-line tool built:
         protoc "--proto_path=proto" "--go_out=sim/core" proto/*.proto
@@ -24,7 +26,7 @@ What it needs (none of it is vendored here)
   - Python 3.10+, standard library only.
 
 Run
-    python tools/forever_sim_bench.py --sim <simulator checkout>
+    python tools/forever_sim_bench.py --sim <simulator checkout> --mythic <MythicSim checkout>
     python tools/forever_sim_bench.py --sim ... --class warrior --tree arms \
         --levels 20,40 --gear behind,average,lucky --batches 10 --iterations 1000 --out <result.md> --keep <dir for requests/results>
     python tools/forever_sim_bench.py --sim ... --convert-only      (print the conversion)
@@ -69,7 +71,9 @@ printed report)
     queue opens as the live queue does and --walk-in starts a melee tree at range. The options
     combine. An opener is only worth reading with --pull me or, for a melee tree, --walk-in:
     otherwise its cast time is paid in lost swings. They need the simulator's local changes in
-    sim/core/group_fights_local.go; without --pull a wand still shoots for free at time zero.
+    sim/core/group_fights_local.go.
+  - Wands: a wand waits half a second into every fight, so the opening cast comes first. Until
+    2026-12-28 it did so with --pull only and otherwise shot for free at time zero.
   - Registered spells: what a character can press at a level is asked of the simulator itself
     (`wowsimcli spells`, a local change). An entry it lacks is left out of the list and named in
     the report, as is every entry never pressed in a fight.
@@ -138,6 +142,8 @@ import re
 import subprocess
 import sys
 import tempfile
+
+import forever_mythicsim as mythicsim
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROTATIONS = os.path.join(ROOT, "Data", "Forever", "Rotations.lua")
@@ -1578,6 +1584,11 @@ class Converter:
             ref["tag"] = rec["tag"]
         return ref
 
+    def aura_ref(self, jid, aid):
+        """The simulator's reference to a list id's aura: its id, and its tag when it has one."""
+        tag = self.ids.cfg.get("aura_tags", {}).get(jid)
+        return {"spellId": aid, "tag": tag} if tag else {"spellId": aid}
+
     @staticmethod
     def health_fraction(op, pct):
         # Fight sized by health, one target: remaining fraction of the fight IS the health fraction.
@@ -1645,7 +1656,7 @@ class Converter:
                 self.note(APPROX, "buff gate: " + warn)
             else:
                 self.note(EXACT, "buff %d -> aura %d active on the player%s" % (g["id"], aid, " (negated)" if g.get("neg") else ""))
-            return self.neg({"auraIsActive": {"auraId": {"spellId": aid}}}, g.get("neg"))
+            return self.neg({"auraIsActive": {"auraId": self.aura_ref(g["id"], aid)}}, g.get("neg"))
         if t in ("debuff", "dot"):
             aid, is_dot, warn = self.ids.aura(g["id"])
             if warn:
@@ -1676,10 +1687,7 @@ class Converter:
             if is_dot:
                 active = {"dotIsActive": {"spellId": {"spellId": aid}}}
             else:
-                ref = {"spellId": aid}
-                if g["id"] in self.ids.cfg.get("aura_tags", {}):
-                    ref["tag"] = self.ids.cfg["aura_tags"][g["id"]]
-                active = {"auraIsActive": {"auraId": ref, "sourceUnit": {"type": "CurrentTarget"}}}
+                active = {"auraIsActive": {"auraId": self.aura_ref(g["id"], aid), "sourceUnit": {"type": "CurrentTarget"}}}
             want_absent = bool(g.get("neg")) or t == "dot"
             value = self.neg(active, want_absent)
             if (t == "dot" or g.get("refresh")) and self.rules:
@@ -1889,7 +1897,7 @@ class Converter:
         queued = []
         for e in entries:
             rec = self.ids.action(e["id"])
-            if rec is not None and rec.get("tag"):
+            if rec is not None and rec.get("swing", rec.get("tag")):
                 queued.append((e["id"], {"spellId": rec["id"], "tag": rec["tag"]}))
         for i, e in enumerate(entries, 1):
             jid = e["id"]
@@ -1939,7 +1947,7 @@ class Converter:
                 continue
             if hold is not None:
                 conds.append(hold)
-            others = [ref_ for jid_, ref_ in queued if jid_ != jid] if rec.get("tag") else []
+            others = [ref_ for jid_, ref_ in queued if jid_ != jid] if rec.get("swing", rec.get("tag")) else []
             for other in others:
                 conds.append({"not": {"val": {"auraIsActive": {"auraId": dict(other)}}}})
             if others:
@@ -2114,6 +2122,7 @@ class ItemPool:
         with gzip.open(os.path.join(sim, "sim", "planner", "items.json.gz"), "rt", encoding="utf-8") as handle:
             tables = json.load(handle)
         self.stats, self.bonus, self.rand_prop = tables["items"], tables["bonus"], tables["randProp"]
+        self.worn_suffixes = {}   # item id -> the name of the random suffix its copy was given
         files = sorted(glob.glob(os.path.join(ROOT, "Documentation", "wow_spell_csv_forever", "ItemSparse.*.csv")))
         if not files:
             raise SystemExit("ItemSparse CSV not found under Documentation/wow_spell_csv_forever")
@@ -2331,6 +2340,7 @@ class ItemPool:
                 note += " [needs the %s skill]" % skill
             if self.assumed_bonus() and self.suffix_base(iid):
                 bonus = [self.assumed_bonus()]
+                self.worn_suffixes[iid] = self.cfg["suffix"]["name"]
                 gained = self.suffix_stats(iid, bonus)
                 note += " [random-suffix drop; ASSUMED %s: %s]" % (
                     self.cfg["suffix"]["name"], ", ".join("+%d %s" % (v, STAT_NAMES.get(k, "stat %d" % k)) for k, v in sorted(gained.items())))
@@ -2831,7 +2841,7 @@ def sim_environment():
     return dict(os.environ, GOMAXPROCS=str(SIM_THREADS["n"]),
                 WOWSIM_PULL_MODEL="1" if PULL_MODEL["on"] else "0", WOWSIM_PULL_CLOCK=PULL_CLOCK["at"],
                 WOWSIM_PACK_DEATHS="1" if PULL["die"] else "", WOWSIM_FIXED_PULL="me" if PULL["by"] == "me" else "",
-                WOWSIM_WAND_WAITS="1" if PULL["by"] else "")
+                WOWSIM_WAND_WAITS="1")
 
 
 def run_cli(cli, request, keep, label):
@@ -3201,6 +3211,11 @@ def merge_casts(batches):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--sim", required=True, help="WoW Forever simulator checkout")
+    ap.add_argument("--mythic", metavar="DIR", help="MythicSim engine checkout, patched and built "
+                    "(tools/mythicsim-patches/README.md). It is the main simulator and runs the fights; --sim still gives "
+                    "the items, the character sheet and the ids")
+    ap.add_argument("--engine", choices=("mythic", "go"), help="which simulator runs the fights (default: mythic; go for "
+                    "an option only the Go simulator has, which the report then says)")
     ap.add_argument("--cli", help="built wowsimcli executable (default: wowsimcli.exe or wowsimcli in the simulator "
                                   "checkout, where its own .gitignore expects the build)")
     ap.add_argument("--class", dest="cls", default="warrior", choices=sorted(CLASSES))
@@ -3353,6 +3368,12 @@ def main():
             cfg[key] = tree_cfg[key]
     if args.engagement:
         cfg["engagement"] = args.engagement
+    only_go = mythicsim.needs_go(args)
+    if args.engine == "mythic" and only_go:
+        raise SystemExit("--engine mythic: %s needs the Go simulator" % only_go)
+    engine_name = args.engine or ("go" if only_go else "mythic")
+    if engine_name == "mythic" and not args.mythic:
+        raise SystemExit("the fights run in MythicSim: pass --mythic <checkout>, or --engine go for the Go simulator alone")
     PULL_MODEL["on"] = not args.no_pull_model
     if not args.pet and cls in DEFAULT_PET:
         args.pet = DEFAULT_PET[cls]
@@ -3445,9 +3466,34 @@ def main():
             jobs.append((level, setup))
     jobs.sort(key=lambda job: job[0])
 
+    go_trees = json.load(open(os.path.join(args.sim, "ui", "core", "talents", "trees", cls + ".json"), encoding="utf-8"))
+
+    def mythic_points(level):
+        """{talent node: ranks} of the character MythicSim runs at a level."""
+        if args.talents:
+            return mythicsim.points_of(cls, args.talents)
+        return mythicsim.level_points(cls, args.tree, level) or mythicsim.points_from_go(
+            go_trees, cls, talents_for_level(args.sim, cls, tree_cfg, level))
+
+    def known_talents(talents, level):
+        """Talent name -> ranks of the build the fights run with (`talents`: the Go simulator's string)."""
+        if engine_name == "mythic":
+            return mythicsim.points_by_name(cls, mythic_points(level))
+        return talent_points(args.sim, cls, talents)
+
     def character(level, setup, say):
         """(talents, gear) of a setup at a level; `say` gets the report lines."""
-        talents, extra = args.talents or talents_for_level(args.sim, cls, tree_cfg, level), {}
+        extra = {}
+        if engine_name == "mythic":
+            points = mythic_points(level)
+            talents, lost = mythicsim.go_talents(go_trees, cls, points)
+            say("- Talents in MythicSim `%s` (%s)." % (mythicsim.talent_string(cls, points), "--talents" if args.talents else
+                "the tree's order in Data/Forever/TalentOrders.lua" if mythicsim.level_points(cls, args.tree, level) else
+                "no levelling order for this tree: the Go simulator's build, by name"))
+            if lost:
+                say("  - Missing from the Go simulator that makes the character sheet: %s." % ", ".join(lost))
+        else:
+            talents = args.talents or talents_for_level(args.sim, cls, tree_cfg, level)
         if setup.startswith("file:"):
             specs, custom, gear_lines, saved = pool.from_file(setup[5:])
             extra = character_overrides(args.sim, cls, saved, say)
@@ -3455,7 +3501,7 @@ def main():
             specs, custom, gear_lines = pool.build(setup, level)
         if extra.get("talents") is not None:
             talents = extra["talents"]
-        else:
+        elif engine_name == "go":
             say("- Talents `%s` (%d points, derived from the level)." % (talents, max(level - 9, 0)))
         for line in gear_lines:
             say("  - %s" % line)
@@ -3467,25 +3513,51 @@ def main():
     if not args.cli:
         built = [os.path.join(args.sim, name) for name in ("wowsimcli.exe", "wowsimcli")]
         args.cli = next((path for path in built if os.path.isfile(path)), None)
+    if engine_name == "mythic" and not args.cli:
+        raise SystemExit("no wowsimcli in %s: build it there, it makes the character sheet" % args.sim)
+    engine = mythicsim.Engine(args.mythic, args.cli, args.sim, sim_environment, low_priority_args,
+                              RUN_TIMEOUT["seconds"]) if engine_name == "mythic" else None
+    sheets, characters = {}, {}   # (level, setup) -> MythicSim's character sheet, and what it made of it
+    losses = {}   # (level, setup) -> what that character lost on the way to MythicSim
+
+    def for_mythic(request, level, setup):
+        return engine.request(request, sheets[(level, setup)], mythicsim.talent_string(cls, mythic_points(level)),
+                              pool.worn_suffixes)
+
+    def simulate(request, level, setup, label):
+        if engine:
+            return engine.run(for_mythic(request, level, setup), args.keep, label)
+        return run_cli(args.cli, request, args.keep, label)
     registered = {}   # (level, setup) -> (level, spells, talent points), as Converter takes it
     for level, setup in jobs if args.cli else ():
         talents, gear = character(level, setup, lambda _line: None)
         even = {"name": "spells", "target_level": level, "elite": False, "_armor_idx": armor_idx, "_health_idx": health_idx}
-        spells = registered_spells(args.cli, build_request(cls, level, talents, gear, even, creatures,
-                                                           {"type": "TypeAPL"}, 1, args.seed))
+        request = build_request(cls, level, talents, gear, even, creatures, {"type": "TypeAPL"}, 1, args.seed)
+        if engine:
+            sheets[(level, setup)] = engine.character_sheet(request)
+            characters[(level, setup)] = engine.prepared(for_mythic(request, level, setup))
+            losses[(level, setup)], engine.notes = engine.notes, []
+            spells = set(mythicsim.pressable(characters[(level, setup)]))
+        else:
+            spells = registered_spells(args.cli, request)
         if spells is None:
             registered = {}
             break
-        registered[(level, setup)] = level, spells, talent_points(args.sim, cls, talents)
+        registered[(level, setup)] = level, spells, known_talents(talents, level)
+    if engine:
+        levels_of = client_spell_levels()
+        ids = mythicsim.Ids(list(characters.values()), cfg, chains, ids.name_of, lambda sid: levels_of.get(sid, 1), FIXED_IDS,
+                            {sid: why for sid, why in cfg["unmodelled"].items() if why == WAND_SHOOT})
     # The printed conversion is for an ordinary even-level target and the tree's full build; each
     # scenario is converted with its own level, kind and the talents the level has when it runs.
     conv = Converter(ids, names, cfg["engagement"], floor, rules_for(0, False),
-                     talent_points(args.sim, cls, args.talents or tree_cfg["talents"]), list(registered.values()) or None)
+                     known_talents(args.talents or tree_cfg["talents"], TOP_LEVEL), list(registered.values()) or None)
     justac = conv.convert(entries)
 
     lines = []
     say = lines.append
-    say("# JustAC list vs simulator presets: %s %s (%s)" % (cls, args.tree, args.context))
+    say("# JustAC list vs %s: %s %s (%s)" % ("the source list" if engine else "simulator presets", cls, args.tree,
+                                             args.context))
     say("")
     say("## Conversion of the generated list")
     say("")
@@ -3563,7 +3635,7 @@ def main():
         arms.append(("justac+cooldowns", [{"id": i, "gates": []} for i in cued] + list(entries), None))
     if args.justac_only:
         arms = [arm for arm in arms if arm[0] != "justac+cooldowns"]   # ablations and drafts stay
-    else:
+    elif not engine:   # the Go simulator's own preset names what MythicSim does not have
         arms.append(("sim", None, strip_prepull(json.load(open(os.path.join(args.sim, tree_cfg["sim_preset"]), encoding="utf-8")))))
     src = os.path.join(PRESETS, tree_cfg.get("source_preset") or "none")
     if os.path.isfile(src) and not args.justac_only:
@@ -3574,16 +3646,21 @@ def main():
         if os.path.isfile(newer):
             arms.append(("source-new", None, strip_prepull(json.load(open(newer, encoding="utf-8")))))
 
+    # What the comparison column measures against.
+    reference = "sim" if not engine else "source" if any(arm[0] == "source" for arm in arms) else "justac"
     say("## Setup")
     say("")
+    say("- Engine: %s." % ("MythicSim, `%s`" % args.mythic if engine else "the Go simulator%s" % (
+        " (%s needs it)" % only_go if only_go and not args.engine else "")))
     say("- Simulator: `%s`, ruleset Forever, %d batches of %d iterations per arm and scenario, the same seeds for every arm "
         "(base seed %d). Intervals are 95%% Student t intervals over the batch means; the comparison column pairs batches by seed."
         % (args.sim, args.batches, args.iterations, args.seed))
     say("- Kill time is the simulator's time of the killing event, or the target's swing count in a build without the "
         "local fight-length change (each level says which; see summarize in the tool). Damage per second is damage "
-        "per fight divided by it. A negative last column means the arm kills faster than the simulator's preset.")
-    say("- Arms: justac = `Data/Forever/Rotations.lua` %s/%s/%s; sim = `%s`; source = `tools/forever-apl-src/presets/%s`. "
-        "Pre-pull actions removed from every arm." % (cls, args.tree, args.context, tree_cfg["sim_preset"],
+        "per fight divided by it. A negative comparison column means the arm kills faster than `%s`." % reference)
+    say("- Arms: justac = `Data/Forever/Rotations.lua` %s/%s/%s; %ssource = `tools/forever-apl-src/presets/%s`. "
+        "Pre-pull actions removed from every arm." % (cls, args.tree, args.context,
+                                                      "" if engine else "sim = `%s`; " % tree_cfg["sim_preset"],
                                                       tree_cfg.get("source_preset") or "(none: a hand-pinned list)"))
     if not registered:
         say("- CAVEAT: this simulator build cannot list the spells it registers (no `spells` command), so an entry it "
@@ -3669,7 +3746,7 @@ def main():
     say("")
 
     if cfg.get("wand"):
-        say("- Wand: needs a simulator build with the local wand attack (`sim/core/wand.go`, not upstream). Its model is "
+        say("- Wand: a local addition to the simulator, not upstream. Its model is "
             "assumed, not measured: the wand's own damage roll, ranged hit table, Arcane school, shooting stops for casts "
             "and global cooldowns and resumes 0.5s after. Spec options: %s."
             % json.dumps(cfg["spec"][1].get("options", {}), separators=(",", ":")))
@@ -3712,13 +3789,13 @@ def main():
                           "_armor_idx": armor_idx, "_health_idx": health_idx}
                     rotation = Converter(ids, names, cfg["engagement"], floor,
                                          rules_for(target_level - level, kill["elite"], level),
-                                         talent_points(args.sim, cls, talents)).convert(entries)
+                                         known_talents(talents, level)).convert(entries)
                     for batch in range(args.calibrate_batches):
                         request = build_request(cls, level, talents, gear, sc, creatures,
                                                 ranks_for_level(rotation, tables_at(level, setup), level), args.iterations,
                                                 args.seed + batch * 1000003)
-                        result, err = run_cli(args.cli, request, args.keep, "calibration_%s_%d_b%d"
-                                              % (kill["name"], target_level, batch))
+                        result, err = simulate(request, level, setup, "calibration_%s_%d_b%d"
+                                               % (kill["name"], target_level, batch))
                         if result is not None:
                             simulated.append(summarize(result, ASSUMPTIONS["target_swing_speed"], approach_seconds(cfg))["kill"])
                 if not simulated:
@@ -3770,7 +3847,7 @@ def main():
                 % ("; ".join(rule_notes) or "every weighed cast beats the wand"))
         say("")
         say("| Gear | Scenario | Target health | Arm | Kill time s (95% CI) | DPS (95% CI) | Damage taken per fight | "
-            "vs sim preset, % (95% CI) | Threat per second | Pull cycle s (kill + rest) | Idle % | Setup presses |")
+            "vs " + ("sim preset" if reference == "sim" else reference) + ", % (95% CI) | Threat per second | Pull cycle s (kill + rest) | Idle % | Setup presses |")
         say("|---|---|---|---|---|---|---|---|---|---|---|---|")
         cast_tables, clocks, drift, left_out = [], set(), [], set()
         speed = ASSUMPTIONS["target_swing_speed"]
@@ -3813,7 +3890,7 @@ def main():
                     if wand:
                         pressed, _ = weapon_rule_entries(pressed, cls, cfg, level, wand, approach_seconds(cfg))
                     here = Converter(ids, names, cfg["engagement"], floor, rules,
-                                     talent_points(args.sim, cls, talents),
+                                     known_talents(talents, level),
                                      [registered[(level, setup)]] if registered else None)
                     rotation = here.convert(pressed, openers, args.walk_in)
                     placed[name] = [(jid, held, rank_at(sid, tables_at(level, setup), level)) for jid, held, sid in here.placed]
@@ -3826,8 +3903,8 @@ def main():
                     request = build_request(cls, level, talents, gear, sc, creatures,
                                             ranks_for_level(with_prepull(rotation, cfg), tables_at(level, setup), level),
                                             args.iterations, seed)
-                    result, err = run_cli(args.cli, request, args.keep,
-                                          "%s_%s_%s_b%d" % (os.path.basename(setup), sc["name"], name, batch))
+                    result, err = simulate(request, level, setup,
+                                           "%s_%s_%s_b%d" % (os.path.basename(setup), sc["name"], name, batch))
                     if result is None:
                         if "did not finish" in err:
                             TIMED_OUT.add((name, level))
@@ -3848,9 +3925,9 @@ def main():
                 dps = mean_ci([r["dps"] for r in got[name]])
                 taken = sum(r["taken"] for r in got[name]) / len(got[name])
                 rel = ""
-                if name != "sim" and "sim" in got:
+                if name != reference and reference in got:
                     measure = "dps" if seconds else "kill"
-                    pairs = [100 * (a[measure] - b[measure]) / b[measure] for a, b in zip(got[name], got["sim"])]
+                    pairs = [100 * (a[measure] - b[measure]) / b[measure] for a, b in zip(got[name], got[reference])]
                     rel = "%+.1f [%+.1f, %+.1f]" % mean_ci(pairs)
                 tps = sum(r.get("tps", float("nan")) for r in got[name]) / len(got[name])
                 # F6 (2026-11-27 review): every fight starts at full mana and health, so charge what
@@ -3871,6 +3948,11 @@ def main():
         if left_out:
             say("Not expressible at this level, left out of the lists: %s." % ", ".join(sorted(left_out)))
             say("")
+        lost = list(dict.fromkeys(losses.get((level, setup), []) + engine.notes)) if engine else []
+        if lost:
+            say("Not as listed in MythicSim: %s." % "; ".join(lost))
+            say("")
+            engine.notes.clear()
         if "target swings" in clocks:
             say("Kill time clock: the target's swing count (%g s steps). This simulator build does not report "
                 "the fight's real length; the count runs slow while the target's attacks are slowed (Thunder "
@@ -3892,9 +3974,9 @@ def main():
             "not charged (see damage per mana below) and cooldown gains are per fight when ready, an "
             "upper bound on chained or dungeon pulls. Target health is ExpectedStat unless --calibrate "
             "is given; recorded solo kills (levels 9 to 19) ran shorter, most of all against lower-level "
-            "targets, which favours damage over time here. The simulator's presets press every major "
-            "cooldown under ten minutes on any target and some read the fight's remaining time, so "
-            "'vs sim preset' favours the presets.")
+            "targets, which favours damage over time here." + ("" if engine else
+            " The simulator's presets press every major cooldown under ten minutes on any target and some "
+            "read the fight's remaining time, so 'vs sim preset' favours the presets."))
         say("")
         say("Casts per fight (damage per fight in brackets), by simulator action id:")
         say("")

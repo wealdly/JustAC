@@ -4,8 +4,8 @@
 
 Offline analysis only; writes nothing inside the addon. For every class and tree in
 tools/forever_sim_bench.py's CLASSES it runs the generated single-target list alone against one
-even-level target at each level (default 5,10,15,20,25,30) and, for every list entry the
-character has learned at that level, says whether the simulator:
+even-level target at each level (default 10,15,20,25,30; one level below 10 sends the whole run to the
+Go simulator) and, for every list entry the character has learned at that level, says whether the simulator:
 
   cast      pressed it at least once in a fight
   silent    knows it but never pressed it (a condition that never held in this fight, or a
@@ -17,7 +17,7 @@ A tree passes a level when nothing learned is missing and some ability other tha
 attack was pressed. This is the measure of "modelled at this level": a comparison of two lists
 means nothing where the entries they differ in are missing.
 
-    python tools/forever_sim_sweep.py --sim <simulator checkout> [--class rogue] [--levels 10,20,30]
+    python tools/forever_sim_sweep.py --sim <simulator checkout> --mythic <MythicSim checkout> [--class rogue] [--levels 10,20,30]
                                       [--jobs 6] [--threads 2] [--out sweep.md]
 
 Trees run in parallel: --jobs trees at once, each bench with --threads processor threads, together
@@ -28,7 +28,7 @@ exit code is then 1). The report opens with the entries that were silent or miss
 A full run at 10 to 60, one class at a time (each part writes its own report):
 
     for c in druid hunter mage paladin priest rogue shaman warlock warrior; do
-      python tools/forever_sim_sweep.py --sim <checkout> --class $c --levels 10,15,20,25,30,35,40,45,50,55,60 --out sweep_$c.md
+      python tools/forever_sim_sweep.py --sim <checkout> --mythic <checkout> --class $c --levels 10,15,20,25,30,35,40,45,50,55,60 --out sweep_$c.md
     done
 
 Learned: the rank-1 spell's level in the client's SpellLevels. A talent ability (a client
@@ -349,10 +349,12 @@ def load_client_data():
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sim", required=True, help="the simulator checkout")
+    ap.add_argument("--mythic", help="the MythicSim engine checkout, which runs the fights by default")
+    ap.add_argument("--engine", choices=("mythic", "go"), help="passed to the bench (default there: mythic)")
     ap.add_argument("--cli", help="the simulator's command-line tool (default: the one built in --sim)")
     ap.add_argument("--class", dest="cls", help="one class (default: every class)")
     ap.add_argument("--tree", help="one tree of --class")
-    ap.add_argument("--levels", default="5,10,15,20,25,30")
+    ap.add_argument("--levels", default="10,15,20,25,30")
     ap.add_argument("--iterations", type=int, default=200)
     ap.add_argument("--jobs", type=int, default=6, help="trees run at once (default 6)")
     ap.add_argument("--threads", type=int, default=2, help="processor threads for each tree's bench (default 2)")
@@ -375,8 +377,9 @@ def run_bench(cls, tree, args, run=subprocess.run):
                "--tree", tree, "--levels", args.levels, "--gear", "behind", "--batches", "1",
                "--iterations", str(args.iterations), "--justac-only", "--gaps=0", "--threads", str(args.threads),
                "--out", out]
-        if args.cli:
-            cmd += ["--cli", args.cli]
+        for option in ("cli", "mythic", "engine"):
+            if getattr(args, option):
+                cmd += ["--" + option, getattr(args, option)]
         proc = run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0 or not os.path.exists(out):
             why = (proc.stderr or proc.stdout or "").strip().splitlines()[-1:] or ["no report"]

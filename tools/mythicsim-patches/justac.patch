@@ -1,0 +1,2857 @@
+diff --git a/src/classes/hunter/pet.rs b/src/classes/hunter/pet.rs
+index 71e1ae9eb3e0671d33be9fb7b548059762929eec..a6a2db9326645a09410605cb1ff455bb4dc5eb6a 100644
+--- a/src/classes/hunter/pet.rs
++++ b/src/classes/hunter/pet.rs
+@@ -106,7 +106,7 @@ impl PetAi {
+     /// later evaluations only log; otherwise move into melee range, then cast the first
+     /// ability that can be cast in the family's order, otherwise wait while the GCD is free.
+     pub(crate) fn rotation<A: Agent>(&self, fight: &mut Fight<A>) {
+-        let remaining = (fight.duration - fight.now) as f64 / fight.duration as f64;
++        let remaining = fight.remaining_percent();
+         if remaining < 1.0 - self.uptime {
+             let dies = fight.active_pet(self.pet).enabled;
+             fight.disable_pet(self.pet);
+diff --git a/src/classes/rogue/agent.rs b/src/classes/rogue/agent.rs
+index 351ba03a9eb2bbff5e4b5509220dc66af868e3e9..fad21b6f42a7d8c170aa6ded8c15023daf2666f7 100644
+--- a/src/classes/rogue/agent.rs
++++ b/src/classes/rogue/agent.rs
+@@ -1114,6 +1114,11 @@ impl Agent for RogueAgent {
+             RogueSpell::Stealth => fight.agent.stealth.expect("Stealth is bound").apply(fight),
+             RogueSpell::Vanish => fight.agent.stealth.expect("Stealth is bound").vanish(fight),
+         }
++        // The opener landed from behind; now the target faces the rogue.
++        if fight.sneaking_behind && !fight.agent.stealth.is_some_and(|it| it.active(fight)) {
++            fight.sneaking_behind = false;
++            fight.versions.class += 1;
++        }
+     }
+ 
+     fn agent_reset(fight: &mut Fight<Self>) {
+@@ -1171,8 +1176,10 @@ impl Agent for RogueAgent {
+     ) -> Option<(i64, u8)> {
+         use crate::core::{fight::reads, time::NEVER_EXPIRES};
+         Some(match behavior {
+-            // The weapons, the position, or the clock past the prepull.
+-            RogueSpell::Backstab | RogueSpell::Mutilate | RogueSpell::Stealth => (NEVER_EXPIRES, 0),
++            // The weapons, or the clock past the prepull.
++            RogueSpell::Mutilate | RogueSpell::Stealth => (NEVER_EXPIRES, 0),
++            // The weapons, and the position, which Stealth changes.
++            RogueSpell::Backstab => (NEVER_EXPIRES, reads::AURAS | reads::CLASS),
+             RogueSpell::Eviscerate
+             | RogueSpell::SliceAndDice
+             | RogueSpell::Rupture
+diff --git a/src/classes/rogue/spells/ambush.rs b/src/classes/rogue/spells/ambush.rs
+index 1d21b9ebdd573e86a686e2ed7728d160241f880c..c5929d741301e1003856463484a3554f13e29c81 100644
+--- a/src/classes/rogue/spells/ambush.rs
++++ b/src/classes/rogue/spells/ambush.rs
+@@ -18,7 +18,7 @@ impl Ambush {
+     /// Go `ExtraCastCondition`: "must be stealthed and behind the target", as Backstab's
+     /// attribute says.
+     pub(crate) fn can_cast<A: Agent>(&self, fight: &Fight<A>, stealth: Option<Stealth>) -> bool {
+-        if !self.main_hand_dagger || fight.config.melee.in_front_of_target {
++        if !self.main_hand_dagger || fight.in_front_of_target() {
+             return false;
+         }
+         stealth.is_some_and(|stealth| stealth.active(fight))
+diff --git a/src/classes/rogue/spells/backstab.rs b/src/classes/rogue/spells/backstab.rs
+index ffd2415de420fc0ca046a3975ced2ac161323c61..ac49b2b0d1804b26554288a950fe4eeeaf008857 100644
+--- a/src/classes/rogue/spells/backstab.rs
++++ b/src/classes/rogue/spells/backstab.rs
+@@ -18,7 +18,7 @@ pub(crate) struct Backstab {
+ impl Backstab {
+     /// Go `ExtraCastCondition`.
+     pub(crate) fn can_cast<A: Agent>(&self, fight: &Fight<A>) -> bool {
+-        !fight.config.melee.in_front_of_target && self.main_hand_dagger
++        !fight.in_front_of_target() && self.main_hand_dagger
+     }
+ 
+     pub(crate) fn apply<A: Agent>(&self, fight: &mut Fight<A>, spell: SpellId, target: Side) {
+diff --git a/src/classes/rogue/spells/stealth.rs b/src/classes/rogue/spells/stealth.rs
+index 9b0765430f5057cd070fbbfc7093ad8e1005bc34..9dc598582b7baf2f0ec9c66cf348eef689fe9c3d 100644
+--- a/src/classes/rogue/spells/stealth.rs
++++ b/src/classes/rogue/spells/stealth.rs
+@@ -31,11 +31,12 @@ impl Stealth {
+     /// The Stealth spell's effect.
+     pub(crate) fn apply<A: Agent>(&self, fight: &mut Fight<A>) {
+         fight.activate_aura(self.aura);
++        fight.sneaking_behind = true;
+     }
+ 
+     /// Vanish's effect: the auto attacks stop, then Stealth.
+     pub(crate) fn vanish<A: Agent>(&self, fight: &mut Fight<A>) {
+         fight.cancel_melee_swing(Side::Player);
+-        fight.activate_aura(self.aura);
++        self.apply(fight);
+     }
+ }
+diff --git a/src/classes/rogue/spells/subtlety_strikes.rs b/src/classes/rogue/spells/subtlety_strikes.rs
+index c92db31465ffd07f1b49aa5c4cce606bf24c1f52..874d8ed9df6526f1d18ce500ea0a9b203f2bed4c 100644
+--- a/src/classes/rogue/spells/subtlety_strikes.rs
++++ b/src/classes/rogue/spells/subtlety_strikes.rs
+@@ -101,7 +101,7 @@ impl Garrote {
+         if !hidden {
+             return false;
+         }
+-        self.dirty_deeds || !fight.config.melee.in_front_of_target
++        self.dirty_deeds || !fight.in_front_of_target()
+     }
+ 
+     /// Garrote's effect; Stealth has already broken. Returns the bleed's snapshot when it
+diff --git a/src/classes/shaman/prepare/export.rs b/src/classes/shaman/prepare/export.rs
+index 37235e911116abbc211175b39be814b26605101a..9e5ea086f78f4198d5795f3ee36cc4f4c9047145 100644
+--- a/src/classes/shaman/prepare/export.rs
++++ b/src/classes/shaman/prepare/export.rs
+@@ -193,7 +193,7 @@ impl Shaman {
+         }
+         // fire_totems.go registerFireNovaSpell: one hit on each target from the nova's damage
+         // row average.
+-        let nova = data.fire_nova_triggered.by_id(408428);
++        let nova = super::spell_data::fire_nova_hit();
+         let mut fire_nova = json!({
+             "kind": "fire_nova", "spell_id": data.fire_nova.highest().id,
+             "base_damage": nova.damage_effect().average(character_level()),
+diff --git a/src/classes/shaman/prepare/spell_data.rs b/src/classes/shaman/prepare/spell_data.rs
+index 096860c90a78b708042b8532abdd7102a1c83b7c..184e433ec8c9e0def0735ae7c9b274927e01c557 100644
+--- a/src/classes/shaman/prepare/spell_data.rs
++++ b/src/classes/shaman/prepare/spell_data.rs
+@@ -125,6 +125,17 @@ pub(crate) fn lightning_shield_orb() -> &'static Spell {
+         .by_id(paired_rank(&data.lightning_shield, &LIGHTNING_SHIELD_ORBS))
+ }
+ 
++/// Each Fire Nova rank's nova (33 to 245 on average).
++const FIRE_NOVA_HITS: [i32; 5] = [408423, 408424, 408426, 408427, 408428];
++
++/// The nova of the Fire Nova rank the character knows: rank 5's (408428) at level 60. Read off
++/// rank 5 at every level, a level 20 shaman's hit for 243 where rank 1 deals 33.
++pub(crate) fn fire_nova_hit() -> &'static Spell {
++    let data = spell_data();
++    data.fire_nova_triggered
++        .by_id(paired_rank(&data.fire_nova, &FIRE_NOVA_HITS))
++}
++
+ /// Each Windfury Totem rank's attack power buff: 95, 179 and 246 on the extra attack (client
+ /// 1.60.1.71309 rows 8516, 10608 and 10610; the totems' Wowhead Forever tooltips say the same).
+ const WINDFURY_TOTEM_BUFFS: [i32; 3] = [8516, 10608, 10610];
+diff --git a/src/classes/shaman/prepare/spells.rs b/src/classes/shaman/prepare/spells.rs
+index ef6968d1a1b4eace76a2e2726ac5130eea090db3..6fbb7e15f41286a8483ffc727b3326a57e2cfdd4 100644
+--- a/src/classes/shaman/prepare/spells.rs
++++ b/src/classes/shaman/prepare/spells.rs
+@@ -488,7 +488,7 @@ impl Shaman {
+     }
+ 
+     /// Go `registerFireNovaSpell`: the caster-centred nova on a 10 sec cooldown. Its damage is
+-    /// 408428, which the scripted dummy casts.
++    /// the rank's own row (408428 at rank 5), which the scripted dummy casts.
+     pub(super) fn register_fire_nova_spell(&self, sim: &mut Sim, unit: UnitId) {
+         let data = spell_data();
+         let rank = data.fire_nova.highest();
+@@ -513,9 +513,7 @@ impl Shaman {
+                 damage_multiplier: 1.0,
+                 threat_multiplier: 1.0,
+                 // The 16 October 2026 beta notes cut it to 0.143; client 70425's row carries it.
+-                bonus_coefficient: data
+-                    .fire_nova_triggered
+-                    .by_id(408428)
++                bonus_coefficient: super::spell_data::fire_nova_hit()
+                     .damage_effect()
+                     .coeff(),
+                 ..SpellConfig::default()
+diff --git a/src/contracts/prepared_v2.rs b/src/contracts/prepared_v2.rs
+index 3e17f461a1b289ad59a03f192bc88b23f52bc025..c3c9ebd6717696f01c7b507bbdeafd5f4122b19d 100644
+--- a/src/contracts/prepared_v2.rs
++++ b/src/contracts/prepared_v2.rs
+@@ -83,6 +83,34 @@ pub struct Encounter {
+     /// index follows the first's, and the player's index counts it.
+     #[serde(default, skip_serializing_if = "is_zero_u32")]
+     pub target_count: u32,
++    /// JustAC addition (2026-12-28): the fight ends when the targets have taken their health
++    /// (Go `Encounter.EndFightAtHealth`), and `duration_ns` is its cap.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub health: Option<HealthFight>,
++}
++
++/// JustAC addition (2026-12-28): a fight timed by the targets' health.
++#[derive(Clone, Debug, Deserialize, Serialize)]
++#[serde(deny_unknown_fields)]
++pub struct HealthFight {
++    /// The targets' health together.
++    pub end_at: f64,
++    /// The length the rotation counts down from. Unset, a short simulation finds it first.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub estimate_ns: Option<i64>,
++    /// The fight starts with a solo pull, its length running from this clock.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub pull: Option<PullClock>,
++}
++
++/// JustAC addition (2026-12-28): when the length of a pulled fight starts.
++#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
++#[serde(rename_all = "snake_case")]
++pub enum PullClock {
++    /// The first effect a player or pet lands on an enemy.
++    Land,
++    /// The start of the hard cast before it, when one led to it.
++    Cast,
+ }
+ 
+ /// Per-school values in Go's `SchoolIndex` order.
+@@ -1411,6 +1439,9 @@ pub struct Weapon {
+ pub struct Melee {
+     pub auto_swing_melee: bool,
+     pub auto_swing_ranged: bool,
++    /// JustAC addition (2026-12-28): the ranged auto attack is a caster's wand.
++    #[serde(default, skip_serializing_if = "is_false")]
++    pub wand: bool,
+     pub dual_wielding: bool,
+     pub main_hand: Weapon,
+     pub off_hand: Weapon,
+@@ -5960,9 +5991,12 @@ pub enum Effect {
+     /// during a hardcast with the pushback flag pushes the cast back a spell batch window later.
+     /// `chance` is the player's `PseudoStats.PushbackChance`, which each spell's
+     /// `pushback_resist` reduces.
++    /// `measured`: see `prepare::env::measured_pushback`.
+     PushbackTrigger {
+         aura: String,
+         chance: f64,
++        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
++        measured: bool,
+     },
+     /// A proc trigger on the player's casts of the spells it hears, by spellbook position, whose
+     /// handler a delay later restores a fixed amount of health through Go `GainHealth`, as
+diff --git a/src/contracts/request/schema.rs b/src/contracts/request/schema.rs
+index f7e042557abaf4a2994421676a3a53735a61bf41..8694b537ff73fd0685fa0e7940c0c3371853a43a 100644
+--- a/src/contracts/request/schema.rs
++++ b/src/contracts/request/schema.rs
+@@ -100,7 +100,10 @@ const FOREVER_ENUMS: [(&str, &[(&str, i32)]); 1] = [(
+ /// `Player.missing_mana_percent` starts every fight that much of the maximum mana short, 0 to 100,
+ /// to see how a rotation plays once mana runs low. It counts what is missing so that a request
+ /// without it (0) starts full, as before.
+-const FOREVER_FIELDS: [ForeverField; 16] = [
++///
++/// `Player.wand_auto_attack` makes a caster shoot its wand between casts (`src/prepare/wand.rs`).
++/// JustAC addition (2026-12-28).
++const FOREVER_FIELDS: [ForeverField; 17] = [
+     ForeverField {
+         message: "proto.APLActionCastFriendlySpell",
+         ..ForeverField::list("players", "players", 1000, FieldKind::Int32)
+@@ -220,6 +223,13 @@ const FOREVER_FIELDS: [ForeverField; 16] = [
+         1014,
+         FieldKind::Double,
+     ),
++    ForeverField::scalar(
++        "proto.Player",
++        "wand_auto_attack",
++        "wandAutoAttack",
++        1015,
++        FieldKind::Bool,
++    ),
+ ];
+ 
+ /// Messages Forever has that the reference schema lacks, with their fields.
+diff --git a/src/core/fight.rs b/src/core/fight.rs
+index cd911fa6048d4747b1f80063c4292257545ba3f5..948b4a93cf6d014c4736f6f630646efeb90c821a 100644
+--- a/src/core/fight.rs
++++ b/src/core/fight.rs
+@@ -41,6 +41,7 @@ pub(crate) mod healer_gear;
+ pub(crate) mod healing;
+ pub(crate) mod healing_needed;
+ pub(crate) mod heals;
++pub(crate) mod health;
+ pub(crate) mod health_regen;
+ mod log;
+ pub(crate) mod mana_breakdown;
+@@ -60,6 +61,7 @@ pub(crate) mod rotation_checks;
+ mod spell_mod;
+ mod sulfuras;
+ mod thunderfury;
++mod wand;
+ mod whelp;
+ 
+ use std::collections::{BTreeMap, HashMap};
+@@ -989,6 +991,8 @@ pub(crate) struct Hardcast {
+     pub(crate) cast_time: i64,
+     /// Whether the cast carries `SpellFlagPushback`.
+     pub(crate) pushback: bool,
++    /// How often hits have pushed the cast back.
++    pub(crate) pushes: i64,
+ }
+ 
+ impl Hardcast {
+@@ -1000,6 +1004,7 @@ impl Hardcast {
+             target: Side::Target,
+             cast_time: 0,
+             pushback: false,
++            pushes: 0,
+         }
+     }
+ }
+@@ -1621,6 +1626,10 @@ pub(crate) struct SpellDamageTakenModifier {
+ #[derive(Clone, Copy, Debug)]
+ pub(crate) enum Action {
+     EncounterStart,
++    /// JustAC addition (2026-12-28): the pulled targets reach the player.
++    PulledTargetsArrive,
++    /// JustAC addition (2026-12-28): a pet sent at the pull reaches the target.
++    PulledPetArrives(Side),
+     ManaTick,
+     Rotation(Side),
+     Hardcast(Side),
+@@ -1671,6 +1680,7 @@ pub(crate) enum Action {
+     /// pushback chance.
+     Pushback {
+         chance: f64,
++        measured: bool,
+     },
+     /// A spell data damage proc's handler for the target's swing, which no spell of the
+     /// player's carries: the proc's hit on the attacker, a delay after the swing.
+@@ -1883,6 +1893,11 @@ pub(crate) struct Fight<A: Agent> {
+     /// Go `executePhase` and `nextExecuteDuration` for a fight timed by duration.
+     pub(crate) execute_phase: i32,
+     next_execute: i64,
++    /// JustAC addition (2026-12-28): the state of a fight timed by the targets' health.
++    pub(crate) health_fight: Option<health::HealthFight>,
++    /// JustAC addition (2026-12-28): a stealthed player is behind the target, wherever the
++    /// request puts it, until its opener landed.
++    pub(crate) sneaking_behind: bool,
+     pub(crate) rng: SimRng,
+     pub(crate) queue: PendingQueue<Action>,
+     min_tracker_time: i64,
+@@ -2537,7 +2552,7 @@ pub(crate) fn unit_config(prepared: &PreparedV2, unit: &UnitSource) -> Result<Co
+         debug_first_iteration: prepared.sim.debug_first_iteration,
+         debug: prepared.sim.debug,
+         save_all_values: prepared.sim.save_all_values,
+-        base_duration: prepared.encounter.duration_ns,
++        base_duration: health::base_duration(prepared),
+         duration_variation: prepared.encounter.duration_variation_ns,
+         damage_taken_multiplier: pseudo.damage_taken_multiplier,
+         school_damage_taken_multiplier: schools(&pseudo.school_damage_taken_multiplier),
+@@ -4075,18 +4090,20 @@ impl<A: Agent> Fight<A> {
+                     })
+                 {
+                     AuraBehavior::ChanceOfDeath
+-                } else if let Some(chance) = (side == Side::Player)
++                } else if let Some((chance, measured)) = (side == Side::Player)
+                     .then(|| {
+                         effects.iter().find_map(|effect| match effect {
+-                            Effect::PushbackTrigger { aura, chance } if *aura == exported.label => {
+-                                Some(*chance)
+-                            }
++                            Effect::PushbackTrigger {
++                                aura,
++                                chance,
++                                measured,
++                            } if *aura == exported.label => Some((*chance, *measured)),
+                             _ => None,
+                         })
+                     })
+                     .flatten()
+                 {
+-                    AuraBehavior::PushbackTrigger { chance }
++                    AuraBehavior::PushbackTrigger { chance, measured }
+                 } else if effects.iter().any(|effect| {
+                     matches!(effect, Effect::ParryHaste { unit: u, aura, .. } if u == unit && *aura == exported.label)
+                 }) {
+@@ -4434,6 +4451,8 @@ impl<A: Agent> Fight<A> {
+             end_of_combat: config.base_duration,
+             execute_phase: 0,
+             next_execute: NEVER_EXPIRES,
++            health_fight: health::HealthFight::new(prepared),
++            sneaking_behind: false,
+             rng: SimRng::new(prepared.sim.labeled_rng, prepared.sim.seed as u64),
+             queue: PendingQueue::default(),
+             min_tracker_time: NEVER_EXPIRES,
+@@ -5809,6 +5828,7 @@ impl<A: Agent> Fight<A> {
+             pet.autos.oh.spell = oh;
+         }
+         fight.autos.ranged_auto = prepared.melee.auto_swing_ranged;
++        fight.autos.wand = prepared.melee.wand.then(wand::Wand::default);
+         fight.autos.ranged.weapon = prepared.melee.ranged.clone();
+         fight.autos.ranged.spell = fight
+             .spells
+@@ -5990,6 +6010,11 @@ impl<A: Agent> Fight<A> {
+     }
+ 
+     /// The unit that casts a spell.
++    /// Whether the player stands in front of the target now.
++    pub(crate) fn in_front_of_target(&self) -> bool {
++        self.config.melee.in_front_of_target && !self.sneaking_behind
++    }
++
+     pub(crate) fn caster(&self, spell: SpellId) -> Side {
+         self.spells[spell].caster
+     }
+@@ -6342,7 +6367,7 @@ impl<A: Agent> Fight<A> {
+     /// One iteration after its event loop: the cleanup, then what the report keeps of it.
+     pub(crate) fn end_iteration(&mut self, iteration: u32, run: &mut Run) {
+         self.cleanup();
+-        self.healing_needed.end(self.duration);
++        self.healing_needed.end(self.now);
+         if let Some(lines) = self.log.take() {
+             run.logs.extend(lines);
+         }
+@@ -6409,6 +6434,7 @@ impl<A: Agent> Fight<A> {
+         self.in_prepull = true;
+         self.healing_needed.begin();
+         self.friendly.reset();
++        self.reset_health_fight();
+         self.duration = self.config.base_duration;
+         if self.config.duration_variation != 0 {
+             let variation = self.config.duration_variation * 2;
+@@ -6433,8 +6459,9 @@ impl<A: Agent> Fight<A> {
+             revelation.reset();
+         }
+         self.execute_phase = 0;
++        self.sneaking_behind = false;
+         self.next_execute_phase();
+-        self.end_of_combat = self.duration;
++        self.end_of_combat = self.latest_end();
+         self.now = 0;
+         self.min_tracker_time = NEVER_EXPIRES;
+         self.min_task_time = NEVER_EXPIRES;
+@@ -6628,23 +6655,27 @@ impl<A: Agent> Fight<A> {
+         self.reschedule_tracker(tracker_min);
+     }
+ 
+-    /// Go `nextExecutePhase` for a fight that ends by duration.
++    /// Go `nextExecutePhase`.
+     fn next_execute_phase(&mut self) {
+         self.next_execute = NEVER_EXPIRES;
+-        let [p90, p45, p35, p25, p20] = self.config.execute_proportions;
+-        let (phase, proportion) = match self.execute_phase {
+-            0 => (100, p90),
+-            100 => (90, p45),
+-            90 => (45, p35),
+-            45 => (35, p25),
+-            35 => (25, p20),
++        let (phase, next) = match self.execute_phase {
++            0 => (100, 0),
++            100 => (90, 1),
++            90 => (45, 2),
++            45 => (35, 3),
++            35 => (25, 4),
+             25 => {
+                 self.execute_phase = 20;
++                self.set_next_execute_damage(None);
+                 return;
+             }
+             phase => panic!("executePhase = {phase} invalid"),
+         };
+         self.execute_phase = phase;
++        if self.set_next_execute_damage(Some(next)) {
++            return;
++        }
++        let proportion = self.config.execute_proportions[next];
+         self.next_execute = ((1.0 - proportion) * self.duration as f64) as i64;
+     }
+ 
+@@ -6669,6 +6700,9 @@ impl<A: Agent> Fight<A> {
+ 
+     /// Go `Simulation.Step`. Returns false when the fight is over.
+     pub(crate) fn step(&mut self) -> bool {
++        if self.targets_dead() {
++            return false;
++        }
+         // Go runs due weapon swings before the next pending action, ties included.
+         let next = self.queue.peek_time().unwrap_or(NEVER_EXPIRES);
+         if self.due_weapon_attack(next) && self.autos.min_time <= self.min_task_time {
+@@ -6713,7 +6747,7 @@ impl<A: Agent> Fight<A> {
+         self.now = time;
+         // Go loops so equal proportions pass several phases in one advance, calling the execute
+         // phase callbacks after each.
+-        while self.now >= self.next_execute {
++        while self.now >= self.next_execute || self.execute_damage_reached() {
+             self.next_execute_phase();
+             let phase = self.execute_phase;
+             A::on_execute_phase(self, phase);
+@@ -6741,6 +6775,8 @@ impl<A: Agent> Fight<A> {
+     fn run_action(&mut self, handle: Handle, action: Action) {
+         match action {
+             Action::EncounterStart => self.encounter_start(),
++            Action::PulledTargetsArrive => self.pulled_targets_arrive(),
++            Action::PulledPetArrives(side) => self.start_auto_attacks(side),
+             Action::ManaTick => {
+                 // Go ticks every player with a mana bar, then every enabled pet with one.
+                 if self.has_mana_bar() {
+@@ -6892,7 +6928,7 @@ impl<A: Agent> Fight<A> {
+                     A::dispose_clone(self, token);
+                 }
+             }
+-            Action::Pushback { chance } => self.pushback_handler(chance),
++            Action::Pushback { chance, measured } => self.pushback_handler(chance, measured),
+             Action::StruckDamageProc { proc, target } => {
+                 let spell = self.damage_procs[proc].spell;
+                 self.cast(spell, target);
+@@ -7212,18 +7248,27 @@ impl<A: Agent> Fight<A> {
+         }
+         // Go AllUnits lists the targets first, so their swings join the weapon attacks first,
+         // in unit index order.
+-        self.start_enemy_attacks();
++        if !self.starts_with_a_pull() {
++            self.start_enemy_attacks();
++        }
+         self.start_auto_attacks(Side::Player);
+         let ready = self.player.gcd.max(0);
+         self.set_gcd_timer(ready);
+         for side in enabled_pets {
+-            self.start_auto_attacks(side);
++            let travel = self.pull_pet_travel(side);
++            if travel > 0 {
++                self.schedule(travel, PRIORITY_GCD, Action::PulledPetArrives(side));
++            } else {
++                self.start_auto_attacks(side);
++            }
+         }
+     }
+ 
+     /// Go `Simulation.Cleanup` and `doneIteration`.
+     fn cleanup(&mut self) {
+-        self.now = self.duration;
++        if !self.end_health_fight() {
++            self.now = self.duration;
++        }
+         self.queue.clear();
+         self.player.hardcast = Hardcast::idle(0);
+         // Go Character.doneIteration swaps back to the Main set before anything else.
+diff --git a/src/core/fight/aura.rs b/src/core/fight/aura.rs
+index d34562b4d342a52f5b6fbc0f67902d43f715c92e..36157d3e0df9983a173d0d8ec6b50109464029ef 100644
+--- a/src/core/fight/aura.rs
++++ b/src/core/fight/aura.rs
+@@ -56,6 +56,7 @@ pub(crate) enum AuraBehavior<K> {
+     ParryHaste,
+     /// Go character.go's "Pushback trigger" on a tanking player, with its pushback chance.
+     PushbackTrigger {
++        measured: bool,
+         chance: f64,
+     },
+     /// An item proc that restores energy: [`super::energy::EnergizeProc`], by index.
+@@ -1272,6 +1273,7 @@ impl<A: Agent> Fight<A> {
+ 
+     /// Go `auraTracker.OnCastComplete` on the caster. No active check, as in Go.
+     pub(crate) fn on_cast_complete(&mut self, spell: SpellId) {
++        self.wand_cast_completed(spell);
+         let list = List::CastComplete as usize;
+         let side = self.spells[spell].caster;
+         let snapshot = self.trackers[side.index()].lists[list].snapshot();
+diff --git a/src/core/fight/cast.rs b/src/core/fight/cast.rs
+index 15ab6fab06d3ab7543f66e75a625509ae00b12c0..2cb839ed6866835e1e737832ad380f12647146cb 100644
+--- a/src/core/fight/cast.rs
++++ b/src/core/fight/cast.rs
+@@ -692,8 +692,10 @@ impl<A: Agent> Fight<A> {
+                 target,
+                 cast_time: cur.cast_time,
+                 pushback: self.spells[spell].flags.pushback,
++                pushes: 0,
+             };
+             self.new_hardcast_action(side);
++            self.pull_cast_starting(spell, target);
+             return true;
+         }
+ 
+@@ -819,6 +821,7 @@ impl<A: Agent> Fight<A> {
+     pub(crate) fn apply_effects(&mut self, spell: SpellId, target: Side) {
+         self.spells[spell].metrics[target.index()].casts += 1;
+         self.spells[spell].casts += 1;
++        self.pull_landed(spell, target);
+         // Go runs OnApplyEffects first, unless the spell skips cast completion callbacks.
+         if !self.spells[spell].flags.no_on_cast_complete {
+             self.on_apply_effects(spell, target);
+@@ -1288,7 +1291,7 @@ impl<A: Agent> Fight<A> {
+     /// passed its conditions. Since the fork's patch 89 it leaves a hardcast that finished in
+     /// between alone, before the pushback roll. The gate admits only casts that are not
+     /// channeled.
+-    pub(crate) fn pushback_handler(&mut self, chance: f64) {
++    pub(crate) fn pushback_handler(&mut self, chance: f64, measured: bool) {
+         let hardcast = self.player.hardcast;
+         let Some(spell) = hardcast.spell else {
+             return;
+@@ -1300,13 +1303,19 @@ impl<A: Agent> Fight<A> {
+         if !self.proc(chance - resist, "Pushback") {
+             return;
+         }
++        let step = if measured {
++            // 1.0 second, then 0.2 less each time; a fifth push has not been seen.
++            (10 - 2 * hardcast.pushes).max(2) * 100 * crate::core::time::NS_PER_MILLISECOND
++        } else {
++            SPELL_PUSHBACK_DURATION
++        };
+         // Go `Hardcast.pushBack`.
+-        let pushback =
+-            SPELL_PUSHBACK_DURATION.min(self.now + hardcast.cast_time - hardcast.expires);
++        let pushback = step.min(self.now + hardcast.cast_time - hardcast.expires);
+         if pushback <= 0 {
+             return;
+         }
+         self.player.hardcast.expires += pushback;
++        self.player.hardcast.pushes += 1;
+         self.changed(super::reads::CASTS);
+         if self.log.is_some() {
+             let line = format!(
+diff --git a/src/core/fight/damage.rs b/src/core/fight/damage.rs
+index ecf4fd618250b83e1e3155f3e2d78decfb1ba2db..11fd3018d0d9b3a41d5f335eb1f02bba47777853 100644
+--- a/src/core/fight/damage.rs
++++ b/src/core/fight/damage.rs
+@@ -1406,7 +1406,7 @@ impl<A: Agent> Fight<A> {
+                 }
+             }
+         }
+-        if result.target == Side::Target {
++        if result.target.is_target() {
+             self.encounter_damage_taken += result.damage;
+         }
+         if self.log.is_some() && !self.spells[spell].flags.no_logs {
+diff --git a/src/core/fight/enemy.rs b/src/core/fight/enemy.rs
+index 955471e1f2dcbe53a86e9d754bd1546694febe33..7fe6164e75239a3ca61ccbf93d8f15b6b91ccb88 100644
+--- a/src/core/fight/enemy.rs
++++ b/src/core/fight/enemy.rs
+@@ -450,7 +450,9 @@ impl<A: Agent> Fight<A> {
+             match self.aura(aura).behavior {
+                 AuraBehavior::ChanceOfDeath => self.chance_of_death_hit_taken(result),
+                 AuraBehavior::ParryHaste => self.parry_haste(side, result),
+-                AuraBehavior::PushbackTrigger { chance } => self.pushback_hit_taken(chance, result),
++                AuraBehavior::PushbackTrigger { chance, measured } => {
++                    self.pushback_hit_taken(chance, measured, result)
++                }
+                 AuraBehavior::Class(kind) => A::on_enemy_hit_taken(self, aura, kind, result),
+                 AuraBehavior::RageBar => self.rage_bar_hit_taken(result),
+                 // The target's swing is a melee hit, which Immolation hears.
+@@ -482,7 +484,7 @@ impl<A: Agent> Fight<A> {
+     /// The "Pushback trigger" proc's `OnSpellHitTaken` for the target's swing: a landed hit that
+     /// deals damage during a hardcast with the pushback flag queues the handler a spell batch
+     /// window later. The swing is neither a channel's hit nor a dot's.
+-    fn pushback_hit_taken(&mut self, chance: f64, result: &SpellResult) {
++    fn pushback_hit_taken(&mut self, chance: f64, measured: bool, result: &SpellResult) {
+         let hardcast = self.player.hardcast;
+         if !result.landed()
+             || result.damage == 0.0
+@@ -494,7 +496,7 @@ impl<A: Agent> Fight<A> {
+         self.schedule(
+             self.now + super::SPELL_BATCH_WINDOW,
+             super::PRIORITY_DOT,
+-            super::Action::Pushback { chance },
++            super::Action::Pushback { chance, measured },
+         );
+     }
+ 
+diff --git a/src/core/fight/heals.rs b/src/core/fight/heals.rs
+index a3cbb27d15975d014c8962b62d68d8f14fdff6c2..dfa5c2cf4b9eb70fbda8738da35d1fa5ce47fc6a 100644
+--- a/src/core/fight/heals.rs
++++ b/src/core/fight/heals.rs
+@@ -361,7 +361,7 @@ impl HealBook {
+                 let done = state.tick_count();
+                 let first = state.tick_next_at;
+                 let period = state.tick_period;
+-                let end = fight.aura(state.aura).expires.min(fight.duration);
++                let end = fight.aura(state.aura).expires.min(fight.latest_end());
+                 let sizes: Vec<f64> = (0..state.remaining_ticks)
+                     .map(|index| state.heal_at_tick(done + index + 1))
+                     .collect();
+diff --git a/src/core/fight/health.rs b/src/core/fight/health.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..97be0790c1956109ccadd57623072cd7f44189ff
+--- /dev/null
++++ b/src/core/fight/health.rs
+@@ -0,0 +1,276 @@
++//! JustAC addition (2026-12-28): a fight that ends when its targets have taken their health
++//! (Go `Encounter.EndFightAtHealth`), and the solo pull before it.
++//!
++//! The length such a fight counts down from is an estimate (Go `DurationIsEstimate`): see
++//! `engine::prepared`, which runs a short simulation to make it.
++
++use crate::{
++    contracts::prepared_v2::{PreparedV2, PullClock},
++    core::time::{seconds, NS_PER_SECOND},
++};
++
++use super::{
++    melee::MAX_MELEE_RANGE, metrics::Aggregator, Action, Agent, Fight, Side, SpellId, PRIORITY_GCD,
++};
++
++/// Go `NewEncounter`'s placeholder length while nothing is known about the kill time.
++pub(crate) const UNKNOWN_LENGTH: i64 = 600 * NS_PER_SECOND;
++
++/// Go `nextExecutePhase`'s shares of the health left; the encounter's own proportions are
++/// shares of the fight's time and do not apply. The 90% and 45% phases are this engine's.
++const EXECUTE_HEALTH: [f64; 5] = [0.90, 0.45, 0.35, 0.25, 0.20];
++
++/// How fast a pulled target runs at the player and a sent pet at the target.
++const APPROACH_YARDS_PER_SECOND: f64 = 7.0;
++
++/// The time a run of `yards` into melee takes, none from melee range.
++fn approach(yards: f64) -> i64 {
++    if yards > MAX_MELEE_RANGE {
++        (yards / APPROACH_YARDS_PER_SECOND * NS_PER_SECOND as f64) as i64
++    } else {
++        0
++    }
++}
++
++/// The solo pull at a fight's start: the target waits for it, then runs in.
++struct Pull {
++    clock: PullClock,
++    /// When the first harmful hard cast started.
++    cast_started: Option<i64>,
++    /// When the fight's length starts, once the first effect has landed.
++    engaged_at: Option<i64>,
++}
++
++/// The state of a fight timed by health.
++pub(crate) struct HealthFight {
++    /// The targets' health together.
++    pub(crate) end_at: f64,
++    /// The request's duration, when the fight ends with the targets alive.
++    cap: i64,
++    /// Go `DurationIsEstimate`: nothing is known about the kill time yet.
++    estimating: bool,
++    /// Go `nextExecuteDamage`.
++    next_execute_damage: f64,
++    pull: Option<Pull>,
++    /// The fights' lengths.
++    lengths: Aggregator,
++    shortest: f64,
++    longest: f64,
++}
++
++impl HealthFight {
++    pub(crate) fn new(prepared: &PreparedV2) -> Option<Self> {
++        let health = prepared.encounter.health.as_ref()?;
++        Some(HealthFight {
++            end_at: health.end_at,
++            cap: prepared.encounter.duration_ns,
++            estimating: health.estimate_ns.is_none(),
++            next_execute_damage: f64::INFINITY,
++            pull: health.pull.map(|clock| Pull {
++                clock,
++                cast_started: None,
++                engaged_at: None,
++            }),
++            lengths: Aggregator::default(),
++            shortest: f64::INFINITY,
++            longest: 0.0,
++        })
++    }
++
++    /// The spread of the fights' lengths in seconds.
++    pub(crate) fn report(&self) -> serde_json::Value {
++        let (avg, stdev) = self.lengths.mean_and_stdev();
++        serde_json::json!({
++            "avg": avg,
++            // Equal lengths can leave a tiny negative variance.
++            "stdev": if stdev.is_nan() { 0.0 } else { stdev },
++            "min": self.shortest,
++            "max": self.longest,
++        })
++    }
++}
++
++impl<A: Agent> Fight<A> {
++    /// Go `Simulation.reset`: the first fight's kill time replaces the placeholder length.
++    /// Runs before the fight's length is rolled.
++    pub(crate) fn reset_health_fight(&mut self) {
++        let last = self.now;
++        if let Some(health) = self.health_fight.as_mut() {
++            if health.estimating && last != 0 {
++                health.estimating = false;
++                self.config.base_duration = last;
++            }
++            if let Some(pull) = health.pull.as_mut() {
++                pull.cast_started = None;
++                pull.engaged_at = None;
++            }
++        }
++    }
++
++    /// The time the fight ends at the latest: its rolled length, or the cap of a fight timed
++    /// by health.
++    pub(crate) fn latest_end(&self) -> i64 {
++        self.health_fight
++            .as_ref()
++            .map_or(self.duration, |health| health.cap)
++    }
++
++    /// The targets have taken more than their health.
++    #[inline]
++    pub(crate) fn targets_dead(&self) -> bool {
++        match &self.health_fight {
++            Some(health) => self.encounter_damage_taken > health.end_at,
++            None => false,
++        }
++    }
++
++    /// The next execute phase starts at this much damage. Returns whether the fight goes by it.
++    pub(crate) fn set_next_execute_damage(&mut self, next: Option<usize>) -> bool {
++        let Some(health) = self.health_fight.as_mut() else {
++            return false;
++        };
++        health.next_execute_damage = next.map_or(f64::INFINITY, |index| {
++            (1.0 - EXECUTE_HEALTH[index]) * health.end_at
++        });
++        true
++    }
++
++    /// The damage dealt has reached the next execute phase.
++    #[inline]
++    pub(crate) fn execute_damage_reached(&self) -> bool {
++        match &self.health_fight {
++            Some(health) => self.encounter_damage_taken >= health.next_execute_damage,
++            None => false,
++        }
++    }
++
++    /// Whether the length the fight counts down from can change while it runs.
++    pub(crate) fn length_unsettled(&self) -> bool {
++        self.health_fight
++            .as_ref()
++            .is_some_and(|health| health.estimating)
++    }
++
++    /// Go `GetRemainingDuration`.
++    #[inline]
++    pub(crate) fn remaining_duration(&self) -> i64 {
++        match &self.health_fight {
++            Some(health) if health.estimating && self.now >= 5 * NS_PER_SECOND => {
++                let dps = self.encounter_damage_taken / seconds(self.now);
++                let left = (health.end_at - self.encounter_damage_taken) / dps;
++                if left.is_finite() {
++                    (left as i64).saturating_mul(NS_PER_SECOND)
++                } else {
++                    // Go converts an infinity here; a target nothing has hurt yet lives on.
++                    UNKNOWN_LENGTH
++                }
++            }
++            _ => self.duration - self.now,
++        }
++    }
++
++    /// Go `GetRemainingDurationPercent`.
++    #[inline]
++    pub(crate) fn remaining_percent(&self) -> f64 {
++        match &self.health_fight {
++            Some(health) => 1.0 - self.encounter_damage_taken / health.end_at,
++            None => (self.duration - self.now) as f64 / self.duration as f64,
++        }
++    }
++
++    /// Go `Cleanup`: a fight timed by health lasted until the kill, or until its cap.
++    /// Returns false for a fight timed by duration.
++    pub(crate) fn end_health_fight(&mut self) -> bool {
++        let dead = self.targets_dead();
++        let Some(health) = self.health_fight.as_mut() else {
++            return false;
++        };
++        if !dead {
++            self.now = health.cap;
++        }
++        let start = health.pull.as_ref().and_then(|pull| pull.engaged_at);
++        self.duration = self.now - start.unwrap_or(0);
++        let length = seconds(self.duration);
++        health.lengths.add(length);
++        health.shortest = health.shortest.min(length);
++        health.longest = health.longest.max(length);
++        true
++    }
++
++    /// A pull that nothing has landed for yet, when the fight starts with one.
++    #[inline]
++    fn waiting_pull(&mut self) -> Option<&mut Pull> {
++        self.health_fight
++            .as_mut()?
++            .pull
++            .as_mut()
++            .filter(|pull| pull.engaged_at.is_none())
++    }
++
++    /// Whether the targets wait for the pull before they attack.
++    pub(crate) fn starts_with_a_pull(&self) -> bool {
++        self.health_fight
++            .as_ref()
++            .is_some_and(|health| health.pull.is_some())
++    }
++
++    /// Whether a spell's cast at `target` can pull it.
++    fn can_pull(&self, spell: SpellId, target: Side) -> bool {
++        self.now >= 0
++            && target.is_target()
++            && !self.caster(spell).is_target()
++            && !self.spells[spell].flags.helpful
++    }
++
++    /// Go `pullCastStarting`: a hard cast begins.
++    #[inline]
++    pub(crate) fn pull_cast_starting(&mut self, spell: SpellId, target: Side) {
++        if self.waiting_pull().is_none() || !self.can_pull(spell, target) {
++            return;
++        }
++        let now = self.now;
++        if let Some(pull) = self.waiting_pull() {
++            pull.cast_started.get_or_insert(now);
++        }
++    }
++
++    /// Go `pullLanded`: a spell's effects are applied. The first at an enemy is the pull, and
++    /// every target then runs at the player.
++    #[inline]
++    pub(crate) fn pull_landed(&mut self, spell: SpellId, target: Side) {
++        if self.waiting_pull().is_none() || !self.can_pull(spell, target) {
++            return;
++        }
++        let now = self.now;
++        let run = if self.caster(spell) == Side::Player {
++            approach(self.config.distance)
++        } else {
++            0
++        };
++        if let Some(pull) = self.waiting_pull() {
++            pull.engaged_at = Some(match (pull.clock, pull.cast_started) {
++                (PullClock::Cast, Some(started)) => started,
++                _ => now,
++            });
++        }
++        self.schedule(now + run, PRIORITY_GCD, Action::PulledTargetsArrive);
++    }
++
++    /// Go `pullPetTravel`: the time a pet that starts beside the target needs to get there from
++    /// its owner. A pet that starts beside its owner walks the distance itself.
++    pub(crate) fn pull_pet_travel(&self, pet: Side) -> i64 {
++        if self.starts_with_a_pull() && self.unit_config(pet).distance <= MAX_MELEE_RANGE {
++            approach(self.config.distance)
++        } else {
++            0
++        }
++    }
++}
++
++/// The length a health fight's rotation counts down from.
++pub(crate) fn base_duration(prepared: &PreparedV2) -> i64 {
++    match &prepared.encounter.health {
++        Some(health) => health.estimate_ns.unwrap_or(UNKNOWN_LENGTH),
++        None => prepared.encounter.duration_ns,
++    }
++}
+diff --git a/src/core/fight/melee.rs b/src/core/fight/melee.rs
+index 95292aa29811af67aec0bfa9e83a37915d8374fe..7cf1e2754129959dff51b7cc5d5803cedcc8dcf7 100644
+--- a/src/core/fight/melee.rs
++++ b/src/core/fight/melee.rs
+@@ -19,7 +19,7 @@ use super::{
+ use crate::core::time::NEVER_EXPIRES;
+ 
+ /// Go `MaxMeleeRange`.
+-const MAX_MELEE_RANGE: f64 = 5.0;
++pub(crate) const MAX_MELEE_RANGE: f64 = 5.0;
+ 
+ /// Go `RangedAutoRetryInterval`: how often a ranged auto that cannot fire while its unit moves
+ /// looks again.
+@@ -94,6 +94,8 @@ pub(crate) struct AutoAttacks {
+     pub(crate) melee: bool,
+     /// Go `AutoSwingRanged`.
+     pub(crate) ranged_auto: bool,
++    /// JustAC addition (2026-12-28): the ranged auto attack is a caster's wand.
++    pub(crate) wand: Option<super::wand::Wand>,
+     pub(crate) dual_wielding: bool,
+     pub(crate) mh: WeaponAttack,
+     pub(crate) oh: WeaponAttack,
+@@ -396,6 +398,7 @@ impl<A: Agent> Fight<A> {
+         let autos = self.autos_of_mut(side);
+         autos.weave_wakeup = None;
+         autos.melee_attack_on = false;
++        autos.wand = autos.wand.map(|_| super::wand::Wand::default());
+         for attack in [&mut autos.mh, &mut autos.oh, &mut autos.ranged] {
+             attack.enabled = false;
+         }
+@@ -551,6 +554,18 @@ impl<A: Agent> Fight<A> {
+         }
+     }
+ 
++    /// JustAC addition (2026-12-28): the pulled targets reach the player and swing at once, as in
++    /// Go `pullLanded`.
++    pub(crate) fn pulled_targets_arrive(&mut self) {
++        let now = self.now;
++        for position in 0..self.enemies.len() {
++            let attack = self.autos.enemy_attack(Side::target(position));
++            attack.swing_at = now;
++            attack.natural_ready_at = now;
++        }
++        self.start_enemy_attacks();
++    }
++
+     /// Go `AutoAttacks.reset` for a target: its main hand opens at a random point of its swing
+     /// timer, from the roll Go draws at the target's reset. A target the player does not tank
+     /// only keeps the timer, which its parry haste reads.
+@@ -763,6 +778,12 @@ impl<A: Agent> Fight<A> {
+                 return attack.swing_at;
+             }
+         }
++        if hand == Hand::Ranged && side == Side::Player {
++            if let Some(at) = self.wand_held_until() {
++                self.autos.ranged.swing_at = at;
++                return at;
++            }
++        }
+         if hand == Hand::Enemy {
+             let attack = self.autos.enemy_attack(side);
+             attack.previous_swing = attack.swing_at;
+@@ -825,6 +846,11 @@ impl<A: Agent> Fight<A> {
+             Side::Target
+         };
+         self.cast(spell, target);
++        // JustAC addition (2026-12-28): a cast that ends as the wand shoots lands before the
++        // rotation reacts to the shot, which would start another cast over it.
++        if hand == Hand::Ranged && self.autos.wand.is_some() {
++            self.complete_due_hardcast_of(side);
++        }
+         // Go ReactToEvent(false, true) after the swing, unless the player is tanking.
+         if side != Side::Player || !self.tanked() {
+             self.react_to_event(side);
+@@ -1191,6 +1217,9 @@ impl<A: Agent> Fight<A> {
+     /// The ranged auto attack spell's `ApplyEffects`: the late-shot line, weapon damage on the
+     /// ranged table dealt after travel, and a reaction for movement actions.
+     fn apply_ranged_auto(&mut self, spell: SpellId, target: Side) {
++        if self.autos.wand.is_some() {
++            return self.apply_wand_shot(spell, target);
++        }
+         let delay = self.autos.ranged.pending_swing_delay;
+         let ready_at = self.now - delay;
+         if self.log.is_some() && delay > crate::core::time::NS_PER_MILLISECOND && ready_at > 0 {
+@@ -1932,7 +1961,8 @@ impl<A: Agent> Fight<A> {
+         result: &mut SpellResult,
+         outcome: PhysicalOutcome,
+     ) {
+-        let front = self.melee_table(spell).in_front_of_target;
++        let front = self.melee_table(spell).in_front_of_target
++            && !(self.sneaking_behind && self.caster(spell) == Side::Player);
+         let mut chance = 0.0;
+         match outcome {
+             PhysicalOutcome::MeleeWhite => {
+diff --git a/src/core/fight/metrics.rs b/src/core/fight/metrics.rs
+index bd0c2e275141b0bdc8ca7c3590a375ff93660909..167df1bff6baaa68481016d72234f9ed83bc4955 100644
+--- a/src/core/fight/metrics.rs
++++ b/src/core/fight/metrics.rs
+@@ -31,7 +31,7 @@ impl Aggregator {
+     }
+ 
+     /// Go `meanAndStdDev`, whose mean squared the arm64 build fuses into the subtraction.
+-    fn mean_and_stdev(&self) -> (f64, f64) {
++    pub(crate) fn mean_and_stdev(&self) -> (f64, f64) {
+         let mean = self.sum / f64::from(self.n);
+         (
+             mean,
+@@ -515,8 +515,11 @@ pub(crate) struct FightReport {
+     #[serde(skip_serializing_if = "String::is_empty")]
+     logs: String,
+     first_iteration_duration: f64,
+-    avg_iteration_duration: f64,
++    pub(crate) avg_iteration_duration: f64,
+     iterations_done: u32,
++    /// JustAC addition (2026-12-28): the spread of the lengths, for fights timed by health.
++    #[serde(skip_serializing_if = "Option::is_none")]
++    fight_length: Option<serde_json::Value>,
+     #[serde(skip)]
+     pub(crate) elapsed_ns: u64,
+     /// The rotation as MythicSim's Go CLI adapter presents it, which `sim --rotation-stats`
+@@ -1032,6 +1035,10 @@ impl<A: Agent> Fight<A> {
+             first_iteration_duration: seconds(first_duration),
+             avg_iteration_duration: seconds(total_duration) / n,
+             iterations_done: self.totals.iterations,
++            fight_length: self
++                .health_fight
++                .as_ref()
++                .map(super::health::HealthFight::report),
+             elapsed_ns,
+             presentation: self.presentation.clone(),
+             extra_attack_strikes: self.extra_attack_strikes.clone(),
+diff --git a/src/core/fight/pet.rs b/src/core/fight/pet.rs
+index b3fe24971bfdc40ff8bb08e6b79e6c1950b0bf0c..66545ef5113f9b43d6f9ed79a9bf4807ac40e80c 100644
+--- a/src/core/fight/pet.rs
++++ b/src/core/fight/pet.rs
+@@ -698,7 +698,7 @@ impl<A: Agent> Fight<A> {
+             }
+             self.log_at(self.now, &label, "Pet summoned");
+         }
+-        let ready = self.now.max(0);
++        let ready = self.now.max(self.pull_pet_travel(side));
+         self.set_gcd_timer_of(side, ready);
+         self.add_pet_tracker(side);
+         self.enable_pet_focus(side);
+diff --git a/src/core/fight/rotation.rs b/src/core/fight/rotation.rs
+index 138210185d3fe720a13ef10bee46ced9848e0111..a351fd427abfdf7b6559d3b63b5811f95ff0dc32 100644
+--- a/src/core/fight/rotation.rs
++++ b/src/core/fight/rotation.rs
+@@ -679,7 +679,7 @@ impl<A: Agent> Fight<A> {
+         align_cd_end: bool,
+     ) -> bool {
+         let total = self.duration;
+-        let remaining = self.duration - self.now;
++        let remaining = self.remaining_duration();
+         let cast_offset = self.get_duration(offset);
+         let cd = self.spells[target].cd.map_or(0, |(_, cd)| cd.max(0));
+         let duration = self.aura(target_buff).duration;
+@@ -1602,7 +1602,7 @@ impl<A: Agent> Fight<A> {
+                     || (!state.active && inactive_for >= self.config.reaction)
+             }
+             // Go `APLValueFrontOfTarget`.
+-            Compiled::FrontOfTarget => self.config.melee.in_front_of_target,
++            Compiled::FrontOfTarget => self.in_front_of_target(),
+             // Go `ShouldRefreshExclusiveEffects`: any of the aura's effects asking for a refresh.
+             Compiled::AuraShouldRefresh { aura, overlap } => {
+                 let window = self.get_duration(overlap);
+@@ -1848,10 +1848,8 @@ impl<A: Agent> Fight<A> {
+             Compiled::CurrentManaPercent => self.player.mana / self.player.powers.max_mana,
+             // Go `Unit.CurrentHealthPercent`.
+             Compiled::CurrentHealthPercent => self.player.health / self.player_max_health(),
+-            // Go `GetRemainingDurationPercent` for a fight timed by duration.
+-            Compiled::RemainingTimePercent => {
+-                (self.duration - self.now) as f64 / self.duration as f64
+-            }
++            // Go `GetRemainingDurationPercent`.
++            Compiled::RemainingTimePercent => self.remaining_percent(),
+             Compiled::CurrentMana => self.player.mana,
+             Compiled::PetCurrentMana(slot) => self.unit(Side::Pet(*slot)).mana,
+             Compiled::PetCurrentManaPercent(slot) => {
+@@ -1959,7 +1957,7 @@ impl<A: Agent> Fight<A> {
+                 self.friendly.remaining(*spell, 0, self.now)
+             }
+             Compiled::AuraRemainingTime(aura) => self.aura_remaining_time(*aura),
+-            Compiled::RemainingTime => self.duration - self.now,
++            Compiled::RemainingTime => self.remaining_duration(),
+             // Go `Spell.TimeToReady`.
+             Compiled::SpellTimeToReady(spell) => self.spell_time_to_ready(*spell),
+             // Go `Dot.TimeUntilNextTick`: the next tick time is zero while inactive.
+diff --git a/src/core/fight/rotation/lowered.rs b/src/core/fight/rotation/lowered.rs
+index f07c69ae372b6b8a27d81c23668b67b02509fa35..3ff5bac0de5f58ba992d7b599476707835f3b934 100644
+--- a/src/core/fight/rotation/lowered.rs
++++ b/src/core/fight/rotation/lowered.rs
+@@ -285,7 +285,7 @@ impl<A: Agent> Fight<A> {
+     fn lowered_duration(&mut self, value: &Duration) -> i64 {
+         match value {
+             Duration::Const(value) => *value,
+-            Duration::RemainingTime => self.duration - self.now,
++            Duration::RemainingTime => self.remaining_duration(),
+             Duration::CurrentTime => self.now,
+             Duration::AuraRemainingTime(aura) => self.aura_remaining_time(*aura),
+             Duration::SpellTimeToReady(spell) => self.spell_time_to_ready(*spell),
+@@ -530,8 +530,12 @@ impl<A: Agent> Fight<A> {
+         match value {
+             Duration::Const(value) => (*value, Motion::Fixed, 0),
+             Duration::RemainingTime => (
+-                self.duration - self.now,
+-                Motion::Falling { clamped: false },
++                self.remaining_duration(),
++                if self.length_unsettled() {
++                    Motion::Unknown
++                } else {
++                    Motion::Falling { clamped: false }
++                },
+                 0,
+             ),
+             Duration::CurrentTime => (self.now, Motion::Rising, 0),
+diff --git a/src/core/fight/wand.rs b/src/core/fight/wand.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2411d8ca3a0794ae74c5f7b296d30f22270b6a1c
+--- /dev/null
++++ b/src/core/fight/wand.rs
+@@ -0,0 +1,92 @@
++//! JustAC addition (2026-12-28): when a caster's wand shoots (`prepare::wand`). A cast, a
++//! channel or a cast's global cooldown stops it, and it resumes half a second after the player
++//! is free, as Auto Shot does after a move.
++
++use crate::core::time::NS_PER_MILLISECOND;
++
++use super::{
++    melee::{Hand, PhysicalOutcome},
++    Agent, Fight, Side, SpellId,
++};
++
++/// Go `WandRestartDelay`.
++const RESTART_DELAY: i64 = 500 * NS_PER_MILLISECOND;
++/// Go `WeaponAttack.swing`: how soon a shot that could not fire looks again.
++const RETRY_INTERVAL: i64 = 100 * NS_PER_MILLISECOND;
++
++/// What holds the player's wand.
++#[derive(Clone, Copy, Debug)]
++pub(crate) struct Wand {
++    /// A shot came due while the player was busy.
++    stopped: bool,
++    resume_at: i64,
++    /// The end of the last cast's global cooldown. The player's own timer also waits for the
++    /// rotation in Go, so the casts are followed instead.
++    gcd_until: i64,
++}
++
++impl Default for Wand {
++    /// The wand waits for the opening cast (Go `WOWSIM_WAND_WAITS=1`): a shot at time zero, before
++    /// the rotation's first look, is a free one no caster takes.
++    fn default() -> Self {
++        Wand {
++            stopped: false,
++            resume_at: RESTART_DELAY,
++            gcd_until: 0,
++        }
++    }
++}
++
++impl<A: Agent> Fight<A> {
++    /// The player's next due shot, when it cannot fire now (Go `ExtraCastCondition`).
++    pub(crate) fn wand_held_until(&mut self) -> Option<i64> {
++        let now = self.now;
++        let cast_end = self.player.hardcast.expires;
++        let channeling = self.player.channeled_dot.is_some();
++        let wand = self.autos.wand.as_mut()?;
++        let held = if cast_end > now || channeling || now < wand.gcd_until {
++            wand.stopped = true;
++            true
++        } else {
++            if wand.stopped {
++                wand.stopped = false;
++                wand.resume_at = now + RESTART_DELAY;
++            }
++            now < wand.resume_at
++        };
++        held.then(|| cast_end.max(now + RETRY_INTERVAL))
++    }
++
++    /// The player completed a cast, whose global cooldown holds the wand.
++    #[inline]
++    pub(crate) fn wand_cast_completed(&mut self, spell: SpellId) {
++        if self.autos.wand.is_none()
++            || self.spells[spell].caster != Side::Player
++            || self.autos.ranged.spell == Some(spell)
++        {
++            return;
++        }
++        let cast = self.spells[spell].cur_cast;
++        if cast.gcd_time() <= 0 {
++            return;
++        }
++        let until = self.now - cast.cast_time + cast.gcd_time();
++        if let Some(wand) = self.autos.wand.as_mut() {
++            wand.gcd_until = wand.gcd_until.max(until);
++        }
++    }
++
++    /// The shot's `ApplyEffects`: the wand's own roll on the ranged table, dealt after travel.
++    pub(crate) fn apply_wand_shot(&mut self, spell: SpellId, target: Side) {
++        let weapon = self.autos.attack(Hand::Ranged).weapon.clone();
++        let base = self.weapon_damage(&weapon, 0.0);
++        let result = self.calc_physical_damage(
++            spell,
++            target,
++            base,
++            // A miss, a crit roll of its own or a hit: nothing blocks a wand.
++            PhysicalOutcome::MeleeSpecialNoBlockDodgeParry { count: true },
++        );
++        self.deal_damage_after_travel(spell, result);
++    }
++}
+diff --git a/src/engine/coverage.rs b/src/engine/coverage.rs
+index faf9c603c43b2c7190a6dcf80ecd080e5c43aa32..f89a4e539513d9409c34b6a7225f6d33016bbc5b 100644
+--- a/src/engine/coverage.rs
++++ b/src/engine/coverage.rs
+@@ -1903,6 +1903,17 @@ fn rotation_names_spell(prepared: &PreparedV2, ids: &[i32]) -> bool {
+     walk(&prepared.player.rotation, ids)
+ }
+ 
++/// Whether the fight runs without an effect on the target's swings that the runtime cannot follow
++/// (`WOWSIM_LEAVE_OUT_TANK_EFFECTS=1`): the player's damage taken is then off, their damage only
++/// through what those hits cause (rage, pushback). Each effect left out is named on stderr.
++pub(crate) fn leaves_out(reason: &str) -> bool {
++    let on = std::env::var("WOWSIM_LEAVE_OUT_TANK_EFFECTS").is_ok_and(|value| value == "1");
++    if on {
++        eprintln!("left out: {reason}");
++    }
++    on
++}
++
+ /// What the runtime cannot follow once the target swings at the player: listeners of the
+ /// swings it does not run, auras something in scope activates that change the swings, and
+ /// defender stats a stat aura changes.
+@@ -2109,6 +2120,8 @@ fn tank_limits(
+             ));
+         }
+     }
++    // So far each reason is one effect on the swings; what follows would corrupt other values.
++    reasons.retain(|reason| !leaves_out(reason));
+     // Each attack power aura's value holds while it is the only one active.
+     let attack_power: Vec<&str> = enemy
+         .attack_power_auras
+@@ -2893,7 +2906,9 @@ pub(crate) fn prepared_coverage(
+             if let Some(enemy) = &prepared.enemy {
+                 if spell.default_cast.cast_time_ns > 0 {
+                     let pushback_chance = prepared.effects.iter().find_map(|effect| match effect {
+-                        Effect::PushbackTrigger { chance, .. } => Some(*chance),
++                        Effect::PushbackTrigger {
++                            chance, measured, ..
++                        } => Some((*chance, *measured)),
+                         _ => None,
+                     });
+                     let pushes_back = spell.has_flag("SpellFlagPushback");
+@@ -2908,7 +2923,7 @@ pub(crate) fn prepared_coverage(
+                             ),
+                             "tanking_unsupported",
+                         ));
+-                    } else if let Some(chance) = pushback_chance {
++                    } else if let Some((chance, false)) = pushback_chance {
+                         let rolled = chance - spell.pushback_resist;
+                         if pushes_back && rolled > 0.0 && rolled < 1.0 {
+                             limited.insert((
+diff --git a/src/engine/prepared.rs b/src/engine/prepared.rs
+index 54ab2e3d01dbf843dfba6a4974f4a1dfdfdd19f4..ff1d447e5a603ba637846fccaa716adae481c1d6 100644
+--- a/src/engine/prepared.rs
++++ b/src/engine/prepared.rs
+@@ -98,6 +98,17 @@ pub fn validate(prepared: &PreparedV2) -> Result<(), String> {
+                 .into(),
+         );
+     }
++    if let Some(health) = &encounter.health {
++        if !(health.end_at.is_finite() && health.end_at > 0.0)
++            || health
++                .estimate_ns
++                .is_some_and(|length| !(SECOND..=600 * SECOND).contains(&length))
++        {
++            return Err(
++                "a health fight needs a positive health and an estimate of 1 to 600 seconds".into(),
++            );
++        }
++    }
+     let player = &prepared.player;
+     for profile in &player.overheal {
+         if !(0.0..1.0).contains(&profile.fraction)
+@@ -429,8 +440,40 @@ pub fn simulate_gated(prepared: &PreparedV2) -> Result<Gated, PreparedError> {
+     run(prepared).map(|report| Gated::Simulated(Box::new(report)))
+ }
+ 
++/// JustAC addition (2026-12-28): Go `runSim`'s presimulation for a fight timed by health. 100
++/// fights from seed 1 give the length the rotation counts down from, cut to whole seconds.
++/// None when the input needs no estimate.
++fn with_kill_time(prepared: &PreparedV2) -> Result<Option<PreparedV2>, PreparedError> {
++    const FIGHTS: u32 = 100;
++    if prepared
++        .encounter
++        .health
++        .as_ref()
++        .is_none_or(|health| health.estimate_ns.is_some())
++    {
++        return Ok(None);
++    }
++    let mut short = prepared.clone();
++    short.sim.iterations = FIGHTS;
++    short.sim.seed = 1;
++    short.sim.debug = false;
++    short.sim.debug_first_iteration = false;
++    short.sim.save_all_values = false;
++    let seconds = classes::run_prepared(&short)
++        .map_err(PreparedError::Invalid)?
++        .avg_iteration_duration as i64;
++    let mut estimated = prepared.clone();
++    if let Some(health) = estimated.encounter.health.as_mut() {
++        // A kill inside the first second leaves Go a length of zero to divide by.
++        health.estimate_ns = Some(seconds.max(1) * SECOND);
++    }
++    Ok(Some(estimated))
++}
++
+ /// Simulate an input that is valid and that the gate supports.
+ fn run(prepared: &PreparedV2) -> Result<PreparedReport, PreparedError> {
++    let estimated = with_kill_time(prepared)?;
++    let prepared = estimated.as_ref().unwrap_or(prepared);
+     let report = classes::run_prepared(prepared).map_err(PreparedError::Invalid)?;
+     PreparedReport::of_fight(prepared, report)
+ }
+diff --git a/src/engine/raid.rs b/src/engine/raid.rs
+index a4974dd7187c222bb8c451e1d53a259924fffc59..f3f4ce53dea5aae06fcaca947df5e7fc019254d7 100644
+--- a/src/engine/raid.rs
++++ b/src/engine/raid.rs
+@@ -959,6 +959,13 @@ pub fn run(members: Vec<PreparedMember>, rotation_stats: bool) -> Result<RaidRep
+     {
+         return Err(invalid("members with different iteration counts"));
+     }
++    // JustAC addition (2026-12-28): members' fights share a clock but not the damage dealt.
++    if members
++        .iter()
++        .any(|member| member.prepared.encounter.health.is_some())
++    {
++        return Err(invalid("a raid's fights cannot be timed by health"));
++    }
+     check_tank_healers(&members)?;
+     let mut fights: Vec<Box<dyn RaidMember>> = members
+         .iter()
+diff --git a/src/prepare.rs b/src/prepare.rs
+index cdf1fe22a2753c7d0c23d1b959d1471c498d5029..77962fb6641ab17160ca840e5043f69fd525a8bc 100644
+--- a/src/prepare.rs
++++ b/src/prepare.rs
+@@ -95,6 +95,7 @@ pub(crate) mod stat_auras;
+ pub(crate) mod stats;
+ pub(crate) mod talent_layout;
+ pub(crate) mod target;
++pub(crate) mod wand;
+ pub(crate) mod weapon_skill;
+ 
+ use crate::contracts::prepared_v2::PreparedV2;
+diff --git a/src/prepare/attack.rs b/src/prepare/attack.rs
+index 65c062eebcff9d860b32456ded449867bfa00047..c6b1d3fdb51913e5620daf587fdc3ab8eb3e677b 100644
+--- a/src/prepare/attack.rs
++++ b/src/prepare/attack.rs
+@@ -104,6 +104,8 @@ pub(crate) struct AutoAttacks {
+     pub oh_spell: Option<SpellId>,
+     pub ranged_spell: Option<SpellId>,
+     pub replace_mh_swing: bool,
++    /// JustAC addition (2026-12-28): the ranged auto attack is a caster's wand.
++    pub wand: bool,
+ }
+ 
+ /// Go `AutoAttackOptions`.
+@@ -201,6 +203,7 @@ impl Sim {
+             oh_spell: None,
+             ranged_spell: None,
+             replace_mh_swing: options.replace_mh_swing,
++            wand: false,
+         };
+     }
+ 
+diff --git a/src/prepare/env.rs b/src/prepare/env.rs
+index 08e9d0a6075588fa87062096f5ff6d2965c2c4b2..275b917b9ee71df25e1112ec9b6e3d0cf11edc90 100644
+--- a/src/prepare/env.rs
++++ b/src/prepare/env.rs
+@@ -12,6 +12,8 @@ use super::sim::{
+ };
+ use super::stats::Stat;
+ use super::Refusal;
++use crate::contracts::prepared_v2::PullClock;
++use crate::core::fight::health::UNKNOWN_LENGTH;
+ use std::rc::Rc;
+ 
+ /// Go `Encounter`, with the settings the export reads.
+@@ -27,6 +29,8 @@ pub(crate) struct Encounter {
+     pub area_types: Vec<String>,
+     pub targets: Vec<UnitId>,
+     pub end_fight_at_health: f64,
++    /// JustAC addition (2026-12-28): a fight timed by health starts with a solo pull.
++    pub pull: Option<PullClock>,
+     /// Drops the boss's 1% hit suppression on melee and ranged attacks (the fork's patch 125,
+     /// the request's `Encounter.no_hit_suppression`).
+     pub no_hit_suppression: bool,
+@@ -147,6 +151,7 @@ fn new_encounter(sim: &mut Sim, options: &Message) -> Result<Encounter, Refusal>
+         area_types: Vec::new(),
+         targets: Vec::new(),
+         end_fight_at_health: 0.0,
++        pull: None,
+         no_hit_suppression: options.bool("no_hit_suppression"),
+         in_hyjal: options.bool("in_hyjal"),
+     };
+@@ -183,15 +188,39 @@ fn new_encounter(sim: &mut Sim, options: &Message) -> Result<Encounter, Refusal>
+         let id = super::target::new_target(sim, target, index as i32)?;
+         encounter.targets.push(id);
+     }
++    // JustAC addition (2026-12-28). Go: the targets' health together, 1 when they have none,
++    // and 600 seconds as the length. Here a requested length is the cap.
+     if options.bool("use_health") {
+-        return Err(Refusal::new(
+-            "encounter",
+-            "health-based fights are unsupported".to_string(),
+-        ));
++        let health: f64 = encounter
++            .targets
++            .iter()
++            .map(|&target| sim.unit(target).stats[Stat::Health])
++            .sum();
++        encounter.end_fight_at_health = if health == 0.0 { 1.0 } else { health };
++        if encounter.duration == 0 {
++            encounter.duration = UNKNOWN_LENGTH;
++        }
++        // The same switches as the Go simulator's.
++        let switch = |name: &str| std::env::var(name).unwrap_or_default();
++        if switch("WOWSIM_PULL_MODEL") == "1" {
++            encounter.pull = Some(if switch("WOWSIM_PULL_CLOCK") == "cast" {
++                PullClock::Cast
++            } else {
++                PullClock::Land
++            });
++        }
+     }
+     Ok(encounter)
+ }
+ 
++/// Whether hits push casts back as measured in WoW Forever (`WOWSIM_MEASURED_PUSHBACK=1`): every
++/// cast the client's row marks, by 1.0, 0.8, 0.6 and 0.4 seconds for the first four hits on it,
++/// never by more than the time it has run (17 pushes on a level 8 priest's Smite, 16 November
++/// 2026). Without it, as in Go, half a second a hit on the spells that carry the flag.
++pub(crate) fn measured_pushback() -> bool {
++    std::env::var("WOWSIM_MEASURED_PUSHBACK").is_ok_and(|value| value == "1")
++}
++
+ impl Environment {
+     /// Go `NewSim` followed by `Reset`, with Forever's rules.
+     pub(crate) fn new(request: &Message, factory: AgentFactory) -> Result<Environment, Refusal> {
+@@ -251,6 +280,7 @@ impl Environment {
+         let player_message = players[0].clone();
+         let player = sim.new_character(0, 0, &player_message, &encounter.area_types)?;
+         let agent = factory(&mut sim, player, &player_message)?;
++        super::wand::enable(&mut sim, player, &player_message, agent.as_ref())?;
+         // Go `NewAgent` then runs the gear pet constructors.
+         super::classic_whelp::construct_gear_pets(&mut sim, player);
+         super::forever_cannon::construct_gear_pets(&mut sim, player);
+diff --git a/src/prepare/export.rs b/src/prepare/export.rs
+index 95b90d602ff3bcc4392c106d5e4f4cace43c00f0..21f9e45501c93889ba8cf070318a183b7f9acaf8 100644
+--- a/src/prepare/export.rs
++++ b/src/prepare/export.rs
+@@ -289,6 +289,13 @@ pub(crate) fn export_spell_of(
+         flags.retain(|flag| flag != "SpellFlagAPL" && flag != "SpellFlagMCD");
+         flags.push("SpellFlagUnlearned".to_string());
+     }
++    if super::env::measured_pushback()
++        && spell.unit == env.player
++        && !flags.iter().any(|flag| flag == "SpellFlagPushback")
++        && super::spelldata::store::find(spell.action_id.spell_id).pushed_back()
++    {
++        flags.push("SpellFlagPushback".to_string());
++    }
+     // Forever's rules on Spell Piercing (docs/mechanics.md): a totem's attack takes no bonus,
+     // and a tick only where it meets the full resistance.
+     if env.rules == Rules::Forever {
+@@ -380,7 +387,11 @@ pub(crate) fn export_spell_of(
+     }
+     out.insert("threat_multiplier".into(), json!(spell.threat_multiplier));
+     out.insert("flat_threat_bonus".into(), json!(spell.flat_threat_bonus));
+-    out.insert("pushback_resist".into(), json!(spell.pushback_resist));
++    let mut resist = spell.pushback_resist;
++    if super::env::measured_pushback() && spell.unit == env.player {
++        resist += talent_pushback_resist(env.agent.talents(), spell.action_id.spell_id);
++    }
++    out.insert("pushback_resist".into(), json!(resist));
+     out.insert("dot".into(), dot);
+     out.insert("damage_effect".into(), Value::Null);
+     if spell.metric_splits > 1 {
+@@ -580,6 +591,10 @@ pub(crate) fn export_melee_of(
+             "glance_spread": glance_spread,
+         });
+     }
++    // JustAC addition (2026-12-28).
++    if aa.wand {
++        out["wand"] = json!(true);
++    }
+     // A Hunter holding a thrown weapon has no Auto Shot, but the target's bonus ranged attack
+     // power (Hunter's Mark) still counts where the higher attack power is read (traps).
+     if aa.auto_swing_ranged || sim.hunter_holds_thrown(player) {
+@@ -673,6 +688,37 @@ fn class_options(player: &Message) -> Value {
+     }
+ }
+ 
++/// The talents whose pushback half the classes leave out, with their client rows and ranks. The
++/// priest's Twilight Focus and the paladin's Spiritual Focus are already in the spells.
++const PUSHBACK_TALENTS: [(&str, i32, i32); 5] = [
++    ("burning_soul", 11083, 3),
++    ("eye_of_the_storm", 29062, 3),
++    ("fel_concentration", 17783, 3),
++    ("intensity", 18135, 3),
++    ("natures_focus", 17063, 5),
++];
++
++/// How much less often a hit pushes this spell back with the talents taken.
++fn talent_pushback_resist(talents: &Message, spell_id: i32) -> f64 {
++    use super::dbcenums::{A_ADD_PCT_MODIFIER, SPELLMOD_NOT_LOSE_CASTING_TIME};
++    use super::spelldata::{store::find, Ladder};
++    let taken = talents.set_fields();
++    PUSHBACK_TALENTS
++        .iter()
++        .filter(|(name, id, _)| {
++            taken.contains(name)
++                && find(*id)
++                    .effect(A_ADD_PCT_MODIFIER, SPELLMOD_NOT_LOSE_CASTING_TIME)
++                    .covers(find(spell_id))
++        })
++        .map(|&(name, id, ranks)| {
++            Ladder::talent(id, ranks)
++                .effect(A_ADD_PCT_MODIFIER, SPELLMOD_NOT_LOSE_CASTING_TIME)
++                .fraction_at(talents.i32(name))
++        })
++        .sum()
++}
++
+ /// The talents a class's talents message sets: `talents`.
+ fn talent_values(talents: &Message) -> Value {
+     let mut out = Map::new();
+@@ -732,9 +778,12 @@ fn tail_effects(
+         if let Some(aura) = env.sim.get_aura(env.player, "Pushback trigger") {
+             let _ = aura;
+             let chance = env.sim.unit(env.player).pseudo_stats.pushback_chance;
+-            effects.push(
+-                json!({"kind": "pushback_trigger", "aura": "Pushback trigger", "chance": chance}),
+-            );
++            let mut effect =
++                json!({"kind": "pushback_trigger", "aura": "Pushback trigger", "chance": chance});
++            if super::env::measured_pushback() {
++                effect["measured"] = json!(true);
++            }
++            effects.push(effect);
+         }
+     }
+     let target = env.encounter.targets[0];
+@@ -852,13 +901,16 @@ fn tail_effects(
+                 .get_aura(player, label)
+                 .is_some_and(|aura| env.sim.aura(aura).events.on_spell_hit_taken);
+             if hears_hits_taken {
+-                unrepresented.push(if tanking {
+-                    format!("player aura {label:?} reacts to the target's swings")
+-                } else {
+-                    format!(
+-                        "player aura {label:?} reacts to the Goblin Sapper Charge's hit on the player"
+-                    )
+-                });
++                if tanking {
++                    let reason = format!("player aura {label:?} reacts to the target's swings");
++                    if !crate::engine::coverage::leaves_out(&reason) {
++                        unrepresented.push(reason);
++                    }
++                    continue;
++                }
++                unrepresented.push(format!(
++                    "player aura {label:?} reacts to the Goblin Sapper Charge's hit on the player"
++                ));
+             }
+         }
+     }
+@@ -1205,6 +1257,13 @@ pub(crate) fn export_state(
+     if target_count > 1 {
+         prepared["encounter"]["target_count"] = json!(target_count);
+     }
++    // JustAC addition (2026-12-28).
++    if env.encounter.end_fight_at_health > 0.0 {
++        prepared["encounter"]["health"] = json!({ "end_at": env.encounter.end_fight_at_health });
++        if let Some(clock) = env.encounter.pull {
++            prepared["encounter"]["health"]["pull"] = json!(clock);
++        }
++    }
+     if options.bool("save_all_values") {
+         prepared["sim"]["save_all_values"] = json!(true);
+     }
+@@ -1547,3 +1606,23 @@ fn party_damage_shields(env: &Environment, tanking: bool) -> Vec<Value> {
+         })
+         .collect()
+ }
++
++#[cfg(test)]
++mod justac_tests {
++    use super::{talent_pushback_resist, Message};
++
++    #[test]
++    fn a_pushback_talent_covers_the_spells_its_client_row_names() {
++        let resist = |kind: &str, talents: &str, spell: i32| {
++            talent_pushback_resist(&Message::from_json_text(kind, talents).unwrap(), spell)
++        };
++        let warlock = "proto.WarlockTalents";
++        assert!((resist(warlock, r#"{"intensity": 3}"#, 11661) - 0.7).abs() < 1e-9);
++        assert!((resist(warlock, r#"{"intensity": 1}"#, 11661) - 0.23).abs() < 1e-9);
++        assert_eq!(resist(warlock, r#"{"fel_concentration": 3}"#, 11661), 0.0);
++        assert_eq!(resist(warlock, "{}", 11661), 0.0);
++        let mage = "proto.MageTalents";
++        assert!((resist(mage, r#"{"burning_soul": 3}"#, 10151) - 0.7).abs() < 1e-9);
++        assert_eq!(resist(mage, r#"{"burning_soul": 3}"#, 10181), 0.0);
++    }
++}
+diff --git a/src/prepare/rotation.rs b/src/prepare/rotation.rs
+index 5c5d8923bc6fccce62d7271b8ac4321a7efde7cf..3038d8deb53e2bf4525d14c4a85f10783f933888 100644
+--- a/src/prepare/rotation.rs
++++ b/src/prepare/rotation.rs
+@@ -594,6 +594,26 @@ fn fold(env: &Environment, value: &Message) -> Folds {
+             Ok(_) => one(Fold::Nil),
+             Err(()) => unknown(),
+         },
++        // JustAC addition (2026-12-28): Go always builds the value of a bar the unit has. Without
++        // the bar it stays unknown here, as the fight does not drop every such value as Go does.
++        "current_mana" => match source_unit(env, config.message("source_unit")) {
++            Ok(Some(unit)) if env.sim.unit(unit).mana_bar.enabled => one(Fold::Dyn(Ty::Other)),
++            _ => unknown(),
++        },
++        "current_health" | "current_health_percent" => {
++            match source_unit(env, config.message("source_unit")) {
++                Ok(Some(unit)) if env.sim.unit(unit).health_bar => one(Fold::Dyn(Ty::Other)),
++                _ => unknown(),
++            }
++        }
++        "current_rage" | "max_rage" if env.sim.has_rage_bar(env.player) => {
++            one(Fold::Dyn(Ty::Other))
++        }
++        "current_energy" | "max_energy" | "current_combo_points"
++            if env.sim.has_energy_bar(env.player) =>
++        {
++            one(Fold::Dyn(Ty::Other))
++        }
+         // Go `NewDotReference`: nil when the spell has no dot on the target.
+         "dot_is_active" | "dot_remaining_time" | "dot_time_to_next_tick" => {
+             let ty = if kind == "dot_is_active" {
+diff --git a/src/prepare/wand.rs b/src/prepare/wand.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..37ec7bb6905bfb9704c8505d0154178fe3d0738f
+--- /dev/null
++++ b/src/prepare/wand.rs
+@@ -0,0 +1,71 @@
++//! JustAC addition (2026-12-28): a caster's wand auto attack, which the pinned reference does
++//! not have. The rules are those of the Go simulator the JustAC benchmark was built on (its
++//! sim/core/wand.go); `core::fight::wand` runs the shots. Off unless the request sets
++//! `player.wandAutoAttack`.
++//!
++//! None of it is measured on Forever. The shot takes no attack power or spell power. Its school
++//! is Arcane for every wand, since the item data names a school for one wand only, and Arcane
++//! keeps the casters' school talents off it. Shoot (5019) has a range of 0 to 30 yards and a
++//! missile speed of 20 in the client data.
++
++use crate::contracts::request::Message;
++
++use super::{
++    agent::PrepAgent,
++    attack::{AutoAttackOptions, Weapon},
++    sim::{Sim, UnitId},
++    spell::school,
++    Refusal,
++};
++
++const MISSILE_SPEED: f64 = 20.0;
++/// Wand Specialization's damage a rank: 13 in the mage's client talent spell (6057).
++const SPECIALIZATION_PER_RANK: f64 = 0.13;
++const SPECIALIZATION_RANKS: i32 = 2;
++
++/// Gives a player who asks for it, and has a wand, the wand auto attack.
++pub(crate) fn enable(
++    sim: &mut Sim,
++    unit: UnitId,
++    player: &Message,
++    agent: &dyn PrepAgent,
++) -> Result<(), Refusal> {
++    if !player.bool("wand_auto_attack") {
++        return Ok(());
++    }
++    let rank = match sim.character(unit).class.as_str() {
++        "ClassPriest" | "ClassMage" => agent.talents().i32("wand_specialization"),
++        "ClassWarlock" => 0,
++        class => {
++            return Err(Refusal::new(
++                "player",
++                format!("wandAutoAttack is for a Priest, Mage or Warlock, not {class}"),
++            ))
++        }
++    };
++    let Some(item) = sim
++        .ranged_weapon(unit)
++        .filter(|item| item.ranged_weapon_type == "RangedWeaponTypeWand" && item.swing_speed > 0.0)
++    else {
++        return Ok(());
++    };
++    let mut wand = Weapon::from_item(item, 0.0);
++    wand.spell_school = school::ARCANE;
++    let bonus = 1.0 + SPECIALIZATION_PER_RANK * f64::from(rank.clamp(0, SPECIALIZATION_RANKS));
++    wand.base_damage_min *= bonus;
++    wand.base_damage_max *= bonus;
++    sim.enable_auto_attacks(
++        unit,
++        AutoAttackOptions {
++            ranged: wand,
++            auto_swing_ranged: true,
++            ..AutoAttackOptions::default()
++        },
++    );
++    let autos = &mut sim.unit_mut(unit).auto_attacks;
++    autos.wand = true;
++    let shot = autos.ranged_config.as_mut().expect("just enabled");
++    shot.missile_speed = MISSILE_SPEED;
++    shot.bonus_coefficient = 0.0;
++    Ok(())
++}
+diff --git a/tests/justac_fire_nova.rs b/tests/justac_fire_nova.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..84186faaa0adcb68d408ea37856f4024cf80a8dd
+--- /dev/null
++++ b/tests/justac_fire_nova.rs
+@@ -0,0 +1,33 @@
++//! JustAC addition (2026-12-28): a levelling shaman's Fire Nova deals its own rank's damage.
++
++use forever_engine::{prepare_json_with, Rules};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++/// Fire Nova's base damage for a shaman of this level.
++fn nova(level: i32) -> f64 {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
++        .join("fixtures/levels/enhancement-shaman-L22-flametongue.request.json");
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    let player = &mut request["raid"]["parties"][0]["players"][0];
++    player["level"] = json!(level);
++    player.as_object_mut().unwrap().remove("knownSpells");
++    let prepared =
++        prepare_json_with(request.to_string().as_bytes(), "justac", Rules::Forever).unwrap();
++    prepared["effects"]
++        .as_array()
++        .unwrap()
++        .iter()
++        .find(|effect| effect["kind"] == "fire_nova")
++        .unwrap()["base_damage"]
++        .as_f64()
++        .unwrap()
++}
++
++#[test]
++fn fire_nova_grows_with_its_rank() {
++    let damage: Vec<f64> = [20, 22, 32, 42, 52].into_iter().map(nova).collect();
++    assert!((25.0..45.0).contains(&damage[0]), "{damage:?}");
++    assert!(damage.windows(2).all(|pair| pair[0] < pair[1]), "{damage:?}");
++    assert!((230.0..260.0).contains(&damage[4]), "{damage:?}");
++}
+diff --git a/tests/justac_health_fights.rs b/tests/justac_health_fights.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c584988d8d46ffe3c8adea93b4265579a1f7afb1
+--- /dev/null
++++ b/tests/justac_health_fights.rs
+@@ -0,0 +1,226 @@
++//! JustAC addition (2026-12-28): fights that end when the target dies (`encounter.useHealth`),
++//! as the Go simulator the JustAC benchmark was built on runs them.
++//!
++//! - The fight ends once the damage dealt passes the targets' health; the request's duration is
++//!   the cap.
++//! - Execute phases go by the damage dealt, not by the clock.
++//! - What a rotation reads as remaining time comes from a short simulation run first.
++
++use forever_engine::{
++    contracts::prepared_v2::PreparedV2, prepare_json_with, prepared_refusals, simulate_prepared,
++    Rules,
++};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++const AFFLICTION: &str =
++    "fixtures/mage/prepared-v2/production-affliction-warlock-wrack.request.json";
++/// The index of `StatHealth` in a target's stats.
++const HEALTH: usize = 32;
++/// The rank the warlock of the fixture knows.
++const SHADOW_BOLT: i64 = 11661;
++const SEARING_PAIN: i64 = 17923;
++
++fn cast(spell: i64) -> Value {
++    json!({"action": {"castSpell": {"spellId": {"spellId": spell}}}})
++}
++
++fn cast_if(spell: i64, condition: &Value) -> Value {
++    let mut entry = cast(spell);
++    entry["action"]["condition"] = condition.clone();
++    entry
++}
++
++fn compare(op: &str, lhs: &Value, rhs: &str) -> Value {
++    json!({"cmp": {"op": op, "lhs": lhs, "rhs": {"const": {"val": rhs}}}})
++}
++
++/// A warlock's fight against a target of `health`, capped at `cap` seconds.
++fn request(health: f64, cap: u32, iterations: u32, rotation: &[Value]) -> Value {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(AFFLICTION);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    request["encounter"]["useHealth"] = json!(true);
++    request["encounter"]["duration"] = json!(cap);
++    request["encounter"]["durationVariation"] = json!(0);
++    request["encounter"]["targets"][0]["stats"][HEALTH] = json!(health);
++    request["simOptions"] = json!({
++        "iterations": iterations, "randomSeed": "7", "debugFirstIteration": true,
++    });
++    request["raid"]["parties"][0]["players"][0]["rotation"] =
++        json!({"type": "TypeAPL", "priorityList": rotation});
++    request
++}
++
++fn prepared(request: &Value) -> PreparedV2 {
++    let prepared = prepare_json_with(request.to_string().as_bytes(), "justac", Rules::Forever)
++        .unwrap_or_else(|err| panic!("{err:?}"));
++    let prepared: PreparedV2 = serde_json::from_value(prepared).unwrap();
++    assert!(prepared_refusals(&prepared).is_empty());
++    prepared
++}
++
++fn simulate(request: &Value) -> Value {
++    simulate_prepared(&prepared(request)).unwrap().result
++}
++
++fn length(result: &Value) -> f64 {
++    result["avgIterationDuration"].as_f64().unwrap()
++}
++
++fn damage(result: &Value) -> f64 {
++    result["raidMetrics"]["dps"]["avg"].as_f64().unwrap() * length(result)
++}
++
++/// The log's time in seconds and the target's damage so far at each of the player's completed
++/// casts of `spell`.
++fn casts_with_damage(result: &Value, spell: i64) -> Vec<(f64, f64)> {
++    let needle = format!("SpellID: {spell}");
++    let mut dealt = 0.0;
++    let mut casts = Vec::new();
++    for line in result["logs"].as_str().unwrap().lines() {
++        let time = line
++            .split(']')
++            .next()
++            .and_then(|time| time.trim_start_matches('[').trim().parse::<f64>().ok());
++        if line.contains("(Threat:") && line.contains("Target 1") {
++            if let Some(amount) = line.split(" for ").nth(1) {
++                let amount: String = amount
++                    .chars()
++                    .take_while(|c| c.is_ascii_digit() || *c == '.')
++                    .collect();
++                dealt += amount.parse::<f64>().unwrap_or(0.0);
++            }
++        }
++        if line.contains("Casting") && line.contains(&needle) {
++            casts.push((time.unwrap(), dealt));
++        }
++    }
++    casts
++}
++
++#[test]
++fn a_fight_ends_when_the_target_dies() {
++    let rotation = [cast(SHADOW_BOLT)];
++    // Small enough to finish twice over before the mana runs out.
++    let health = 9_000.0;
++    let result = simulate(&request(health, 300, 1, &rotation));
++    assert!(length(&result) > 3.0 && length(&result) < 300.0);
++    assert!(damage(&result) > health, "{} of {health}", damage(&result));
++    // The kill, not the request's duration, sets the length.
++    let shorter_cap = simulate(&request(health, 200, 1, &rotation));
++    assert_eq!(length(&shorter_cap), length(&result));
++    assert_eq!(damage(&shorter_cap), damage(&result));
++    // Twice the health takes about twice as long.
++    let twice = simulate(&request(2.0 * health, 300, 1, &rotation));
++    let ratio = length(&twice) / length(&result);
++    assert!((1.5..2.5).contains(&ratio), "{ratio}");
++}
++
++#[test]
++fn the_requested_duration_caps_a_fight_the_player_cannot_finish() {
++    let result = simulate(&request(1e9, 40, 5, &[cast(SHADOW_BOLT)]));
++    assert_eq!(length(&result), 40.0);
++    assert!(damage(&result) < 1e9);
++}
++
++#[test]
++fn a_health_fight_reports_the_spread_of_its_lengths_and_a_timed_one_does_not() {
++    let mut input = request(15_000.0, 300, 200, &[cast(SHADOW_BOLT)]);
++    let result = simulate(&input);
++    let spread = &result["fightLength"];
++    let read = |field: &str| spread[field].as_f64().unwrap();
++    assert!((read("avg") - length(&result)).abs() < 1e-9);
++    assert!(read("stdev") > 0.0);
++    assert!(read("min") < read("avg") && read("avg") < read("max"));
++
++    input["encounter"]["useHealth"] = json!(false);
++    input["encounter"]["duration"] = json!(30);
++    let timed = simulate(&input);
++    assert_eq!(length(&timed), 30.0);
++    assert!(timed.get("fightLength").is_none());
++}
++
++#[test]
++fn execute_phases_go_by_the_damage_dealt() {
++    let health = 20_000.0;
++    for (phase, share) in [("E20", 0.80), ("E25", 0.75), ("E35", 0.65)] {
++        let execute = json!({"isExecutePhase": {"threshold": phase}});
++        let rotation = [cast_if(SEARING_PAIN, &execute), cast(SHADOW_BOLT)];
++        let result = simulate(&request(health, 300, 1, &rotation));
++        let finishers = casts_with_damage(&result, SEARING_PAIN);
++        let fillers = casts_with_damage(&result, SHADOW_BOLT);
++        assert!(!finishers.is_empty() && !fillers.is_empty(), "{phase}");
++        // A tick or bolt can land at the cast's own instant, before the phase is looked at.
++        assert!(finishers.iter().all(|&(_, dealt)| dealt >= share * health));
++        assert!(
++            fillers
++                .iter()
++                .filter(|&&(_, dealt)| dealt >= share * health)
++                .count()
++                <= 1
++        );
++    }
++}
++
++#[test]
++fn the_remaining_percent_is_the_health_left() {
++    let health = 20_000.0;
++    let low = compare("OpLt", &json!({"remainingTimePercent": {}}), "50%");
++    let rotation = [cast_if(SEARING_PAIN, &low), cast(SHADOW_BOLT)];
++    let result = simulate(&request(health, 300, 1, &rotation));
++    let finishers = casts_with_damage(&result, SEARING_PAIN);
++    let fillers = casts_with_damage(&result, SHADOW_BOLT);
++    assert!(!finishers.is_empty() && !fillers.is_empty());
++    assert!(finishers.iter().all(|&(_, dealt)| dealt > 0.5 * health));
++    assert!(fillers.iter().all(|&(_, dealt)| dealt <= 0.5 * health));
++}
++
++/// The rotation counts down from the estimate, which stays put while the damage varies.
++#[test]
++fn the_remaining_time_counts_down_from_the_estimate() {
++    let late = compare("OpLt", &json!({"remainingTime": {}}), "8s");
++    let rotation = [cast_if(SEARING_PAIN, &late), cast(SHADOW_BOLT)];
++    let mut prepared = prepared(&request(20_000.0, 300, 1, &rotation));
++    prepared.encounter.health.as_mut().unwrap().estimate_ns = Some(30_000_000_000);
++    let result = simulate_prepared(&prepared).unwrap().result;
++    let finishers = casts_with_damage(&result, SEARING_PAIN);
++    let fillers = casts_with_damage(&result, SHADOW_BOLT);
++    assert!(finishers[0].0 > 22.0 && finishers[0].0 < 26.0);
++    assert!(fillers.last().unwrap().0 <= 22.0);
++}
++
++/// Go simulates 100 fights first and takes their average, cut to whole seconds, as the
++/// estimate.
++#[test]
++fn the_estimate_is_the_average_of_a_short_simulation() {
++    let late = compare("OpLt", &json!({"remainingTime": {}}), "8s");
++    let rotation = [cast_if(SEARING_PAIN, &late), cast(SHADOW_BOLT)];
++    let mut input = request(20_000.0, 300, 200, &rotation);
++    let result = simulate(&input);
++    let given = |input: &Value, seconds: i64| {
++        let mut prepared = prepared(input);
++        prepared.encounter.health.as_mut().unwrap().estimate_ns = Some(seconds * 1_000_000_000);
++        simulate_prepared(&prepared).unwrap().result
++    };
++    // The same estimate given outright gives the same fights. Neighbours can too: a whole cast
++    // fits between two switch times.
++    let matching: Vec<i64> = (1..=300)
++        .filter(|&seconds| given(&input, seconds) == result)
++        .collect();
++    assert!((1..=3).contains(&matching.len()), "{matching:?}");
++    assert!(matching
++        .iter()
++        .all(|&seconds| (seconds as f64 - length(&result)).abs() < 5.0));
++    // The estimate depends on neither the request's seed nor its iterations.
++    input["simOptions"] = json!({"iterations": 150, "randomSeed": "99"});
++    let other = simulate(&input);
++    assert!(matching
++        .iter()
++        .any(|&seconds| given(&input, seconds) == other));
++}
++
++#[test]
++fn a_health_fight_repeats_itself() {
++    let input = request(15_000.0, 300, 50, &[cast(SHADOW_BOLT)]);
++    assert_eq!(simulate(&input), simulate(&input));
++}
+diff --git a/tests/justac_left_out_tank_effects.rs b/tests/justac_left_out_tank_effects.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d49ae581646fe5a37113942fa10e5113b07acf02
+--- /dev/null
++++ b/tests/justac_left_out_tank_effects.rs
+@@ -0,0 +1,67 @@
++//! JustAC addition (2026-12-28): `WOWSIM_LEAVE_OUT_TANK_EFFECTS=1` runs a fight the engine refuses
++//! because an effect changes the target's swings at the player, without that effect. One test, as
++//! the switch belongs to the whole process.
++
++use forever_engine::{
++    contracts::prepared_v2::PreparedV2, prepare_json_with, prepared_refusals, simulate_prepared,
++    Rules,
++};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++const KIDNEY_SHOT: i64 = 408;
++
++/// A fixture whose target hits the player for 20 damage a second.
++fn tanked(fixture: &str) -> Value {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
++        .join("fixtures")
++        .join(fixture);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    request["raid"]["tanks"] = json!([{ "type": "Player", "index": 0 }]);
++    let target = &mut request["encounter"]["targets"][0];
++    target["tankIndex"] = json!(0);
++    target["swingSpeed"] = json!(2.0);
++    target["minBaseDamage"] = json!(40);
++    request
++}
++
++/// Why the engine refuses the request, or nothing.
++fn refusal(request: &Value) -> Result<PreparedV2, String> {
++    let prepared = prepare_json_with(request.to_string().as_bytes(), "justac", Rules::Forever)
++        .map_err(|error| format!("{error:?}"))?;
++    let prepared: PreparedV2 = serde_json::from_value(prepared).unwrap();
++    let reasons: Vec<String> = prepared_refusals(&prepared)
++        .into_iter()
++        .map(|refusal| refusal.reason)
++        .collect();
++    if reasons.is_empty() {
++        Ok(prepared)
++    } else {
++        Err(reasons.join("; "))
++    }
++}
++
++#[test]
++fn an_effect_on_the_targets_swings_is_left_out_only_when_asked() {
++    let mut rogue = tanked("levels/combat-rogue-L30.request.json");
++    rogue["raid"]["parties"][0]["players"][0]["rotation"]["priorityList"]
++        .as_array_mut()
++        .unwrap()
++        .insert(
++            0,
++            json!({"action": {"castSpell": {"spellId": {"spellId": KIDNEY_SHOT}}}}),
++        );
++    let hunter = tanked("hunter-tuning-20261204/survival-hunter.request.json");
++    std::env::remove_var("WOWSIM_LEAVE_OUT_TANK_EFFECTS");
++    assert!(refusal(&rogue).unwrap_err().contains("Kidney Shot"));
++    assert!(refusal(&hunter).unwrap_err().contains("Defensive State"));
++
++    std::env::set_var("WOWSIM_LEAVE_OUT_TANK_EFFECTS", "1");
++    for request in [rogue, hunter] {
++        let prepared = refusal(&request).unwrap();
++        let result = simulate_prepared(&prepared).unwrap().result;
++        let player = &result["raidMetrics"]["parties"][0]["players"][0];
++        assert!(player["dps"]["avg"].as_f64().unwrap() > 0.0);
++        assert!(player["dtps"]["avg"].as_f64().unwrap() > 0.0, "still hit");
++    }
++}
+diff --git a/tests/justac_pull_model.rs b/tests/justac_pull_model.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c4428eee211845a7c076b998239b54a34d731b4
+--- /dev/null
++++ b/tests/justac_pull_model.rs
+@@ -0,0 +1,176 @@
++//! JustAC addition (2026-12-28): the solo pull before a fight timed by health, switched on by
++//! `WOWSIM_PULL_MODEL=1` as in the Go simulator the JustAC benchmark was built on.
++//!
++//! - The target does not swing before the first effect lands on it, then runs in at 7 yards a
++//!   second.
++//! - A pet that starts beside a target its owner stands away from needs that time too.
++//! - The fight's length runs from the pull to the kill, or from the opening hard cast's start
++//!   with `WOWSIM_PULL_CLOCK=cast`.
++
++use serde_json::{json, Value};
++use std::{fs, path::Path, process::Command};
++
++const AFFLICTION: &str =
++    "fixtures/mage/prepared-v2/production-affliction-warlock-wrack.request.json";
++/// The index of `StatHealth` in a target's stats.
++const HEALTH: usize = 32;
++const SHADOW_BOLT: i64 = 11661;
++const CORRUPTION: i64 = 11672;
++/// Shadow Bolt's cast time in this gear, in seconds.
++const CAST: f64 = 2.94;
++/// The run from the warlock's 25 yards.
++const APPROACH: f64 = 25.0 / 7.0;
++
++fn request(spell: i64, distance: f64) -> Value {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(AFFLICTION);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    let encounter = &mut request["encounter"];
++    encounter["useHealth"] = json!(true);
++    encounter["duration"] = json!(120);
++    encounter["durationVariation"] = json!(0);
++    encounter["targets"][0]["stats"][HEALTH] = json!(9_000);
++    encounter["targets"][0]["minBaseDamage"] = json!(35);
++    request["simOptions"] =
++        json!({"iterations": 1, "randomSeed": "7", "debugFirstIteration": true});
++    request["raid"]["tanks"] = json!([{"type": "Player", "index": 0}]);
++    let player = &mut request["raid"]["parties"][0]["players"][0];
++    player["distanceFromTarget"] = json!(distance);
++    player["rotation"] = json!({
++        "type": "TypeAPL",
++        "priorityList": [{"action": {"castSpell": {"spellId": {"spellId": spell}}}}],
++    });
++    request
++}
++
++fn simulate(name: &str, request: &Value, switches: &[(&str, &str)]) -> Value {
++    let input =
++        std::env::temp_dir().join(format!("justac-pull-{name}-{}.json", std::process::id()));
++    fs::write(&input, request.to_string()).unwrap();
++    let output = Command::new(env!("CARGO_BIN_EXE_forever-engine"))
++        .args(["sim", "--gate", "--request"])
++        .arg(&input)
++        .env_remove("WOWSIM_PULL_MODEL")
++        .env_remove("WOWSIM_PULL_CLOCK")
++        .envs(switches.iter().copied())
++        .output()
++        .unwrap();
++    fs::remove_file(&input).unwrap();
++    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
++    assert!(output.status.success(), "{report}");
++    report["result"].clone()
++}
++
++fn length(result: &Value) -> f64 {
++    result["avgIterationDuration"].as_f64().unwrap()
++}
++
++/// The time of each log line that holds every one of `needles`.
++fn times(result: &Value, needles: &[&str]) -> Vec<f64> {
++    result["logs"]
++        .as_str()
++        .unwrap()
++        .lines()
++        .filter(|line| needles.iter().all(|needle| line.contains(needle)))
++        .map(|line| {
++            let time = line.trim_start_matches('[').split(']').next().unwrap();
++            time.trim().parse().unwrap()
++        })
++        .collect()
++}
++
++fn enemy_swings(result: &Value) -> Vec<f64> {
++    times(result, &["[Target 1] Casting {OtherID: 3"])
++}
++
++/// The last damage dealt to the target: the kill.
++fn kill(result: &Value) -> f64 {
++    *times(result, &["(#1)] [Target 1]", "(Threat:"])
++        .last()
++        .unwrap()
++}
++
++#[test]
++fn without_the_switch_the_target_swings_from_the_start() {
++    let result = simulate("off", &request(SHADOW_BOLT, 25.0), &[]);
++    assert!(enemy_swings(&result)[0] < 2.0);
++    assert!((length(&result) - kill(&result)).abs() < 0.01);
++    // The clock alone switches nothing on.
++    let clock = [("WOWSIM_PULL_CLOCK", "cast")];
++    assert_eq!(
++        simulate("clock-only", &request(SHADOW_BOLT, 25.0), &clock),
++        result
++    );
++}
++
++#[test]
++fn the_target_comes_after_the_first_landed_effect_and_the_length_starts_there() {
++    let input = request(SHADOW_BOLT, 25.0);
++    let result = simulate("land", &input, &[("WOWSIM_PULL_MODEL", "1")]);
++    let first = enemy_swings(&result)[0];
++    assert!((first - (CAST + APPROACH)).abs() < 0.02, "{first}");
++    let expected = kill(&result) - CAST;
++    assert!(
++        (length(&result) - expected).abs() < 0.02,
++        "{}",
++        length(&result)
++    );
++}
++
++#[test]
++fn the_cast_clock_starts_with_the_opening_cast_and_moves_only_the_clock() {
++    let input = request(SHADOW_BOLT, 25.0);
++    let land = simulate("cast-land", &input, &[("WOWSIM_PULL_MODEL", "1")]);
++    let switches = [("WOWSIM_PULL_MODEL", "1"), ("WOWSIM_PULL_CLOCK", "cast")];
++    let cast = simulate("cast", &input, &switches);
++    assert!(enemy_swings(&land)[0] > CAST);
++    assert_eq!(enemy_swings(&cast), enemy_swings(&land));
++    assert_eq!(kill(&cast), kill(&land));
++    assert!((length(&cast) - kill(&cast)).abs() < 0.01);
++}
++
++#[test]
++fn an_instant_opener_pulls_at_once() {
++    let mut input = request(CORRUPTION, 25.0);
++    // Corruption alone never finishes the target: the pull is all this looks at.
++    input["encounter"]["duration"] = json!(20);
++    let result = simulate("instant", &input, &[("WOWSIM_PULL_MODEL", "1")]);
++    let first = enemy_swings(&result)[0];
++    assert!((first - APPROACH).abs() < 0.02, "{first}");
++    assert!((length(&result) - 20.0).abs() < 0.01);
++}
++
++#[test]
++fn a_player_in_melee_range_is_swung_at_when_the_first_effect_lands() {
++    let input = request(SHADOW_BOLT, 5.0);
++    let result = simulate("melee", &input, &[("WOWSIM_PULL_MODEL", "1")]);
++    let first = enemy_swings(&result)[0];
++    assert!((first - CAST).abs() < 0.02, "{first}");
++}
++
++#[test]
++fn a_pet_beside_the_target_needs_the_time_to_get_there() {
++    let mut input = request(SHADOW_BOLT, 25.0);
++    let options = &mut input["raid"]["parties"][0]["players"][0]["warlock"]["options"];
++    options["classOptions"]["summon"] = json!("Succubus");
++    options["classOptions"]["sacrificeSummon"] = json!(false);
++    let pet_casts = |result: &Value| times(result, &["Succubus", "] Casting"]);
++    let off = simulate("pet-off", &input, &[]);
++    assert!(pet_casts(&off)[0] < 1.0);
++    let on = simulate("pet-on", &input, &[("WOWSIM_PULL_MODEL", "1")]);
++    let first = pet_casts(&on)[0];
++    assert!(
++        (APPROACH - 0.01..APPROACH + 1.0).contains(&first),
++        "{first}"
++    );
++}
++
++#[test]
++fn a_fight_timed_by_duration_ignores_the_switch() {
++    let mut input = request(SHADOW_BOLT, 25.0);
++    input["encounter"]["useHealth"] = json!(false);
++    input["encounter"]["duration"] = json!(30);
++    assert_eq!(
++        simulate("timed-on", &input, &[("WOWSIM_PULL_MODEL", "1")]),
++        simulate("timed-off", &input, &[])
++    );
++}
+diff --git a/tests/justac_pushback.rs b/tests/justac_pushback.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f35a083a47be672ea1011ee45e4f7d84f1cd3eaf
+--- /dev/null
++++ b/tests/justac_pushback.rs
+@@ -0,0 +1,97 @@
++//! JustAC addition (2026-12-28): `WOWSIM_MEASURED_PUSHBACK=1` pushes a player's casts back as
++//! measured in WoW Forever: 1.0, 0.8, 0.6 and 0.4 seconds, each at most the time the cast has run.
++
++use serde_json::{json, Value};
++use std::{fs, path::Path, process::Command};
++
++const AFFLICTION: &str =
++    "fixtures/mage/prepared-v2/production-affliction-warlock-wrack.request.json";
++const SHADOW_BOLT: i64 = 11661;
++
++/// A warlock casting Shadow Bolt for 60 seconds at a target that hits them every `swing` seconds.
++fn log(name: &str, measured: bool, swing: f64) -> String {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(AFFLICTION);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    request["encounter"]["duration"] = json!(60);
++    request["encounter"]["durationVariation"] = json!(0);
++    let target = &mut request["encounter"]["targets"][0];
++    target["minBaseDamage"] = json!(5);
++    target["swingSpeed"] = json!(swing);
++    request["simOptions"] =
++        json!({"iterations": 1, "randomSeed": "7", "debugFirstIteration": true});
++    request["raid"]["tanks"] = json!([{"type": "Player", "index": 0}]);
++    let player = &mut request["raid"]["parties"][0]["players"][0];
++    player["talentsString"] = json!("--");
++    player["rotation"] = json!({
++        "type": "TypeAPL",
++        "priorityList": [{"action": {"castSpell": {"spellId": {"spellId": SHADOW_BOLT}}}}],
++    });
++    let input =
++        std::env::temp_dir().join(format!("justac-push-{name}-{}.json", std::process::id()));
++    fs::write(&input, request.to_string()).unwrap();
++    let mut command = Command::new(env!("CARGO_BIN_EXE_forever-engine"));
++    command.args(["sim", "--gate", "--request"]).arg(&input);
++    command.env_remove("WOWSIM_MEASURED_PUSHBACK");
++    if measured {
++        command.env("WOWSIM_MEASURED_PUSHBACK", "1");
++    }
++    let output = command.output().unwrap();
++    fs::remove_file(&input).unwrap();
++    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
++    assert!(output.status.success(), "{report}");
++    report["result"]["logs"].as_str().unwrap().to_string()
++}
++
++/// "1s", "800ms" or "1.5s" in seconds.
++fn seconds(text: &str) -> f64 {
++    match text.strip_suffix("ms") {
++        Some(ms) => ms.parse::<f64>().unwrap() / 1000.0,
++        None => text.strip_suffix('s').unwrap().parse().unwrap(),
++    }
++}
++
++/// The pushes of each cast in turn, in seconds.
++fn pushes_by_cast(log: &str) -> Vec<Vec<f64>> {
++    let mut casts: Vec<Vec<f64>> = vec![Vec::new()];
++    for line in log.lines() {
++        if let Some((_, rest)) = line.split_once(" pushed back ") {
++            let push = seconds(rest.split_whitespace().next().unwrap());
++            casts.last_mut().unwrap().push(push);
++        } else if line.contains("Completed cast") && line.contains(&SHADOW_BOLT.to_string()) {
++            casts.push(Vec::new());
++        }
++    }
++    casts
++}
++
++const STEPS: [f64; 5] = [1.0, 0.8, 0.6, 0.4, 0.2];
++
++#[test]
++fn hits_push_a_cast_back_by_less_each_time() {
++    assert!(!log("off", false, 1.2).contains("pushed back"));
++
++    // From 1.2 seconds a swing the cast has always run longer than the second and third step.
++    // Several speeds, because one can fall in step with the casts and always hit them early.
++    let casts: Vec<Vec<f64>> = [1.2, 2.0, 2.3, 2.6]
++        .into_iter()
++        .flat_map(|swing| pushes_by_cast(&log("slow", true, swing)))
++        .collect();
++    assert!(casts.iter().any(|pushes| pushes.first() == Some(&STEPS[0])), "{casts:?}");
++    for n in 1..3 {
++        let nth: Vec<f64> = casts.iter().filter_map(|pushes| pushes.get(n).copied()).collect();
++        assert!(!nth.is_empty() && nth.iter().all(|push| *push == STEPS[n]), "{casts:?}");
++    }
++}
++
++#[test]
++fn a_push_takes_no_more_than_the_cast_has_run() {
++    let casts = pushes_by_cast(&log("fast", true, 0.5));
++    for pushes in &casts {
++        for (n, push) in pushes.iter().enumerate() {
++            assert!(*push > 0.0 && *push <= STEPS[n.min(4)] + 1e-9, "{pushes:?}");
++        }
++    }
++    assert!(casts.iter().any(|pushes| pushes.len() >= 4), "{casts:?}");
++    // A hit half a second into the cast can take no more than that half second.
++    assert!(casts.iter().filter_map(|pushes| pushes.first()).all(|&first| first < 0.6));
++}
+diff --git a/tests/justac_rotation_conditions.rs b/tests/justac_rotation_conditions.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c452f8f25965100199bc7941886b6adca81ed66e
+--- /dev/null
++++ b/tests/justac_rotation_conditions.rs
+@@ -0,0 +1,89 @@
++//! JustAC addition (2026-12-28): a condition that joins a resource with an aura the character
++//! lacks. Go builds the resource's value for every unit with that bar, so the condition never
++//! becomes a constant there; preparation used to refuse it as one that might.
++
++use forever_engine::{
++    contracts::prepared_v2::PreparedV2, prepare_json_with, prepared_refusals, simulate_prepared,
++    Rules,
++};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++const FURY: &str = "fixtures/mage/prepared-v2/production-warrior.request.json";
++const COMBAT: &str = "fixtures/mage/prepared-v2/production-combat-rogue.request.json";
++const BEAR: &str = "fixtures/mage/prepared-v2/production-feral-bear-druid.request.json";
++const FROST: &str = "fixtures/mage/prepared-v2/production-frostfire.request.json";
++/// No character has an aura of this spell, so Go reads it as a constant false.
++const NO_SUCH_AURA: i64 = 999_999;
++
++fn at_least(value: &str, amount: &str) -> Value {
++    let mut lhs = json!({});
++    lhs[value] = json!({});
++    json!({"cmp": {"op": "OpGe", "lhs": lhs, "rhs": {"const": {"val": amount}}}})
++}
++
++/// The fixture's fight with every condition of its list replaced by `condition`.
++fn request(fixture: &str, condition: &Value) -> Value {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    request["encounter"]["duration"] = json!(60);
++    request["encounter"]["durationVariation"] = json!(0);
++    request["simOptions"] = json!({"iterations": 5, "randomSeed": "7"});
++    let player = &mut request["raid"]["parties"][0]["players"][0];
++    // The fixtures' talents are older than Forever's trees.
++    player["talentsString"] = json!("--");
++    let list = player["rotation"]["priorityList"].as_array_mut().unwrap();
++    for entry in list {
++        entry["action"]["condition"] = condition.clone();
++    }
++    request
++}
++
++fn simulate(request: &Value) -> Value {
++    let prepared = prepare_json_with(request.to_string().as_bytes(), "justac", Rules::Forever)
++        .unwrap_or_else(|err| panic!("{err:?}"));
++    let prepared: PreparedV2 = serde_json::from_value(prepared).unwrap();
++    let refusals = prepared_refusals(&prepared);
++    assert!(refusals.is_empty(), "{refusals:?}");
++    simulate_prepared(&prepared).unwrap().result
++}
++
++fn dps(result: &Value) -> f64 {
++    result["raidMetrics"]["dps"]["avg"].as_f64().unwrap()
++}
++
++#[test]
++fn a_resource_beside_an_aura_the_character_lacks_reads_as_the_resource_alone() {
++    for (fixture, value, amount) in [
++        (FURY, "currentRage", "35"),
++        (BEAR, "currentRage", "35"),
++        (COMBAT, "currentEnergy", "60"),
++        (COMBAT, "currentComboPoints", "1"),
++        (FROST, "currentMana", "1000"),
++        (FURY, "currentHealthPercent", "50%"),
++    ] {
++        let resource = at_least(value, amount);
++        let missing = json!({"auraIsActive": {"auraId": {"spellId": NO_SUCH_AURA}}});
++        let joined = json!({"or": {"vals": [resource, missing]}});
++        let result = simulate(&request(fixture, &joined));
++        assert_eq!(result, simulate(&request(fixture, &resource)), "{value}");
++        assert!(dps(&result) > 0.0, "{value}");
++    }
++}
++
++/// The engine does not drop the value of a bar the character lacks everywhere Go does, so such a
++/// condition stays refused.
++#[test]
++fn a_resource_the_character_lacks_stays_refused() {
++    let missing = json!({"auraIsActive": {"auraId": {"spellId": NO_SUCH_AURA}}});
++    for (fixture, value) in [
++        (FROST, "currentRage"),
++        (FURY, "currentEnergy"),
++        (FURY, "currentMana"),
++    ] {
++        let joined = json!({"or": {"vals": [at_least(value, "0"), missing]}});
++        let input = request(fixture, &joined);
++        let refused = prepare_json_with(input.to_string().as_bytes(), "justac", Rules::Forever);
++        assert!(refused.is_err(), "{value}");
++    }
++}
+diff --git a/tests/justac_stealth_position.rs b/tests/justac_stealth_position.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5c7e0dfa539628e3fca173b74aefe1560033bb2
+--- /dev/null
++++ b/tests/justac_stealth_position.rs
+@@ -0,0 +1,86 @@
++//! JustAC addition (2026-12-28): a rogue who fights in front of the target still walks up to it
++//! from behind while stealthed, so Garrote opens the fight; the target faces the rogue after that.
++
++use forever_engine::{
++    contracts::prepared_v2::PreparedV2, prepare_json_with, simulate_prepared, Rules,
++};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++const GARROTE: i64 = 8632;
++const STEALTH: i64 = 1784;
++const VANISH: i64 = 1856;
++
++/// The level 30 Combat fixture, opening with Garrote from Stealth.
++fn request(in_front: bool, stealth: bool) -> Value {
++    let path =
++        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/levels/combat-rogue-L30.request.json");
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    let player = &mut request["raid"]["parties"][0]["players"][0];
++    player["inFrontOfTarget"] = json!(in_front);
++    if !stealth {
++        player["rotation"]["prepullActions"] = json!([]);
++    }
++    let list = player["rotation"]["priorityList"].as_array_mut().unwrap();
++    // Vanish would allow a second opener.
++    list.retain(|item| item["action"]["castSpell"]["spellId"]["spellId"] != VANISH);
++    list.insert(
++        0,
++        json!({"action": {"castSpell": {"spellId": {"spellId": GARROTE}},
++            "condition": {"auraIsActive": {"auraId": {"spellId": STEALTH}}}}}),
++    );
++    request
++}
++
++/// Garrote casts, and the parries of every attack, in the whole run.
++fn counts(request: &Value) -> (i64, i64) {
++    let prepared = prepare_json_with(
++        &serde_json::to_vec(request).unwrap(),
++        "stealth-position",
++        Rules::Forever,
++    )
++    .unwrap();
++    let prepared: PreparedV2 = serde_json::from_value(prepared).unwrap();
++    let result = simulate_prepared(&prepared).unwrap().result;
++    let mut found = (0, 0);
++    let player = &result["raidMetrics"]["parties"][0]["players"][0];
++    for action in player["actions"].as_array().unwrap() {
++        for target in action["targets"].as_array().unwrap() {
++            if action["id"]["spellId"] == GARROTE {
++                found.0 += target["casts"].as_i64().unwrap_or(0);
++            }
++            found.1 += target["parries"].as_i64().unwrap_or(0);
++        }
++    }
++    found
++}
++
++#[test]
++fn a_rogue_in_front_opens_with_garrote_and_is_parried_after_it() {
++    let request = request(true, true);
++    let (garrotes, parries) = counts(&request);
++    assert_eq!(
++        garrotes,
++        request["simOptions"]["iterations"].as_i64().unwrap()
++    );
++    assert!(
++        parries > 0,
++        "the target must face the rogue after the opener"
++    );
++}
++
++#[test]
++fn without_stealth_there_is_no_opener() {
++    assert_eq!(counts(&request(true, false)).0, 0);
++}
++
++#[test]
++fn a_rogue_behind_the_target_stays_there() {
++    let request = request(false, true);
++    let (garrotes, parries) = counts(&request);
++    assert_eq!(
++        garrotes,
++        request["simOptions"]["iterations"].as_i64().unwrap()
++    );
++    assert_eq!(parries, 0);
++}
+diff --git a/tests/justac_vendor_arrows.rs b/tests/justac_vendor_arrows.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..02ef45c3fe870e89e3f8b116573a26ab8e48332d
+--- /dev/null
++++ b/tests/justac_vendor_arrows.rs
+@@ -0,0 +1,32 @@
++//! JustAC addition (2026-12-28): the arrows a vendor sells a levelling hunter. The engine takes
++//! them already; this keeps them, by their client damage per second.
++
++use forever_engine::{prepare_json_with, Rules};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++const HUNTER: &str = "fixtures/mage/prepared-v2/production-marksmanship-hunter.request.json";
++
++/// The bow's middle damage with an ammunition in the quiver, and the bow's speed.
++fn bow(ammo: &str) -> (f64, f64) {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(HUNTER);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    let player = &mut request["raid"]["parties"][0]["players"][0];
++    player["hunter"]["options"]["classOptions"]["ammo"] = json!(ammo);
++    let prepared = prepare_json_with(request.to_string().as_bytes(), "justac", Rules::Forever)
++        .unwrap_or_else(|err| panic!("{ammo}: {err:?}"));
++    let read = |field: &str| prepared["melee"]["ranged"][field].as_f64().unwrap();
++    (
++        (read("base_damage_min") + read("base_damage_max")) / 2.0,
++        read("swing_speed"),
++    )
++}
++
++#[test]
++fn vendor_arrows_add_their_damage_per_second() {
++    let (empty, speed) = bow("AmmoNone");
++    for (ammo, dps) in [("RazorArrow", 7.5), ("JaggedArrow", 13.0)] {
++        let (loaded, _) = bow(ammo);
++        assert!((loaded - empty - dps * speed).abs() < 1e-9, "{ammo}");
++    }
++}
+diff --git a/tests/justac_wand.rs b/tests/justac_wand.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e9dc7f0723d61aab2f011cd8890f59a559a2da7
+--- /dev/null
++++ b/tests/justac_wand.rs
+@@ -0,0 +1,241 @@
++//! JustAC addition (2026-12-28): casters shoot their wand between casts when the request sets
++//! `player.wandAutoAttack`, by the rules of the Go simulator the JustAC benchmark was built on
++//! (its sim/core/wand.go):
++//!
++//! - a shot each swing of the wand while the player neither casts nor channels nor waits for the
++//!   global cooldown of a cast, and half a second after that ends;
++//! - the wand's own damage, with no attack power or spell power, as Arcane damage that rolls
++//!   the ranged hit and crit table without a block;
++//! - 13% more damage for each of Wand Specialization's two ranks.
++
++use forever_engine::{
++    contracts::prepared_v2::PreparedV2, prepare_json_with, prepared_refusals, simulate_prepared,
++    PrepareError, Rules,
++};
++use serde_json::{json, Value};
++use std::{fs, path::Path};
++
++const WARLOCK: &str = "fixtures/mage/prepared-v2/production-affliction-warlock-wrack.request.json";
++const MAGE: &str = "fixtures/mage/prepared-v2/production-frostfire.request.json";
++const PRIEST: &str = "fixtures/mage/prepared-v2/production-shadow-priest.request.json";
++const HUNTER: &str = "fixtures/mage/prepared-v2/production-marksmanship-hunter.request.json";
++const SHADOW_BOLT: i64 = 11661;
++/// Instant in this build.
++const CORRUPTION: i64 = 11672;
++const MIND_BLAST: i64 = 10947;
++const ARCANE: u8 = 64;
++
++fn request(fixture: &str, rotation: &[i64]) -> Value {
++    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(fixture);
++    let mut request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
++    request["encounter"]["duration"] = json!(30);
++    request["encounter"]["durationVariation"] = json!(0);
++    request["simOptions"] =
++        json!({"iterations": 1, "randomSeed": "7", "debugFirstIteration": true});
++    let list: Vec<Value> = rotation
++        .iter()
++        .map(|id| json!({"action": {"castSpell": {"spellId": {"spellId": id}}}}))
++        .collect();
++    let player = player(&mut request);
++    player["rotation"] = json!({"type": "TypeAPL", "priorityList": list});
++    player["wandAutoAttack"] = json!(true);
++    request
++}
++
++fn player(request: &mut Value) -> &mut Value {
++    &mut request["raid"]["parties"][0]["players"][0]
++}
++
++fn prepared(request: &Value) -> PreparedV2 {
++    let prepared = prepare_json_with(request.to_string().as_bytes(), "justac", Rules::Forever)
++        .unwrap_or_else(|err| panic!("{err:?}"));
++    let prepared: PreparedV2 = serde_json::from_value(prepared).unwrap();
++    let refusals = prepared_refusals(&prepared);
++    assert!(refusals.is_empty(), "{refusals:?}");
++    prepared
++}
++
++fn simulate(request: &Value) -> Value {
++    simulate_prepared(&prepared(request)).unwrap().result
++}
++
++/// The time of each of the player's casts whose id reads `id`.
++fn casts(result: &Value, id: &str) -> Vec<f64> {
++    let needle = format!("Casting {{{id}");
++    result["logs"]
++        .as_str()
++        .unwrap()
++        .lines()
++        .filter(|line| line.contains("(#1)]") && line.contains(&needle))
++        .map(|line| {
++            let time = line.trim_start_matches('[').split(']').next().unwrap();
++            time.trim().parse().unwrap()
++        })
++        .collect()
++}
++
++fn shots(result: &Value) -> Vec<f64> {
++    casts(result, "OtherID: 4")
++}
++
++#[test]
++fn nothing_shoots_without_the_switch() {
++    let mut input = request(WARLOCK, &[SHADOW_BOLT]);
++    player(&mut input)["wandAutoAttack"] = json!(false);
++    let off = simulate(&input);
++    assert!(shots(&off).is_empty());
++    player(&mut input)
++        .as_object_mut()
++        .unwrap()
++        .remove("wandAutoAttack");
++    assert_eq!(simulate(&input), off);
++}
++
++#[test]
++fn an_idle_caster_shoots_once_a_swing() {
++    let input = request(WARLOCK, &[]);
++    let prepared = prepared(&input);
++    let wand = &prepared.melee.ranged;
++    assert_eq!(wand.school, ARCANE);
++    let result = simulate(&input);
++    let shots = shots(&result);
++    // Not at the fight's start: the opening cast comes first, when there is one.
++    assert!((0.5..0.7).contains(&shots[0]) && shots.len() > 10, "{shots:?}");
++    let speed = shots[2] - shots[1];
++    assert!(speed <= wand.swing_speed + 0.01 && speed > 0.5 * wand.swing_speed);
++    assert!(shots
++        .windows(2)
++        .all(|pair| (pair[1] - pair[0] - speed).abs() < 0.02));
++}
++
++#[test]
++fn a_chain_of_casts_leaves_no_time_for_the_wand() {
++    let result = simulate(&request(WARLOCK, &[SHADOW_BOLT]));
++    assert!(shots(&result).is_empty(), "the opening cast comes before the first shot");
++}
++
++#[test]
++fn a_cast_stops_the_wand_for_its_global_cooldown_and_half_a_second() {
++    let mut input = request(WARLOCK, &[CORRUPTION]);
++    player(&mut input)["rotation"]["priorityList"][0]["action"]["condition"] = json!({
++        "auraIsInactive": {
++            "sourceUnit": {"type": "CurrentTarget"},
++            "auraId": {"spellId": CORRUPTION},
++        }
++    });
++    let result = simulate(&input);
++    let casts = casts(&result, &format!("SpellID: {CORRUPTION}"));
++    assert!(casts.len() > 1, "{casts:?}");
++    let shots = shots(&result);
++    for cast in &casts {
++        let resumed = shots.iter().find(|&&shot| shot > *cast).unwrap() - cast;
++        // The global cooldown is 1.5 s before haste, and the wand looks again every 0.1 s.
++        assert!((1.5..2.2).contains(&resumed), "{resumed} after {cast}");
++    }
++    assert!(shots.len() > 2 * casts.len());
++}
++
++/// Without haste a wand's 1.5 s swing comes due at the instant a 1.5 s cast ends: the second cast
++/// here, as the wand waits for the first. The shot fires first and the rotation runs after it, and
++/// the finished cast still lands.
++#[test]
++fn a_shot_due_as_a_cast_ends_does_not_lose_the_cast() {
++    let mut input = request(PRIEST, &[MIND_BLAST]);
++    player(&mut input)["talentsString"] = json!("--");
++    let mut prepared = prepared(&input);
++    prepared.melee.ranged.swing_speed = 1.5;
++    let result = simulate_prepared(&prepared).unwrap().result;
++    let casts = casts(&result, &format!("SpellID: {MIND_BLAST}"));
++    let shots = shots(&result);
++    assert!(
++        shots.iter().any(|shot| (shot - casts[1] - 1.5).abs() < 0.001),
++        "{casts:?} {shots:?}"
++    );
++    let landed = result["logs"]
++        .as_str()
++        .unwrap()
++        .lines()
++        .filter(|line| line.contains(&format!("{{SpellID: {MIND_BLAST}}}")))
++        .filter(|line| line.contains("Completed cast"))
++        .count();
++    // Its 8 second cooldown leaves four in the fight's 30 seconds.
++    assert_eq!(landed, 4);
++}
++
++#[test]
++fn a_shot_deals_the_wands_own_damage_as_arcane() {
++    let input = request(WARLOCK, &[]);
++    let prepared = prepared(&input);
++    let wand = &prepared.melee.ranged;
++    let shot = prepared
++        .player
++        .spells
++        .iter()
++        .find(|spell| {
++            spell
++                .action_id
++                .as_ref()
++                .is_some_and(|id| id.other_id == "OtherActionShoot")
++        })
++        .unwrap();
++    assert_eq!(shot.bonus_coefficient, 0.0);
++    let result = simulate(&input);
++    let base: Vec<f64> = result["logs"]
++        .as_str()
++        .unwrap()
++        .lines()
++        .filter(|line| line.contains("{OtherID: 4} [DEBUG]"))
++        .map(|line| {
++            let base = line.split("BaseDamage:").nth(1).unwrap();
++            base.split(',').next().unwrap().parse().unwrap()
++        })
++        .collect();
++    assert!(base.len() > 10);
++    assert!(base
++        .iter()
++        .all(|&base| base >= wand.base_damage_min - 0.1 && base <= wand.base_damage_max + 0.1));
++    let logs = result["logs"].as_str().unwrap();
++    let landed = logs
++        .lines()
++        .filter(|line| line.contains("{OtherID: 4}") && line.contains("(Threat:"))
++        .collect::<Vec<_>>();
++    assert!(!landed.is_empty());
++    assert!(landed.iter().all(|line| !line.contains("Block")));
++}
++
++#[test]
++fn wand_specialization_adds_thirteen_percent_a_rank() {
++    let damage = |rank: u32| {
++        let mut input = request(MAGE, &[]);
++        let talents = format!("{rank}--");
++        player(&mut input)["talentsString"] = json!(talents);
++        let wand = prepared(&input).melee.ranged;
++        (wand.base_damage_min, wand.base_damage_max)
++    };
++    let (none, one, two) = (damage(0), damage(1), damage(2));
++    assert!((one.0 / none.0 - 1.13).abs() < 1e-9 && (one.1 / none.1 - 1.13).abs() < 1e-9);
++    assert!((two.0 / none.0 - 1.26).abs() < 1e-9 && (two.1 / none.1 - 1.26).abs() < 1e-9);
++}
++
++#[test]
++fn a_caster_without_a_wand_plays_as_without_the_switch() {
++    let mut input = request(WARLOCK, &[SHADOW_BOLT]);
++    let gear = player(&mut input)["equipment"]["items"]
++        .as_array_mut()
++        .unwrap();
++    // The wand is the last item listed.
++    *gear.last_mut().unwrap() = json!({});
++    let on = simulate(&input);
++    player(&mut input)["wandAutoAttack"] = json!(false);
++    assert_eq!(on, simulate(&input));
++}
++
++#[test]
++fn a_class_with_other_auto_attacks_refuses_the_switch() {
++    let input = request(HUNTER, &[]);
++    let refusal = prepare_json_with(input.to_string().as_bytes(), "justac", Rules::Forever);
++    let Err(PrepareError::Refused(refusal)) = refusal else {
++        panic!("prepared");
++    };
++    assert!(refusal.reason.contains("wandAutoAttack"));
++}

@@ -2805,14 +2805,15 @@ index 5d5b839335fb90343c146284eb4ad5f71316d6ab..ca5c30b6be18405fcb7c3f97db017e43
  
 diff --git a/sim/core/spell_dump_local.go b/sim/core/spell_dump_local.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a629eac4c20ff80d2636bf4442250b9135b6702
+index 0000000000000000000000000000000000000000..e0bcc7cdbefec30b19425fffca85990f81694791
 --- /dev/null
 +++ b/sim/core/spell_dump_local.go
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,101 @@
 +package core
 +
 +import (
 +	"github.com/wowsims/classic/sim/core/proto"
++	"github.com/wowsims/classic/sim/core/stats"
 +)
 +
 +// LOCAL ADDITION (2026-12-27); not upstream. What a character of a request really registers, with the
@@ -2850,6 +2851,8 @@ index 0000000000000000000000000000000000000000..3a629eac4c20ff80d2636bf4442250b9
 +	Level    int32       `json:"level"`
 +	BaseMana float64     `json:"baseMana"`
 +	Spells   []SpellDump `json:"spells"`
++	Base     []float64   `json:"base"`
++	Sheet    []float64   `json:"sheet"`
 +}
 +
 +// DumpSpells builds the request's first player and lists its spellbook.
@@ -2857,6 +2860,11 @@ index 0000000000000000000000000000000000000000..3a629eac4c20ff80d2636bf4442250b9
 +	env, _, _ := NewEnvironment(request.Raid, request.Encounter, request.SimOptions.Ruleset, false)
 +	character := env.Raid.Parties[0].Players[0].GetCharacter()
 +	out := SpellDumpResult{Level: character.Level, BaseMana: character.BaseMana}
++	for _, stat := range []stats.Stat{stats.Strength, stats.Agility, stats.Stamina, stats.Intellect, stats.Spirit,
++		stats.Health, stats.Mana, stats.MeleeCrit, stats.SpellCrit, stats.AttackPower, stats.RangedAttackPower, stats.SpellPower, stats.SpellDamage} {
++		out.Base = append(out.Base, character.baseStats[stat])
++		out.Sheet = append(out.Sheet, character.initialStats[stat])
++	}
 +	for _, spell := range character.Spellbook {
 +		row := SpellDump{
 +			ID: spell.SpellID, Tag: spell.Tag, Rank: spell.Rank, RequiredLevel: spell.RequiredLevel,
