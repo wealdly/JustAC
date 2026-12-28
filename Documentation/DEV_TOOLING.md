@@ -447,7 +447,19 @@ power reads were blocked (`manarage` is the shipped fallback rule), and `--block
 open|absent` as if buffs the list never casts (procs) could not be read (see
 [fragile signals](FOREVER_COMBAT_SIGNALS_REFERENCE.md#fragile-signals-what-happens-if-they-are-blocked-2026-11-27)).
 
-`python tools/forever_sim_bench.py --sim <simulator checkout>` (the simulator's command-line
+`python tools/forever_sim_bench.py --sim <Go simulator checkout> --mythic <MythicSim checkout>` runs the
+fights in the MythicSim engine, the main simulator since 2026-12-28 (maintained, current talents, items and
+tuning; [patch and build steps](../tools/mythicsim-patches/README.md)). The Go simulator, which its author has
+retired, still supplies the items, the character sheet and the ids, and runs what MythicSim cannot:
+`--mobs-die`, `--walk-in`, `--pull`, `--context live`, a character file, more than five targets and levels below
+10. The report's "Engine" line says which one ran and why; `--engine go` picks the Go simulator. Do not compare a
+number from one engine with a number from the other. The
+[comparison of every tree](../tools/forever-sim-patches/README.md#cross-check-against-mythicsim-2026-12-28)
+says where the two differ and why. In MythicSim a character has the talents of the tree's
+levelling order (`Data/Forever/TalentOrders.lua`), and the comparison column is against the vendored source
+preset, since the Go simulator's own preset does not run there.
+
+The bench (the Go simulator's command-line
 tool is built into that checkout as `wowsimcli.exe`; `--cli` names another) converts a
 generated list to the WoW Forever simulator's priority-list format, reports every gate as
 exact, approximated or not expressible, and compares kill time against the simulator's own
@@ -519,9 +531,10 @@ as it was:
 - `--fight-seconds 4,9`: an ordinary enemy that dies on time whatever the player does (each length varies by half
   either way). A group's real kills take a median 6.6 s and the health-sized group fight ends sooner, so prefer
   this for grouped ordinary enemies.
-- `--pull me|ally`: on the player's own pull the first cast is free; on an ally's it costs its time. With either, a
-  wand waits for the opening cast; without the option it still fires a free shot at time zero, which adds 4 to 31%
-  damage in a 4 to 9 s fight.
+- `--pull me|ally`: on the player's own pull the first cast is free; on an ally's it costs its time.
+- A wand always waits for the opening cast (since 2026-12-28 without `--pull` too). Before, it fired a free shot at
+  time zero, which added 4 to 31% damage in a 4 to 9 s fight: read older priest, mage and warlock results with that
+  in mind.
 - `--opener queue`: the first cast as the queue picks it instead of the list's first entry: the hardcast with
   the biggest estimated damage, or with `--grouped --pull ally` on an ordinary enemy the one that lands most early
   damage for its cast time. Cast times are untalented here; the queue reads the live one.
@@ -634,8 +647,8 @@ which character made a kill, so calibrate with the setup that matches the player
 The bench needs the simulator's local changes in
 [tools/forever-sim-patches](../tools/forever-sim-patches/README.md): the fight's real length, the
 wand for priests and mages, every class's ranks at every level and per-level crit rates.
-`python tools/forever_sim_sweep.py --sim <checkout>` is the coverage check: per class, tree and
-level (5 to 30 by default) it says which learned list entries the simulator pressed, never
+`python tools/forever_sim_sweep.py --sim <checkout> --mythic <checkout>` is the coverage check: per class, tree and
+level (10 to 30 by default; one level below 10 sends the whole run to the Go simulator) it says which learned list entries the simulator pressed, never
 pressed, or does not have; the silent and missing ones lead the report. It runs trees side by side (`--jobs`,
 `--threads`); on a machine in use, `--jobs 2 --threads 1`. Run it after any simulator or list change; a comparison of two lists
 means nothing at a level where the entries they differ in are missing. It also lists any spell
@@ -654,8 +667,8 @@ crit. It casts each spell alone with fixed dice, so it reads what the simulator 
 seconds. `ACCEPTED` in the file holds the explained differences with their reasons; exit status 1 means an
 unexplained one. Run it after new client data or a simulator change. It cannot see server-side tuning, attack power
 shares no tooltip states, or items (weapon values: `tools/database/import_forever_live_weapons.py` in the
-simulator checkout). `python tools/test_forever_sim_client_check.py` and `python tools/test_forever_sim_sweep.py`
-cover the two tools without the simulator.
+simulator checkout). `python tools/test_forever_sim_client_check.py`, `python tools/test_forever_sim_sweep.py` and
+`python tools/test_forever_mythicsim.py` cover the tools without the simulator.
 
 Results before 2026-12-28 to read with care: rogue runs since 2026-12-26 (every condition "not from stealth" read
 the wrong way round, so Slice and Dice, Blade Flurry and Adrenaline Rush were never pressed), Enhancement with

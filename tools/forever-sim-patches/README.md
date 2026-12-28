@@ -1,5 +1,8 @@
 # Local changes to the WoW Forever simulator
 
+Since 2026-12-28 the bench runs its fights in [MythicSim](../mythicsim-patches/README.md). This simulator still
+supplies its items, character sheet (`wowsimcli spells`) and ids, and runs the options MythicSim lacks.
+
 `local.patch` holds the changes `tools/forever_sim_bench.py` and `tools/forever_sim_sweep.py`
 rely on that are not upstream. They live only in a working copy of the simulator, so this
 folder is the copy that survives a fresh checkout.
@@ -86,7 +89,7 @@ rogue tuning multipliers, the attack power shares of Rake and Rip, and every cas
 | Hunter: Summon Hawk's dive and body, tamed pet attack power, Focus and speed, Volley, Serpent Sting and trap shares | Client rows; EV-0073, EV-0074, EV-0302. ASSUMED below 60 for the hawk's body |
 | Druid, shaman, priest, paladin, mage: rank growth, Lightning Overload, Lava Burst, Rake, Rip and Bite shares; Blizzard, Hurricane, Arcane Explosion, Blast Wave and Flamestrike roll to hit; a missed Wrath grants no Eclipse charge | Client rows; EV-0029, EV-0040, EV-0137. Eclipse itself was already simulated |
 | Shaman: every weapon imbue takes the highest rank learned. Before, all four had ranks only at 25, 40, 50 and 60, so at other levels the weapon had none | Client rows |
-| Mage tuning of 2026-12-22 (`mage/tuning_local.go`): base damage of Pyroblast +11%, Fire Blast +9%, Fireball +13%, Scorch +12%, Arcane Missiles +13%, Arcane Blast +14%, Arcane Wrath +19% | Blizzard, us.forums.blizzard.com/en/wow/t/2457893; not in the client's rows. ASSUMED for every rank |
+| Mage tuning of 2026-12-22 (`mage/tuning_local.go`): base damage of Pyroblast +11%, Fire Blast +9%, Fireball +13%, Scorch +12%, Arcane Missiles +13%, Arcane Blast +14%, Arcane Wrath +19% | Blizzard, us.forums.blizzard.com/en/wow/t/2457893; not in the rows of client 71542. Build 71619 carries the same raises for every rank, which confirms the ones ASSUMED here |
 | Live weapon values (`tools/database/import_forever_live_weapons.py`, `assets/db_inputs/forever_live_weapons.json`): 66 weapons. All 16 shared wands dealt about two thirds of what they do in game, about half of the bows and guns five thirds, some caster staves lacked their spell power. 23 weapons of another item level (level 60 honor and rare gear) are listed as skipped | MythicSim engine's item data, revision 02a5dd8769; 16 of them compared with public tooltips, all equal |
 | Group fights (`core/group_fights_local.go`, `WOWSIM_WAND_WAITS`): packs that die one by one, damage over time conditions that follow a new target, a wand that waits for the opening cast | The bench's `--mobs-die`, `--fight-seconds` and `--pull` need it |
 | `wowsimcli spells` and its `--probe`: what a character can press, and what each spell deals with fixed dice | `forever_sim_bench.py` and the client check |
@@ -147,10 +150,25 @@ same list, the same weapon values, no talents and enemies that die by health, th
 | Shadow priest | 0% | 0% | -1% |
 | Combat rogue | +2% | +4% | -1% |
 
-(MythicSim against this simulator.) With each tree's talents mapped by name the gap is -8 to +3%, and +13% for a
-Combat rogue at 60, which is not explained. Before the weapon values were corrected it was up to 18%. MythicSim
-needed local changes for this (fights sized by health, the pull model, a wand, a stealthed rogue behind its
-target); they are not in this folder.
+(MythicSim against this simulator.) Before the weapon values were corrected it was up to 18%. MythicSim needed
+[local changes](../mythicsim-patches/README.md) for this.
+
+Then every tree at 20, 40 and 60 with the same talents mapped by name, average gear, a solo fight against an even
+target, two batches of 200 fights (MythicSim's kill time against this simulator's; two batches leave several
+percent of noise). Of 87 comparisons 56 are within 10% and 69 within 15%; the median gap is 6%. Known reasons for
+the larger gaps:
+
+- **Mages, Balance and Restoration druids and Elemental shamans are 3 to 34% faster in MythicSim.** This simulator
+  pushes a cast back by the full step even when it has only just begun. In game the push is never more than the
+  time the cast has run ([measured 2026-11-16](../../Documentation/FOREVER_COMBAT_SIGNALS.md)), which is what
+  MythicSim now does. How much of the gap that explains was not separated.
+- **Protection paladin at 40 and 60 is 11 to 20% slower in MythicSim.** The client gives Hammer of the Righteous and
+  Holy Strike one shared cooldown (category 2404). MythicSim follows it; this simulator lets both be used.
+- Feral cat at 20 and 40 (+15%), bear at 60 (-20%), Holy paladin at 40 (-17%), Combat rogue at 60 (-16%)
+  and Discipline at 20 (+16%) are not explained.
+
+So a result from one simulator is never compared with a result from the other, and a rotation choice made here
+that turns on casters being hit, or on the hammer, should be run again in MythicSim.
 
 ### How far to trust it
 
