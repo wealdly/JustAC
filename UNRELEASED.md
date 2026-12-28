@@ -8,4 +8,5 @@
   - Beast Mastery hunters: Arcane Shot comes before Summon Hawk.
   - Arms warriors: Sunder Armor waits for tougher or longer fights.
 - Arcane and Fire mages: on packs, Flamestrike opens and is not repeated while the ground still burns, so Arcane Explosion and your other close-range area spells get their turn.
+- Subtlety rogues: when you are stealthed during a fight, such as after Vanish, Garrote and Ambush come before Cheap Shot.
 - Warlocks and Balance druids: on three or more enemies, Rain of Fire and Hurricane come before curses and damage over time spells.
