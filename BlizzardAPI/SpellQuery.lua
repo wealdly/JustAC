@@ -640,6 +640,7 @@ end
 -- gap-closer engines resolve through it while that build is not running (queue hidden).
 local overrideSpellCache = {}
 local overrideCacheTime = -1
+local shownBase = {}   -- [shown id] = the spell it was last resolved from (GetShownBase)
 
 function BlizzardAPI.ClearProcCache()
     wipe(procResultCache)
@@ -738,6 +739,7 @@ function BlizzardAPI.GetDisplaySpellID(spellID)
     local result = spellID
     if override and override ~= 0 and override ~= spellID and not IsPassiveID(override) then
         result = override
+        shownBase[override] = spellID
     end
     -- Forever ranks: any rank of a curated list resolves to the rank actually pressed. The
     -- ONE place that choice is made, so every list (rotation, defensives, gap closers,
@@ -752,6 +754,15 @@ end
 --- GetDisplaySpellID" - measured 2026-09-21 across a Druid's whole spellbook, in and out
 --- of form, the two APIs never disagreed (0 of 111). Same passive refusal, one cache.
 BlizzardAPI.ResolveSpellID = BlizzardAPI.GetDisplaySpellID
+
+--- The spell that shows as this one right now, or nil. For a swap the client names no base for:
+--- one an aura or form makes (Feral Charge shows as "Feral Charge (Bear)"). Only pairs
+--- GetDisplaySpellID resolved, and only while the client still answers the same.
+function BlizzardAPI.GetShownBase(spellID)
+    local base = spellID and shownBase[spellID]
+    if base and C_Spell_GetOverrideSpell(base) == spellID then return base end
+    return nil
+end
 
 --- Resolve a possibly-stale stored spellID to a form the player actually knows:
 --- the ID itself, its current talent override, or its base spell - in that

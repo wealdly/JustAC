@@ -50,6 +50,43 @@ BANE = """#showtooltip
 /castsequence [@mouseover,harm,nodead][] reset=target/combat Bane of Agony, !Shoot, null"""
 
 
+CHARGE = ("#showtooltip\n/use [mod,@player]Regrowth;[help,nodead]Rejuvenation;"
+          "[form:1/3,known:Feral Charge]Feral Charge;[@player]Rejuvenation")
+
+
+def check_swapped_spell(lua, parser, found):
+    """A form can swap a spell for another id and name (Forever: Feral Charge 1238122 is 16979,
+    "Feral Charge (Bear)", in Bear Form). The macro keeps the plain name, and still holds it."""
+    lua.execute("""
+        kept = { learned = learned, names = names, ask = SecureCmdOptionParse, form = form }
+        local B = LibStub.libs["JustAC-BlizzardAPI"]
+        kept.info = B.GetSpellInfo
+        spellNames = { [1238122] = "Feral Charge", [16979] = "Feral Charge (Bear)" }
+        B.GetSpellInfo = function(id) return spellNames[id] and { name = spellNames[id] } end
+        learned, form = { [1238122] = true }, 1
+        SecureCmdOptionParse = function(text) return text == "[known:feral charge] 1" and "1" or nil end
+    """)
+    def held(spell_id, name):
+        parser.InvalidateMacroCache()
+        return parser.ParseMacroForSpell(CHARGE, spell_id, name)[0]
+    # The client answers the plain name with the spell shown now, which is never learned itself.
+    lua.execute('names = { ["feral charge"] = 16979 }')
+    assert held(1238122, "Feral Charge"), "[known:] is the client's to answer when the id it gives is not learned"
+    lua.execute("SecureCmdOptionParse = function() return nil end")
+    assert not held(1238122, "Feral Charge"), "the client says not learned"
+    # The queue asks for the shown id; the client may name no base for a swap an aura makes.
+    lua.execute('names = { ["feral charge"] = 1238122 }')
+    assert not held(16979, "Feral Charge (Bear)"), "nothing links the two"
+    lua.execute("""LibStub.libs["JustAC-BlizzardAPI"].GetShownBase = function(id) if id == 16979 then return 1238122 end end""")
+    assert held(16979, "Feral Charge (Bear)"), "the base it was resolved from is what the macro names"
+    lua.execute("""
+        local B = LibStub.libs["JustAC-BlizzardAPI"]
+        B.GetShownBase, B.GetSpellInfo = nil, kept.info
+        learned, names, SecureCmdOptionParse, form = kept.learned, kept.names, kept.ask, kept.form
+    """)
+    parser.InvalidateMacroCache()
+
+
 def main():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
@@ -265,6 +302,7 @@ def main():
     assert found("/cast [known:772] X"), "a higher rank learned counts for rank 1"
     lua.execute("ranks = {}; learned = {[12286] = true}")
     assert found("/cast [known:improved rend] X"), "a passive talent counts"
+    check_swapped_spell(lua, parser, found)
     # [equipped] and [worn]: the key follows the gear. Macros take any case; the query (exact
     # here on purpose) gets the client's own spelling of the type.
     lua.execute("""worn = {Shields = true}

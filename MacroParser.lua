@@ -123,9 +123,9 @@ local function AskClient(condition)
     return result ~= nil
 end
 
--- A "/" list holds when any entry does. true / false, nil when it cannot be settled. A name that
--- does not resolve is the client's to answer: an unlearned spell has none (Dire Bear Form before
--- 40), and neither may a passive talent the character has.
+-- A "/" list holds when any entry does. true / false, nil when it cannot be settled. The client has
+-- the last word on whatever does not read as learned here: a name may resolve to nothing (a passive
+-- talent) or to the version a form shows, which is never learned itself (Feral Charge in Bear Form).
 local function IsKnownListMet(list)
     local unknown = false
     for identifier in string_gmatch(list, "[^/]+") do
@@ -133,8 +133,9 @@ local function IsKnownListMet(list)
         if known == true then return true end
         if known == nil then unknown = true end
     end
-    if unknown then return AskClient("known:" .. list) end
-    return false
+    local answer = AskClient("known:" .. list)
+    if answer == nil and not unknown then return false end
+    return answer
 end
 
 -- Macros take an item type in any case; the equipment query is given the client's own spelling
@@ -313,6 +314,9 @@ local function GetSpellAndOverride(spellID, spellName)
     -- names the base. Without it the keyed macro stopped matching mid-channel and a keyless
     -- slot holding the plain spell - which slot matching does resolve by base - won.
     local baseSpellID = FindBaseSpellByID and FindBaseSpellByID(spellID)
+    if (not baseSpellID or baseSpellID == spellID) and BlizzardAPI and BlizzardAPI.GetShownBase then
+        baseSpellID = BlizzardAPI.GetShownBase(spellID)
+    end
     if baseSpellID and baseSpellID ~= spellID and BlizzardAPI then
         local baseInfo = BlizzardAPI.GetSpellInfo(baseSpellID)
         if baseInfo and baseInfo.name then
