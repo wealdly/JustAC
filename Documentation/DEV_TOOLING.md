@@ -522,8 +522,9 @@ as it was:
 - `--pull me|ally`: on the player's own pull the first cast is free; on an ally's it costs its time. With either, a
   wand waits for the opening cast; without the option it still fires a free shot at time zero, which adds 4 to 31%
   damage in a 4 to 9 s fight.
-- `--opener queue`: the first cast as the queue picks it (the hardcast with the biggest estimated hit) instead of
-  the list's first entry. Use it with `--pull me`.
+- `--opener queue`: the first cast as the queue picks it instead of the list's first entry: the hardcast with
+  the biggest estimated damage, or with `--grouped --pull ally` on an ordinary enemy the one that lands most early
+  damage for its cast time. Cast times are untalented here; the queue reads the live one.
 - `--walk-in YARDS`: a melee tree starts away from a target the tank holds and presses what reaches on the way.
 - `--mobs N --mobs-die`: each enemy has its own health and dies; the kill time of the pack is reported.
 - `--context live`: the area list at three or more enemies left, cleave at two, single target at one, as the queue
@@ -592,9 +593,18 @@ every tree):
   of three to five for 10 and 20). Five changes, each noted in its class guide: the opener after an
   ally's pull, Beast Mastery's hawk, Arms' Sunder, Flamestrike over its own burn, and the area spell
   before damage over time. The rest needed none. Two faults of the bench distort older figures: it
-  reads a gate for "not stealthed" as "stealthed", so generated-list rogue runs since 2026-12-02 never
+  reads a gate for "not stealthed" as "stealthed", so generated-list rogue runs since 2026-12-26 never
   used Slice and Dice, Blade Flurry or Adrenaline Rush, and it reports a spell the simulator lacks
   (Hellfire, Cheap Shot) as "exact" though it is never cast.
+- Those five changes, rerun 2026-12-28 on the corrected simulator (`average` gear, levels 30, 40 and 60, 4
+  batches of 300, old lists as `--draft`, `--grouped --pull ally --opener queue`): four stand; the area
+  spell first is mixed for warlocks (below). Figures in the class guides. The solo warlock rows are 3 batches of 200,
+  the player's own pull, three enemies. The bench now opens and holds Sunder as the queue does since 2026-12-27. Two settings mislead here.
+  The default caster is hit even when an ally pulled, so pushback stops nearly every slow cast in a 4 second
+  fight: use `--engagement caster_free`. `--mobs-die` gives a pack full solo health, a fight of minutes that
+  mana decides: add `--health-scale 0.2` for a group's share. The loss: packs that run at a warlock, where
+  Rain of Fire's channel delays Hellfire (warlock guide). The "beside you" rows need the caster within 10 yards and unhit, which no option gives; a
+  scratch wrapper set `ENGAGEMENTS["caster_free"]["distance"]` to 8.
 - Warrior pass (2026-11-24, `average` gear, 3 to 4 batches of 300, levels 10 to 60, solo, grouped
   and packs): the full Sunder stack now applies on elites and bosses only. On grouped regular
   targets Arms stacked five Sunders on a target dying in 5 to 10 seconds (20 to 70% slower kills at

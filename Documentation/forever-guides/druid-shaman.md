@@ -50,7 +50,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - AoE: DoTs on every target; Hurricane at 5+ enemies; at 2-4 the single-target pattern with more DoT upkeep.
 - Leveling (Icy Veins leveling guide, updated 2026-11-04, read 2026-11-24 in a browser): Moonfire and Insect Swarm (25) kept up, Wrath as the filler; with 3/3 Eclipse one Wrath then two Starfires, dropping Starfire when low on mana; do not refresh DoTs on an enemy close to dead.
 - JustAC (2026-11-24): the list matches except for Hurricane, which the AoE list offers from 3 enemies (the aoe tier starts at 3) rather than Icy's 5; no change. (Corrected 2026-12-28: the simulator does model Eclipse.)
-- JustAC (2026-12-27, simulated with average gear): Hurricane comes before Insect Swarm and Moonfire at three or more enemies, as on the Restoration list. Group packs at 40 and 60: 22 to 25% more damage over 10 seconds, 3 to 4% over 20. Eclipse is not simulated.
+- JustAC (2026-12-27, simulated with average gear): Hurricane comes before Insect Swarm and Moonfire at three or more enemies, as on the Restoration list. Group packs of four at 40 and 60, rerun 2026-12-28 on the corrected simulator: 29 to 30% more damage over 10 seconds, 10 to 11% over 20; packs that die one by one fall 26 to 30% sooner (elites 21 to 25%).
 
 **Sources**
 
