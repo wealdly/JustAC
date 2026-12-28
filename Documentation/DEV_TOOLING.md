@@ -568,8 +568,14 @@ every tree):
   fixed 3 to 12 seconds. Kept: Enhancement's shock (druid-shaman guide). Not kept: dropping every
   setup press (5 to 30% less damage in most trees from 5 seconds on); holding damage over time
   before the pull as well (warlock and Balance gains vanish once a cast opens, as the queue already
-  does; priests 4 to 16% worse). Open: Holy and Discipline open with Holy Fire in a group, 20 to 59%
-  worse than their list's own first press at 40, less at 20 and 60.
+  does; priests 4 to 16% worse).
+- Short group fights, every class (2026-12-27, same scratch method, fights of 4 and 9 seconds, packs
+  of three to five for 10 and 20). Five changes, each noted in its class guide: the opener after an
+  ally's pull, Beast Mastery's hawk, Arms' Sunder, Flamestrike over its own burn, and the area spell
+  before damage over time. The rest needed none. Two faults of the bench distort older figures: it
+  reads a gate for "not stealthed" as "stealthed", so generated-list rogue runs since 2026-12-02 never
+  used Slice and Dice, Blade Flurry or Adrenaline Rush, and it reports a spell the simulator lacks
+  (Hellfire, Cheap Shot) as "exact" though it is never cast.
 - Warrior pass (2026-11-24, `average` gear, 3 to 4 batches of 300, levels 10 to 60, solo, grouped
   and packs): the full Sunder stack now applies on elites and bosses only. On grouped regular
   targets Arms stacked five Sunders on a target dying in 5 to 10 seconds (20 to 70% slower kills at
