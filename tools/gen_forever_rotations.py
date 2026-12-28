@@ -209,7 +209,11 @@ EXTRA = {
                # Aimed Shot; Multi-Shot is a multi-target shot for BM and MM. It leads Aimed Shot,
                # which shares its 6 s cooldown (2026-12-22 simulation: 7 to 27% more damage on two
                # targets and 5 to 46% on three, but Marksmanship at 60 lost 1% on two).
-               dict(spell="summon_hawk", trees=["beast_mastery"], at="before:aimed_shot", move=True),
+               # The hawk pays over 18 s and shares its cooldown with Arcane Shot, which hits at once,
+               # so a short group fight goes to Arcane Shot (2026-12-27 simulation at 40 and 60: 29 to
+               # 42% more damage in 4 seconds, 5 to 13% in 9).
+               dict(spell="summon_hawk", trees=["beast_mastery"], at="before:aimed_shot", move=True,
+                    gates=[{"t": "any", "g": [{"t": "group", "neg": True}, {"t": "group", "short": 3044}]}]),
                dict(spell="multi_shot", trees=["beast_mastery", "marksmanship"],
                     tiers=["cleave", "aoe"], at="before:aimed_shot", move=True),
                # Survival melee: Immolation Trap and hawks before Raptor Strike; Aimed Shot
@@ -301,6 +305,9 @@ EXTRA = {
               # The pinned Restoration list had no area attack at all (2026-12-19 simulation, three
               # enemies at 40 and 60: at least seven times the damage).
               dict(spell="hurricane", trees=["restoration"], tiers=["aoe"], at="before:moonfire"),
+              # Balance the same: every enemy at once before a tick on one (2026-12-27 simulation at 40
+              # and 60: 22 to 35% more damage on packs of 10 seconds, 3 to 10% of 20, solo 4 to 18%).
+              dict(spell="hurricane", trees=["balance"], tiers=["aoe"], at="before:insect_swarm", move=True),
               # Lacerate is the bear's filler, as the sim list's own last line has it: each press hits,
               # adds a stack (five) and makes high threat (its tooltip). Reading the list's other two
               # lines as "keep it up" lost that: one application every 15 s, behind Maul. 2026-12-02
@@ -317,7 +324,18 @@ EXTRA = {
                 # Affliction's one area attack besides the point-blank Hellfire, as the guides and the
                 # other two trees have it (2026-12-19 simulation, three enemies: 66% more damage at
                 # 30, more than double at 60).
-                dict(spell="rain_of_fire", trees=["affliction"], tiers=["aoe"], at="before:wrack"),
+                # In every tree it comes before the curses and damage over time spells, which tick on
+                # one enemy each (2026-12-27 simulation, three to five enemies at 20 to 60: 39 to 207%
+                # more damage on group packs of 10 seconds, 8% less to 48% more of 20; Affliction at
+                # 30 lost up to 14% alone over 30 s). Hellfire, in reach, stays ahead of it in every
+                # tree, so it moves up with it here; the simulator lacks it.
+                dict(spell="hellfire", trees=["affliction"], tiers=["aoe"], at="before:curse_of_the_elements",
+                     move=True),
+                dict(spell="rain_of_fire", trees=["affliction"], tiers=["aoe"], at="before:curse_of_the_elements",
+                     gates=[{"t": "targets", "op": ">=", "n": 3}]),
+                dict(spell="rain_of_fire", trees=["demonology"], tiers=["aoe"], at="before:bane_of_doom", move=True),
+                dict(spell="rain_of_fire", trees=["destruction"], tiers=["aoe"], at="before:curse_of_the_elements",
+                     move=True),
                 dict(spell="incinerate", trees=["destruction"], at="before:shadow_bolt"),
                 dict(spell="shoot", at="end")],
     # Caster leveling guides describe wanding as a low-health/finishing fallback; keep Shoot last
@@ -336,7 +354,11 @@ EXTRA = {
              dict(spell="scorch", trees=["fire"], drop=True),
              # The Arcane and Fire sims list no AoE spell. Guide AoE (forever-guides/): Fire
              # Flamestrike > Blast Wave > Arcane Explosion, Arcane Explosion at 3+ for Arcane.
-             dict(spell="flamestrike", trees=["fire"], tiers=["aoe"], at="before:pyroblast"),
+             # Flamestrike is not recast while its own burn runs, or nothing below it is ever reached:
+             # the guides open with it and go on with the close-range attacks. Beyond their reach it
+             # stays the area filler (2026-12-27 simulation at 30 to 60: 38 to 87% more damage on
+             # group packs of 10 seconds, 7 to 60% of 20).
+             dict(spell="flamestrike", trees=["fire"], tiers=["aoe"], at="before:pyroblast", gates=["burn"]),
              dict(spell="blast_wave", trees=["fire"], tiers=["aoe"], at="before:pyroblast"),
              dict(spell="arcane_explosion", trees=["fire"], tiers=["aoe"], at="before:pyroblast"),
              dict(spell="arcane_explosion", trees=["arcane"], tiers=["aoe"], at="after:evocation"),
@@ -345,7 +367,8 @@ EXTRA = {
              # half Fireball's damage (at 50, 182 at 81% of spell power against 374 at 100%, a
              # 3 s cast against 3.5 s) and no Fire talent closes that; simulated, Fireball filling
              # was never slower and up to 18% faster at 40 to 60, solo and grouped (2026-11-24).
-             dict(spell="flamestrike", trees=["arcane"], tiers=["aoe"], at="before:arcane_explosion"),
+             dict(spell="flamestrike", trees=["arcane"], tiers=["aoe"], at="before:arcane_explosion",
+                  gates=["burn"]),
              dict(spell="cone_of_cold", trees=["fire"], tiers=["aoe"], at="after:blast_wave"),
              dict(spell="shoot", at="end"),
              # Arcane Blast is a level 20 talent, and the Arcane sim's other casts all wait on it
@@ -1080,6 +1103,23 @@ def release_waits(gates, gone):
     return out
 
 
+def release_pack_waits(lists):
+    """On the pack list an area spell with no cooldown and no condition but three enemies is always
+    pressable, so nothing below it is reached: what waits above it for an aura only the entries below
+    keep up (a warlock's racials for the curses) is released. The entry may be shared with the other
+    tiers, so the pack list gets its own copy."""
+    pack = lists.get("aoe") or []
+    at = next((i for i, e in enumerate(pack) if [g["t"] for g in e["gates"]] == ["targets"]
+               and e["gates"][0]["n"] <= 3 and not spell_meta(e["id"])[1]), None)
+    if at is None:
+        return
+    gone = maintained_auras(pack[at + 1:]) - maintained_auras(pack[:at])
+    for i in range(at):
+        gates = release_waits(pack[i]["gates"], gone)
+        if gates != pack[i]["gates"]:
+            pack[i] = dict(pack[i], gates=gates)
+
+
 def add_extras(cls, tree, entries, chains, unresolved):
     """Place the class's EXTRA abilities into one tree's entries (in place). Returns the ids a
     drop row took out: unlisted, a class ability still reached the queue as an unranked filler,
@@ -1149,6 +1189,9 @@ def add_extras(cls, tree, entries, chains, unresolved):
                 gates.append(dict(g))
             elif g == "dot":
                 gates.append({"t": "debuff", "id": sid, "neg": True, "refresh": True})
+            elif g == "burn":
+                gates.append({"t": "any", "g": [{"t": "buff", "id": sid, "dur": DURATION[sid], "neg": True},
+                                                {"t": "near", "n": CONTACT_YARDS, "neg": True}]})
             else:
                 gates.append({"t": "stealth"})
         e = {"id": sid, "delegated": False, "tiers": list(x.get("tiers") or [t for t, _ in TIERS]),
@@ -2407,6 +2450,7 @@ def main():
             lists = tier_lists(entries)
             apply_core_gates(lists)
             one_stack_on_packs(lists)
+            release_pack_waits(lists)
             pool |= {e["id"] for e in entries}
             body.append(f"    {tree} = {{  -- {src}")
             for t, _ in TIERS:

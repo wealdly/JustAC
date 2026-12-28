@@ -1570,12 +1570,22 @@ local function DotWontStart(id)
 end
 
 --- Does a short group fight give its turn to this spell? Only while the queue offers it: not on the
---- player's own list, not hidden by the player, not kept back as an interrupt.
+--- player's own list, not hidden by the player, and on a live target: between two targets nothing is
+--- being fought, and the order must not swap there and back. An interrupt (Earth Shock) must be free for damage;
+--- any other spell (Arcane Shot) learned, affordable and not out of range. Its cooldown is not
+--- asked: the two share it.
 function SpellQueue._ShortFightGoesTo(spellID)
-    return SpellQueue._shortGroupTarget == true and not SpellQueue._rotationIsCustom
-        and SpellQueue._InterruptFreeForDamage ~= nil
-        and SpellQueue._InterruptFreeForDamage(spellID) == true
-        and not SpellQueue.IsSpellBlacklisted(spellID)
+    if SpellQueue._shortGroupTarget ~= true or SpellQueue._rotationIsCustom
+       or SpellQueue.IsSpellBlacklisted(spellID) or not IsLiveAttackableTarget()
+       or not (SpellDB and SpellDB.IsInterruptTypeSpell) then return false end
+    if SpellDB.IsInterruptTypeSpell(spellID) then
+        return SpellQueue._InterruptFreeForDamage ~= nil
+            and SpellQueue._InterruptFreeForDamage(spellID) == true
+    end
+    local known = RotationImport and RotationImport.HighestKnownRank and RotationImport.HighestKnownRank(spellID)
+    if not known then return false end
+    local usable, notEnough = BlizzardAPI.IsSpellUsable(known, false)
+    return usable == true and notEnough ~= true and BlizzardAPI.AbilityInRange(known) ~= false
 end
 
 --- ONE gate's verdict: true (holds), false (does not), nil (cannot tell). Every gate
@@ -2172,13 +2182,27 @@ end
 -- Nothing can push a cast back before the pull and its cast time is free, so the spell
 -- with the biggest estimated whole damage (hit plus any damage over time) opens.
 -- One unknown estimate keeps list order: an unpriced spell is never assumed smaller.
+-- An ally already fighting an ordinary target changes both halves: cast time is fight time, and
+-- most ticks land on a corpse. The damage that lands early, per second of cast, then opens
+-- (2026-12-27 simulation at 30 to 60, fights of 4 and 9 seconds: Arcane Blast over Fireball
+-- does 92 to 137% and 4 to 27% more damage).
+local ALLY_FIGHT_SECONDS = 5   -- the middle of the recorded short group kills
 local pullSlots, pullHits = {}, {}
 SpellQueue._pullBase = {}   -- each pull candidate's own list rank, before the opener boost
 function SpellQueue._OrderPullsByHit(b, count)
     if not BlizzardAPI.GetDirectSpellHit then return nil end
+    local begun = SpellQueue._AllyFightBegun ~= nil and SpellQueue._AllyFightBegun(b)
     local best, bestHit = nil, nil
     for k = 1, count do
-        local hit = BlizzardAPI.GetDirectSpellHit(normalSpells[pullSlots[k]], nil, true)
+        local id = normalSpells[pullSlots[k]]
+        local hit
+        if begun then
+            local cast = BlizzardAPI.GetCastSeconds(id)
+            hit = cast and BlizzardAPI.GetSpellDamageWithin(id, ALLY_FIGHT_SECONDS)
+            if hit then hit = hit / math.max(cast, UNHASTED_GCD_SECONDS) end
+        else
+            hit = BlizzardAPI.GetDirectSpellHit(id, nil, true)
+        end
         if not hit then return nil end
         pullHits[k] = hit
         if not bestHit or hit > bestHit then best, bestHit = k, hit end
@@ -2339,12 +2363,15 @@ local function HoldAutomaticBurst(spellID, b)
         -- and to a tree whose physical hits repay it at once (Arms), so those do not hold it for
         -- the long-fight threshold. Any other tree does, and so does a tank alone: with nobody
         -- else to take the enemy, the threat buys nothing, and as damage one application costs
-        -- a global cooldown and rage it does not pay back on an ordinary target.
+        -- a global cooldown and rage it does not pay back on an ordinary target. In a short group
+        -- fight Arms holds it too: the target dies first (2026-12-27 simulation at 40 and 60: 21 to
+        -- 23% more damage in 4 seconds without it, 3 to 5% in 9).
         if SpellDB.GetThreatRole and SpellDB.GetThreatRole(spellID) == "boost" then
             local tree = RotationImport and RotationImport.GetForeverTree and RotationImport.GetForeverTree()
             local groupedTank = BlizzardAPI.IsGrouped and BlizzardAPI.IsGrouped() == true
                 and SpellDB.IsPlayerTank and SpellDB.IsPlayerTank()
-            if groupedTank or (SpellDB.IsEarlyArmorTree and SpellDB.IsEarlyArmorTree(spec, tree)) then
+            if groupedTank or (not SpellQueue._shortGroupTarget
+                               and SpellDB.IsEarlyArmorTree and SpellDB.IsEarlyArmorTree(spec, tree)) then
                 return false
             end
         end

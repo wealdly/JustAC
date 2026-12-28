@@ -472,6 +472,31 @@ assert 401502 not in fire and fire[-2:] == [133, 5019], "Fireball fills, not Fro
 assert 120 in ids_of(classes.MAGE_F.fire.aoe), "Fire AoE uses Cone of Cold"
 arcane_aoe = ids_of(classes.MAGE_F.arcane.aoe)
 assert arcane_aoe.index(2120) < arcane_aoe.index(1449), "Arcane AoE opens with Flamestrike"
+for tree in ("arcane", "fire"):
+    burn = [dict(g) for g in gate_list(entry_of(classes.MAGE_F[tree].aoe, 2120))]
+    assert len(burn) == 1 and burn[0]["t"] == "any", (tree, burn)
+    assert [dict(g) for g in burn[0]["g"].values()] == [{"t": "buff", "id": 2120, "dur": 8, "neg": True},
+                                                        {"t": "near", "n": 10, "neg": True}], \
+        (tree, "Flamestrike is not recast over its own burn while the close-range attacks reach")
+# An area spell comes before the curses and damage over time spells, which tick on one enemy each.
+for cls, tree, area, singles in (("WARLOCK_F", "affliction", 5740, (440892, 603, 980, 172, 348, 18265)),
+                                 ("WARLOCK_F", "demonology", 5740, (440892, 603, 5676, 980, 172, 348)),
+                                 ("WARLOCK_F", "destruction", 5740, (440892, 603, 980, 172, 348)),
+                                 ("DRUID_F", "balance", 16914, (5570, 8921))):
+    ids = ids_of(classes[cls][tree].aoe)
+    assert ids.count(area) == 1 and all(ids.index(area) < ids.index(s) for s in singles), (cls, tree, ids)
+    assert {"t": "targets", "op": ">=", "n": 3} in [dict(g) for g in gate_list(entry_of(classes[cls][tree].aoe, area))], \
+        (cls, tree, "three enemies or more")
+    if cls == "WARLOCK_F":
+        assert ids.index(1949) < ids.index(area), (tree, "Hellfire, in reach, stays ahead of Rain of Fire")
+        for racial in (20572, 1259821):
+            # Nothing keeps the curses up once the area spell leads: waiting for them would hold the racial for good.
+            assert not any(g["t"] in ("debuff", "any") for g in gate_list(entry_of(classes[cls][tree].aoe, racial))), \
+                (tree, racial, "does not wait for damage over time spells the pack list never reaches")
+        assert gate_list(entry_of(classes[cls][tree].st, 1259821)), (tree, "Eureka! still waits on one target")
+for tree, gated in (("beast_mastery", True), ("marksmanship", False), ("survival", False)):
+    hawk = [dict(g) for g in gate_list(entry_of(classes.HUNTER_F[tree].st, 1293241))]
+    assert any(g["t"] == "any" and any(dict(m).get("short") == 3044 for m in g["g"].values()) for g in hawk) is gated, tree
 for cls, tree, context, sid, radius in (("PRIEST_F", "shadow", "aoe", 15237, 10),
                                         ("PALADIN_F", "retribution", "aoe", 26573, 8),
                                         ("WARRIOR_F", "arms", "aoe", 6343, 8),
