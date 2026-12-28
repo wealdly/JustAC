@@ -97,6 +97,14 @@ end
 
 ---
 
+**Form swaps (Forever, 2026-12-27).** Feral Charge (1238122) is cast as 16979 "Feral Charge (Bear)" in
+Bear Form and 414924 "Feral Charge (Cat)" in Cat Form (override auras in the client data; the cat id
+seen in a live cast). A macro keeps the plain name, so its key is found only if (1) `[known:Feral Charge]`
+holds although the name may resolve to the shown id, which is never learned: `IsKnownListMet` lets the
+client decide; and (2) the shown id leads back to 1238122: `BlizzardAPI.GetShownBase` stands in when
+`FindBaseSpellByID` names no base. Which of the two failed in the reported case was not measured. In the
+data it is the only current Forever ability whose name changes; Retail has 168 such pairs.
+
 ### 2. Condition Parsing
 
 **Supported Conditions:**

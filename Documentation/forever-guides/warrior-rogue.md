@@ -54,6 +54,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - No Rend in the single-target list. Reckless Swings when rage is short and health allows.
 - AoE: Sweeping Strikes (Battle Stance, 2+ enemies that will live), Whirlwind (Berserker Stance, 3+ enemies, hits up to four), Overpower, Mortal Strike, Execute, Slam, Rend on the main target, Spearing Strike, Cleave instead of Heroic Strike with a second enemy. Against two long-lived enemies Rend and Cleave rise (more Bloodthrill procs).
 - Stay in Battle Stance; switch to Berserker only for Whirlwind or an interrupt, spending rage above the Tactical Mastery retention first.
+- JustAC (2026-12-27, simulated with average gear): Sunder Armor waits in a short group fight, as it already did for Fury: 21 to 23% more damage in 4 seconds without it at 40 and 60, 3 to 5% in 9 (at 20 and 30, 4% less to 5% more). Alone, and for a group's tank, it is unchanged.
 
 **Sources** (plus W-BLZ, W-DEV, W-IVO, W-MOO, W-KLC, W-MTH, W-WT, W-PUG, W-FB above)
 

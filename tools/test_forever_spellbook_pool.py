@@ -152,7 +152,26 @@ def test_options_spellbook():
     assert lua.globals().updates == 1
 
 
+def check_shown_base():
+    """The spell behind the one a form shows, for a swap the client names no base for."""
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(PRELUDE)
+    lua.execute("""
+        shows, now = { [1238122] = 16979 }, 1
+        GetTime = function() return now end
+        C_Spell.GetOverrideSpell = function(id) return shows[id] or id end
+    """)
+    lua.execute((ROOT / "BlizzardAPI" / "SpellQuery.lua").read_text(encoding="utf-8"))
+    api = lua.globals().B
+    assert api.GetShownBase(16979) is None, "a pair nobody resolved is not guessed"
+    assert api.GetDisplaySpellID(1238122) == 16979 and api.GetShownBase(16979) == 1238122
+    assert api.GetShownBase(1238122) is None and api.GetShownBase(None) is None
+    lua.execute("shows, now = {}, 2")
+    assert api.GetShownBase(16979) is None, "the form is gone: the pair no longer holds"
+
+
 def main():
+    check_shown_base()
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
     lua.execute((ROOT / "BlizzardAPI" / "SpellQuery.lua").read_text(encoding="utf-8"))

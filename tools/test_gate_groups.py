@@ -180,6 +180,11 @@ def check_automatic_burst():
         ("delayed=true;selfBuff=false;threatRole='boost';tree='protection';grouped=nil", True),
         ("delayed=true;selfBuff=false;threatRole='boost';tree='protection';classification='elite'", False),
         ("delayed=true;selfBuff=false;threatRole='boost';tree='arms'", False),
+        # Not in a short group fight: the target dies before the reduction repays its press. A
+        # grouped tank keeps it, and an elite is no short fight.
+        ("delayed=true;selfBuff=false;threatRole='boost';tree='arms';grouped=true;SpellQueue._shortGroupTarget=true", True),
+        ("delayed=true;selfBuff=false;threatRole='boost';tree='arms';grouped=true;SpellQueue._shortGroupTarget=false", False),
+        ("delayed=true;selfBuff=false;threatRole='boost';tree='protection';grouped=true;SpellQueue._shortGroupTarget=true", False),
         ("delayed=true;selfBuff=false;threatRole='boost';tree='fury'", True),
         ("delayed=true;selfBuff=false;threatRole=nil;tree='arms'", True),
         ("delayed=true;selfBuff=false;threatRole='boost';tree=nil", True),

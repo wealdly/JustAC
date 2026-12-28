@@ -264,6 +264,13 @@ def check_pushback_weapon_dps():
         assert(BlizzardAPI.GetDirectSpellHit(999999)==nil, 'unknown hit stays unknown')
         assert(math.abs(BlizzardAPI.GetDirectSpellHit(172,nil,true)-(40+20*0.8))<0.000001,
             'a damage over time with no hit is priced by its total')
+        assert(math.abs(BlizzardAPI.GetSpellDamageWithin(14914,5)-(54+20*0.75+(20+20*0.25)*0.5))<0.000001,
+            'half of a 10 second damage over time lands in 5 seconds')
+        assert(math.abs(BlizzardAPI.GetSpellDamageWithin(14914,60)-(54+20*0.75+20+20*0.25))<0.000001,
+            'never more than all of it')
+        assert(math.abs(BlizzardAPI.GetSpellDamageWithin(585,5)-(15.5+20*0.429))<0.000001, 'a plain hit is whole')
+        assert(math.abs(BlizzardAPI.GetSpellDamageWithin(172,6)-(40+20*0.8)/2)<0.000001, 'no hit of its own')
+        assert(BlizzardAPI.GetSpellDamageWithin(999999,5)==nil, 'unknown stays unknown')
         assert(BlizzardAPI.GetDirectSpellHit(172)==nil and BlizzardAPI.GetDirectSpellDPS(172,2)==nil,
             'and has no hit and no filler rate of its own')
         offSpeed,offLow,offHigh=2,2,6
@@ -773,6 +780,9 @@ def check_shaman_priorities():
     start = text.index("function SpellQueue._ShortFightGoesTo(")
     lua.execute(text[start:text.index("\nend\n", start) + len("\nend\n")])
     lua.execute("SpellQueue._InterruptFreeForDamage = function() return shockFree end")
+    lua.execute("""
+        savedInterrupt, SpellDB.IsInterruptTypeSpell = SpellDB.IsInterruptTypeSpell, function(id) return id == 8042 end
+    """)
     for grouped, short, free, extra, expected in (
             (True, False, True, "", 8050), (True, True, True, "", 8042), (True, True, False, "", 8050),
             (True, True, True, "blacklisted[8042]=true", 8050),
@@ -787,6 +797,7 @@ def check_shaman_priorities():
                 assert shocks[0] == 8050, (grouped, short, free, extra, context, shocks)
             else:
                 assert shocks == [17364, 8042, 8050], (grouped, short, free, extra, context, shocks)
+    lua.execute("SpellDB.IsInterruptTypeSpell = savedInterrupt")
     lua.execute("SpellQueue._InterruptFreeForDamage, SpellQueue._shortGroupTarget, BlizzardAPI.IsGrouped = nil, nil, nil")
 
     for context, expected in (("st", 17364), ("aoe", 408341)):
@@ -1000,6 +1011,34 @@ def main():
                         assert queue == []
                     builds += 1
     assert contexts == 87 and builds == 435
+
+    # Summon Hawk and Arcane Shot share a cooldown too. Arcane Shot is no interrupt: it takes the
+    # turn of a short group fight while it is learned, affordable and in range. Solo, and in a
+    # lasting fight, the hawk keeps its place.
+    text = (Path(__file__).resolve().parent.parent / "SpellQueue.lua").read_text(encoding="utf-8")
+    start = text.index("function SpellQueue._ShortFightGoesTo(")
+    lua.execute(text[start:text.index("\nend\n", start) + len("\nend\n")])
+    lua.execute("""
+        savedKnown = RotationImport.HighestKnownRank
+        savedInterrupt, SpellDB.IsInterruptTypeSpell = SpellDB.IsInterruptTypeSpell, function(id) return id == 8042 end
+        RotationImport.HighestKnownRank = function(id) return arcaneKnown and id or nil end
+    """)
+    for grouped, short, known, extra, first in (
+            (True, True, True, "", 3044), (True, False, True, "", 1293241), (False, True, True, "", 1293241),
+            (None, True, True, "", 1293241), (True, True, False, "", 1293241),
+            (True, True, True, "starved[3044]=true", 1293241), (True, True, True, "ranges[3044]=false", 1293241),
+            (True, True, True, "blacklisted[3044]=true", 1293241),
+            # Between two targets nothing is being fought: the two do not swap places.
+            (True, True, True, "targetExists=false", 1293241),
+            (True, True, True, "SpellQueue._rotationIsCustom=true", 1293241)):
+        lua.globals().Defaults("HUNTER_F", "beast_mastery", "st")
+        lua.globals().grouped, lua.globals().arcaneKnown = grouped, known
+        lua.execute("BlizzardAPI.IsGrouped = function() return grouped end; pool={1293241,3044}; " + extra)
+        lua.globals().SpellQueue._shortGroupTarget = short
+        got = list(lua.globals().Build().values())
+        assert got[0] == first, (grouped, short, known, extra, got)
+    lua.execute("RotationImport.HighestKnownRank, SpellDB.IsInterruptTypeSpell = savedKnown, savedInterrupt")
+    lua.execute("SpellQueue._shortGroupTarget, BlizzardAPI.IsGrouped = nil, nil")
 
     for cls, tree, sid in (
         ("DRUID_F", "balance", 16914),

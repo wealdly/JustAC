@@ -604,6 +604,18 @@ function SpellQueue._IsPullByOther(now)
     if BlizzardAPI.SafeUnitIsUnit("targettarget", "player") ~= false then return false end
     return SpellQueue._BeingHit(now) == false
 end
+
+--- Is someone else of ours already fighting this ordinary target (a short group fight)? In combat
+--- that is the build's own answer; before our combat begins the target must also read as fighting.
+--- A pet's pull fought alone is not one. Every unknown answers false.
+function SpellQueue._AllyFightBegun(b)
+    if SpellQueue._shortGroupTarget ~= true then return false end
+    if b.pullByOther == true then return true end
+    if b.inCombat ~= false then return false end
+    local ok, fighting = pcall(UnitAffectingCombat, "target")
+    if not ok or BlizzardAPI.IsSecretValue(fighting) or fighting ~= true then return false end
+    return SpellQueue._IsPullByOther(b.now)
+end
 -- End of pull by another.
 
 -- The weapon the comparison chose against this target (in combat). It stays chosen while

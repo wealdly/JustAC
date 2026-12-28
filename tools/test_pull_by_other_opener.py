@@ -73,6 +73,73 @@ def test_pull_by_other():
     assert pull(lua) is False
 
 
+def test_ally_fight_begun():
+    """Someone else is already fighting an ordinary target of the group's: cast time is fight time."""
+    lua = load()
+    lua.execute("""
+        fighting = true
+        function UnitAffectingCombat(unit) assert(unit == "target"); return fighting end
+        b = {inCombat = false, pullByOther = false, now = 10}
+        SpellQueue._shortGroupTarget = true
+    """)
+    begun = lambda: lua.eval("SpellQueue._AllyFightBegun(b)")
+    assert begun() is True, "the ally pulled before our combat began"
+    for setup in ("fighting = false", "fighting = nil", "onMe = true", "onMe = nil", "exists = false", "hit = true",
+                  "SpellQueue._shortGroupTarget = false", "SpellQueue._shortGroupTarget = nil",
+                  "UnitAffectingCombat = function() error('no') end"):
+        lua.execute("savedUAC = UnitAffectingCombat; " + setup)
+        assert begun() is False, setup
+        lua.execute("UnitAffectingCombat = savedUAC; fighting, onMe, exists, hit = true, false, true, false; "
+                    "SpellQueue._shortGroupTarget = true")
+    lua.execute("BlizzardAPI.IsSecretValue = function(v) return v == true end")
+    assert begun() is False, "a secret read is no evidence"
+    lua.execute("BlizzardAPI.IsSecretValue = function() return false end")
+    # In combat the build's own answer stands; alone (a pet's pull) nothing changes.
+    lua.execute("b.inCombat, b.pullByOther = true, true")
+    assert begun() is True
+    lua.execute("SpellQueue._shortGroupTarget = false")
+    assert begun() is False, "a pet's pull fought alone keeps the biggest cast"
+    lua.execute("SpellQueue._shortGroupTarget, b.pullByOther = true, false")
+    assert begun() is False
+
+
+def test_opener_order():
+    """Before our own pull the biggest whole damage opens; in an ally's fight the best for its cast time."""
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    start = QUEUE.index("local ALLY_FIGHT_SECONDS")
+    lua.execute("""
+        SpellQueue = {_AllyFightBegun = function() return begun end}
+        normalSpells, normalRank, UNHASTED_GCD_SECONDS = {133, 30451}, {5, 4}, 1.5
+        whole = {[133] = 507, [30451] = 236}
+        within = {[133] = 490, [30451] = 236}
+        casts = {[133] = 3.5, [30451] = 1.5}
+        BlizzardAPI = {
+            GetDirectSpellHit = function(id, _, all) assert(all); return whole[id] end,
+            GetSpellDamageWithin = function(id, s) assert(s == 5); return within[id] end,
+            GetCastSeconds = function(id) return casts[id] end,
+        }
+        """ + QUEUE[start:QUEUE.index("-- Only one cast opens the pull.", start)] + """
+        function Best()
+            normalRank[1], normalRank[2] = 5, 4
+            pullSlots[1], pullSlots[2] = 1, 2
+            local k = SpellQueue._OrderPullsByHit({}, 2)
+            return k and normalSpells[k]
+        end
+    """)
+    assert lua.eval("Best()") == 133
+    lua.execute("begun = true")
+    assert lua.eval("Best()") == 30451
+    lua.execute("casts[30451] = 0.5")
+    assert lua.eval("Best()") == 30451 and lua.eval("normalRank[2] - 4") < lua.eval("normalRank[1] - 5")
+    lua.execute("casts[30451] = 1.5; within[30451] = 200")
+    assert lua.eval("Best()") == 133, "a short cast that hits for too little does not open"
+    lua.execute("casts[30451], within[30451] = 0.5, 200")
+    assert lua.eval("Best()") == 133, "a cast shorter than the global cooldown still takes one"
+    for unknown in ("casts[133] = nil", "within[30451] = nil"):
+        lua.execute(unknown)
+        assert lua.eval("Best()") is None, "an unpriced spell keeps the list's order"
+
+
 def test_reload_in_combat_is_unknown():
     assert load(in_combat=True).eval("SpellQueue._IsPullByOther(10)") is False
 
@@ -87,7 +154,7 @@ def test_wiring():
 
 
 def main():
-    for test in (test_pull_by_other, test_reload_in_combat_is_unknown, test_wiring):
+    for test in (test_pull_by_other, test_ally_fight_begun, test_opener_order, test_reload_in_combat_is_unknown, test_wiring):
         test()
     print("pull by another: the opener holds while the target attacks someone else, ends at the first attack or hit")
 

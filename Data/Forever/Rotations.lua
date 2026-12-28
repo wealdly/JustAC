@@ -69,9 +69,9 @@ RotationImport.RegisterForever({
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
         {id=29166,gates={{t="any",g={{t="power",res="mana",op="<=",n=500},{t="starved"}}}},w=true},  -- Innervate
+        {id=16914,gates={{t="targets",op=">=",n=3}}},  -- Hurricane
         {id=5570,gates={{t="debuff",id=5570,neg=true,refresh=true}}},  -- Insect Swarm
         {id=8921,gates={{t="debuff",id=8921,neg=true,refresh=true}}},  -- Moonfire
-        {id=16914,gates={{t="targets",op=">=",n=3}}},  -- Hurricane
         {id=2912,gates={{t="stack",id=408255,op=">=",n=1}}},  -- Starfire
         {id=5176,gates={}},  -- Wrath
       },
@@ -171,7 +171,7 @@ RotationImport.RegisterForever({
         {id=19574,gates={}},  -- Bestial Wrath
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
-        {id=1293241,gates={}},  -- Summon Hawk
+        {id=1293241,gates={{t="any",g={{t="group",neg=true},{t="group",short=3044}}}}},  -- Summon Hawk
         {id=19434,gates={}},  -- Aimed Shot
         {id=3044,gates={}},  -- Arcane Shot
         {id=2973,gates={}},  -- Raptor Strike
@@ -186,7 +186,7 @@ RotationImport.RegisterForever({
         {id=19574,gates={}},  -- Bestial Wrath
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
-        {id=1293241,gates={}},  -- Summon Hawk
+        {id=1293241,gates={{t="any",g={{t="group",neg=true},{t="group",short=3044}}}}},  -- Summon Hawk
         {id=2643,gates={{t="targets",op=">=",n=2}}},  -- Multi-Shot
         {id=19434,gates={}},  -- Aimed Shot
         {id=3044,gates={}},  -- Arcane Shot
@@ -203,7 +203,7 @@ RotationImport.RegisterForever({
         {id=1130,gates={{t="debuff",id=1130,neg=true,refresh=true}}},  -- Hunter's Mark
         {id=1510,gates={{t="targets",op=">=",n=4}}},  -- Volley
         {id=3045,gates={{t="cd",id=19434}}},  -- Rapid Fire
-        {id=1293241,gates={}},  -- Summon Hawk
+        {id=1293241,gates={{t="any",g={{t="group",neg=true},{t="group",short=3044}}}}},  -- Summon Hawk
         {id=2643,gates={{t="targets",op=">=",n=2}}},  -- Multi-Shot
         {id=19434,gates={}},  -- Aimed Shot
         {id=3044,gates={}},  -- Arcane Shot
@@ -365,7 +365,7 @@ RotationImport.RegisterForever({
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259817,gates={}},  -- Eureka!
         {id=12042,gates={}},  -- Arcane Power
-        {id=2120,gates={}},  -- Flamestrike
+        {id=2120,gates={{t="any",g={{t="buff",id=2120,dur=8,neg=true},{t="near",n=10,neg=true}}}}},  -- Flamestrike
         {id=1449,gates={{t="near",n=10}},w=true},  -- Arcane Explosion
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=15,ispct=true},{t="starved"}}},{t="any",g={{t="known",id=400624,neg=true},{t="targets",op=">=",n=3}}}},w=true},  -- Evocation
         {id=5143,gates={{t="any",g={{t="known",id=400624,neg=true},{t="targets",op=">=",n=3}}},{t="buff",id=400589,dur=15}}},  -- Arcane Missiles
@@ -414,7 +414,7 @@ RotationImport.RegisterForever({
         {id=1259817,gates={}},  -- Eureka!
         {id=11129,gates={}},  -- Combustion
         {id=12051,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}}},w=true},  -- Evocation
-        {id=2120,gates={}},  -- Flamestrike
+        {id=2120,gates={{t="any",g={{t="buff",id=2120,dur=8,neg=true},{t="near",n=10,neg=true}}}}},  -- Flamestrike
         {id=11113,gates={{t="near",n=10}},w=true},  -- Blast Wave
         {id=120,gates={{t="near",n=10}},w=true},  -- Cone of Cold
         {id=1449,gates={{t="near",n=10}},w=true},  -- Arcane Explosion
@@ -888,18 +888,18 @@ RotationImport.RegisterForever({
       aoe = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
-        {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}},delegated=true},  -- Eureka!
-        {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
+        {id=1259821,gates={},delegated=true},  -- Eureka!
+        {id=20572,gates={}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
+        {id=1949,gates={{t="targets",op=">=",n=3},{t="health",op=">",pct=50},{t="near",n=10}},w=true},  -- Hellfire
+        {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=172,gates={{t="targets",op=">=",n=2},{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
         {id=980,gates={{t="debuff",id=603,neg=true},{t="targets",op=">=",n=2},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
-        {id=1949,gates={{t="targets",op=">=",n=3},{t="health",op=">",pct=50},{t="near",n=10}},w=true},  -- Hellfire
         {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true},  -- Amplify Curse
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=18265,gates={{t="debuff",id=18265,neg=true,refresh=true}}},  -- Siphon Life
-        {id=5740,gates={}},  -- Rain of Fire
         {id=1316697,gates={}},  -- Wrack
         {id=686,gates={}},  -- Shadow Bolt
         {id=5019,gates={}},  -- Shoot
@@ -939,17 +939,17 @@ RotationImport.RegisterForever({
       aoe = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
-        {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
-        {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
+        {id=1259821,gates={}},  -- Eureka!
+        {id=20572,gates={}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=1949,gates={{t="targets",op=">=",n=3},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Hellfire
+        {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
         {id=5676,gates={{t="known",id=1293695},{t="debuff",id=1293696,neg=true}}},  -- Searing Pain
         {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
-        {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=686,gates={}},  -- Shadow Bolt
         {id=5019,gates={}},  -- Shoot
       },
@@ -995,9 +995,10 @@ RotationImport.RegisterForever({
         {id=20554,gates={}},  -- Berserking
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
-        {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
+        {id=1259821,gates={},delegated=true},  -- Eureka!
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=1949,gates={{t="targets",op=">=",n=3},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Hellfire
+        {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
         {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}}},  -- Amplify Curse
@@ -1005,7 +1006,6 @@ RotationImport.RegisterForever({
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=1293817,gates={{t="debuff",id=348}}},  -- Conflagrate
-        {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=17877,gates={{t="any",g={{t="execute",op="<",pct=20},{t="known",id=426316}}}},w=true},  -- Shadowburn
         {id=412758,gates={}},  -- Incinerate
         {id=686,gates={}},  -- Shadow Bolt

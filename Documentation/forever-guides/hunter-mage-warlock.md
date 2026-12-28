@@ -65,6 +65,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Solo levelling (Gladius Gaming on Mobalytics, https://mobalytics.gg/wow-forever/classes/forever-solo-hunter-gladius-gaming, dated 2026-12-17, read 2026-12-22 in a browser; its author says anything past 30 comes from before launch): Hunter's Mark and pet first, Aimed Shot on cooldown or Multi-Shot on more than one target, a new hawk only as one is about to expire (two up), Scorpid Sting on hard hitters or Serpent Sting for damage, Bestial Wrath on cooldown.
 - JustAC (2026-12-22, simulated): Multi-Shot now goes ahead of Aimed Shot in the Beast Mastery and Marksmanship cleave and aoe lists (they share a 6 s cooldown, so the entry listed second is not reached while standing still). Not checked in game. Average gear, 20 s pull, levels 20/30/40/60. Beast Mastery: two targets +23/+23/+17/+7%, three +40/+42/+36/+20%. Marksmanship: two +27/+25/+8/-1%, three +46/+45/+13/+5%. Worst cases, two targets for 12 s at 60: -1 to -5%. Damage is summed over the targets.
 - JustAC (2026-12-22, simulated, no change): recasting a hawk only as one expires, with Arcane Shot between, is 0.8 to 2.4% faster than a hawk on every cooldown (solo elites at 40, 50 and 60). Too little for the hawk tracking it needs. Arcane Shot alone instead of hawks: 2.5% slower to 5% faster; the simulated hawk is fitted at level 30, so this does not judge hawks at 60.
+- JustAC (2026-12-27, simulated with average gear): in a short group fight Arcane Shot takes the shared cooldown from Summon Hawk, whose damage is spread over 18 seconds: 29 to 42% more damage in 4 seconds, 5 to 13% in 9, at 40 and 60. Alone, on elites and bosses and in longer fights the hawk keeps its place. Marksmanship and Survival are unchanged. Open: Survival's Hunter's Mark in short group fights needs a test that starts at range.
 
 **Sources**
 
@@ -342,6 +343,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Arcane Fire single target: open with Pyroblast; Pyroblast at 3 Heating Up, Fire Blast on cooldown until then, Arcane Wrath on cooldown, Arcane Missiles with Missile Barrage, Arcane Blast filler.
 - AoE: open with Flamestrike, Blink in, Arcane Explosion on cooldown, Presence of Mind Flamestrike when the first one ends, then Arcane Explosion.
 - JustAC (2026-11-26): Arcane Power joins the list first, held for worthwhile fights like every long cooldown. Simulated at 40 and 60: no change on ordinary targets, 7 to 8% faster on a level 60 solo elite, 3 to 19% on dungeon elites and bosses. Not checked in game.
+- JustAC (2026-12-27, simulated with average gear): the AoE list no longer recasts Flamestrike while its own 8 second burn runs, unless the target is confirmed beyond 10 yards. Before, Flamestrike had no condition and nothing under it was ever reached; now it opens and Arcane Explosion follows, as the guides play it. Group packs at 30 to 60: 54 to 81% more damage over 10 seconds, 16 to 59% over 20. When an ally has already pulled, the opener is the cast with the most early damage for its cast time (Arcane Blast over Fireball: 92 to 137% more damage in 4 seconds, 4 to 27% in 9); on the mage's own pull it lost 20% at 30, so the biggest cast still opens there.
 
 **Sources**
 
@@ -427,6 +429,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Frostfire Bolt build: open with Pyroblast, Scorch to 5 Improved Scorch (Pyroblast earlier on 3 Heating Up), Pyroblast at 3 Heating Up, Fire Blast on cooldown until then, Frostfire Bolt filler, Scorch to maintain the debuff.
 - Deep Fire (Combustion) build: the same opener; Arcane Blast kept up, Arcane Missiles with Missile Barrage, Fireball filler, Scorch upkeep.
 - AoE (both, only without aggro): open with Flamestrike, Blink in, Blast Wave on cooldown, Cone of Cold, a new Flamestrike before the last one's 8 seconds end, Arcane Explosion.
+- JustAC (2026-12-27, simulated with average gear): the AoE list does not recast Flamestrike over its own burn, as for Arcane. Group packs at 30 to 60: 41 to 75% more damage over 10 seconds, 10 to 51% over 20. Putting Arcane Explosion above Flamestrike instead lost 13% at 60 over 20 seconds.
 
 **Sources**
 
@@ -603,6 +606,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - AoE sections not extracted (tabbed content).
 - Leveling (Icy Veins affliction leveling guide, updated 2026-11-16, read 2026-11-24 in a browser): Curse of the Elements against durable enemies; Immolate can be precast on the pull; Bane of Agony and Corruption when the enemy survives them; Siphon Life only on long fights; finish with the wand; Life Tap between applications.
 - JustAC (2026-11-24): no change. Simulated at 10 to 50: without Curse of the Elements 1 to 7% faster at 20 and 30 but 6 to 12% slower at 40 and 50; Immolate first mixed (9% faster to 8% slower); Siphon Life is not in the simulator's build, so dropping it changed nothing.
+- JustAC (2026-12-27, simulated with average gear): Rain of Fire comes before the curses, banes and damage over time spells at three or more enemies (under Hellfire, which stays first in reach), and the damage racials no longer wait there for curses the pack list never reaches. Group packs at 30 to 60: 40 to 63% more damage over 10 seconds, 8% less to 2% more over 20; alone at 30, up to 14% less over 30 seconds. Hellfire is not in the simulator, so figures for a warlock in melee reach are uncertain.
 
 **Sources**
 
@@ -698,6 +702,7 @@ Paraphrased priority; the beta-era notes below are historical.
 
 - Bane as for Affliction; Searing Pain when Demonic Brand is missing from the demon's target; Immolate and Corruption timed to expiry; Life Tap when needed; Shadow Bolt filler.
 - AoE sections not extracted (tabbed content).
+- JustAC (2026-12-27, simulated with average gear): Rain of Fire comes before the curses, banes and damage over time spells at three or more enemies (under Hellfire, which stays first in reach), and the damage racials no longer wait there for curses the pack list never reaches. Group packs at 30 to 60: 91 to 150% more damage over 10 seconds, 9 to 28% over 20. Hellfire is not in the simulator, so figures for a warlock in melee reach are uncertain.
 
 **Sources**
 
@@ -787,6 +792,7 @@ Paraphrased priority; the beta-era notes below are historical.
 - Bane as for Affliction; Immolate and Corruption timed to expiry; Conflagrate on cooldown while Immolate is up; Shadowburn only when the Shadow and Flame fire-damage buff is missing or under 3 seconds (not an execute); Incinerate filler; Life Tap when health allows.
 - AoE sections not extracted (tabbed content).
 - JustAC (2026-11-24): no change. Simulated at 10 to 50: without Curse of the Elements up to 3.5% faster on regular targets but up to 10.5% slower on elites; Immolate first 3 to 12% faster on elites but 17 to 18% slower on regular targets at 40; without Corruption mixed (4% faster to 9% slower).
+- JustAC (2026-12-27, simulated with average gear): Rain of Fire comes before the curses, banes and damage over time spells at three or more enemies (under Hellfire, which stays first in reach), and the damage racials no longer wait there for curses the pack list never reaches. Group packs at 30 to 60: 63 to 73% more damage over 10 seconds, 3 to 8% over 20. Hellfire is not in the simulator, so figures for a warlock in melee reach are uncertain.
 
 **Sources**
 

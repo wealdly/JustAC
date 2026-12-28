@@ -688,6 +688,19 @@ function BlizzardAPI.GetDirectSpellHit(spellID, baseline, wholeSpell)
     return Measured(spellID, PaperSpellHit(spellID, baseline, wholeSpell))
 end
 
+--- Expected damage of one cast that lands within `seconds`: the hit plus the share of its damage
+--- over time that has ticked by then. nil when any part of it is unknown.
+function BlizzardAPI.GetSpellDamageWithin(spellID, seconds)
+    local whole = BlizzardAPI.GetDirectSpellHit(spellID, nil, true)
+    local e = whole and DamageEstimate(spellID)
+    if not e or not e[7] then return whole end
+    local duration = e[11]
+    if not duration or duration <= 0 then return nil end
+    -- No hit of its own (Corruption): all of it ticks.
+    local hit = BlizzardAPI.GetDirectSpellHit(spellID) or 0
+    return hit + (whole - hit) * math.min(1, seconds / duration)
+end
+
 --- A spell's current cast time in plain seconds (0 for an instant), or nil when unreadable.
 --- Read fresh: a proc that makes the spell instant, or haste, changes it.
 function BlizzardAPI.GetCastSeconds(spellID)
