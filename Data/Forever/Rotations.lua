@@ -723,11 +723,11 @@ RotationImport.RegisterForever({
         {id=20572,gates={{t="near",n=10}},w=true},  -- Blood Fury
         {id=1259799,gates={{t="near",n=10}},w=true},  -- Elune's Light
         {id=1259812,gates={{t="near",n=10}},w=true},  -- Eureka!
-        {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
         {id=14251,gates={}},  -- Riposte
         {id=14183,gates={{t="resource",res="combo_points",op="<",n=4}}},  -- Premeditation
         {id=703,gates={{t="debuff",id=703,neg=true,refresh=true},{t="resource",res="combo_points",op="<",n=5}}},  -- Garrote
         {id=8676,gates={{t="resource",res="combo_points",op="<",n=5}}},  -- Ambush
+        {id=1833,gates={{t="stealth"}}},  -- Cheap Shot
         {id=1329283,gates={{t="power",res="energy",op="<",n=80},{t="resource",res="combo_points",op="<",n=5}}},  -- Shank
         {id=1943,gates={{t="debuff",id=1943,neg=true,refresh=true},{t="resource",res="combo_points",op=">=",n=4}}},  -- Rupture
         {id=1316709,gates={{t="resource",res="combo_points",op=">=",n=5},{t="debuff",id=1316709,neg=true,refresh=true}}},  -- Death Mark

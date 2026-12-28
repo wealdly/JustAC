@@ -460,6 +460,8 @@ for tree in ("assassination", "combat"):
     rupture = entry_of(classes.ROGUE_F[tree].st, 1943)
     assert ids.index(1943) < ids.index(2098) and {"t": "resource", "res": "combo_points", "op": ">=", "n": 5} \
         in [dict(g) for g in gate_list(rupture)], (tree, "Rupture at 5 points before Eviscerate")
+ids = ids_of(classes.ROGUE_F.subtlety.st)
+assert ids.index(703) < ids.index(8676) < ids.index(1833), "Subtlety opens with Garrote or Ambush, then Cheap Shot"
 shadow = ids_of(classes.PRIEST_F.shadow.st)
 assert shadow.index(1309595) < shadow.index(15407), "Shadow Word: Death before Mind Flay"
 for tree in ("discipline", "holy"):

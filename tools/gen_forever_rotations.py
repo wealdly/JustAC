@@ -258,7 +258,9 @@ EXTRA = {
               dict(spell="ambush", trees=["assassination", "combat"], at="front",
                    gates=["stealth"]),
               dict(spell="garrote", at="front", gates=["stealth", "dot"]),
-              dict(spell="cheap_shot", at="front", gates=["stealth"]),
+              dict(spell="cheap_shot", trees=["assassination", "combat"], at="front", gates=["stealth"]),
+              # Subtlety lists its own openers further down: Cheap Shot, which deals no damage, follows them.
+              dict(spell="cheap_shot", trees=["subtlety"], at="after:ambush", gates=["stealth"]),
               # Assassination and Combat press Rupture at five points while it is missing, ahead of
               # Eviscerate. Eviscerate's own line asks for fewer points and does not wait for Rupture.
               dict(spell="rupture", trees=["assassination", "combat"], at="before:eviscerate",
