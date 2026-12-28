@@ -985,6 +985,7 @@ def runtime_data():
         "dot_floor": constant("DOT_MIN_TARGET_PCT", 35),
         "fast_floor": constant("FAST_DOT_MIN_TARGET_PCT", 70),
         "long_fight": constant("LONG_FIGHT_SECONDS", 20),
+        "ally_fight": constant("ALLY_FIGHT_SECONDS", 5),
         "higher_level": constant("HIGHER_LEVEL_FIGHT", 3),
     }
 
@@ -1059,9 +1060,11 @@ class RuntimeRules:
         if sid not in self.d["delayed"]:
             return None, None
         # SpellDB.IsPlayerTank grouped (the tank tree, no role in the simulator), or an early-armor
-        # tree: a threat-building armor reduction is not held. A tank alone holds it like the rest.
+        # tree outside a short group fight: a threat-building armor reduction is not held. A tank
+        # alone holds it like the rest.
         grouped_tank = GROUPED["on"] and self.tree in self.d["tank_trees"].get(self.cls, set())
-        if self.d["threat"].get(sid) == "boost" and (grouped_tank or self.early_armor):
+        if self.d["threat"].get(sid) == "boost" and (
+                grouped_tank or (self.early_armor and not self.short_group)):
             return None, "slow payoff, not held in this tree"
         if sid in self.d["dots"]:
             if self.delayed_dot_ok:
@@ -3034,12 +3037,15 @@ def gear_spell_power(gear, pool):
     return power
 
 
-def opener_entries(entries, level, power, estimates, chains, cast_seconds):
+def opener_entries(entries, level, power, estimates, chains, cast_seconds, ally_fight=None):
     """The entries that may open the pull as the queue ranks them, best first: SpellQueue's
     _IsForeverOpener (a cast time and a damage estimate for the highest known rank; an instant
     gains nothing from a free cast) and _OrderPullsByHit (the biggest whole damage, on paper: hit
-    plus damage over time). The queue scales each figure by what it measured in play; none here."""
-    found = []
+    plus damage over time). `ally_fight` (seconds): a short group fight an ally has begun, where the
+    damage landed by then per second of cast decides; one unknown duration then keeps list order.
+    The queue reads the live cast time (talents, haste) and scales each figure by what it measured in
+    play; here the client's base cast time and nothing measured."""
+    found, unknown = [], False
     for e in entries:
         known = [i for i in chains.get(e["id"], [e["id"]]) if (client_spell_levels().get(i) or 0) <= level]
         row = estimates.get(known[-1]) if known else None
@@ -3052,14 +3058,21 @@ def opener_entries(entries, level, power, estimates, chains, cast_seconds):
         grown = max(0, min(level, row[3]) - row[2])
         hit = row[0] + row[1] * grown + row[4] * bonus
         if row[6]:
-            hit += row[7] + row[8] * grown + row[9] * bonus
+            ticks = row[7] + row[8] * grown + row[9] * bonus
+            if ally_fight and not row[10]:
+                unknown = True
+            elif ally_fight:
+                ticks *= min(1.0, ally_fight / row[10])
+            hit += ticks
+        if ally_fight:
+            hit /= max(cast_seconds[known[-1]], GCD_SECONDS)
         # What a free cast does not need, or what cannot be read yet: a condition that only shortens
         # the cast (_OpenerGates), a buff to wait for, a swing timer before the first swing.
         gates = [g for g in e.get("gates") or [] if not (
             g.get("castOnly") or any(part.get("castOnly") for part in g.get("g") or ()) or g["t"] == "swing"
             or (g["t"] == "buff" and not g.get("neg")))]
         found.append((hit, dict(e, gates=gates)))
-    return [e for _hit, e in sorted(found, key=lambda pair: -pair[0])]
+    return [e for _hit, e in (found if unknown else sorted(found, key=lambda pair: -pair[0]))]
 
 
 # The lists' contexts by living enemies, and what stands in for a list a tree lacks (SpellQueue CTX_FALLBACK).
@@ -3259,7 +3272,8 @@ def main():
                          "death, not in one of fixed length)")
     ap.add_argument("--opener", choices=("list", "queue"), default="list",
                     help="the pull's first cast: the list's own order, or the hardcast with the biggest estimated "
-                         "damage, as the queue picks it before its first cast in a fight (with either --pull)")
+                         "damage, as the queue picks it before its first cast in a fight; in a short group fight an "
+                         "ally began (--grouped --pull ally), the most early damage for its cast time")
     ap.add_argument("--walk-in", type=float, default=0, metavar="YARDS",
                     help="a melee tree starts this far from a target the tank holds and walks in after its opener, "
                          "pressing what reaches on the way (needs --group)")
@@ -3624,8 +3638,10 @@ def main():
         say("- Pull: %s." % ("the player's own; the first cast is free" if args.pull == "me" else
                              "an ally's; the first cast costs its time"))
     if args.opener == "queue":
-        say("- Opener: in the arms made from a list, the hardcast with the biggest estimated damage, as the queue "
-            "picks it (paper damage with the setup's spell power; the queue also scales by what it measured in play).")
+        say("- Opener: in the arms made from a list, the hardcast with %s, as the queue "
+            "picks it (paper damage with the setup's spell power; the queue also scales by what it measured in play)."
+            % ("the biggest estimated damage" if args.pull != "ally" or not GROUPED["on"] else
+               "the most early damage for its untalented cast time in a short group fight, else the biggest estimated damage"))
     if args.walk_in:
         say("- Walk-in: the character starts %g yards away and walks into melee at %g yards a second after its opener. "
             "A preset arm does not walk and stays at range: compare lists only." % (args.walk_in, APPROACH_YARDS_PER_SECOND))
@@ -3789,12 +3805,14 @@ def main():
                     if not sc.get("boss"):
                         pressed = [e for e in pressed if e["id"] not in once_per_run]
                     pressed = [e for e in pressed if e["id"] not in wrong_type]
+                    rules = rules_for(sc["target_level"] - level, sc["elite"], level, sc.get("boss", False))
+                    begun = PULL["by"] == "ally" and rules and rules.short_group
                     openers = opener_entries(pressed, level, gear_spell_power(gear, pool), estimates, chains,
-                                             client_cast_seconds()) if args.opener == "queue" else ()
+                                             client_cast_seconds(),
+                                             begun and rules.d["ally_fight"]) if args.opener == "queue" else ()
                     if wand:
                         pressed, _ = weapon_rule_entries(pressed, cls, cfg, level, wand, approach_seconds(cfg))
-                    here = Converter(ids, names, cfg["engagement"], floor,
-                                     rules_for(sc["target_level"] - level, sc["elite"], level, sc.get("boss", False)),
+                    here = Converter(ids, names, cfg["engagement"], floor, rules,
                                      talent_points(args.sim, cls, talents),
                                      [registered[(level, setup)]] if registered else None)
                     rotation = here.convert(pressed, openers, args.walk_in)

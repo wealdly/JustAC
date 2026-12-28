@@ -261,6 +261,16 @@ def check_openers():
     chains = {133: [133, 143]}
     assert [e["id"] for e in bench.opener_entries(entries, 60, {}, estimates, chains, {**cast, 143: 3.0})] == [116], \
         "rank 143 has no estimate here, so it is no candidate"
+    # An ally's fight has begun: 120 over 5 s in a 3 s cast is 40 a second, 110 in 2.5 s is 44. Of
+    # damage over 12 s only 5 s land.
+    ally = {**estimates, 348: [10, 0, 1, 60, 0, 3, 1, 240, 0, 0, 12]}
+    pulls = [{"id": i, "gates": []} for i in (133, 116, 348)]
+    timing = {**cast, 348: 2.0}
+    assert [e["id"] for e in bench.opener_entries(pulls, 60, {}, ally, {}, timing)] == [348, 133, 116]
+    assert [e["id"] for e in bench.opener_entries(pulls, 60, {}, ally, {}, timing, 5)] == [348, 116, 133]
+    ally[348][10] = 0
+    assert [e["id"] for e in bench.opener_entries(pulls, 60, {}, ally, {}, timing, 5)] == [133, 116, 348], \
+        "an unknown duration keeps list order"
     # A condition that only shortens the cast, a buff to wait for and a swing are no bar to it.
     gates = [{"t": "stack", "id": 1, "castOnly": True}, {"t": "any", "g": [{"t": "stack", "castOnly": True}]},
              {"t": "buff", "id": 2}, {"t": "swing", "op": ">", "n": 1}, {"t": "buff", "id": 3, "neg": True}]
@@ -609,6 +619,9 @@ def main():
     bench.GROUPED["on"] = True
     try:
         assert bench.RuntimeRules(data, "warrior", "protection", 0, False, False).hold(sunder)[0] is None,             "a grouped tank applies it at once"
+        late = bench.RuntimeRules(data, "warrior", "arms", 0, False, False).hold(sunder)[0]
+        assert value_of(late, {"currentTime": 5}) is False, "a short group fight ends before Arms' stack pays"
+        assert bench.RuntimeRules(data, "warrior", "arms", 1, True, False).hold(sunder)[0] is None
     finally:
         bench.GROUPED["on"] = False
     # A major cooldown waits for a fight worth it: an elite or a pack at once, else a lasting fight.
