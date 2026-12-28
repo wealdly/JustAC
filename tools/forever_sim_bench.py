@@ -21,7 +21,7 @@ What it needs (none of it is vendored here)
         go build -tags=with_db -o wowsimcli.exe ./cmd/wowsimcli
     Built into the checkout's own folder (its .gitignore expects it there), the bench finds it
     without --cli. Keep it out of temporary folders: a cleanup there removes the only copy.
-  - Python 3.9+, standard library only.
+  - Python 3.10+, standard library only.
 
 Run
     python tools/forever_sim_bench.py --sim <simulator checkout>
@@ -62,7 +62,17 @@ printed report)
     weapon and shield); --stance and --loadout override them. The report lists every entry
     the setup's stance or equipment can never use, from the client's own spell data.
   - Packs: --mobs N fights N identical targets for --pull-seconds and reports damage per
-    second over that pull instead of a kill time. Damage taken is reported per fight.
+    second over that pull instead of a kill time. Damage taken is reported per fight. With
+    --mobs-die each has its own health and dies, and the pack's kill time is reported.
+  - Group fights: --group sizes them by the player's share of the health. --fight-seconds ends
+    them by the clock instead, as a party's kill does; --pull says whose pull it is, --opener
+    queue opens as the live queue does and --walk-in starts a melee tree at range. The options
+    combine. An opener is only worth reading with --pull me or, for a melee tree, --walk-in:
+    otherwise its cast time is paid in lost swings. They need the simulator's local changes in
+    sim/core/group_fights_local.go; without --pull a wand still shoots for free at time zero.
+  - Registered spells: what a character can press at a level is asked of the simulator itself
+    (`wowsimcli spells`, a local change). An entry it lacks is left out of the list and named in
+    the report, as is every entry never pressed in a fight.
   - Runtime rules: the queue's rules outside the lists are applied per scenario (RuntimeRules);
     --no-runtime-rules runs the lists alone.
   - Fight length: --calibrate <SavedVariables> reads the kills JustAC recorded in game
@@ -92,7 +102,7 @@ Classes (every class and tree in Data/Forever/Rotations.lua has an entry in CLAS
     Shred, Maul and Swipe, the hunter's melee attacks and pet abilities and the warlock's
     demons only at levels 25, 40, 50 and 60. The local changes (tools/forever-sim-patches) give
     them the rank the level has, from the client spell tables, so every tree runs at every
-    level. What is still bracket-only (rogue poisons, Mutilate, shaman imbues) is listed in
+    level. Anything still bracket-only is listed in
     each report; tools/forever_sim_sweep.py shows what a level is missing.
   - Pets: a hunter fights beside a cat (2.0 s swing) from level 10 and a warlock beside an imp
     unless --pet says otherwise (assumed defaults). With the local changes the hunter pet's and
@@ -282,7 +292,7 @@ def hunter_spec(level):
 def enhancement_spec(level):
     """The weapon imbue a levelling shaman has (Rockbiter from 1 and Windfury from 30 per the
     simulator's rank tables; Flametongue from 10 ASSUMED as in Classic). JustAC keeps it up
-    outside the damage list. The simulator ranks imbues only at levels 25, 40, 50 and 60."""
+    outside the damage list."""
     imbue = "WindfuryImbue" if level >= 30 else "FlametongueImbue" if level >= 10 else "RockbiterImbue"
     return {"mainHandImbue": imbue}
 
@@ -566,6 +576,18 @@ ENGAGEMENTS = {
                        "optimistic end; --engagement melee is the pessimistic one"},
 }
 
+
+def engagement_of(name):
+    """An engagement as this run fights it. Under --group a tank holds the target, unless the tree is
+    the tank: it never comes to the player or hits them, and melee stand behind it."""
+    eng = ENGAGEMENTS[name]
+    if GROUP["on"] and not GROUP["tank"]:
+        eng = dict(eng, in_front=False, target_attacks_player=False)
+    if PULL["walk"] and eng["distance"] is None:
+        eng = dict(eng, distance=PULL["walk"])
+    return eng
+
+
 # Weapon setups a tree can be played with (client item classes): the main hand, and a shield.
 LOADOUTS = {
     "warrior": {
@@ -620,8 +642,9 @@ ITEM_CLASS_WEAPON, ITEM_CLASS_ARMOR, SUBCLASS_SHIELD, SUBCLASS_WAND = 2, 4, 6, 1
 # A hunter has no pet before level 10 (HUNTER_PET_LEVEL, as in Classic).
 DEFAULT_PET = {"warlock": "imp", "hunter": "cat"}
 HUNTER_PET_LEVEL = 10
-# A fight against several targets: their count and the fixed length of the pull (seconds).
-PULL = {"mobs": 1, "seconds": 20.0}
+# The pull: how many targets, the fixed length of a fight with several (seconds), whether they die
+# one by one instead (--mobs-die), whose pull it is (--pull) and how far a melee tree walks in.
+PULL = {"mobs": 1, "seconds": 20.0, "die": False, "by": None, "walk": 0}
 # The bench fights alone. --grouped answers the lists' "in a group" condition as true, for what
 # an entry kept for group play (Vanish) is worth there; nothing else about the fight changes.
 GROUPED = {"on": False}
@@ -801,6 +824,10 @@ ASSUMPTIONS = {
     "party_share": 0.25,
     "dungeon_boss_health_mult": 12.0,
     "raid_boss_health_mult": 5.0,
+    # --fight-seconds: how far a fight's length strays either way, as a share of it. One creature's
+    # recorded kills spread 2 to 3 times between the 10th and 90th percentile
+    # (Documentation/FOREVER_COMBAT_SIGNALS.md); an even spread of half either way gives 2.3.
+    "fight_seconds_spread": 0.5,
 }
 
 OPS = {"<": "OpLt", "<=": "OpLe", ">": "OpGt", ">=": "OpGe", "=": "OpEq", "!=": "OpNe"}
@@ -882,6 +909,17 @@ def load_rotations(path=None):
     return classes, chains, names
 
 
+def load_estimates():
+    """The queue's own damage estimates by exact rank (the fifth table of the generated file)."""
+    text = open(ROTATIONS, encoding="utf-8").read()
+    reader = LuaReader(text)
+    reader.pos = text.index("RotationImport.RegisterForever(") + len("RotationImport.RegisterForever(")
+    for _ in range(4):
+        reader.value()
+        reader.take(",")
+    return reader.value()
+
+
 def dot_floor_pct():
     """The runtime's rule: no new damage over time on a regular target below this health."""
     m = re.search(r"local DOT_MIN_TARGET_PCT = (\d+)", open(SPELL_QUEUE, encoding="utf-8").read())
@@ -956,8 +994,11 @@ class RuntimeRules:
     fight against one target of a known level and kind. Each is the runtime's rule, read
     through what the simulator can express; the approximations are said where they are made."""
 
-    def __init__(self, data, cls, tree, level_delta, elite, pack, cooldown_gap=None, level=None, boss=False):
+    def __init__(self, data, cls, tree, level_delta, elite, pack, cooldown_gap=None, level=None, boss=False,
+                 dying=False):
         self.d, self.cls, self.tree = data, cls, tree
+        self.lives_on = pack and not dying   # a fixed pull: no target ever runs low
+        self.dying_pack = pack and dying
         self.boss = boss
         # SpellDB.IsEarlyArmorTree: the tree repays an armor reduction at once only when one of
         # its main spenders is learned at this level (None: the full build, every one learned).
@@ -1007,10 +1048,13 @@ class RuntimeRules:
                           "unverified whether the client calls it a pure self-buff)")
         if sid in self.d["area_dots"]:
             # Area damage over time waits on a dying last enemy: the damage over time line.
-            if self.pack:
+            if self.lives_on:
                 return None, "area damage over time: dying-target hold not modelled in a fixed pull"
             floor = self.d["dot_floor"]
-            return (Converter.health_fraction(">=", floor),
+            held = Converter.health_fraction(">=", floor)
+            if self.dying_pack:
+                held = {"or": {"vals": [Converter.cmp({"numberTargets": {}}, ">=", 2), held]}}
+            return (held,
                     "area damage over time held below %d%% health on the last enemy" % floor)
         if sid not in self.d["delayed"]:
             return None, None
@@ -1031,7 +1075,7 @@ class RuntimeRules:
 
     def dot(self, conv, g, value):
         """The dying-target and fast-fight rules for a new damage over time: (condition, note)."""
-        if self.pack:
+        if self.lives_on:
             return value, "dying-target rules not modelled in a fixed pull (targets do not die)"
         if self.d.get("dot_floor_off"):
             return value, "no dying-target or fast-fight floor (--no-dot-floor)"
@@ -1040,9 +1084,13 @@ class RuntimeRules:
         parts, said = [value], []
         if self.short_group and g.get("id") not in self.d["frontal"]:
             seconds = self.d["long_fight"]
-            parts.append({"cmp": {"op": OPS[">="], "lhs": {"currentTime": {}},
-                                  "rhs": {"const": {"val": "%gs" % seconds}}}})
-            said.append("short group fight: not for the first %d s" % seconds)
+            late = {"cmp": {"op": OPS[">="], "lhs": {"currentTime": {}},
+                            "rhs": {"const": {"val": "%gs" % seconds}}}}
+            if PULL["by"] == "me":
+                late = {"or": {"vals": [late, Converter.at_pull()]}}   # the hold is for combat only
+            parts.append(late)
+            said.append("short group fight: not for the first %d s%s"
+                        % (seconds, ", but for the pull itself" if PULL["by"] == "me" else ""))
         if self.stack_ok:
             # DotWontStart: an elite or a boss (IsStackPayoffContext, IsTargetBoss) has no floor.
             said.append("an elite or a boss: no dying-target floor")
@@ -1226,8 +1274,14 @@ def struct_spell_ids(sim, cls):
 
 
 def client_spell_levels():
-    return dict((int(r["SpellID"]), int(r["BaseLevel"] or 0)) for r in client_rows("SpellLevels")
+    # BaseLevel is 0 on some trained spells (Shank, the weapon imbues); SpellLevel is not.
+    return dict((int(r["SpellID"]), int(r["BaseLevel"] or 0) or int(r["SpellLevel"] or 0)) for r in client_rows("SpellLevels")
                 if r["SpellID"].isdigit() and r.get("DifficultyID", "0") == "0")
+
+
+@functools.lru_cache(maxsize=None)
+def client_racials():
+    return set(int(r["ID"]) for r in client_rows("Spell") if (r.get("NameSubtext_lang") or "").startswith("Racial"))
 
 
 # The level 60 ranks taught by Ahn'Qiraj books. The simulator leaves them out (IncludeAQ is false
@@ -1274,14 +1328,35 @@ def labelled_auras(sim, cls):
     return out
 
 
-def ranks_for_level(rotation, tables, level):
-    """A copy of the rotation in which every id of a rank family is the highest rank the
-    level has (rank 1 when it has none: the spell is then not registered and never cast)."""
+def level_ranks(tables, level):
+    """Every id of a rank family -> the highest rank the level has (rank 1 when it has none)."""
     best = {}
     for ids, levels in tables:
         have = [i for i, need in zip(ids, levels) if need <= level and not BOOK_RANKS[0] <= i <= BOOK_RANKS[1]]
         for i in ids:
             best[i] = have[-1] if have else ids[0]
+    return best
+
+
+def registered_tables(tables, spells):
+    """The rank tables without the ranks the simulator's character lacks (registered_spells): a
+    client rank it leaves out (a level 60 book rank it does not name in BOOK_RANKS, a second Vanish)
+    would be asked for and never pressed. None: the tables as they are."""
+    if spells is None:
+        return tables
+    have = set(sid for sid, _tag in spells)
+    return [(ids, [need if sid in have else math.inf for sid, need in zip(ids, levels)] if have & set(ids) else levels)
+            for ids, levels in tables]
+
+
+def rank_at(sid, tables, level):
+    return level_ranks(tables, level).get(sid, sid)
+
+
+def ranks_for_level(rotation, tables, level):
+    """A copy of the rotation in which every id of a rank family is the highest rank the
+    level has (rank 1 when it has none: the spell is then not registered and never cast)."""
+    best = level_ranks(tables, level)
     if not best:
         return rotation
     rotation = json.loads(json.dumps(rotation))
@@ -1434,6 +1509,8 @@ PULL_CLOCK = {"at": "land"}
 # --player-stacks: exact (read the simulator's stacks) or unreadable (Forever in combat: a player
 # stack condition is no opinion, a required one is not met, as GateVerdict reads an unknown stack).
 PLAYER_STACKS = "exact"
+# The automatic attacks a list names (Attack, Auto Shot): the simulator swings and shoots by itself.
+AUTO_ATTACKS = (6603, 75)
 # The "out of mana for every listed spell" proxy (`starved`): mana below this share of the bar.
 STARVED_MANA_PCT = 0.06
 # The game's totem slots -> the simulator's totem types.
@@ -1441,17 +1518,39 @@ TOTEM_SLOTS = {1: "Fire", 2: "Earth", 3: "Water", 4: "Air"}
 
 
 class Converter:
-    def __init__(self, idmap, names, engagement, dot_floor, rules=None, talents=None):
+    def __init__(self, idmap, names, engagement, dot_floor, rules=None, talents=None, registered=None):
         self.ids, self.names = idmap, names
+        # [(level, what its character can press: registered_spells, its talent points)], or None
+        self.registered = registered
         self.talents = talents   # talent name -> points in the build being run, or None
-        self.engagement, self.engagement_name = ENGAGEMENTS[engagement], engagement
+        self.engagement, self.engagement_name = engagement_of(engagement), engagement
         self.dot_floor = dot_floor
         self.rules = rules   # RuntimeRules for one scenario, or None for the list alone
         self.report = []   # (line label, status, text)
+        self.placed = []   # (list id, always held by the queue's rules, action id) of every entry kept
         self.line = ""
 
     def note(self, status, text):
         self.report.append((self.line, status, text))
+
+    def absent(self, ref):
+        """Why the character of every level run cannot press this action: (status, text), or None."""
+        if self.registered is None:
+            return None
+        jid = self.line_id
+        learned, why = client_spell_levels().get(jid) or 0, None
+        for level, spells, points in self.registered:
+            if (rank_at(ref["spellId"], registered_tables(self.ids.tables, spells), level), ref.get("tag", 0)) in spells:
+                return None
+            if jid in client_racials():
+                why = EXACT, "left out: a racial this character does not have"
+            elif learned > level:
+                why = why or (EXACT, "left out: learned at level %d" % learned)
+            elif (points or {}).get(self.ids.name_of(jid)) == 0:
+                why = why or (EXACT, "left out: a talent the level's build does not take")
+            else:
+                why = LOST, "LINE OMITTED: the simulator registers no spell for it (id %d)" % jid
+        return why
 
     @staticmethod
     def const(value):
@@ -1480,6 +1579,10 @@ class Converter:
     def health_fraction(op, pct):
         # Fight sized by health, one target: remaining fraction of the fight IS the health fraction.
         return {"cmp": {"op": OPS[op], "lhs": {"remainingTimePercent": {}}, "rhs": {"const": {"val": "%g" % (pct / 100.0)}}}}
+
+    @staticmethod
+    def at_pull():
+        return {"cmp": {"op": OPS["<="], "lhs": {"currentTime": {}}, "rhs": {"const": {"val": "%gs" % PULL_MOMENT}}}}
 
     def arrival(self):
         """Seconds until the target reaches a character standing off under the pull model, or
@@ -1522,7 +1625,7 @@ class Converter:
             return self.blocked_threshold(t, g)
         if t in ("any", "all"):
             vals = [self.gate(m) for m in g.get("g", [])]
-            return {"or" if t == "any" else "and": {"vals": vals}}
+            return self.neg({"or" if t == "any" else "and": {"vals": vals}}, g.get("neg"))
         if t == "buff" and BLOCKED_AURAS and g["id"] not in getattr(self, "list_ids", ()):
             # What-if: the Cooldown Manager is blocked, so a buff the player never casts (a proc)
             # has no cast to time it from: no opinion either way. Own buffs keep their cast timer,
@@ -1556,8 +1659,10 @@ class Converter:
                     rhs = {"const": {"val": "%gs" % g.get("n", 0)}}
                 self.note(EXACT, "time left on %d %s %s" % (aid, g["op"], g.get("ncast") and "its cast time" or g.get("n")))
                 if aid in self.ids.cfg.get("self_auras", ()):
-                    return {"cmp": {"op": OPS[g["op"]], "lhs": {"auraRemainingTime": {"auraId": {"spellId": aid}}}, "rhs": rhs}}
-                left = {"cmp": {"op": OPS[g["op"]], "lhs": {"dotRemainingTime": {"spellId": {"spellId": aid}}}, "rhs": rhs}}
+                    return self.neg({"cmp": {"op": OPS[g["op"]], "lhs": {"auraRemainingTime": {"auraId": {"spellId": aid}}},
+                                             "rhs": rhs}}, g.get("neg"))
+                left = self.neg({"cmp": {"op": OPS[g["op"]], "lhs": {"dotRemainingTime": {"spellId": {"spellId": aid}}},
+                                         "rhs": rhs}}, g.get("neg"))
                 if g["op"] in (">", ">=") and self.rules:
                     # GateVerdict: waiting for time on a DoT the runtime will not start is met.
                     starts, said = self.rules.dot(self, g, {"const": {"val": "true"}})
@@ -1600,7 +1705,7 @@ class Converter:
             if g.get("tgt") and aid not in self.ids.cfg.get("self_auras", ()):
                 val["auraNumStacks"]["sourceUnit"] = {"type": "CurrentTarget"}
             self.note(EXACT, "stacks of %d %s %s on the %s" % (aid, g["op"], g["n"], "target" if g.get("tgt") else "player"))
-            return self.cmp(val, g["op"], g["n"])
+            return self.neg(self.cmp(val, g["op"], g["n"]), g.get("neg"))
         if t == "bench_unhindered":
             early = {"cmp": {"op": OPS["<"], "lhs": {"currentTime": {}}, "rhs": {"const": {"val": "%gs" % g["n"]}}}}
             if not g.get("shield"):
@@ -1622,25 +1727,26 @@ class Converter:
         if t == "execute":
             if g["op"] == "<" and g["pct"] in (20, 25, 35):
                 self.note(EXACT, "target below %d%% health" % g["pct"])
-                return {"isExecutePhase": {"threshold": "E%d" % g["pct"]}}
+                return self.neg({"isExecutePhase": {"threshold": "E%d" % g["pct"]}}, g.get("neg"))
             self.note(EXACT, "target health %s %s%%" % (g["op"], g["pct"]))
-            return self.health_fraction(g["op"], g["pct"])
+            return self.neg(self.health_fraction(g["op"], g["pct"]), g.get("neg"))
         if t == "health":
             self.note(APPROX, "player health %s %s%%: the simulated player takes the target's hits and is never healed"
                       % (g["op"], g["pct"]))
-            return self.cmp({"currentHealthPercent": {"sourceUnit": {"type": "Self"}}}, g["op"], g["pct"] / 100.0)
+            return self.neg(self.cmp({"currentHealthPercent": {"sourceUnit": {"type": "Self"}}}, g["op"], g["pct"] / 100.0),
+                            g.get("neg"))
         if t == "power":
             res = g.get("res")
             if res == "mana" and g.get("ispct"):
                 self.note(EXACT, "mana %s %s%%" % (g["op"], g["n"]))
-                return self.cmp({"currentManaPercent": {}}, g["op"], g["n"] / 100.0)
+                return self.neg(self.cmp({"currentManaPercent": {}}, g["op"], g["n"] / 100.0), g.get("neg"))
             name = {"rage": "currentRage", "energy": "currentEnergy", "mana": "currentMana"}.get(res)
             if name:
                 self.note(EXACT, "%s %s %s" % (res, g["op"], g["n"]))
-                return self.cmp({name: {}}, g["op"], g["n"])
+                return self.neg(self.cmp({name: {}}, g["op"], g["n"]), g.get("neg"))
         if t == "resource" and g.get("res") == "combo_points":
             self.note(EXACT, "combo points %s %s" % (g["op"], g["n"]))
-            return self.cmp({"currentComboPoints": {}}, g["op"], g["n"])
+            return self.neg(self.cmp({"currentComboPoints": {}}, g["op"], g["n"]), g.get("neg"))
         if t == "cd":
             self.note(EXACT, "spell %d %s" % (g["id"], "on cooldown or not learned" if g.get("neg") else "ready"))
             return self.neg({"spellIsReady": {"spellId": self.spell_ref(g["id"], "cooldown gate")}}, g.get("neg"))
@@ -1666,17 +1772,24 @@ class Converter:
             return self.neg({"spellIsKnown": {"spellId": self.spell_ref(g["id"], "known gate")}}, g.get("neg"))
         if t == "targets":
             self.note(EXACT, "engaged enemies %s %s" % (g["op"], g["n"]))
-            return self.cmp({"numberTargets": {}}, g["op"], g["n"])
+            return self.neg(self.cmp({"numberTargets": {}}, g["op"], g["n"]), g.get("neg"))
         if t == "cast":
             self.note(EXACT, "cast time of %d %s %s s" % (g["id"], g["op"], g["n"]))
-            return {"cmp": {"op": OPS[g["op"]], "lhs": {"spellCastTime": {"spellId": self.spell_ref(g["id"], "cast gate")}},
-                            "rhs": {"const": {"val": "%gs" % g["n"]}}}}
+            return self.neg({"cmp": {"op": OPS[g["op"]],
+                                     "lhs": {"spellCastTime": {"spellId": self.spell_ref(g["id"], "cast gate")}},
+                                     "rhs": {"const": {"val": "%gs" % g["n"]}}}}, g.get("neg"))
         if t == "swing":
             self.note(EXACT, "next %s swing %s %s s" % ("ranged" if g.get("ranged") else "melee", g["op"], g["n"]))
-            return {"cmp": {"op": OPS[g["op"]], "lhs": {"autoTimeToNext": {"autoType": "Ranged" if g.get("ranged") else "MainHand"}},
-                            "rhs": {"const": {"val": "%gs" % g["n"]}}}}
+            return self.neg({"cmp": {"op": OPS[g["op"]],
+                                     "lhs": {"autoTimeToNext": {"autoType": "Ranged" if g.get("ranged") else "MainHand"}},
+                                     "rhs": {"const": {"val": "%gs" % g["n"]}}}}, g.get("neg"))
         if t == "near":
             distance = self.engagement.get("distance")
+            if PULL["walk"] and self.engagement_name == "melee" and distance > (g.get("n") or 0):
+                walked = (distance - max(g.get("n") or 0, MELEE_YARDS)) / APPROACH_YARDS_PER_SECOND
+                self.note(APPROX, "target %s %s yards: from %.1f s, walking in from %g yards"
+                          % ("beyond" if g.get("neg") else "within", g.get("n"), walked, distance))
+                return self.neg(self.after(walked), g.get("neg"))
             near = distance is None or distance <= (g.get("n") or 0)
             arrives = self.arrival()
             if not near and arrives is not None:
@@ -1692,15 +1805,15 @@ class Converter:
             return self.const("true" if near else "false")
         if t == "flee":
             self.note(APPROX, "an enemy near you fleeing: constant false (the simulator's enemies never flee)")
-            return self.const("false")
+            return self.neg(self.const("false"), g.get("neg"))
         if t == "hit":
             hit = self.engagement["target_attacks_player"]
             arrives = self.arrival()
             if hit and arrives is not None:
                 self.note(APPROX, "being hit: from %.1f s, when the target arrives (pull model)" % arrives)
-                return self.after(arrives)
+                return self.neg(self.after(arrives), g.get("neg"))
             self.note(APPROX, "being hit: constant %s for the %s engagement" % (str(hit).lower(), self.engagement_name))
-            return self.const("true" if hit else "false")
+            return self.neg(self.const("true" if hit else "false"), g.get("neg"))
         if t == "totem" and g.get("slot") in TOTEM_SLOTS:
             kind = TOTEM_SLOTS[g["slot"]]
             self.note(EXACT, "%s totem %s" % (kind, "not down" if g.get("neg") else "down"))
@@ -1708,15 +1821,16 @@ class Converter:
                             "rhs": {"const": {"val": "0s"}}}}
         if t == "unconfirmed":
             self.note(EXACT, "unconfirmed gate: false, as at runtime")
-            return self.const("false")
+            return self.neg(self.const("false"), g.get("neg"))
         if t == "starved":
             # The runtime: no listed mana spell is affordable (IsSpellUsable). Stood in for by mana
             # below a small share of the bar, which is about the cheapest listed spell's cost.
             self.note(APPROX, "mana-starved gate: mana below %d%% of the bar" % round(STARVED_MANA_PCT * 100))
-            return self.cmp({"currentManaPercent": {}}, "<", STARVED_MANA_PCT)
+            return self.neg(self.cmp({"currentManaPercent": {}}, "<", STARVED_MANA_PCT), g.get("neg"))
         if t == "stealth" and self.ids.cfg.get("stealth"):
-            self.note(EXACT, "stealthed: the fight opens from Stealth (cast before the pull in every arm)")
-            return {"auraIsActive": {"auraId": {"spellId": self.ids.cfg["stealth"]["aura"]}}}
+            self.note(EXACT, "%s: the fight opens from Stealth (cast before the pull in every arm)"
+                      % ("out of stealth" if g.get("neg") else "stealthed"))
+            return self.neg({"auraIsActive": {"auraId": {"spellId": self.ids.cfg["stealth"]["aura"]}}}, g.get("neg"))
         # stealth (a class with no opener from it here), totem, prev, tick and anything new
         self.note(LOST, "gate %s cannot be expressed: read as holding, the way the runtime treats an unreadable gate"
                   % json.dumps(g, separators=(",", ":")))
@@ -1744,9 +1858,25 @@ class Converter:
                 timed.append(e)
         return front + timed + barred
 
-    def convert(self, entries):
-        """List entries -> simulator priorityList. Every entry and gate is reported."""
-        out = []
+    def opening(self, entry):
+        """The line that casts an opener (opener_entries) at the pull and never again, or None."""
+        said, self.report = self.report, []
+        rec, action = self.ids.action(entry["id"]), None
+        self.line_id = entry["id"]
+        if rec is not None and not self.absent({"spellId": rec["id"], "tag": rec.get("tag") or 0}):
+            hold, _ = self.rules.hold(entry) if self.rules else (None, None)
+            conds = [self.gate(g) for g in entry["gates"]] + ([hold] if hold is not None else []) + [self.at_pull()]
+            action = {"action": {"castSpell": {"spellId": self.spell_ref(entry["id"], "opener")},
+                                 "condition": {"and": {"vals": conds}}}}
+        self.report = said
+        return action
+
+    def convert(self, entries, openers=(), walk=0):
+        """List entries -> simulator priorityList. Every entry and gate is reported. `openers` (best
+        first) go before the list at the pull; `walk` yards away, the player then walks into melee."""
+        out = [line for line in map(self.opening, openers) if line]
+        if walk:
+            out.append({"action": {"move": {"rangeFromTarget": self.const("%g" % MELEE_YARDS)}}})
         self.list_ids = {e["id"] for e in entries}
         entries = self.place(entries)
         # Next-swing attacks (a tagged queue action: Heroic Strike, Cleave, Maul). The queue never
@@ -1768,6 +1898,14 @@ class Converter:
             ref = {"spellId": rec["id"]}
             if rec.get("tag"):
                 ref["tag"] = rec["tag"]
+            if jid in AUTO_ATTACKS:
+                self.note(EXACT, "the automatic attack: the simulator makes it by itself")
+                continue
+            self.line_id = jid
+            absent = self.absent(ref)
+            if absent:
+                self.note(*absent)
+                continue
             self.note(EXACT, "cast -> simulator action %d%s [%s]" % (rec["id"], " tag %d" % rec["tag"] if rec.get("tag") else "",
                                                                      self.ids.notes.get(jid, "")))
             if e.get("placed") == "barred":
@@ -1807,6 +1945,7 @@ class Converter:
                 action["condition"] = conds[0]
             elif conds:
                 action["condition"] = {"and": {"vals": conds}}
+            self.placed.append((jid, hold == self.const("false"), rec["id"]))
             out.append({"action": action})
         return {"type": "TypeAPL", "priorityList": out}
 
@@ -2430,16 +2569,18 @@ def scenario_health(scenario, creatures, level):
             * projection_factor(creatures, level, gap))
 
 
+def fixed_seconds(scenario):
+    """The length of a fight that ends by the clock (--fight-seconds, a pack that never dies), or None."""
+    return scenario.get("seconds") or (PULL["seconds"] if PULL["mobs"] > 1 and not PULL["die"] else None)
+
+
 # The client's creature type of every bench target (CreatureType 7, Humanoid).
 HUMANOID_TYPE = 7
 
 
 def build_request(cls, level, talents, gear, scenario, creatures, rotation, iterations, seed):
     cfg = CLASSES[cls]
-    eng = ENGAGEMENTS[cfg["engagement"]]
-    if GROUP["on"] and not GROUP["tank"]:
-        # The tank holds the target: it never hits the player, and melee stand behind it.
-        eng = dict(eng, in_front=False, target_attacks_player=False)
+    eng = engagement_of(cfg["engagement"])
     _, dps, armor = creatures[scenario["target_level"]]
     if scenario["elite"]:
         dps *= ASSUMPTIONS["elite_damage_mult"]
@@ -2475,8 +2616,15 @@ def build_request(cls, level, talents, gear, scenario, creatures, rotation, iter
     raid["tanks"] = [{"type": "Player", "index": 0}]
     encounter = {"useHealth": True, "duration": 180, "targets": [target]}
     if PULL["mobs"] > 1:
-        encounter = {"useHealth": False, "duration": PULL["seconds"], "durationVariation": 0,
-                     "targets": [dict(target, name="%s %d" % (target["name"], i)) for i in range(PULL["mobs"])]}
+        encounter["targets"] = [dict(target, name="%s %d" % (target["name"], i)) for i in range(PULL["mobs"])]
+    seconds = fixed_seconds(scenario)
+    if seconds:
+        encounter.update(useHealth=False, duration=seconds, durationVariation=0)
+        if scenario.get("seconds"):
+            encounter["durationVariation"] = seconds * ASSUMPTIONS["fight_seconds_spread"]
+        if PULL["mobs"] == 1:
+            # The party kills it at a steady pace, so its health is the share of the time left.
+            encounter.update(executeProportion20=0.2, executeProportion25=0.25, executeProportion35=0.35)
     return {"raid": raid, "encounter": encounter,
             "simOptions": {"iterations": iterations, "randomSeed": seed, "ruleset": "RulesetForever"}}
 
@@ -2675,26 +2823,71 @@ def low_priority_args():
     return {"preexec_fn": lambda: os.nice(19)}
 
 
+def sim_environment():
+    """The environment of a simulator run: its threads, and the local changes this run switches on."""
+    return dict(os.environ, GOMAXPROCS=str(SIM_THREADS["n"]),
+                WOWSIM_PULL_MODEL="1" if PULL_MODEL["on"] else "0", WOWSIM_PULL_CLOCK=PULL_CLOCK["at"],
+                WOWSIM_PACK_DEATHS="1" if PULL["die"] else "", WOWSIM_FIXED_PULL="me" if PULL["by"] == "me" else "",
+                WOWSIM_WAND_WAITS="1" if PULL["by"] else "")
+
+
 def run_cli(cli, request, keep, label):
-    folder = keep or tempfile.mkdtemp(prefix="jac_simbench_")
-    os.makedirs(folder, exist_ok=True)
+    """(result, None) or (None, error). The request and result files stay only in keep, when given."""
+    if not keep:
+        with tempfile.TemporaryDirectory(prefix="jac_simbench_", ignore_cleanup_errors=True) as folder:
+            return run_cli(cli, request, folder, label)
+    os.makedirs(keep, exist_ok=True)
     safe = re.sub(r"[^A-Za-z0-9]+", "_", label)
-    infile, outfile = os.path.join(folder, safe + ".request.json"), os.path.join(folder, safe + ".result.json")
-    json.dump(request, open(infile, "w", encoding="utf-8"), indent=1)
+    infile, outfile = os.path.join(keep, safe + ".request.json"), os.path.join(keep, safe + ".result.json")
+    with open(infile, "w", encoding="utf-8") as handle:
+        json.dump(request, handle, indent=1)
     try:
         proc = subprocess.run([cli, "sim", "--infile", infile, "--outfile", outfile], capture_output=True, text=True,
-                              timeout=RUN_TIMEOUT["seconds"],
-                              env=dict(os.environ, GOMAXPROCS=str(SIM_THREADS["n"]),
-                                       WOWSIM_PULL_MODEL="1" if PULL_MODEL["on"] else "0",
-                                       WOWSIM_PULL_CLOCK=PULL_CLOCK["at"]), **low_priority_args())
+                              timeout=RUN_TIMEOUT["seconds"], env=sim_environment(), **low_priority_args())
     except subprocess.TimeoutExpired:
         return None, "the simulator did not finish within %d s (a rotation that never advances time)" % RUN_TIMEOUT["seconds"]
     if proc.returncode != 0 or not os.path.exists(outfile):
         return None, (proc.stderr or proc.stdout).strip()[-400:]
-    result = json.load(open(outfile, encoding="utf-8"))
+    with open(outfile, encoding="utf-8") as handle:
+        result = json.load(handle)
     if result.get("error"):
         return None, json.dumps(result["error"])[:400]
     return result, None
+
+
+def registered_spells(cli, request):
+    """What the request's character can press, as the simulator itself lists it (its local `spells`
+    command): {(spell id, tag)}. An id in the class's source or in a generated rank table is no proof:
+    a run named Hellfire and Cheap Shot, which nothing registered then, and never cast them. None, with a
+    warning, from an executable without the command."""
+    with tempfile.TemporaryDirectory(prefix="jac_simbench_") as folder:
+        infile, outfile = os.path.join(folder, "requests.json"), os.path.join(folder, "spells.json")
+        with open(infile, "w", encoding="utf-8") as handle:
+            json.dump([request], handle)
+        proc = subprocess.run([cli, "spells", "--infile", infile, "--outfile", outfile], capture_output=True, text=True,
+                              timeout=RUN_TIMEOUT["seconds"], env=sim_environment(), **low_priority_args())
+        if proc.returncode == 0 and os.path.exists(outfile):
+            with open(outfile, encoding="utf-8") as handle:
+                return set((s["id"], s["tag"]) for s in json.load(handle)[0]["spells"] if s["pressable"])
+    sys.stderr.write("WARNING: %s has no working `spells` command (an older build?): an entry the simulator does "
+                     "not register is reported as cast. %s\n" % (cli, proc.stderr.strip()[-200:]))
+    return None
+
+
+def never_cast(placed, casts, name_of):
+    """The entries of a run (Converter.placed) never pressed in it, found by action or by name: a
+    paladin's Judgement is recorded as the judged seal's own spell."""
+    ids = set(int(key.split(":")[0]) for key, (count, damage) in casts.items()
+              if key.split(":")[0].isdigit() and (count > 0 or damage > 0))
+    pressed = set(name_of(sid) for sid in ids)
+    out = []
+    for jid, held, action in placed:
+        name = name_of(jid)
+        if action not in ids and name not in pressed and not any(p and p.startswith("%s of " % name) for p in pressed):
+            line = "%s (%d%s)" % (name, jid, ", held by the queue's rules" if held else "")
+            if line not in out:   # --context live names an entry once per list
+                out.append(line)
+    return out
 
 
 # The pull model (the simulator's local sim/core/pull_model_local.go, on unless --no-pull-model):
@@ -2705,6 +2898,7 @@ PULL_MODEL = {"on": True}
 FIXED_IDS.update(cfg["stealth"]["aura"] for cfg in CLASSES.values() if cfg.get("stealth"))
 APPROACH_YARDS_PER_SECOND = 7.0
 MELEE_YARDS = 5.0
+PULL_MOMENT = 0.05   # seconds: a condition for the pull's own first press, before any global cooldown
 
 
 # The queue's weapon stage (SpellQueue._SpellBeatsWeapon and _PrepareWeaponFillers in
@@ -2789,7 +2983,7 @@ def weapon_rule_entries(entries, cls, cls_cfg, level, wand, approach):
     once the target is on the character is pressed only before then. Returns (entries, notes)."""
     if not wand:
         return entries, []
-    eng = ENGAGEMENTS[cls_cfg["engagement"]]
+    eng = engagement_of(cls_cfg["engagement"])
     spells = weapon_rule_spells(cls)
     out, notes = [], []
     for e in entries:
@@ -2816,15 +3010,82 @@ def weapon_rule_entries(entries, cls, cls_cfg, level, wand, approach):
     return out, notes
 
 
+# Client school (the estimate's sixth field) -> the simulator's stat for that school's spell power.
+SCHOOL_POWER = {2: 9, 3: 7, 4: 10, 5: 8, 6: 11, 7: 6}
+SPELL_POWER = (5, 42)   # spell power, spell damage
+
+
+@functools.lru_cache(maxsize=None)
+def client_cast_seconds():
+    """Spell id -> base cast time, from the client."""
+    base = dict((r["ID"], float(r["Base"] or 0) / 1000.0) for r in client_rows("SpellCastTimes"))
+    return dict((int(r["SpellID"]), base.get(r["CastingTimeIndex"], 0.0)) for r in client_rows("SpellMisc")
+                if r["DifficultyID"] == "0")
+
+
+def gear_spell_power(gear, pool):
+    """Stat index -> spell power the setup's items add, for the queue's paper estimates."""
+    items, power = dict((it.get("id"), it) for it in gear[1] if isinstance(it, dict)), {}
+    for spec in gear[0]:
+        item = items.get(spec.get("id")) or pool.sim_db.get(spec.get("id")) or {}
+        for stat in SPELL_POWER + tuple(SCHOOL_POWER.values()):
+            stats = item.get("stats") or []
+            power[stat] = power.get(stat, 0) + (stats[stat] if stat < len(stats) else 0)
+    return power
+
+
+def opener_entries(entries, level, power, estimates, chains, cast_seconds):
+    """The entries that may open the pull as the queue ranks them, best first: SpellQueue's
+    _IsForeverOpener (a cast time and a damage estimate for the highest known rank; an instant
+    gains nothing from a free cast) and _OrderPullsByHit (the biggest whole damage, on paper: hit
+    plus damage over time). The queue scales each figure by what it measured in play; none here."""
+    found = []
+    for e in entries:
+        known = [i for i in chains.get(e["id"], [e["id"]]) if (client_spell_levels().get(i) or 0) <= level]
+        row = estimates.get(known[-1]) if known else None
+        if not row or level < row[2] or cast_seconds.get(known[-1], 0) <= 0:
+            continue
+        row = row + [0] * (12 - len(row))
+        if row[11] == 1:
+            continue
+        bonus = sum(power.get(i, 0) for i in SPELL_POWER) + power.get(SCHOOL_POWER.get(row[5]), 0)
+        grown = max(0, min(level, row[3]) - row[2])
+        hit = row[0] + row[1] * grown + row[4] * bonus
+        if row[6]:
+            hit += row[7] + row[8] * grown + row[9] * bonus
+        # What a free cast does not need, or what cannot be read yet: a condition that only shortens
+        # the cast (_OpenerGates), a buff to wait for, a swing timer before the first swing.
+        gates = [g for g in e.get("gates") or [] if not (
+            g.get("castOnly") or any(part.get("castOnly") for part in g.get("g") or ()) or g["t"] == "swing"
+            or (g["t"] == "buff" and not g.get("neg")))]
+        found.append((hit, dict(e, gates=gates)))
+    return [e for _hit, e in sorted(found, key=lambda pair: -pair[0])]
+
+
+# The lists' contexts by living enemies, and what stands in for a list a tree lacks (SpellQueue CTX_FALLBACK).
+CONTEXT_ENEMIES = (("aoe", ({"t": "targets", "op": ">=", "n": 3},), ("aoe", "st")),
+                   ("cleave", ({"t": "targets", "op": "=", "n": 2},), ("cleave", "aoe", "st")),
+                   ("st", ({"t": "targets", "op": "<", "n": 2},), ("st",)))
+
+
+def live_entries(lists):
+    """--context live: every context's list, each for the number of enemies the queue shows it at."""
+    out = []
+    for _context, enemies, fallback in CONTEXT_ENEMIES:
+        chosen = next(lists[name] for name in fallback if lists.get(name))
+        out += [dict(e, gates=list(enemies) + list(e.get("gates") or [])) for e in chosen]
+    return out
+
+
 def approach_seconds(cls_cfg):
     """How long the target needs to reach the character under the pull model."""
-    distance = ENGAGEMENTS[cls_cfg["engagement"]].get("distance")
+    distance = ENGAGEMENTS[cls_cfg["engagement"]].get("distance")   # the target's walk, not --walk-in
     if not PULL_MODEL["on"] or not distance or distance <= MELEE_YARDS:
         return 0.0
     return distance / APPROACH_YARDS_PER_SECOND
 
 
-def summarize(result, swing_speed, approach=0.0):
+def summarize(result, swing_speed, approach=0.0, seconds=None):
     """One run -> damage per fight, kill time, casts per fight.
 
     Kill time is the simulator's mean iteration duration, which is the time of the killing
@@ -2835,6 +3096,8 @@ def summarize(result, swing_speed, approach=0.0):
     swing_speed x (mean swings - 0.5). That clock moves in swing_speed steps and runs slow
     whenever the target's attacks are slowed (Thunder Clap: 20%), which made every list using
     such a slow look faster than it was; out["clock"] says which one a run used.
+
+    `seconds`: the length of a fight that ends by the clock (fixed_seconds), which has no kill time.
 
     Damage per fight includes the overkill of the last hit, so damage per second flatters
     large hits; compare kill times."""
@@ -2874,14 +3137,17 @@ def summarize(result, swing_speed, approach=0.0):
                 swings += sum(t.get("casts", 0) for t in action.get("targets", []))
     out = {"n": n, "damage": damage / n, "taken": taken / n, "casts": casts, "mana": mana,
            "busy": busy / n, "setup": sum(p for d, p in by_spell.values() if d <= 0) / n}
-    if PULL["mobs"] > 1:
-        out.update(kill=float("nan"), dps=damage / n / PULL["seconds"], tps=threat / n / PULL["seconds"])
+    seconds = seconds or fixed_seconds({})
+    if seconds:
+        out.update(kill=float("nan"), dps=damage / n / seconds, tps=threat / n / seconds)
         return out
-    # Under the pull model the target's first swing comes `approach` seconds after the pull.
-    swing_kill = swing_speed * (swings / n - 0.5) + approach if swings else float("nan")
+    # Under the pull model the target's first swing comes `approach` seconds after the pull. A pack
+    # has no such clock: its enemies stop swinging one by one.
+    swing_kill = swing_speed * (swings / n - 0.5) + approach if swings and PULL["mobs"] == 1 else float("nan")
     kill, clock = swing_kill, "target swings"
     exact = result.get("avgIterationDuration")
-    if exact and 0 < exact < EXACT_CLOCK_BELOW:
+    # A pack fought to the death outlasts one fight's cap: only the nominal durations themselves are no time.
+    if exact and (0 < exact < EXACT_CLOCK_BELOW or PULL["die"] and exact not in (180, 600)):
         kill, clock = exact, "simulator"   # also a target killed before its first swing
     if kill != kill:
         out.update(kill=float("nan"), dps=float("nan"), idle=float("nan"))
@@ -2926,7 +3192,9 @@ def main():
                                   "checkout, where its own .gitignore expects the build)")
     ap.add_argument("--class", dest="cls", default="warrior", choices=sorted(CLASSES))
     ap.add_argument("--tree", default="arms")
-    ap.add_argument("--context", default="st", choices=("st", "cleave", "aoe"))
+    ap.add_argument("--context", default="st", choices=("st", "cleave", "aoe", "live"),
+                    help="which of the tree's lists to run (default st); live = the one the queue shows for the "
+                         "enemies left: area from three, cleave at two, single target at one")
     ap.add_argument("--levels", default="20,40", help="comma-separated character levels (default 20,40)")
     ap.add_argument("--gear", default="average",
                     help="comma-separated gear setups: %s, or file:<character json>. Every result row names its setup"
@@ -2976,6 +3244,25 @@ def main():
     ap.add_argument("--mobs", type=int, default=1, help="identical targets in the fight; above 1 the fight is a fixed "
                                                        "pull (--pull-seconds) and damage per second over it is reported")
     ap.add_argument("--pull-seconds", type=float, default=20.0, help="length of a multi-target pull")
+    ap.add_argument("--mobs-die", action="store_true",
+                    help="with --mobs: each target has its own health and dies, the player moves to the next, and the "
+                         "kill time of the whole pack is reported (needs the simulator's local group_fights change). "
+                         "Best with --context live")
+    ap.add_argument("--fight-seconds",
+                    help="comma-separated fight lengths, e.g. 4,9: replaces the usual targets with one ordinary "
+                         "even-level target that dies on time whatever the player does (its length varies by half "
+                         "either way), and compares damage per second. For the short fights of a group")
+    ap.add_argument("--pull", choices=("me", "ally"),
+                    help="whose pull it is. me = the first cast is free (the clock starts when it lands) and may be a "
+                         "damage over time; ally = combat has begun, so the first cast costs its time and the queue's "
+                         "in-combat rules hold from the start. Default: as before this option (free in a fight to the "
+                         "death, not in one of fixed length)")
+    ap.add_argument("--opener", choices=("list", "queue"), default="list",
+                    help="the pull's first cast: the list's own order, or the hardcast with the biggest estimated "
+                         "damage, as the queue picks it before its first cast in a fight (with either --pull)")
+    ap.add_argument("--walk-in", type=float, default=0, metavar="YARDS",
+                    help="a melee tree starts this far from a target the tank holds and walks in after its opener, "
+                         "pressing what reaches on the way (needs --group)")
     ap.add_argument("--no-runtime-rules", action="store_true",
                     help="run the lists alone, without the queue's rules outside them (stacking, slow-payoff hold, "
                          "dying-target and fast-fight DoT rules)")
@@ -3086,6 +3373,15 @@ def main():
     if not args.listed_weapons:
         open_weapons(cfg)
     PULL["mobs"], PULL["seconds"] = max(1, args.mobs), args.pull_seconds
+    PULL["die"], PULL["by"], PULL["walk"] = args.mobs_die, args.pull, args.walk_in
+    if args.mobs_die and PULL["mobs"] == 1:
+        raise SystemExit("--mobs-die needs --mobs 2 or more")
+    if args.mobs_die and args.fight_seconds:
+        raise SystemExit("--mobs-die is a fight to the death: leave out --fight-seconds")
+    if args.walk_in and (ENGAGEMENTS[cfg["engagement"]]["distance"] is not None or not args.group):
+        raise SystemExit("--walk-in is for a tree that fights in melee, with --group: for a hunter add --engagement melee")
+    if args.pull:
+        PULL_CLOCK["at"] = "land" if args.pull == "me" else "cast"
     GROUPED["on"] = args.grouped or args.group
     GROUP["on"] = args.group
     RUN_TIMEOUT["seconds"] = args.run_timeout
@@ -3095,15 +3391,18 @@ def main():
     if args.dual_wield_level == ASSUMED_DUAL_WIELD_LEVEL and loadout and loadout.get("dual_level"):
         DUAL_WIELD["level"] = loadout["dual_level"]
     classes, chains, names = load_rotations()
+
+    def tree_list(trees, tree):
+        return live_entries(trees[tree]) if args.context == "live" else trees[tree][args.context]
     lists = classes[cls.upper() + "_F"]
-    entries = lists[args.tree][args.context]
+    entries = tree_list(lists, args.tree)
     # The same character (this tree's build, gear and setup) following another tree's list: what
     # a player gets when the addon picks a tree their points do not really describe.
     other_arms = []
     for other in (args.other_lists.split(",") if args.other_lists else []):
         if other not in lists:
             raise SystemExit("--other-lists %r: no such tree for %s" % (other, cls))
-        other_arms.append(("list-" + other, lists[other][args.context], None))
+        other_arms.append(("list-" + other, tree_list(lists, other), None))
     floor = None if args.no_dot_floor or args.no_runtime_rules else dot_floor_pct()
     data = None if args.no_runtime_rules else runtime_data()
     if data is not None and args.no_dot_floor:
@@ -3115,13 +3414,59 @@ def main():
         if data is None:
             return None
         return RuntimeRules(data, cls, args.tree, level_delta, elite, PULL["mobs"] > 1, args.cooldown_gap, level,
-                            boss)
+                            boss, PULL["die"])
 
     ids = IdMap(args.sim, cls, chains)
+    creatures, build = expected_creatures(args.sim)
+    armor_idx, health_idx = stat_index(args.sim, "StatArmor"), stat_index(args.sim, "StatHealth")
+    pool = ItemPool(args.sim, cls)
+    pool.wand_choice = args.wand
+    setups = [g.strip() for g in args.gear.split(",") if g.strip()]
+    jobs = []
+    for setup in setups:
+        file_level = None
+        if setup.startswith("file:"):
+            file_level = json.load(open(setup[5:], encoding="utf-8")).get("level")
+        for level in ([int(file_level)] if file_level else [int(x) for x in args.levels.split(",")]):
+            jobs.append((level, setup))
+    jobs.sort(key=lambda job: job[0])
+
+    def character(level, setup, say):
+        """(talents, gear) of a setup at a level; `say` gets the report lines."""
+        talents, extra = args.talents or talents_for_level(args.sim, cls, tree_cfg, level), {}
+        if setup.startswith("file:"):
+            specs, custom, gear_lines, saved = pool.from_file(setup[5:])
+            extra = character_overrides(args.sim, cls, saved, say)
+        else:
+            specs, custom, gear_lines = pool.build(setup, level)
+        if extra.get("talents") is not None:
+            talents = extra["talents"]
+        else:
+            say("- Talents `%s` (%d points, derived from the level)." % (talents, max(level - 9, 0)))
+        for line in gear_lines:
+            say("  - %s" % line)
+        return talents, (specs, custom, extra)
+
+    def tables_at(level, setup):
+        return registered_tables(ids.tables, registered[(level, setup)][1] if (level, setup) in registered else None)
+
+    if not args.cli:
+        built = [os.path.join(args.sim, name) for name in ("wowsimcli.exe", "wowsimcli")]
+        args.cli = next((path for path in built if os.path.isfile(path)), None)
+    registered = {}   # (level, setup) -> (level, spells, talent points), as Converter takes it
+    for level, setup in jobs if args.cli else ():
+        talents, gear = character(level, setup, lambda _line: None)
+        even = {"name": "spells", "target_level": level, "elite": False, "_armor_idx": armor_idx, "_health_idx": health_idx}
+        spells = registered_spells(args.cli, build_request(cls, level, talents, gear, even, creatures,
+                                                           {"type": "TypeAPL"}, 1, args.seed))
+        if spells is None:
+            registered = {}
+            break
+        registered[(level, setup)] = level, spells, talent_points(args.sim, cls, talents)
     # The printed conversion is for an ordinary even-level target and the tree's full build; each
     # scenario is converted with its own level, kind and the talents the level has when it runs.
     conv = Converter(ids, names, cfg["engagement"], floor, rules_for(0, False),
-                     talent_points(args.sim, cls, args.talents or tree_cfg["talents"]))
+                     talent_points(args.sim, cls, args.talents or tree_cfg["talents"]), list(registered.values()) or None)
     justac = conv.convert(entries)
 
     lines = []
@@ -3163,12 +3508,10 @@ def main():
         print("\n".join(lines))
         return
     if not args.cli:
-        built = [os.path.join(args.sim, name) for name in ("wowsimcli.exe", "wowsimcli")]
-        args.cli = next((path for path in built if os.path.isfile(path)), None)
-    if not args.cli:
         raise SystemExit("no wowsimcli in %s: build it there (see the top of this file), pass --cli, "
                          "or use --convert-only" % args.sim)
 
+    estimates = load_estimates() if args.opener == "queue" else {}
     once_per_run = once_per_run_ids()
     # Every bench target is a humanoid (build_request). The runtime offers a spell limited to other
     # creature types (Exorcism, Holy Wrath: Demons and Undead) only against them, so no arm has it.
@@ -3194,7 +3537,7 @@ def main():
         draft_classes, _, draft_names = load_rotations(args.draft)
         for sid, name in draft_names.items():
             names.setdefault(sid, name)
-        arms.append(("draft", draft_classes[cls.upper() + "_F"][args.tree][args.context], None))
+        arms.append(("draft", tree_list(draft_classes[cls.upper() + "_F"], args.tree), None))
     arms += other_arms
     # The queue cues the class's major cooldowns (a glow) without putting them in the first
     # slot. This arm is a player who presses each one the list does not name when it is cued.
@@ -3217,8 +3560,6 @@ def main():
         if os.path.isfile(newer):
             arms.append(("source-new", None, strip_prepull(json.load(open(newer, encoding="utf-8")))))
 
-    creatures, build = expected_creatures(args.sim)
-    armor_idx, health_idx = stat_index(args.sim, "StatArmor"), stat_index(args.sim, "StatHealth")
     say("## Setup")
     say("")
     say("- Simulator: `%s`, ruleset Forever, %d batches of %d iterations per arm and scenario, the same seeds for every arm "
@@ -3230,6 +3571,9 @@ def main():
     say("- Arms: justac = `Data/Forever/Rotations.lua` %s/%s/%s; sim = `%s`; source = `tools/forever-apl-src/presets/%s`. "
         "Pre-pull actions removed from every arm." % (cls, args.tree, args.context, tree_cfg["sim_preset"],
                                                       tree_cfg.get("source_preset") or "(none: a hand-pinned list)"))
+    if not registered:
+        say("- CAVEAT: this simulator build cannot list the spells it registers (no `spells` command), so an entry it "
+            "does not have is reported as cast. Look for it among the entries never cast.")
     say("- Spec: `%s`, options %s%s." % (cfg["spec"][0], json.dumps(cfg["spec"][1].get("options", {}), separators=(",", ":")),
                                        "; per level: " + (cfg["spec_for_level"].__doc__ or "").split("\n")[0]
                                        if cfg.get("spec_for_level") else ""))
@@ -3276,7 +3620,24 @@ def main():
             "under the same hold. The queue cues these with a glow and never puts them in the first slot, so this arm is "
             "a player who presses the cue; `justac` is one who follows the first slot only."
             % ", ".join("%s %d" % (names.get(i) or ids.name_of(i) or "spell", i) for i in cued))
-    if PULL["mobs"] > 1:
+    if args.pull:
+        say("- Pull: %s." % ("the player's own; the first cast is free" if args.pull == "me" else
+                             "an ally's; the first cast costs its time"))
+    if args.opener == "queue":
+        say("- Opener: in the arms made from a list, the hardcast with the biggest estimated damage, as the queue "
+            "picks it (paper damage with the setup's spell power; the queue also scales by what it measured in play).")
+    if args.walk_in:
+        say("- Walk-in: the character starts %g yards away and walks into melee at %g yards a second after its opener. "
+            "A preset arm does not walk and stays at range: compare lists only." % (args.walk_in, APPROACH_YARDS_PER_SECOND))
+    if args.fight_seconds:
+        say("- Fixed-length fights: the target dies after the stated seconds, %d%% either way, at a steady pace, whatever "
+            "the player does; the kill time column is empty and the comparison column compares damage per second."
+            % (100 * ASSUMPTIONS["fight_seconds_spread"]))
+    if PULL["die"]:
+        say("- Pack: %d targets with their own health, fought one after another; area damage reaches every one still "
+            "alive. The kill time is the whole pack's. Low-health talents of priests and warlocks follow the pack's "
+            "total health." % PULL["mobs"])
+    elif PULL["mobs"] > 1 and not args.fight_seconds:
         say("- Pack: %d identical targets for a fixed %g s pull; the kill time column is empty and the comparison column "
             "compares damage per second (positive is more damage)." % (PULL["mobs"], PULL["seconds"]))
     say("- A cooldown of %d minutes or more is pressed only against a boss: every arm fights other targets without it "
@@ -3291,14 +3652,11 @@ def main():
         % (build, ASSUMPTIONS["elite_health_mult"], ASSUMPTIONS["elite_damage_mult"]))
     say("")
 
-    pool = ItemPool(args.sim, cls)
-    pool.wand_choice = args.wand
     if cfg.get("wand"):
         say("- Wand: needs a simulator build with the local wand attack (`sim/core/wand.go`, not upstream). Its model is "
             "assumed, not measured: the wand's own damage roll, ranged hit table, Arcane school, shooting stops for casts "
             "and global cooldowns and resumes 0.5s after. Spec options: %s."
             % json.dumps(cfg["spec"][1].get("options", {}), separators=(",", ":")))
-    setups = [g.strip() for g in args.gear.split(",") if g.strip()]
     say("- Item data: stats from the simulator's `sim/planner/items.json.gz`; name, required level, quality and class from "
         "`Documentation/wow_spell_csv_forever/%s`. A stat-less uncommon armour piece is a random-suffix drop: it is given the ASSUMED suffix "
         "'%s' (which suffixes an item can really roll is not in the data) and marked; "
@@ -3331,13 +3689,7 @@ def main():
             HEALTH["scale"], HEALTH["by_gap"] = 1.0, {}
             for kill in kills:
                 level = kill["plvl"]
-                talents = args.talents or talents_for_level(args.sim, cls, tree_cfg, level)
-                if setup.startswith("file:"):
-                    specs, custom, _, data = pool.from_file(setup[5:])
-                    gear = (specs, custom, character_overrides(args.sim, cls, data, lambda _line: None))
-                else:
-                    specs, custom, _ = pool.build(setup, level)
-                    gear = (specs, custom, {})
+                talents, gear = character(level, setup, lambda _line: None)
                 simulated = []
                 for target_level in kill["levels"]:
                     sc = {"name": "calibration", "target_level": target_level, "elite": kill["elite"],
@@ -3347,7 +3699,7 @@ def main():
                                          talent_points(args.sim, cls, talents)).convert(entries)
                     for batch in range(args.calibrate_batches):
                         request = build_request(cls, level, talents, gear, sc, creatures,
-                                                ranks_for_level(rotation, conv.ids.tables, level), args.iterations,
+                                                ranks_for_level(rotation, tables_at(level, setup), level), args.iterations,
                                                 args.seed + batch * 1000003)
                         result, err = run_cli(args.cli, request, args.keep, "calibration_%s_%d_b%d"
                                               % (kill["name"], target_level, batch))
@@ -3389,33 +3741,12 @@ def main():
     elif HEALTH["scale"] != 1.0:
         say("- Target health scaled by x%.2f for every scenario." % HEALTH["scale"])
         say("")
-    jobs = []
-    for setup in setups:
-        file_level = None
-        if setup.startswith("file:"):
-            file_level = json.load(open(setup[5:], encoding="utf-8")).get("level")
-        for level in ([int(file_level)] if file_level else [int(x) for x in args.levels.split(",")]):
-            jobs.append((level, setup))
-    jobs.sort(key=lambda job: job[0])
     for level, setup in jobs:
-        talents = args.talents or talents_for_level(args.sim, cls, tree_cfg, level)
         label = "file:" + os.path.basename(setup[5:]) if setup.startswith("file:") else setup
         say("## Level %d, gear: %s" % (level, label))
         say("")
         say("- Gear setup `%s`: %s." % (setup, GEAR_SETUPS.get(setup, "explicit character file")))
-        extra = {}
-        if setup.startswith("file:"):
-            specs, custom, gear_lines, data = pool.from_file(setup[5:])
-            extra = character_overrides(args.sim, cls, data, say)
-        else:
-            specs, custom, gear_lines = pool.build(setup, level)
-        if extra.get("talents") is not None:
-            talents = extra["talents"]
-        else:
-            say("- Talents `%s` (%d points, derived from the level)." % (talents, max(level - 9, 0)))
-        gear = (specs, custom, extra)
-        for line in gear_lines:
-            say("  - %s" % line)
+        talents, gear = character(level, setup, say)
         wand = None if args.no_weapon_rule else wand_dps(gear, pool, wand_spec_bonus(args.sim, cls, talents))
         if wand:
             _, rule_notes = weapon_rule_entries(entries, cls, cfg, level, wand, approach_seconds(cfg))
@@ -3425,24 +3756,28 @@ def main():
         say("| Gear | Scenario | Target health | Arm | Kill time s (95% CI) | DPS (95% CI) | Damage taken per fight | "
             "vs sim preset, % (95% CI) | Threat per second | Pull cycle s (kill + rest) | Idle % | Setup presses |")
         say("|---|---|---|---|---|---|---|---|---|---|---|---|")
-        cast_tables, clocks, drift = [], set(), []
+        cast_tables, clocks, drift, left_out = [], set(), [], set()
         speed = ASSUMPTIONS["target_swing_speed"]
         health_mults = [float(x) for x in args.health_mults.split(",")] if args.health_mults else None
         gaps = [int(x) for x in args.gaps.split(",")] if args.gaps else None
-        if args.group and PULL["mobs"] == 1:
+        if args.fight_seconds:
+            level_set = [{"name": "L%d %sfight of %g s" % (level, "grouped " if GROUPED["on"] else "", seconds),
+                          "target_level": level, "elite": False, "seconds": seconds}
+                         for seconds in (float(x) for x in args.fight_seconds.split(","))]
+        elif args.group and PULL["mobs"] == 1:
             level_set = group_scenarios(level, TOP_LEVEL)
         elif args.group:
-            # A dungeon pack: elites one level above, for the fixed pull.
+            # A dungeon pack: elites one level above, for the fixed pull or with the player's share of health.
             level_set = [{"name": "L%d dungeon pack of %d" % (level, PULL["mobs"]), "target_level": level + 1,
-                          "elite": True}]
+                          "elite": True, "hp_mult": ASSUMPTIONS["party_share"] if PULL["die"] else 1}]
         elif gaps:
             level_set = gap_scenarios(level, gaps)
         else:
             level_set = scenarios_for(level, health_mults)
         for sc in level_set:
             sc["_armor_idx"], sc["_health_idx"] = armor_idx, health_idx
-            health = scenario_health(sc, creatures, level)
-            got = {}
+            health, seconds = scenario_health(sc, creatures, level), fixed_seconds(sc)
+            got, placed = {}, {}
             for name, arm_entries, fixed in arms:
                 if (name, level) in TIMED_OUT:
                     continue   # this arm never finished at this level: said once, not retried
@@ -3454,16 +3789,24 @@ def main():
                     if not sc.get("boss"):
                         pressed = [e for e in pressed if e["id"] not in once_per_run]
                     pressed = [e for e in pressed if e["id"] not in wrong_type]
+                    openers = opener_entries(pressed, level, gear_spell_power(gear, pool), estimates, chains,
+                                             client_cast_seconds()) if args.opener == "queue" else ()
                     if wand:
-                        pressed, _ = weapon_rule_entries(arm_entries, cls, cfg, level, wand, approach_seconds(cfg))
-                    rotation = Converter(ids, names, cfg["engagement"], floor,
-                                         rules_for(sc["target_level"] - level, sc["elite"], level, sc.get("boss", False)),
-                                         talent_points(args.sim, cls, talents)).convert(pressed)
+                        pressed, _ = weapon_rule_entries(pressed, cls, cfg, level, wand, approach_seconds(cfg))
+                    here = Converter(ids, names, cfg["engagement"], floor,
+                                     rules_for(sc["target_level"] - level, sc["elite"], level, sc.get("boss", False)),
+                                     talent_points(args.sim, cls, talents),
+                                     [registered[(level, setup)]] if registered else None)
+                    rotation = here.convert(pressed, openers, args.walk_in)
+                    placed[name] = [(jid, held, rank_at(sid, tables_at(level, setup), level)) for jid, held, sid in here.placed]
+                    left_out.update(line.strip().split(" ", 1)[1] for line, _, text in here.report
+                                    if text.startswith("LINE OMITTED")
+                                    and int(line[line.rindex("(") + 1:-1]) not in client_racials())
                 runs = []
                 for batch in range(args.batches):
                     seed = args.seed + batch * 1000003   # the same seeds for every arm
                     request = build_request(cls, level, talents, gear, sc, creatures,
-                                            ranks_for_level(with_prepull(rotation, cfg), conv.ids.tables, level),
+                                            ranks_for_level(with_prepull(rotation, cfg), tables_at(level, setup), level),
                                             args.iterations, seed)
                     result, err = run_cli(args.cli, request, args.keep,
                                           "%s_%s_%s_b%d" % (os.path.basename(setup), sc["name"], name, batch))
@@ -3475,7 +3818,7 @@ def main():
                             % (label, sc["name"], health, name, err.replace("|", "/").replace("\n", " ")))
                         runs = []
                         break
-                    runs.append(summarize(result, speed, approach_seconds(cfg)))
+                    runs.append(summarize(result, speed, approach_seconds(cfg), seconds))
                 if runs:
                     got[name] = runs
                     clocks.update(r.get("clock") for r in runs if r.get("clock"))
@@ -3483,20 +3826,19 @@ def main():
             for name, _, _ in arms:
                 if name not in got:
                     continue
-                pack = PULL["mobs"] > 1
-                kill = "-" if pack else "%.1f [%.1f, %.1f]" % mean_ci([r["kill"] for r in got[name]])
+                kill = "-" if seconds else "%.1f [%.1f, %.1f]" % mean_ci([r["kill"] for r in got[name]])
                 dps = mean_ci([r["dps"] for r in got[name]])
                 taken = sum(r["taken"] for r in got[name]) / len(got[name])
                 rel = ""
                 if name != "sim" and "sim" in got:
-                    measure = "dps" if pack else "kill"
+                    measure = "dps" if seconds else "kill"
                     pairs = [100 * (a[measure] - b[measure]) / b[measure] for a, b in zip(got[name], got["sim"])]
                     rel = "%+.1f [%+.1f, %+.1f]" % mean_ci(pairs)
                 tps = sum(r.get("tps", float("nan")) for r in got[name]) / len(got[name])
                 # F6 (2026-11-27 review): every fight starts at full mana and health, so charge what
                 # it spent as the rest that wins it back (no out-of-combat regeneration counted).
                 cycle, idle = "", ""
-                if not pack:
+                if not seconds:
                     mean_kill = sum(r["kill"] for r in got[name]) / len(got[name])
                     mean_mana = sum(r["mana"] for r in got[name]) / len(got[name])
                     value = pull_cycle_seconds(mean_kill, mean_mana, taken, level)
@@ -3505,9 +3847,12 @@ def main():
                 setup_presses = sum(r["setup"] for r in got[name]) / len(got[name])
                 say("| %s | %s | %d | %s | %s | %.1f [%.1f, %.1f] | %.0f | %s | %.1f | %s | %s | %.1f |"
                     % ((label, sc["name"], health, name, kill) + dps + (taken, rel, tps, cycle, idle, setup_presses)))
-            cast_tables.append((sc["name"], dict((k, {"casts": merge_casts(v), "mana": sum(r["mana"] for r in v) / len(v)})
-                                                 for k, v in got.items())))
+            cast_tables.append((sc["name"], dict((k, {"casts": merge_casts(v), "mana": sum(r["mana"] for r in v) / len(v),
+                                                      "placed": placed.get(k, [])}) for k, v in got.items())))
         say("")
+        if left_out:
+            say("Not expressible at this level, left out of the lists: %s." % ", ".join(sorted(left_out)))
+            say("")
         if "target swings" in clocks:
             say("Kill time clock: the target's swing count (%g s steps). This simulator build does not report "
                 "the fight's real length; the count runs slow while the target's attacks are slowed (Thunder "
@@ -3516,9 +3861,10 @@ def main():
             # The two clocks must agree unless the target's attacks were slowed (Thunder Clap) or it
             # stopped swinging. 2026-11-23: a fault in the first fight-length change cut every fight
             # to the first iteration's length, and only this comparison showed it.
-            say("Kill time clock: the simulator's own time of the killing event. Largest difference from the "
-                "target-swing clock at this level: %.1f s (more than about %g s without a slow on the target is a fault)."
-                % (max(drift) if drift else 0.0, speed / 2))
+            say("Kill time clock: the simulator's own time of the killing event. " + (
+                "Largest difference from the target-swing clock at this level: %.1f s (more than about %g s "
+                "without a slow on the target is a fault)." % (max(drift), speed / 2) if drift else
+                "No target-swing clock to check it against (a pack stops swinging one by one)."))
         clocks.clear()
         del drift[:]
         say("")
@@ -3545,6 +3891,9 @@ def main():
                     dealt = sum(d for _, d in got[arm]["casts"].values())
                     spent = "; mana spent per fight %.0f, damage per mana %.2f" % (got[arm]["mana"], dealt / got[arm]["mana"])
                 say("  - %s: %s%s" % (arm, ", ".join(parts), spent))
+                silent = never_cast(got[arm]["placed"], got[arm]["casts"], lambda sid: names.get(sid) or ids.name_of(sid))
+                if silent:
+                    say("    - listed, never cast (%s): %s" % (arm, ", ".join(silent)))
         say("")
 
     text = "\n".join(lines)
