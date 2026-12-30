@@ -1067,9 +1067,28 @@ def main():
     penance = lua.globals().RotationImport.RankBase(1316995)
     lua.execute("pool={14914,589,585}; cooldown[14914]=true; b.inCombat=true")
     queue = list(lua.globals().Build().values())
-    assert lua.globals().RotationImport.GetEntry(penance) is None
     assert queue.index(589) < queue.index(585)
     assert queue.index(585) < queue.index(14914)
+    # Penance: an attack for a priest alone, after Mind Blast. In a group it is a main heal, so it
+    # is never the press there.
+    for context in ("st", "aoe"):
+        lua.globals().Defaults("PRIEST_F", "discipline", context)
+        lua.execute("BlizzardAPI.IsGrouped = function() return grouped end")
+        order = [e.id for e in lua.globals().entries.values()]
+        assert order.index(8092) < order.index(penance) < order.index(14914), (context, order)
+        for grouped, blast_down, first in ((False, False, 8092), (False, True, penance), (True, True, 14914)):
+            lua.globals().Defaults("PRIEST_F", "discipline", context)
+            lua.globals().grouped = grouped
+            lua.execute("pool={402174,8092,14914,585}; b.inCombat = true")
+            lua.globals().cooldown[8092] = blast_down
+            got = list(lua.globals().Build().values())
+            assert got[0] == first, (context, grouped, blast_down, got)
+            assert (got[-1] == penance) is grouped, (context, "in a group it sinks to the back", got)
+    lua.globals().grouped = False
+    for tree in ("holy", "shadow"):
+        lua.globals().Defaults("PRIEST_F", tree, "st")
+        assert lua.globals().RotationImport.GetEntry(penance) is None, tree
+    lua.globals().Defaults("PRIEST_F", "discipline", "st")
     gates = lua.globals().RotationImport.GetEntry(14751).gates
     assert len(gates) == 1 and gates[1].t == "cd" and gates[1].id == 8092, "Inner Focus only with Mind Blast ready"
     for cls, tree, sid in (("DRUID_F", "feral_bear", 779), ("MAGE_F", "frost", 120)):

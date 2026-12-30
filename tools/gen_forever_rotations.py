@@ -395,6 +395,12 @@ EXTRA = {
                # crowd control (tools/test_closed_lists.py).
                dict(spell="starshards", trees=["discipline", "holy"], at="after:mind_blast"),
                dict(spell="starshards", trees=["shadow"], at="before:mind_flay"),
+               # Penance also damages an enemy, and no simulator list has it. 2026-12-30 simulation, alone
+               # at 30, 40, 50 and 60, average gear: ordinary enemies fall 2 to 13% sooner. Its mana
+               # makes an elite 2 to 12% slower from 40, 9% faster at 30. In a group it is a main heal
+               # on a 12 s cooldown, so it stays with the player there.
+               dict(spell="penance", trees=["discipline"], at="before:holy_fire",
+                    gates=[{"t": "group", "neg": True}]),
                # Inner Focus for a free Mind Blast with more critical chance (paladin-priest.md).
                # Power Infusion is a Discipline talent. Both held for worthwhile fights. 2026-12-19
                # simulation at 60: Inner Focus alone 7 to 12% faster on dungeon and raid bosses,
