@@ -329,6 +329,7 @@ L["Disable Blizzard Highlight"] = "Desactivar resaltado de barra de acción de B
 L["Disable Blizzard Highlight desc"] = "Desactiva el resaltado de Combate asistido propio del juego en tus barras de acción, que JustAC ya cubre. Los brillos de procs se mantienen. Puede evitar errores de 'límite de tiempo de ejecución' con muchos addons activos."
 
 L["WAIT"] = "ESPE"
+L["Flank Tag"] = "detrás"
 
 L["Sustain"] = "Sostenimiento"
 L["Sustain desc"] = "Una casilla junto a la cola defensiva para tu beneficio de mitigación de tanque, tu escape de aturdimientos, miedos y raíces y, en clases con mascota, un recordatorio de sanación de mascota."

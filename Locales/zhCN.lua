@@ -327,6 +327,7 @@ L["Disable Blizzard Highlight"] = "禁用暴雪动作条高亮"
 L["Disable Blizzard Highlight desc"] = "关闭游戏自带的动作条辅助战斗高亮（JustAC 已涵盖）。触发效果的发光会保留。运行大量插件时可防止「脚本执行时间超限」错误。"
 
 L["WAIT"] = "等待"
+L["Flank Tag"] = "背后"
 
 L["Sustain"] = "维持"
 L["Sustain desc"] = "防御队列旁的一个位置，用于你的坦克减伤增益、你摆脱昏迷、恐惧和定身的手段，以及宠物职业的宠物治疗提醒。"

@@ -163,7 +163,9 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
     local unusableHard = SpellQueue.IsUnusableNonResource and SpellQueue.IsUnusableNonResource(displayID)
     local _, noRes = BlizzardAPI.IsSpellUsable(displayID, true)
     line("Usable", not unusableHard,
-        unusableHard and "form/stance/conditions block it right now - sinks behind usable abilities"
+        unusableHard and (SpellDB and SpellDB.GetForeverRearRequirement and SpellDB.GetForeverRearRequirement(displayID)
+            and "must come from behind, and none has landed on this target yet - never first until one does"
+            or "form/stance/conditions block it right now - sinks behind usable abilities")
         or (noRes and "lacking resources - sinks behind affordable abilities" or nil))
     local outOfRange = SpellQueue.IsConfirmedOutOfRange and SpellQueue.IsConfirmedOutOfRange(displayID) or false
     if outOfRange then

@@ -327,6 +327,7 @@ L["Disable Blizzard Highlight"] = "Desativar destaque da barra de ação da Bliz
 L["Disable Blizzard Highlight desc"] = "Desativa o destaque do Combate Assistido do próprio jogo nas suas barras de ação, que o JustAC já cobre. Os brilhos de procs continuam. Pode evitar erros de 'limite de tempo de execução' com muitos addons ativos."
 
 L["WAIT"] = "AGRD"
+L["Flank Tag"] = "atrás"
 
 L["Sustain"] = "Sustentação"
 L["Sustain desc"] = "Um espaço ao lado da fila defensiva para seu bônus de mitigação de tanque, sua saída de atordoamentos, medos e enraizamentos e, em classes com pet, um lembrete de cura de pet."

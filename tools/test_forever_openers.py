@@ -165,6 +165,7 @@ function Reset()
     maximum, resourceName, resourceReads = 5, "combo_points", 0
     capped, minimum, costAura, hasCostAura = false, 1, 0, false
     stealthed, targetingMe, talents, buffs = false, false, {[8042] = true}, {}
+    SpellQueue._behindTarget = nil
     targetOfTarget = nil
     hits, unpriced, briefWait, cdLeft = {}, {}, {}, {}
     actWindow, windowSeen, windowLast = 1.5, {}, {}
@@ -186,6 +187,7 @@ function Reset()
         spellCount = 0, maxIcons = 4, effectiveBypassProcs = false,
         contextOrder = "simc", sinkCooldowns = true, inCombat = false, ctxPointCap = nil, now = 100,
     }
+    SpellQueue._b = b
     finisher = {[2098] = true}
     pool = {8042, 403}
 end
@@ -1672,13 +1674,15 @@ def main():
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=true; stealthed=true""",
          [53, 1752], "stealth opener keeps priority"),
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=false""",
-         [53, 1752], "tank-held target keeps rear attack priority"),
+         [1752], "a tank-held target may still face you: placed second by _StageFlank (test_flank.py)"),
+        ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=false; SpellQueue._behindTarget=true""",
+         [53, 1752], "behind it, proven: rear attack priority"),
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=false; targetOfTarget=false""",
          [1752], "an enemy with no target out of stealth: it turns to face you, left out"),
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=false; targetOfTarget=false; stealthed=true""",
          [53, 1752], "an unaware enemy from stealth: the opener"),
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=nil""",
-         [53, 1752], "unknown target-of-target fails open"),
+         [1752], "unknown target-of-target: not hidden, but not the lead either (_StageFlank)"),
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=true; stealthed=nil""",
          [53, 1752], "unknown stealth state fails open"),
         ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=true; stealthed=secret""",
@@ -1935,15 +1939,15 @@ def main():
         (rogue + "points=2; b.ctxPointCap=2; starved[2098]=nil", [2098, 1752], "affordable consumer removes WAIT"),
         (rogue + "points=0; b.maxIcons=1", [wait], "one-icon queue shows WAIT"),
         (rogue + "points=0; b.maxIcons=2", [wait, 1752], "WAIT respects icon limit"),
-        ("""pool={53,1752}; entries={{id=53},{id=1752}};
+        ("""pool={53,1752}; entries={{id=53},{id=1752}}; SpellQueue._behindTarget=true;
             cooldown[53]=true; cooldown[1752]=true; b.inCombat=true""",
          [wait, 53, 1752], "cooldown-only queue shows WAIT"),
-        ("""pool={53,1752}; entries={{id=53},{id=1752}};
+        ("""pool={53,1752}; entries={{id=53},{id=1752}}; SpellQueue._behindTarget=true;
             points=0; holdPoints[53]=2; holdPoints[1752]=2; b.inCombat=true""",
          [wait, 53, 1752], "all-held queue shows WAIT"),
         (rogue + "points=0; b.spellCount=1; b.recommendedSpells={999}", [999, 1752, 2098], "early injected suggestion prevents WAIT"),
         ("pool={}; entries={}", [], "empty pool never synthesizes WAIT"),
-        ("""pool={53,1752}; entries={{id=53},{id=1752}}; targetingMe=true;
+        ("""pool={53,1752}; entries={{id=53},{id=1752}}; SpellQueue._behindTarget=true; targetingMe=true;
             specKey='ROGUE_F'; starved[1752]=true; b.inCombat=true""", [wait, 1752], "rear-blocked attack does not count as actionable"),
     ]
     for filler in (75, 2480, 5019, 7918, 7919):

@@ -327,6 +327,7 @@ L["Disable Blizzard Highlight"] = "Disattiva l'evidenziazione della barra delle 
 L["Disable Blizzard Highlight desc"] = "Disattiva l'evidenziazione del Combattimento assistito del gioco sulle barre delle azioni, già coperta da JustAC. I bagliori dei proc restano. Può prevenire gli errori di 'limite di tempo di esecuzione' quando ci sono molti addon attivi."
 
 L["WAIT"] = "ATT."
+L["Flank Tag"] = "dietro"
 
 L["Sustain"] = "Sostegno"
 L["Sustain desc"] = "Una casella accanto alla coda difensiva per il buff di mitigazione da tank, per la tua via d'uscita da stordimenti, paure e radicamenti e, per le classi con famiglio, un promemoria per la cura del famiglio."

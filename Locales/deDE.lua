@@ -327,6 +327,7 @@ L["Disable Blizzard Highlight"] = "Blizzard-Aktionsleisten-Hervorhebung deaktivi
 L["Disable Blizzard Highlight desc"] = "Schaltet die Kampfassistenz-Hervorhebung des Spiels auf deinen Aktionsleisten aus, die JustAC bereits abdeckt. Proc-Leuchteffekte bleiben. Kann 'Skript-Ausführungszeitlimit'-Fehler verhindern, wenn viele Addons laufen."
 
 L["WAIT"] = "WART"
+L["Flank Tag"] = "hinten"
 
 L["Sustain"] = "Aufrechterhaltung"
 L["Sustain desc"] = "Ein Platz neben der Defensivleiste für deinen Minderungs-Buff als Tank, deinen Ausbruch aus Betäubungen, Ängsten und Wurzeln und bei Klassen mit Begleiter eine Erinnerung zur Begleiter-Heilung."

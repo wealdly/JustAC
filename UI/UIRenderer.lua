@@ -370,7 +370,10 @@ end
 --- not promise one. Nothing is read back from a label here (a label's own getters can answer
 --- with secrets in combat): the words take the one centre-tag style every such tag shares
 --- (UIFrameFactory.StyleCenterTag).
+--- An attack from behind waiting for you to get there (SpellQueue.NeedsFlank, icon.isFlank) reads
+--- "flank" in the same place and shade, in combat too; "drag" or a key in the corner goes first.
 local PRESENCE_ABSENT_MARK = ((L and L["Drag Tag"]) or "Drag"):lower()
+local FLANK_LABEL = ((L and L["Flank Tag"]) or "Flank"):lower()
 local KEY_TAG_MIN_FONT, KEY_TAG_FONT_SCALE = 8, 0.4          -- as UIFrameFactory sizes the hotkey label
 function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
     local kind, label = "key", nil
@@ -394,14 +397,15 @@ function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
     elseif kind == "absent" and not (InCombatLockdown and InCombatLockdown()) then
         text = PRESENCE_ABSENT_MARK
     end
+    local centered = text ~= nil and kind == "absent"
+    if not text and icon.isFlank then text, centered = FLANK_LABEL, true end
     local badge = icon.presenceBadge
     -- The shade under the words: on with them, off with them (a key in the corner has none).
-    local shaded = text ~= nil and kind == "absent"
     -- The icon's own texture, not the text frame's: it must draw under the border.
-    if shaded and not icon.presenceShade and UIFrameFactory and UIFrameFactory.CreateTagShade then
+    if centered and not icon.presenceShade and UIFrameFactory and UIFrameFactory.CreateTagShade then
         icon.presenceShade = UIFrameFactory.CreateTagShade(icon, icon)
     end
-    if icon.presenceShade then icon.presenceShade:SetShown(shaded) end
+    if icon.presenceShade then icon.presenceShade:SetShown(centered) end
     if not text then
         if badge and icon.presenceText then
             badge:SetText("")
@@ -418,7 +422,7 @@ function UIRenderer.UpdatePresenceBadge(icon, showHotkeys)
         -- Styled as what it stands beside: the words as the centre tag, a key as the hotkey.
         local iconSize = icon.cachedIconSize or 36
         badge:ClearAllPoints()
-        if kind == "absent" then
+        if centered then
             UIFrameFactory.StyleCenterTag(badge, iconSize)
             badge:SetPoint("CENTER", icon, "CENTER", 0.5, -0.5)
         else
@@ -1083,6 +1087,7 @@ local function ClearIconState(icon)
     icon.lastUsabilityCheck    = nil
     icon.isWaitingSpell        = nil
     icon.isWaitFor             = nil
+    icon.isFlank               = nil
     -- The "drag" tag, its shade and the other-form key: nothing is in the slot to place.
     UIRenderer.UpdatePresenceBadge(icon, false)
     icon.lastOutOfRange        = nil
@@ -2923,6 +2928,12 @@ local function RenderQueueIcon(icon, i, ctx)
             else
                 centerText:Hide()
             end
+        end
+
+        local flank = SpellQueue ~= nil and SpellQueue.NeedsFlank ~= nil and SpellQueue.NeedsFlank(spellID)
+        if (icon.isFlank or false) ~= flank then
+            icon.isFlank = flank
+            UIRenderer.UpdatePresenceBadge(icon, ctx.showHotkeys)
         end
 
         -- Direct bar slot, resolved once per icon render and shared by the cooldown, range

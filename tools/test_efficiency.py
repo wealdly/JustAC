@@ -445,7 +445,7 @@ def check_eligibility_binding():
         start = queue.index(f"local function {name}(")
         end = queue.index("\nend", start) + 4
         lua.execute(queue[start:end].replace(f"local function {name}", f"function {name}", 1))
-    lua.execute("function IsRearAttackBlocked() return false end")
+    lua.execute("SpellQueue = {_RearBlock = function() return false end}")
     for client in ("retail", "forever"):
         lua.execute(usabilitySource)
         lua.execute("""

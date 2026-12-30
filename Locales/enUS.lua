@@ -610,6 +610,7 @@ L["Disable Blizzard Highlight"] = "Disable Blizzard Action Bar Highlight"
 L["Disable Blizzard Highlight desc"] = "Turn off the game's Assisted Combat highlight on your action bars, which JustAC already covers. Proc glows stay. Can prevent 'execution time limit' errors when many addons are running."
 
 L["WAIT"] = "WAIT"
+L["Flank Tag"] = "Flank"
 
 -- Sustain: defensive "position 0". NOT tank-only - the tank mitigation buff is one member,
 -- crowd-control escape and the pet-heal cue are the others. Only the buff toggle is tank-gated.

@@ -3,7 +3,7 @@
 -- JustAC: WoW Forever context stages of the queue build: the pushback model, the enemy swing and
 -- arrival predictions, the flee signal, a pull by another, the weapon filler comparison, the
 -- near-melee hint, the opt-in mana-efficiency finish, the filler for a target holding its range,
--- the slot 2 forecast, the next-swing lead, the charge look-ahead and the pull that reaches.
+-- the slot 2 forecast, attacks from behind, the next-swing lead, the charge look-ahead and the pull that reaches.
 -- Extends the JustAC-SpellQueue library. Loaded by JustAC.toc after SpellQueue.lua, whose
 -- shared build state it captures once below. A separate file keeps SpellQueue.lua's main
 -- chunk under Lua 5.1's 200-local cap.
@@ -572,6 +572,7 @@ local attackedSinceFight = (InCombatLockdown ~= nil and InCombatLockdown() == tr
 
 function SpellQueue.NoteFightEnded()
     attackedSinceFight = false
+    SpellQueue._behindTarget = nil
 end
 
 --- The player started (`started`) or finished a cast. In combat any cast is the player joining in:
@@ -1310,6 +1311,61 @@ function SpellQueue._StageNextPress(b)
     PlaceQueueSpell(b, best, 2, bestAt)
     lastCtx.nextPressID, b.nextPressID = best, best
 end
+
+-- Attacks from behind (Backstab, Shred): the client tells nobody which way an enemy faces, and an
+-- enemy that stops attacking you has not turned its back (2026-12-28 capture: 6 of 7 "must be
+-- behind" errors came while the target was on someone else, up to 2 seconds of presses each time).
+-- So such an attack has to be proven before it leads. SpellQueue._behindTarget is set when one
+-- lands and cleared when the target looks at you, when the game says you are not behind it, on a
+-- new target and when the fight ends. Until then the attack from the front leads, and the one from
+-- behind stands second with the word "flank" on it: get behind the target, then press this. Being
+-- wrong costs one weaker attack.
+
+--- The player's cast succeeded. A rear attack that landed out of any exemption proves the position.
+function SpellQueue.NoteRearAttack(spellID)
+    if BlizzardAPI.IsSecretValue(spellID) or type(spellID) ~= "number" then return end
+    local requirement = SpellDB.GetForeverRearRequirement(spellID)
+    if not requirement then return end
+    if requirement.talent and PushbackRead(C_SpellBook.IsSpellKnown, requirement.talent) ~= false then return end
+    if requirement.aura and BlizzardAPI.IsBuffWindowActive(requirement.aura) then return end
+    SpellQueue._behindTarget = true
+end
+
+--- The game's red error text. Returns true when it says you are not behind the target and the queue
+--- had you there. Compared with the client's own string, so it holds in every language.
+function SpellQueue.NoteErrorText(text)
+    if not SpellQueue._behindTarget or BlizzardAPI.IsSecretValue(text) then return false end
+    local notBehind = _G.SPELL_FAILED_NOT_BEHIND
+    if type(notBehind) ~= "string" or text ~= notBehind then return false end
+    SpellQueue._behindTarget = nil
+    return true
+end
+
+--- Slot 2 names the attack from behind that would lead if you were there. Only then: behind a
+--- better press (Rake, Rip) there is nothing to move for yet.
+function SpellQueue._StageFlank(b)
+    SpellQueue._flankShown = nil
+    if not b.flankID or b.maxIcons < 2 then return end
+    local lead = b.recommendedSpells[1]
+    if type(lead) ~= "number" or lead <= 0 then return end
+    local rank = SpellQueue._placedRank[lead] or SpellQueue._waitRank[lead] or SpellQueue._cooldownRank[lead]
+    if rank and rank < 0 then rank = rank + LEAD_BARRED_PENALTY end   -- a pull cue's lift is no list rank
+    if not rank and SpellQueue._procRank[lead] then rank = SpellQueue._procRank[lead] - LEAD_BARRED_PENALTY end
+    if not rank or b.flankRank >= rank then return end
+    local at   -- already in the queue's tail when pinned
+    for i = 2, b.spellCount do
+        if b.recommendedSpells[i] == b.flankID then at = i; break end
+    end
+    PlaceQueueSpell(b, b.flankID, 2, at)
+    sunkSet[b.flankID] = sunkSet[lead]   -- while the lead only waits, so does this: WAIT still leads
+    SpellQueue._flankShown = b.flankID
+end
+
+--- Does the display tag this queued spell "flank"?
+function SpellQueue.NeedsFlank(spellID)
+    return spellID ~= nil and spellID == SpellQueue._flankShown
+end
+-- End of attacks from behind.
 
 -- A next-swing attack (Heroic Strike) costs no global cooldown: queued now, it lands on the
 -- coming swing and the GCD ability is still pressed the moment it is ready. So a lead that cannot

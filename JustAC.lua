@@ -846,6 +846,7 @@ function JustAC:OnEnable()
         UNIT_SPELLCAST_STOP          = "OnPlayerCastChanged",
         UNIT_COMBAT                  = "OnPlayerCombatHit",
         CHAT_MSG_MONSTER_EMOTE       = "OnMonsterEmote",
+        UI_ERROR_MESSAGE             = "OnErrorMessage",
         UNIT_SPELLCAST_CHANNEL_START = "OnPlayerChannelChanged",
         UNIT_SPELLCAST_CHANNEL_STOP  = "OnPlayerChannelChanged",
         UNIT_PET                     = "OnPetChanged",
@@ -909,6 +910,8 @@ function JustAC:OnEnable()
         uf:RegisterUnitEvent("UNIT_COMBAT", "player")
         -- An enemy near you starting to flee (SpellQueue.NoteMonsterEmote).
         uf:RegisterEvent("CHAT_MSG_MONSTER_EMOTE")
+        -- "You must be behind your target" (SpellQueue.NoteErrorText).
+        uf:RegisterEvent("UI_ERROR_MESSAGE")
     end
     uf:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
     uf:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
@@ -2344,6 +2347,7 @@ function JustAC:OnSpellcastSucceeded(event, unit, castGUID, spellID)
     if BlizzardAPI and BlizzardAPI.NoteOwnCast then BlizzardAPI.NoteOwnCast(spellID) end
     if SpellQueue and SpellQueue.NoteLandingCast then SpellQueue.NoteLandingCast(spellID) end
     if SpellQueue and SpellQueue.NoteFormPress then SpellQueue.NoteFormPress(spellID) end
+    if SpellQueue and SpellQueue.NoteRearAttack then SpellQueue.NoteRearAttack(spellID) end
     local FightWindow = LibStub("JustAC-FightWindow", true)
     if FightWindow and UnitAffectingCombat("player") then FightWindow.Used(spellID) end
     if UnitAffectingCombat("player") and RedundancyFilter and RedundancyFilter.RecordSpellActivation then
@@ -2471,6 +2475,13 @@ end
 -- lead for a moment. Only the text is read.
 function JustAC:OnMonsterEmote(event, text)
     if SpellQueue and SpellQueue.NoteMonsterEmote and SpellQueue.NoteMonsterEmote(text) then
+        self:MarkQueueDirty()
+    end
+end
+
+-- The game's red error text (Forever only): an attack from behind that failed gives up its lead.
+function JustAC:OnErrorMessage(event, errorType, text)
+    if SpellQueue and SpellQueue.NoteErrorText and SpellQueue.NoteErrorText(text) then
         self:MarkQueueDirty()
     end
 end

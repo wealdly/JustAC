@@ -327,6 +327,7 @@ L["Disable Blizzard Highlight"] = "停用暴雪動作列高亮"
 L["Disable Blizzard Highlight desc"] = "關閉遊戲內建的快捷列輔助戰鬥高亮（JustAC 已涵蓋）。觸發效果的發光會保留。執行大量插件時可防止「腳本執行時間超限」錯誤。"
 
 L["WAIT"] = "等待"
+L["Flank Tag"] = "背後"
 
 L["Sustain"] = "維持"
 L["Sustain desc"] = "防禦佇列旁的一個位置，用於你的坦克減傷增益、你擺脫昏迷、恐懼和定身的手段，以及寵物職業的寵物治療提醒。"

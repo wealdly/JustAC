@@ -993,6 +993,9 @@ local function IsBarGreyedOut(spellID)
     return barUsable == false and barNoPower == false
 end
 
+--- Is an attack made from behind (Backstab, Shred) not the press for now? Second answer: only for
+--- want of proof that you are behind (SpellQueue._behindTarget), so it can be offered as the reason
+--- to move ("flank") rather than hidden.
 local function IsRearAttackBlocked(spellID, readCache)
     if not BlizzardAPI.IsForever() then return false end
     local requirement = SpellDB.GetForeverRearRequirement(spellID)
@@ -1004,14 +1007,18 @@ local function IsRearAttackBlocked(spellID, readCache)
     end
     if BlizzardAPI.IsSecretValue(stealthed) or stealthed ~= false then return false end
     local onMe = BlizzardAPI.SafeUnitIsUnit("targettarget", "player", nil)
-    if onMe == nil then return false end   -- unreadable: left in
-    if onMe == false then
-        -- On someone else (a tank, a pet): free to strike from behind. With no target at all
-        -- (an enemy not yet pulled), out of stealth it turns to you with the first hit, so the
-        -- attack is no opener either (a rogue cannot stay behind an enemy that turns to face
-        -- them). Only a readable "no target" counts.
+    local flank = false
+    if onMe == true then
+        SpellQueue._behindTarget = nil   -- it turned to you
+    else
+        -- On someone else (a tank, a pet) you may be behind it, or still in front where it left
+        -- you; an unreadable answer says no more. With no target at all (an enemy not yet
+        -- pulled), out of stealth it turns to you with the first hit, so the attack is no opener
+        -- either (a rogue cannot stay behind an enemy that turns to face them). Only a readable
+        -- "no target" counts.
         local ok, exists = pcall(UnitExists, "targettarget")
-        if not ok or BlizzardAPI.IsSecretValue(exists) or exists then return false end
+        flank = onMe == nil or not ok or BlizzardAPI.IsSecretValue(exists) or exists
+        if flank and SpellQueue._behindTarget then return false end
     end
     if requirement.talent then
         local knownOk, known = pcall(C_SpellBook.IsSpellKnown, requirement.talent)
@@ -1022,7 +1029,7 @@ local function IsRearAttackBlocked(spellID, readCache)
         if BlizzardAPI.IsSecretValue(known) or known ~= false then return false end
     end
     if requirement.aura and BlizzardAPI.IsBuffWindowActive(requirement.aura, nil, readCache) then return false end
-    return true
+    return true, flank
 end
 
 --- Structurally unusable: confirmed unusable for a NON-resource reason the cooldown model
@@ -1035,7 +1042,7 @@ end
 --- press, so notEnoughResources is excluded. A secret/unknown read fails open to
 --- "usable" (BlizzardAPI.IsSpellUsable handles that fallback) and leaves order alone.
 local function IsUnusableNonResource(spellID)
-    if IsRearAttackBlocked(spellID) then return true end
+    if SpellQueue._RearBlock(spellID, SpellQueue._b) then return true end   -- the build's own answer
     local usable, notEnoughResources = BlizzardAPI.IsSpellUsable(spellID, true)
     if usable == false then return notEnoughResources == false end
     return IsBarGreyedOut(spellID)
@@ -2100,6 +2107,16 @@ function SpellQueue._IsTargetSetupOpener(spellID, b)
     return preparation and preparation.GetTargetDebuffState
         and preparation.GetTargetDebuffState(policy.auraIDs) == false
 end
+--- The same for the queue being built. Wanting proof of position first is an ordering choice, so a
+--- custom list, exact order and "Unavailable last" switched off leave such an attack in its place.
+function SpellQueue._RearBlock(spellID, b, readCache)
+    local blocked, flank = IsRearAttackBlocked(spellID, readCache)
+    if flank and (SpellQueue._rotationIsCustom or b.contextOrder == "off" or b.sinkCooldowns == false) then
+        return false, false
+    end
+    return blocked, flank
+end
+
 --- A class ability the installed tree's list deliberately keeps out here (Fury's Hamstring) is
 --- not an unranked filler (RotationImport.IsLeftOut). Custom lists, exact order and an Always
 --- Show pin on either id keep it. The one rule for every stage that walks the pool.
@@ -2124,10 +2141,14 @@ function SpellQueue._IsLeftOut(displayID, sourceID, b)
     -- confirmed to be attacking you, or to have no target yet (it turns to you with the first hit):
     -- it faces you, so the attack cannot land, and nothing the client offers can confirm otherwise
     -- (no facing or position read for a unit). Left out, not sunk to the back where it still
-    -- showed. Shown again in stealth, once the enemy turns to someone else (a tank, a pet), and
-    -- when that cannot be read (IsRearAttackBlocked).
+    -- showed. Shown again in stealth, and once the enemy turns to someone else (a tank, a pet) or
+    -- that cannot be read: then second, as the reason to get behind it (SpellQueue._StageFlank),
+    -- until one lands.
     -- "Unavailable last" switched off keeps every entry in source order, this one included.
-    if b.sinkCooldowns ~= false and IsRearAttackBlocked(displayID) then return true end
+    if b.sinkCooldowns ~= false then
+        local blocked, flank = SpellQueue._RearBlock(displayID, b)
+        if blocked and not flank then return true end
+    end
     if not RotationImport.IsNamed or displayID == AUTO_ATTACK_SPELL
        or (SpellDB.IsForeverRangedFiller and SpellDB.IsForeverRangedFiller(displayID)) then
         return false
@@ -2525,6 +2546,7 @@ SpellQueue._cooldownRank = {}
 -- displayID -> the rank each normal-bucket entry was sorted with this build (the slot 2
 -- forecast compares a cooldown wait against it on the same scale).
 SpellQueue._placedRank = {}
+SpellQueue._procRank = {}   -- the same for a proc, read by _StageFlank alone
 -- A spender coming off cooldown within this many GCDs reserves its cost (the guides' "pool rage
 -- as Mortal Strike comes off cooldown", Thunder Clap in a pack). A module field, not a local:
 -- this chunk sits near Lua 5.1's 200-local cap.
@@ -2851,8 +2873,8 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     if not castBarred and usable ~= false then
                         castBarred = IsBarGreyedOut(displayID)
                     end
-                    local rearBlocked = IsRearAttackBlocked(displayID, readCache)
-                    castBarred = castBarred or rearBlocked
+                    local rearBlocked, flank = SpellQueue._RearBlock(displayID, b, readCache)
+                    castBarred = castBarred or (rearBlocked and not flank)
                     local abilityRange = BlizzardAPI.AbilityInRange(displayID)
                     if abilityRange ~= true and b.landingMelee and SpellQueue._IsMeleeReach(displayID) then
                         abilityRange = true
@@ -2967,6 +2989,25 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         b.targetSetupID = displayID
                         probeBucket = "targetSetup"
                         anyTimeable = true
+                    elseif flank then
+                        -- Placed after the walk, behind the attack it would replace. Short of its
+                        -- cost counts: a tag that left with every press would only flicker.
+                        probeBucket = "flank"
+                        local rank = rankOf(spellID, simcRec)
+                        if not bypassProcs and BlizzardAPI.IsSpellProcced(displayID) and not procGateBlocked
+                           and ProcPriorityEnabled(spellID, profile) then
+                            rank = rank - LEAD_BARRED_PENALTY   -- procs lead, as in the buckets below
+                        end
+                        if ready and not blocked and not gateBlocked
+                           and (not b.flankRank or rank < b.flankRank) then
+                            b.flankID, b.flankRank = displayID, rank
+                        end
+                        -- An Always Show pin keeps it in the queue whatever the tag does.
+                        if alwaysShow then
+                            cooldownCount = cooldownCount + 1
+                            cooldownSpells[cooldownCount] = displayID
+                            sunkSet[displayID], unavailableTier[displayID] = true, 3
+                        end
                     elseif not bypassProcs and ready and not starved and not blocked
                        and not meleeUnconfirmed and not runningSwing and not swingLate
                        and (not sinkCooldowns or not outOfRange)
@@ -2984,6 +3025,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         probeBucket = "proc"
                         proccedSpells[proccedCount] = displayID
                         proccedRank[proccedCount] = rankOf(spellID, simcRec) + (leadBarred and LEAD_BARRED_PENALTY or 0)
+                        SpellQueue._procRank[displayID] = proccedRank[proccedCount]
                         if not leadBarred then anyTimeable = true end
                     elseif b.spellbookProcOnly and b.spellbookProcOnly[displayID] then
                         -- Proc-only additions disappear when ineligible; rotation entries
@@ -3286,6 +3328,7 @@ function SpellQueue.OnTargetChanged()
     SpellQueue.ResetNearMeleeHint()
     if SpellQueue._ClearLanding then SpellQueue._ClearLanding() end   -- a charge was at the old target
     if SpellQueue._ClearRunIn then SpellQueue._ClearRunIn() end
+    SpellQueue._behindTarget = nil
     if FightWindow then FightWindow.TargetChanged() end
 end
 
@@ -4542,6 +4585,7 @@ function SpellQueue.GetCurrentSpellQueue()
     wipe(SpellQueue._waitRank)
     wipe(SpellQueue._cooldownRank)
     wipe(SpellQueue._placedRank)
+    wipe(SpellQueue._procRank)
     if queueProbeEnabled then
         wipe(queueProbeEntries)
     end
@@ -4589,6 +4633,7 @@ function SpellQueue.GetCurrentSpellQueue()
     SpellQueue._StageOnTheMove(b)      -- moving: attacks castable on the move come first
     SpellQueue._StageSwingPress(b)     -- a pressable next-swing attack over a lead still waiting
     SpellQueue._StageNextPress(b)      -- slot 2 forecasts the press after slot 1
+    SpellQueue._StageFlank(b)          -- slot 2 names an attack from behind worth moving for
     SpellQueue._StageBurstCue(b)       -- G: burst-ready cue at position 2
     SpellQueue._StageForeverWait(b)    -- no actionable Forever entry: reserve slot 1 for WAIT
     SpellQueue._StageEfficiency(b)     -- opt-in low-mana finishing policy

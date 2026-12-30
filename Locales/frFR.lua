@@ -327,6 +327,7 @@ L["Disable Blizzard Highlight"] = "Désactiver le surlignage Blizzard"
 L["Disable Blizzard Highlight desc"] = "Désactive la mise en évidence du Combat assisté propre au jeu sur vos barres d'action, que JustAC couvre déjà. Les lueurs de procs restent. Peut éviter les erreurs « limite de temps d'exécution » quand de nombreux addons tournent."
 
 L["WAIT"] = "ATT."
+L["Flank Tag"] = "dos"
 
 L["Sustain"] = "Maintien"
 L["Sustain desc"] = "Un emplacement à côté de la file défensive pour votre buff de réduction de tank, votre échappatoire aux étourdissements, peurs et entraves et, pour les classes à familier, un rappel de soin du familier."

@@ -495,6 +495,39 @@ def check_badge():
     hidden.spellID = 30
     update(hidden, False)
     assert hidden.spellPresence == "key" and hidden.presenceBadge is None, "hotkey labels hidden: no mark"
+    # An attack from behind waiting for the player to get there: "flank", in combat too, with or
+    # without hotkey labels. "drag" and another form's key come first.
+    flank = new()
+    flank.spellID, flank.cachedHotkey, flank.isFlank = 40, "5", True
+    lua.execute("inCombat = true")
+    for labels in (True, False):
+        update(flank, labels)
+        assert flank.presenceBadge.text == "flank" and flank.presenceShade.shown is True
+        assert list(flank.presenceBadge.points.values()) == ["CENTER"]
+    flank.isFlank = False
+    update(flank, True)
+    assert flank.presenceBadge.text == "" and flank.presenceShade.shown is False
+    lua.execute("inCombat = false")
+    flank.spellID, flank.cachedHotkey, flank.isFlank = 20, "", True
+    update(flank, True)
+    assert flank.presenceBadge.text == "S3" and flank.presenceShade.shown is False
+    # The render pass sets and clears the mark itself, so an icon reused for another spell loses it.
+    begin = renderer.index("        local flank = SpellQueue ~= nil")
+    block = renderer[begin:renderer.index("        -- Direct bar slot, resolved once per icon render", begin)]
+    lua.execute("tagged = 40; SpellQueue.NeedsFlank = function(id) return id == tagged end\n"
+                "function RenderFlank(icon, spellID) local ctx = { showHotkeys = true }\n" + block + "\nend")
+    slot = new()
+    slot.cachedHotkey = "5"
+    for spell, word in ((40, "flank"), (41, ""), (40, "flank")):
+        slot.spellID = spell
+        g.RenderFlank(slot, spell)
+        assert slot.presenceBadge.text == word, spell
+    lua.execute("tagged = nil")
+    g.RenderFlank(slot, 40)
+    assert slot.presenceBadge.text == "", "the attack landed: the word goes"
+    clear = renderer[renderer.index("local function ClearIconState("):]
+    clear = clear[:clear.index("\nend")]
+    assert clear.index("icon.isFlank") < clear.index("UpdatePresenceBadge(icon, false)")
     # A secret id is never compared or looked up.
     lua.execute("secret[77] = true; presence[77] = { 'absent' }")
     before = lua.eval("asked")
