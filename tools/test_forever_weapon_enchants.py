@@ -218,11 +218,11 @@ def main():
     lua.execute(interrupt[start_int:end_int] + "\nReachable=IsReachable")
     lua.execute("""
         spellRange=false
-        assert(Reachable({spellID=2764}) == true, "targeted interrupt uses action-slot extension")
+        assert(Reachable({}, 2764) == true, "targeted interrupt uses action-slot extension")
         C_ActionBar.IsActionInRange=function() return nil end
-        assert(Reachable({spellID=2764}) == false, "targeted interrupt keeps spell fallback rejection")
+        assert(Reachable({}, 2764) == false, "targeted interrupt keeps spell fallback rejection")
         spellRange=nil
-        assert(Reachable({spellID=2764}) == true, "unknown targeted interrupt range remains fail-open")
+        assert(Reachable({}, 2764) == true, "unknown targeted interrupt range remains fail-open")
         melee=false
         assert(Reachable({spellID=123,reach="pbaoe",radius=8}) == false, "AoE keeps distance rejection")
         melee=nil

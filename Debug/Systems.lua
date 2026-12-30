@@ -615,7 +615,9 @@ function DebugCommands.InterruptDiagnostics(addon)
 
     addon:Print("Resolved interrupt/CC list (" .. #resolvedInts .. " entries):")
     for i, entry in ipairs(resolvedInts) do
-        local sid, stype = entry.spellID, entry.type
+        local currentID = SpellDB and SpellDB.CurrentInterruptID(entry)
+        local sid, stype = currentID or entry.spellID, entry.type
+        if not currentID then stype = stype .. ", not in this form" end
         local spellInfo = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(sid)
         local name = (spellInfo and spellInfo.name) or "?"
 

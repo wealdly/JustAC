@@ -518,7 +518,8 @@ WOW_STUBS = """
         IsSpellUsable = function() return true end,
         AbilityInRange = function() return true end,
     }
-    libs["JustAC-SpellDB"] = { IsInterruptOnCooldown = function(id) return onCooldown[id] == true end }
+    libs["JustAC-SpellDB"] = { IsInterruptOnCooldown = function(id) return onCooldown[id] == true end,
+                               CurrentInterruptID = function(entry) return entry.spellID end }
 """
 
 

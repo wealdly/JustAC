@@ -365,7 +365,7 @@ end
 --- to answer an 8yd radius are melee attacks, so every caster reads nil forever - which
 --- silently hid War Stomp, Psychic Scream and Howl of Terror from them).
 --- The caller keeps a nil as a dimmed last resort instead of dropping it.
-local function IsReachable(entry)
+local function IsReachable(entry, spellID)
     if entry.reach == "pbaoe" then
         -- Self-centered AoE: reach = radius, and IsSpellInRange is nil for it. Use the
         -- range-probe bracket instead (baseline taunt probes in Data/RangeReferences
@@ -378,7 +378,7 @@ local function IsReachable(entry)
         return nil
     end
     -- Unknown does not suppress a targeted interrupt; it cannot waste the cooldown.
-    local r = BlizzardAPI.AbilityInRange(entry.spellID)
+    local r = BlizzardAPI.AbilityInRange(spellID)
     return r ~= false
 end
 
@@ -453,10 +453,12 @@ function CastInterruptTracker.EvaluateInterrupt(resolvedInts, interruptMode, cur
                 local silenceFallbackID = nil   -- ccOnly: silence-class CC, used only if no stun-class CC found
                 local outOfRangeFallbackID = nil -- usable but can't reach target; last resort (renderer flags out-of-range)
                 for _, entry in ipairs(resolvedInts) do
-                    local sid, stype = entry.spellID, entry.type
+                    local sid, stype = SpellDB.CurrentInterruptID(entry), entry.type
                     -- In ccOnly mode, skip non-CC spells (kicks can't stop shielded casts).
                     -- In kickOnly mode, skip CC spells entirely.
-                    if ccOnly and stype ~= "cc" then
+                    if not sid then
+                        -- skip: this form's version does not interrupt
+                    elseif ccOnly and stype ~= "cc" then
                         -- skip
                     elseif interruptMode == "kickOnly" and stype == "cc" then
                         -- skip
@@ -471,7 +473,7 @@ function CastInterruptTracker.EvaluateInterrupt(resolvedInts, interruptMode, cur
                     -- failOpen=true for kicks (short CD, always useful to remind);
                     -- failOpen=false for CCs so we never recommend one we can't confirm is castable.
                     elseif BlizzardAPI.IsSpellUsable(sid, stype ~= "cc") and not SpellDB.IsInterruptOnCooldown(sid) then
-                        local reach = IsReachable(entry)
+                        local reach = IsReachable(entry, sid)
                         if not reach then
                             -- Usable but can't hit the target now (e.g. a ranged CC out of range).
                             -- TARGETED spells stay as a dimmed last resort - an out-of-range

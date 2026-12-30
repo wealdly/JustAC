@@ -1729,6 +1729,10 @@ local function BuildInterruptTypeSpellIDs()
     for id, e in pairs(INTERRUPT_ABILITIES) do
         if e.kind == "interrupt" then
             interruptTypeSpellIDs[id] = true
+            -- The client names no base for a version a form shows (Feral Charge (Bear)).
+            for shownID, interrupts in pairs(e.swaps or {}) do
+                if interrupts then interruptTypeSpellIDs[shownID] = true end
+            end
         end
     end
 end
@@ -2956,14 +2960,11 @@ local function ResolveAbilitiesByKind(kindSet)
     local result = {}
     for spellID, meta in pairs(INTERRUPT_ABILITIES) do
         if kindSet[meta.kind] then
-            local resolvedID = spellID
-            if FindSpellOverrideByID then
-                local ov = FindSpellOverrideByID(spellID)
-                if ov and ov ~= 0 and ov ~= spellID then resolvedID = ov end
-            end
-            if BlizzardAPI.IsSpellAvailable(resolvedID) then
+            local resolvedID = BlizzardAPI.GetDisplaySpellID(spellID)
+            -- Either one: a version a form shows is never learned itself, only its base is.
+            if BlizzardAPI.IsSpellAvailable(resolvedID) or BlizzardAPI.IsSpellAvailable(spellID) then
                 result[#result + 1] = {
-                    spellID = resolvedID, type = meta.kind,
+                    spellID = resolvedID, baseID = spellID, swaps = meta.swaps, type = meta.kind,
                     mech = meta.mech, reach = meta.reach, radius = meta.radius, pri = meta.pri,
                 }
             end
@@ -2980,10 +2981,19 @@ local INTERRUPT_KINDS = { interrupt = true, cc = true }
 --- list, filtered to what THIS character actually knows (IsSpellAvailable - auto-handles
 --- class spells, racials, and multi-class variants), then sorted best-first by reliability
 --- tier then intra-tier priority. Returns an ordered array, or nil if none.
---- Each entry: { spellID, type = "interrupt"|"cc", mech, reach, radius, pri }.
+--- Each entry: { spellID, baseID, swaps, type = "interrupt"|"cc", mech, reach, radius, pri };
+--- spellID is what it showed as then, CurrentInterruptID what it shows as now.
 --- Rebuilt on every call (spec change, SPELLS_CHANGED, surface creation); callers cache.
 function SpellDB.ResolveInterruptSpells()
     return ResolveAbilitiesByKind(INTERRUPT_KINDS)
+end
+
+--- The spell a resolved entry is right now, or nil while a form shows a version that does not
+--- interrupt (Feral Charge in Cat Form). Ask at the cast: the list is not rebuilt in combat.
+function SpellDB.CurrentInterruptID(entry)
+    local shownID = GetBlizzardAPI().GetDisplaySpellID(entry.baseID)
+    if entry.swaps and entry.swaps[shownID] == false then return nil end
+    return shownID
 end
 
 --- Is an enabling talent known? The plain known read, not IsSpellAvailable: these

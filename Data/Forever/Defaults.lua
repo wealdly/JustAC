@@ -207,8 +207,8 @@ local IMBUE_CASTS = {8232, 8235, 10486, 16362, 8024, 8027, 8030, 16339, 16341, 1
 local INTERRUPTS = {
     [72] = { kind = "interrupt", reach = "ranged", pri = 1 },  -- Shield Bash
     [12809] = { kind = "cc", mech = 12, reach = "ranged", pri = 3 },  -- Concussion Blow
-    [8042] = { kind = "interrupt", reach = "ranged", pri = 1 },  -- Earth Shock
-    [1238122] = { kind = "interrupt", reach = "ranged", pri = 2 },  -- Feral Charge
+    [8042] = { kind = "interrupt", reach = "ranged", pri = 1, swaps = { [408681] = true } },  -- Earth Shock
+    [1238122] = { kind = "interrupt", reach = "ranged", pri = 2, swaps = { [16979] = true, [414924] = false } },  -- Feral Charge
     [5211] = { kind = "cc", mech = 12, reach = "ranged", pri = 3 },  -- Bash
     [19503] = { kind = "cc", mech = 2, reach = "ranged", pri = 3 },  -- Scatter Shot
     [19577] = { kind = "cc", mech = 12, reach = "ranged", pri = 3 },  -- Intimidation

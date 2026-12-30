@@ -239,6 +239,7 @@ ENEMY_AREA_TARGET, PET_TARGET = "15", "5"
 SLOW_AURA = "33"   # MOD_DECREASE_SPEED
 # A HoT: APPLY_AURA (6) of PERIODIC_HEAL (8), on anyone.
 HOT_AURA = "8"
+INTERRUPT_EFFECT, SWAP_AURA = "68", "332"   # INTERRUPT_CAST; OVERRIDE_ACTIONBAR_SPELLS
 CHARGE_EFFECT = "96"   # SPELL_EFFECT_CHARGE: the caster moves to the target (Charge, Intercept, Feral Charge)
 # Resource gains a cast grants the caster: ENERGIZE (power type in EffectMiscValue_0; rage is
 # stored in tenths) and ADD_COMBO_POINTS. Emitted as power type, amount in the game's units.
@@ -604,10 +605,32 @@ def main():
     lines.append("local IMBUES = " + lua(ids(res, "shaman", IMBUES)))
     lines.append("local IMBUE_CASTS = " + lua([i for n in IMBUE_ALL for i in res.ranks("shaman", n)]))
 
+    # `swaps`: each version an aura or form shows in an interrupt's place, and whether it
+    # interrupts too, itself or by the spell it triggers (Feral Charge: the bear's does, the
+    # cat's does not). The aura row holds the base in EffectMiscValue_0, the version in its points.
+    spell_rows = {}
+    for r in cfa.rows("SpellEffect"):
+        if r.get("DifficultyID", "0") == "0":
+            spell_rows.setdefault(r["SpellID"], []).append(r)
+
+    def interrupts(sid):
+        own = spell_rows.get(sid, [])
+        triggered = [t for r in own for t in spell_rows.get(r["EffectTriggerSpell"], [])]
+        return any(r["Effect"] == INTERRUPT_EFFECT for r in own + triggered)
+
+    swaps = {}
+    for rs in spell_rows.values():
+        for r in rs:
+            if r["EffectAura"] == SWAP_AURA:
+                shown = str(int(float(r["EffectBasePointsF"])))
+                swaps.setdefault(r["EffectMiscValue_0"], {})[int(shown)] = interrupts(shown)
+
     lines.append("local INTERRUPTS = {")
     for (cls, name), meta in INTERRUPTS.items():
         sid = res.r1(cls, name)
         if sid:
+            if meta["kind"] == "interrupt" and str(sid) in swaps:
+                meta = {**meta, "swaps": dict(sorted(swaps[str(sid)].items()))}
             lines.append(f"    [{sid}] = {lua(meta)},  -- {names.get(str(sid), '?')}")
     for sid in INTERRUPT_REMOVE:
         lines.append(f"    [{sid}] = false,  -- {names.get(str(sid), '?')} (a different spell on Retail)")
