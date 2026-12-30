@@ -91,7 +91,8 @@ These hold whatever the damage or simplicity case. When two of them meet, the lo
    does not confirm changes nothing.
 4. **The player decides strategy and keeps their settings.** Situational play (kiting, slows,
    positioning, crowd-control timing, encounter tactics) is theirs; no entry, gate or probe
-   advises it. Custom lists, explicit settings and overrides are never changed to make a rule
+   advises it, except the "flank" tag on an attack that must come from behind
+   ([attacks from behind](FOREVER_ENGINE_DESIGN.md#attacks-from-behind)). Custom lists, explicit settings and overrides are never changed to make a rule
    work.
 
 ### Weighed together
@@ -241,6 +242,7 @@ damage.
 | An extra button the player must press | A low-value attack with its own cooldown | 1% |
 | A setup press with no damage of its own | Extra stacks of an armor debuff | 3% |
 | Swapping stance or form during a fight | Leaving a stance for one attack | 5% |
+| An attack that needs a position | Shred, Backstab | Never leads until one has landed on this target; until then second, tagged |
 | Switching targets | Spreading a debuff across a pack | Never recommended |
 | A new rule, condition type or queue stage | A special case for one kind of fight | 2% across the trees it touches, or a fix for a confirmed wrong recommendation |
 | A new player setting | A toggle for one behavior | Only when no single default serves most players |

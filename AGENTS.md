@@ -63,7 +63,9 @@ tuned for those fights ([goal by context](Documentation/FOREVER_DPS_PRINCIPLES.m
      (a cast while moving, out of range, locked out, an immune target, a target that dies first)
      is never the press for now.
   4. **The player owns strategy and settings.** Kiting, positioning, crowd-control timing and
-     encounter tactics are theirs; no entry, gate or probe advises them. Custom lists, explicit
+     encounter tactics are theirs; no entry, gate or probe advises them. The one exception is
+     the "flank" tag on an attack that must come from behind, never in the first slot
+     ([attacks from behind](Documentation/FOREVER_ENGINE_DESIGN.md#attacks-from-behind)). Custom lists, explicit
      settings and overrides are never changed to make a rule work.
 - **Weighed together**, with simplicity breaking ties: reliable before peak (never clearly worse
   on any reference target); easy to follow (the first slot is the press for now, the order is

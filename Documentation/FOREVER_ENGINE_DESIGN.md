@@ -289,6 +289,32 @@ the defensive queue and the
 tank threat ranking also read the assigned role (`SpellDB.IsPlayerTank`,
 `SpellDB.HasStrongTankSignal`).
 
+### Attacks from behind
+
+Backstab, Shred and the other attacks in `FOREVER_REAR_ATTACKS` need you behind the target, and the
+client does not tell an addon which way a unit faces. The target's own target is not an answer: one
+that turns from you to a friend may still have you in front. In the 2026-12-28 capture (Feral, group)
+6 of 7 "must be behind" errors came while the target was on someone else, and each time the player
+pressed for 1.5 to 2 seconds before one landed. Decided with the user the same day: an attack
+that needs a position pays for the missed presses by proving itself first.
+
+- **Behind** (`SpellQueue._behindTarget`) is set when a rear attack lands on this target. It is cleared when the
+  target looks at you, when the game answers "must be behind your target" (`UI_ERROR_MESSAGE` compared with the
+  client's own `SPELL_FAILED_NOT_BEHIND`, plain in the capture), on a new target and at the end of the fight.
+- **Not proven**: the attack from the front leads. The rear attack stands second with the tag
+  "flank", only while it would lead from behind (`SpellQueue._StageFlank`). Being short of energy does not
+  remove it, so the tag does not come and go with every press.
+- **Target on you, or with no target**: left out, as before.
+- **Unchanged**: stealth, Dirty Deeds and the Shred set bonus (no position needed), custom lists,
+  exact order, "Unavailable last" switched off, Retail.
+
+Cost of always using Claw instead, simulated from behind (Go simulator, `--without 5221`, average gear, 22 to
+60): 9 to 18% on regular grouped targets, 7 to 10% on dungeon elites, 2 to 7% on bosses. Waiting for proof costs one Claw per
+target instead. Neither the error nor the landed cast names its unit. An error from a macro at another
+unit clears the proof (one weaker attack); an attack that lands as you change target proves the new one
+(one failed press, which clears it). While both attacks wait on energy, WAIT leads and the tagged one is third.
+Not checked in game.
+
 ### Damage-only queue
 
 Every entry in a Forever list, and every spell that joins the pool as a filler, must be there
