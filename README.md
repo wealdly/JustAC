@@ -33,6 +33,7 @@ A World of Warcraft addon that shows what to press next, with your keybinds, so 
 - **Mana Conservation:** against a single enemy, a free attack can lead ahead of a mana-costing one when your mana is running low. Off by default on Retail, Solo Only on WoW Forever.
 - **Prioritize Your Own Targets** (off by default): enemies other players tagged that are not fighting you stop counting as extra targets. On WoW Forever, long cooldowns and burst also wait for an enemy you get credit for, and damage over time is held on enemies others tagged. Openers are never held.
 - A suggested spell that is on none of your action bars dims and reads "drag": drag its icon onto a bar to place it (out of combat, panel unlocked), or right-click it to stop the reminder.
+- On WoW Forever, an attack that must come from behind, such as Shred or Backstab, reads "flank" and waits second until one lands. Then it leads until the enemy looks at you again.
 - A dot marks abilities you can cast while moving, and optionally abilities that do not trigger the global cooldown. Spells, trinkets and on-use items are all supported. While you cast, every icon but the first greys out; a channel greys them all.
 
 ### Your own list

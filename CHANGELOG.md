@@ -3,6 +3,22 @@
 
 ## [Unreleased]
 
+## [6.18.0] - 2026-12-30
+
+### WoW Forever
+
+- Feral Charge and other spells that change with your form show their key again when a macro casts them by their plain name.
+- Druids: the interrupt cue offers Feral Charge in Bear Form, where it interrupts, and no longer in Cat Form, where it does not. It follows your form when you shift during a fight.
+- In a short group fight on an ordinary enemy, the queue favors damage that lands right away:
+  - When a groupmate has already pulled, your opening spell is the one that hits hardest for its cast time. When you pull, your biggest spell still opens.
+  - Beast Mastery hunters: Arcane Shot comes before Summon Hawk.
+  - Arms warriors: Sunder Armor waits for tougher or longer fights.
+- Shred, Backstab and other attacks from behind no longer take the first slot just because the enemy turned to someone else. Out of stealth, until one lands, your attack from the front leads and the one from behind waits second, tagged "flank". Get behind the enemy and press it, and it leads until the enemy looks at you again.
+- Arcane and Fire mages: on packs, Flamestrike opens and is not repeated while the ground still burns, so Arcane Explosion and your other close-range area spells get their turn.
+- Mages: the queue now counts the December 22 damage increases to Fireball, Pyroblast, Scorch, Fire Blast, Arcane Blast and Arcane Wrath.
+- Subtlety rogues: when you are stealthed during a fight, such as after Vanish, Garrote and Ambush come before Cheap Shot.
+- Warlocks and Balance druids: on three or more enemies, Rain of Fire and Hurricane come before curses and damage over time spells. Warlock racials no longer wait for curses there.
+
 ## [6.17.0] - 2026-12-27
 
 ### WoW Forever
