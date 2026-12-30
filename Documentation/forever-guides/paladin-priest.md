@@ -314,6 +314,7 @@ the player: 46 damage on a 2 min cooldown, humanoids only, and its root is crowd
 **Gaps**
 - No raid-healing or level-60 Disc priority from any site. Pain Suppression not mentioned. PW:S overwrite/Weakened Soul change wording ambiguous.
 - JustAC (2026-12-19): Inner Focus right before Mind Blast (all three trees) and Power Infusion first, both held for worthwhile fights. Simulated together at 60: dungeon elites 16% faster, dungeon bosses 20%, raid bosses 9%. Inner Focus alone on Holy and Shadow: bosses 8 to 10%, dungeon elites unchanged. Earlier sources pair Inner Focus with a heal; a healer who wants it for that can remove it from the list. Not checked in game.
+- JustAC (2026-12-30): Penance added to the Discipline lists after Mind Blast, solo only (in a group it sinks to the back). No simulator list has it; the leveling guides above do. Simulated solo with average gear, 4 batches of 300, kill time against the list without it: 30 (Penance talented) 2 to 6% sooner on enemies within a level, elite one level up 9% sooner; 40: 6 to 12% sooner, elite 2% later; 50: 8 to 10% sooner, elite 3% later; 60: 13% sooner, elite 12% later (its mana goes from better spells). With the rest between pulls counted, ordinary enemies at 30 to 50 come out even to 5% slower, at 60 even to 2% slower. Before Mind Blast was better only at 30; after Holy Fire was mostly weaker. Not tested: a hold on elites, groups (there it is a main heal on a 12 s cooldown). Not checked in game.
 
 ---
 
