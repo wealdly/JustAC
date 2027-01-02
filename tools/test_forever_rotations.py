@@ -494,6 +494,13 @@ for tree in ("affliction", "demonology", "destruction"):
         flagged = {e["id"] for e in entries.values() if e["petPull"]}
         assert flagged == {603, 980} | {i for i in ids_of(entries) if i == 18288}, (tree, context, "the Banes open on an elite the demon holds", flagged)
     assert tree == "affliction" or 689 not in ids_of(classes.WARLOCK_F[tree].st), (tree, "Drain Life is Affliction's filler")
+for tree in ("affliction", "demonology", "destruction"):
+    for context in ("st", "cleave", "aoe"):
+        entries = classes.WARLOCK_F[tree][context]
+        soul = entry_of(entries, 1120)
+        assert ids_of(entries)[0] == 1120 and dict(soul.reagent) == {"id": 6265, "n": 3}, (tree, context, "Drain Soul")
+        assert [dict(g) for g in gate_list(soul)] == [{"t": "execute", "op": "<", "pct": 20, "required": True}], \
+            (tree, context, "unreadable health never leads with it")
 assert ids_of(classes.WARLOCK_F.destruction.st)[-3:] == [412758, 686, 5019], "Incinerate fills before Shadow Bolt"
 fire = ids_of(classes.MAGE_F.fire.st)
 assert 401502 not in fire and fire[-2:] == [133, 5019], "Fireball fills, not Frostfire Bolt (half its damage)"

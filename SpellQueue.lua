@@ -2149,6 +2149,7 @@ function SpellQueue._IsLeftOut(displayID, sourceID, b)
     if RotationImport.IsBarredByKnown and RotationImport.GetEntry then
         local rec = RotationImport.GetEntry(displayID, b.simcCtx)
         if rec and RotationImport.IsBarredByKnown(rec) then return true end
+        if rec and rec.reagent and not SpellQueue._ReagentWanted(rec.reagent) then return true end
     end
     -- An attack made from behind (Backstab, Shred) while you are out of stealth and the enemy is
     -- confirmed to be attacking you, or to have no target yet (it turns to you with the first hit):
@@ -2173,12 +2174,12 @@ end
 -- Before a pull nothing can push a cast back and its cast time costs no fight time, so any
 -- ready hardcast the damage model can price is an opener. An instant costs the same GCD in
 -- or out of combat and gains nothing here; it keeps its list rank.
--- An entry marked petPull (a warlock's Banes) starts slowly and leaves the threat to the pet: on
--- an elite fought alone with a pet out it opens instead (SpellQueue._KeepOneOpener).
+-- An entry marked petPull (a warlock's Banes) starts slowly and leaves the threat to the pet:
+-- fighting alone with a pet out, it opens instead (SpellQueue._KeepOneOpener).
 function SpellQueue._IsForeverOpener(spellID, simcRec, b)
     if not (b.inCombat == false or b.betweenPulls == true or b.pullByOther == true) or b.contextOrder ~= "simc" or SpellQueue._rotationIsCustom
        or not simcRec or not BlizzardAPI.IsForever() then return false end
-    if simcRec.petPull then return SpellQueue._PetTakesElite() end
+    if simcRec.petPull then return SpellQueue._PetPulls() end
     if not (RotationImport.GetDirectDamageEstimate and RotationImport.GetDirectDamageEstimate(spellID)) then
         return false
     end
@@ -2366,13 +2367,26 @@ local function IsEliteFoughtAlone()
         and (classification == "elite" or classification == "rareelite" or classification == "worldboss")
 end
 
---- Should the pet take this elite's attention first: one fought alone, with a live pet out? An
---- ordinary enemy dies before its attention matters, and the free cast is worth more there
---- (2027-01-02 simulation at 14 to 60: 5 to 15% faster kills; on solo elites 2% slower to 5% faster).
-function SpellQueue._PetTakesElite()
-    if not IsEliteFoughtAlone() or not BlizzardAPI.HasActionablePet() then return false end
+--- Should the pet take the target's attention first: one fought alone, with a live pet out? On
+--- ordinary enemies too, by the player's choice (2027-01-02): a calmer pull over the free cast.
+--- With no target yet it names the next pull's opener, as a hardcast does.
+function SpellQueue._PetPulls()
+    if BlizzardAPI.IsGrouped() ~= false or (UnitExists("target") and not IsLiveAttackableTarget())
+       or not BlizzardAPI.HasActionablePet() then return false end
     local ok, dead = pcall(UnitIsDead, "pet")
     return ok and not BlizzardAPI.IsSecretValue(dead) and dead == false
+end
+
+--- Is an entry whose kill pays an item (Drain Soul: a Soul Shard) worth offering? Only while fewer
+--- than its number are carried, and on an enemy that pays: a boss at low health still has a long
+--- fight left, and a trivial enemy or one tagged by someone else gives nothing. An unreadable
+--- trivial or tagged state counts as paying: a wrong guess costs one short channel.
+function SpellQueue._ReagentWanted(reagent)
+    if SpellDB.CarriedCount(reagent.id) >= reagent.n or BlizzardAPI.IsTargetBoss() then return false end
+    local okTrivial, trivial = pcall(UnitIsTrivial, "target")
+    if okTrivial and not BlizzardAPI.IsSecretValue(trivial) and trivial == true then return false end
+    local okTap, denied = pcall(UnitIsTapDenied, "target")
+    return not (okTap and not BlizzardAPI.IsSecretValue(denied) and denied == true)
 end
 
 --- "Prioritize Your Own Targets" (option): how low value is a target that is not attacking you?
@@ -2857,6 +2871,11 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                     local simcRec = (simcMode and RotationImport and RotationImport.GetEntry)
                         and (RotationImport.GetEntry(displayID, simcCtx)
                              or RotationImport.GetEntry(spellID, simcCtx)) or nil
+                    -- A finisher kept for its item (Drain Soul) is the shipped list's own rule: a pin or
+                    -- a custom list keeps it where the player put it, neither promoted nor sunk.
+                    if simcRec and simcRec.reagent and (alwaysShow or SpellQueue._rotationIsCustom) then
+                        simcRec = nil
+                    end
                     -- Explicit dial -> the imported resource gates yield for this spell.
                     local hasUserHold = HasUserHold(spellID, displayID)
                     local dialSet = simcRec and hasUserHold or false

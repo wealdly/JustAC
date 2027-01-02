@@ -26,6 +26,8 @@ local IsPlayerSpell = C_SpellBook.IsSpellKnown
 --           {t="execute",pct=..}, {t="health",pct=..}, {t="power",..}, {t="resource",..},
 --           {t="stack",id=..,op=..,n=..}, {t="stealth",neg=bool} }, delegated = bool,
 --           empower = <release stage for an empowered cast, absent for everything else>,
+--           reagent = {id=<itemID>,n=..}: the kill pays this item, so the line is offered only while
+--           fewer than n are carried (SpellQueue._ReagentWanted),
 --           b = { {k="talent"|"hero", id=.., neg=bool}, ... } the build the line is for }
 -- A context holds every priority LINE, not one entry per spell: which lines count depends
 -- on the player's talents and hero tree, so the per-spell list is merged here, per build
@@ -906,7 +908,8 @@ local function BuildLookup(specKey)
                 local e = list[i]
                 if e and e.id and not m[e.id] then
                     local rec = { rank = i, gates = e.gates, delegated = e.delegated, w = e.w, tank = e.tank,
-                                  form = e.form, petPull = e.petPull }
+                                  form = e.form, petPull = e.petPull,
+                                  reagent = e.reagent }
                     m[e.id] = rec
                     local b = baseID(e.id)
                     if b ~= e.id and not m[b] then m[b] = rec end

@@ -1190,6 +1190,7 @@ end
 local function OwnsItem(itemID)
     return OwnedCount(itemID) > 0
 end
+SpellDB.CarriedCount = OwnedCount   -- a spell's reagent, such as Soul Shards (SpellQueue._ReagentWanted)
 
 -- Does the player have this buff entry available to use right now? Source-aware:
 -- bag item (GetItemCount), toy (PlayerHasToy), or known spell (IsPlayerSpell).

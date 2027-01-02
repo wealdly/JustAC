@@ -517,6 +517,10 @@ function PriorityList.Condition(rec)
     for i = 1, #gates do
         parts[#parts + 1] = GatePhrase(gates[i])
     end
+    if rec.reagent then
+        local item = C_Item.GetItemNameByID(rec.reagent.id) or ("item " .. rec.reagent.id)
+        parts[#parts + 1] = string.format(L["Priority Cond Res Under"], rec.reagent.n, item)
+    end
     if #parts == 0 then return L["Priority Cond None"] end
     return table.concat(parts, " \194\183 ")   -- middle dot
 end

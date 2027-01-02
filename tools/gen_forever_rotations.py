@@ -320,7 +320,13 @@ EXTRA = {
               # simulation: kills 1 to 7% faster at 16, 20 and 24, elites included).
               dict(spell="swipe", trees=["feral_bear"], tiers=["st"], at="before:maul", copy=True,
                    gates=[{"t": "known", "id": 1328617, "neg": True}, {"t": "known", "id": 407995, "neg": True}])],
-    "warlock": [# Launch fillers (level 40): Wrack (Affliction), Incinerate (Destruction);
+    "warlock": [# Drain Soul's kill always gives a Soul Shard, and the demons, Healthstones and Soulstones
+                # cost one each, so it finishes an enemy while fewer than three are carried. Solo simulation
+                # 2027-01-02, Affliction at 10 to 60: about 5% slower kills at 10 and no change from 20 on
+                # regular enemies, 4 to 15% slower on elites, only until the shards are back.
+                dict(spell="drain_soul", at="front", w=True, reagent={"id": 6265, "n": 3},
+                     gates=[{"t": "execute", "op": "<", "pct": 20, "required": True}]),
+                # Launch fillers (level 40): Wrack (Affliction), Incinerate (Destruction);
                 # Shadow Bolt stays behind them for lower levels.
                 dict(spell="wrack", trees=["affliction"], at="before:shadow_bolt"),
                 # Drain Life fills from Siphon Life (30) until Wrack (40), as the guides have it. A
@@ -1213,6 +1219,8 @@ def add_extras(cls, tree, entries, chains, unresolved):
              "gates": gates}
         if x.get("w"):
             e["w"] = True
+        if x.get("reagent"):
+            e["reagent"] = dict(x["reagent"])
         place(x, [e], "end")
     entries[0:0] = fronts
     # An entry dropped here may have been the only one keeping an aura up (Fire's Scorch stacked
@@ -2333,6 +2341,8 @@ def entry_lua(e, names, tank_at=None):
         parts.append("w=true")
     if e.get("petPull"):
         parts.append("petPull=true")
+    if e.get("reagent"):
+        parts.append("reagent=" + lua(e["reagent"]))
     if tank_at:
         parts.append(f"tank={tank_at}")
     return "      {" + ",".join(parts) + "},  -- " + names.get(str(e["id"]), "?")

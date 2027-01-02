@@ -864,11 +864,23 @@ function DotTracker.GetDurationObject(spellID)
     return nil
 end
 
+-- EvaluateDot, as the queue acts on it. On Forever a channel ticks only while it is held, and the
+-- queue is frozen meanwhile: one cut short is not still running, though its cast estimate says so
+-- (Drain Soul, Wrack). Immunity holds a channel like any other DoT.
+local function Suppression(spellID, readCache)
+    local active, source = EvaluateDot(spellID, nil, nil, readCache)
+    if active and FOREVER and EVIDENCE[source] ~= "policy"
+       and SpellDB.IsChanneled and SpellDB.IsChanneled(spellID) then
+        return false, source
+    end
+    return active, source
+end
+
 --- True when the queue should sink this DoT: it is live on the current target and outside its
 --- refresh window, or the target is immune to it. EvaluateDot weighs the evidence.
 function DotTracker.IsDotActiveOnCurrentTarget(spellID, readCache)
     if not IsTrackedAura(spellID) then return false end
-    local active = EvaluateDot(spellID, nil, nil, readCache)
+    local active = Suppression(spellID, readCache)
     return active
 end
 
@@ -888,7 +900,7 @@ end
 --- queue reads IsDotActiveOnCurrentTarget, which gives the same `active`.
 function DotTracker.GetDotEvidence(spellID)
     if not IsTrackedAura(spellID) then return false, "none", "not-tracked" end
-    local active, source = EvaluateDot(spellID)
+    local active, source = Suppression(spellID)
     return active, EVIDENCE[source] or "none", source
 end
 

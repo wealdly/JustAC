@@ -90,8 +90,18 @@ def main():
     target(GOLEM_B)
     check(verdict() == (True, "policy", "immune-known"), "another mob of that kind is held without a cast")
     check(dots.IsDotActiveOnCurrentTarget(REND) is True, "so the queue sinks the spell")
+    # A channel ticks only while it is held: one cut short is not still running. Immunity holds it.
+    lua.execute("channeled = true; LibStub('JustAC-SpellDB').IsChanneled = function() return channeled end")
+    check(dots.IsDotActiveOnCurrentTarget(REND) is True, "an immune target holds a channel too")
+    g.channeled = False
     target(WOLF)
     check(verdict() == (False, "none", "untracked"), "a different creature id is untouched")
+    dots.OnCastSucceeded(REND)
+    check(dots.IsDotActiveOnCurrentTarget(REND) is True, "a DoT just cast is running")
+    g.channeled = True
+    check(dots.IsDotActiveOnCurrentTarget(REND) is False, "a channel cut short is not")
+    check(verdict()[0] is False, "and /jac why agrees")
+    g.channeled = False
     target(PLAYER)
     check(verdict() == (False, "none", "untracked"), "a player has no creature id")
     g.targetGUID = None

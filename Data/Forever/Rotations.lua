@@ -856,6 +856,7 @@ RotationImport.RegisterForever({
       st = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}},delegated=true},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -874,6 +875,7 @@ RotationImport.RegisterForever({
       cleave = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}},delegated=true},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -892,6 +894,7 @@ RotationImport.RegisterForever({
       aoe = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={},delegated=true},  -- Eureka!
         {id=20572,gates={}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -914,6 +917,7 @@ RotationImport.RegisterForever({
       st = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
@@ -929,6 +933,7 @@ RotationImport.RegisterForever({
       cleave = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
@@ -944,6 +949,7 @@ RotationImport.RegisterForever({
       aoe = {
         {id=20554,gates={}},  -- Berserking
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={}},  -- Eureka!
         {id=20572,gates={}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -964,6 +970,7 @@ RotationImport.RegisterForever({
         {id=20554,gates={}},  -- Berserking
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
@@ -982,6 +989,7 @@ RotationImport.RegisterForever({
         {id=20554,gates={}},  -- Berserking
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
@@ -1000,6 +1008,7 @@ RotationImport.RegisterForever({
         {id=20554,gates={}},  -- Berserking
         {id=20572,gates={}},  -- Blood Fury
         {id=1259799,gates={}},  -- Elune's Light
+        {id=1120,gates={{t="execute",op="<",pct=20,required=true}},w=true,reagent={id=6265,n=3}},  -- Drain Soul
         {id=1259821,gates={},delegated=true},  -- Eureka!
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=1949,gates={{t="targets",op=">=",n=3},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Hellfire

@@ -41,9 +41,8 @@ KNOWN_UNNAMED = {
     # Frost Shock (20): shares the shock cooldown with Earth Shock, which the lists use; it costs
     # more mana and its slow is for kiting.
     "SHAMAN": {8056},
-    # Drain Soul: for soul shards. Soul Fire (48): guides use it only as Decimation's execute,
-    # which no list models yet.
-    "WARLOCK": {1120, 6353},
+    # Soul Fire (48): guides use it only as Decimation's execute, which no list models yet.
+    "WARLOCK": {6353},
     # Intercept: the gap closer feature's (its Forever class list).
     "WARRIOR": {20252},
 }

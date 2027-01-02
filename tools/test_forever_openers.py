@@ -68,10 +68,13 @@ function SpellDB.RegisterCategories(t)
     FOREVER_TARGET_SETUP = t.foreverTargetSetup
 end
 function SpellDB.IsForever() return forever end
+function SpellDB.IsChanneled() return false end
+function SpellDB.CarriedCount() return 9 end
 function StaticLookup(t, id) return t[RI.RankBase(id)] end
 function IsStealthed() return stealthed end
 function IsPlayerSpell(id) return talents[id] == true end
 BlizzardAPI = {
+    HasActionablePet = function() return false end,
     IsForever = function() return forever end,
     HasGamePick = function() return not forever end,
     AbilityInRange = function(id) return ranges[RI.RankBase(id)] end,
@@ -132,7 +135,7 @@ function RotationImport.GetEntry(id)
     local base = RotationImport.RankBase(id)
     for i, e in ipairs(entries) do
         if e.id == base then return {rank = i, gates = e.gates, delegated = e.delegated, w = e.w, form = e.form,
-            petPull = e.petPull} end
+            petPull = e.petPull, reagent = e.reagent} end
     end
 end
 function rankOf(id, rec) return rec and rec.rank or 999 end
@@ -639,8 +642,9 @@ def check_positioning_openers():
 
 
 def check_pet_pull():
-    """An elite fought alone with a pet out: an entry marked petPull (the warlock's Banes, which start
-    slowly) opens instead of the biggest hardcast. Anything else, or any unknown, keeps the hardcast."""
+    """An enemy fought alone with a pet out: an entry marked petPull (the warlock's Banes, which start
+    slowly) opens instead of the biggest hardcast. In a group, without a pet, or with either unknown,
+    the hardcast opens."""
     lua = create_runtime(real_gates=True)
     setup = """
         specKey='WARLOCK_F'
@@ -650,7 +654,7 @@ def check_pet_pull():
         damageEstimates[348],damageEstimates[686]=true,true
         hits[348],hits[686]=200,100
         ranges[980],ranges[348],ranges[686]=true,true,true
-        SpellDB.IsPureSelfAura=function() return false end
+        SpellDB.IsPureSelfAura,SpellDB.IsDelayedPayoff=function() return false end,nil
         C_Spell.IsSpellHarmful=function() return true end
         classification,grouped,pet,petDead='elite',false,true,false
         function UnitClassification() return classification end
@@ -661,9 +665,9 @@ def check_pet_pull():
     bane, hardcast = [980, 348, 686], [348, 980, 686]
     cases = [
         ("", bane, "the Bane opens, then the list's order"),
-        ("classification='rareelite'", bane, "a rare elite too"),
-        ("classification='normal'", hardcast, "a regular enemy: the free cast is worth more"),
-        ("classification=secret", hardcast, "an unreadable kind"),
+        ("classification='normal'", bane, "a regular enemy too"),
+        ("targetExists=false", bane, "no target yet: the next pull's opener, unchanged by targeting"),
+        ("classification=secret", bane, "the kind of enemy does not matter"),
         ("grouped=true", hardcast, "in a group"),
         ("grouped=nil", hardcast, "an unknown group state"),
         ("pet=false", hardcast, "no pet out"),
@@ -682,6 +686,13 @@ def check_pet_pull():
         lua.execute("Reset(); " + setup + extra)
         actual = list(lua.globals().Build().values())
         assert actual == expected, (label, actual, expected)
+    # On an ordinary enemy the automatic hold keeps Bane of Doom and Amplify Curse back.
+    held = """classification='normal'
+        SpellDB.IsDelayedPayoff=function(id) return id==603 end
+        SpellDB.IsTargetDot=function(id) return id==603 or id==980 end
+        SpellDB.IsPureSelfAura=function(id) return id==18288 end
+        BlizzardAPI.PeekBaseCooldownSeconds=function(id) return id==18288 and 180 or 0 end
+        BlizzardAPI.IsTargetBoss=function() return false end"""
     # Amplify Curse, with the shipped entries of the trees that list it. As in the client: My List Leads holds back a
     # delegated entry, and a self buff is not harmful, so it gets no pull cue of its own.
     for tree in ("affliction", "destruction"):
@@ -690,8 +701,10 @@ def check_pet_pull():
             ("b.inCombat=true; b.pullByOther=true", 18288, "on the pet's own pull too"),
             ("cooldown[18288]=true", 980, "on cooldown it does not hold the Bane back"),
             ("pool={686,348,980}", 980, "nor untalented"),
-            ("classification='normal'", 348, "a regular enemy: the hardcast"),
             ("pool={686,348,980,18288,603}", 603, "Bane of Doom is listed first and opens"),
+            ("pool={686,348,980,18288,603}; " + held, 980, "a regular enemy: both are held, Bane of Agony opens"),
+            ("pool={686,348,980,18288,603}; " + held + "; targetExists=false", 980,
+             "no target yet: still held"),
         ):
             lua.execute("Reset(); " + setup + "b.leadMode='mylist'; pool={686,348,980,18288};"
                         "entries=classes.WARLOCK_F." + tree + ".st;"
@@ -700,7 +713,64 @@ def check_pet_pull():
             assert actual[0] == expected, (tree, label, actual)
     lookup = (ROOT / "RotationImport.lua").read_text(encoding="utf-8")
     assert "petPull = e.petPull" in lookup[lookup.index("local function BuildLookup("):], "the lookup keeps the mark"
-    print(f"Pet pull on an elite: {len(cases)} cases passed")
+    print(f"Pet pull: {len(cases)} cases passed")
+
+
+def check_shard_finisher():
+    """Drain Soul (a Soul Shard from the kill) finishes an enemy while few shards are carried, in
+    every warlock tree's shipped list; with enough of them, or no shard to gain, it is left out."""
+    lua = create_runtime(real_gates=True)
+    setup = """
+        specKey='WARLOCK_F'; b.inCombat=true; b.leadMode='mylist'
+        pool={686,1120,172}
+        castTimes[686]=3000
+        ranges[686],ranges[1120],ranges[172]=true,true,true
+        SpellDB.IsPureSelfAura=function() return false end
+        SpellDB.IsChanneled=function(id) return id==1120 end
+        RotationImport.IsBarredByKnown=function() return false end
+        shards,low,boss,trivial,tapped=2,true,false,false,false
+        SpellDB.CarriedCount=function(id) assert(id==6265); return shards end
+        BlizzardAPI.IsUnitHealthBelow=function(unit, pct)
+            if unit=='target' and pct==20 then return low end
+            return false
+        end
+        BlizzardAPI.IsTargetBoss=function() return boss end
+        function UnitIsTrivial() return trivial end
+        function UnitIsTapDenied() return tapped end
+    """
+    cases = [
+        ("", "lead", "few shards and a dying enemy"),
+        ("shards=0", "lead", "none left"),
+        ("shards=3", "out", "enough carried"),
+        ("low=false", "wait", "a healthy enemy: behind the spells for now"),
+        ("low=nil", "wait", "unreadable health is not low"),
+        ("boss=true", "out", "a boss at low health still has a long fight left"),
+        ("trivial=true", "out", "a trivial enemy gives none"),
+        ("tapped=true", "out", "nor does someone else's"),
+        ("trivial=secret; tapped=secret", "lead", "unreadable: a wrong guess costs one channel"),
+        ("UnitIsTrivial=function() error('denied') end", "lead", "a refused read too"),
+        ("shards=9; pinnedAlwaysShow[1120]=true", "wait", "an Always Show pin is the player's: shown, not promoted"),
+        ("shards=9; SpellQueue._rotationIsCustom=true", "wait", "nor in a custom list"),
+        ("pinnedAlwaysShow[1120]=true", "wait", "nor a pin with few"),
+        ("cooldown[1120]=true", "wait", "not ready"),
+    ]
+    for tree in ("affliction", "demonology", "destruction"):
+        for extra, want, label in cases:
+            lua.execute("Reset(); " + setup
+                        + "entries=classes.WARLOCK_F." + tree + ".st;" + extra)
+            ids = list(lua.globals().Build().values())
+            got = ("lead" if ids[0] == 1120 else "wait" if 1120 in ids else "out")
+            assert got == want, (tree, label, ids)
+    # A custom list keeps its order whatever is carried, on a healthy enemy and a dying one.
+    for state in ("shards=0; low=false", "shards=0", "shards=9"):
+        lua.execute("Reset(); " + setup + "entries=classes.WARLOCK_F.affliction.st; pool={1120,686,1949};"
+                    "ranges[1949]=true; SpellQueue._rotationIsCustom=true;" + state)
+        ids = list(lua.globals().Build().values())
+        custom = custom if state != "shards=0; low=false" else ids
+        assert ids == custom and ids.index(1120) < ids.index(1949), (state, ids)
+    lookup = (ROOT / "RotationImport.lua").read_text(encoding="utf-8")
+    assert "reagent = e.reagent" in lookup[lookup.index("local function BuildLookup("):], "the lookup keeps it"
+    print(f"Soul Shard finisher: {len(cases)} cases on each of 3 trees passed")
 
 
 def check_too_close():
@@ -1666,6 +1736,7 @@ def main():
     check_point_cost_cache()
     check_buff_upkeep()
     check_pet_pull()
+    check_shard_finisher()
     check_too_close()
     check_buff_before_reach()
     check_priest_wand_fallback()

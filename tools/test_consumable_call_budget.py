@@ -48,6 +48,7 @@ def test_ownership_memo():
     calls = lua.globals().calls
     assert calls.count == 2, calls.count          # one count read per item, then memo
     assert calls.usable == 10, calls.usable       # usability stays live, owned items only
+    assert lua.globals().SpellDB.CarriedCount(1) == 2 and calls.count == 2   # the queue's count shares the memo
     lua.execute("counts[2] = 1")
     assert owns(e2) is False                      # still memoized until the bags change
     lua.execute("SpellDB.MarkConsumableBagsDirty()")

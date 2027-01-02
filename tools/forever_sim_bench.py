@@ -912,6 +912,13 @@ def load_rotations(path=None):
     reader.take(",")
     chains = reader.value()
     names = dict((int(i), n) for i, n in re.findall(r"\{id=(\d+),.*?\},?\s*-- ([^\n]+)", text))
+    # An entry pressed for the item its kill pays (Drain Soul) is offered only while short of it: the
+    # simulated character carries enough, so the lists leave it out, as the queue does.
+    for trees in classes.values():
+        for tiers in trees.values():
+            for tier in ("st", "cleave", "aoe"):
+                if isinstance(tiers, dict) and tier in tiers:
+                    tiers[tier] = [e for e in tiers[tier] if not e.get("reagent")]
     return classes, chains, names
 
 
@@ -3047,7 +3054,8 @@ def gear_spell_power(gear, pool):
     return power
 
 
-def opener_entries(entries, level, power, estimates, chains, cast_seconds, ally_fight=None, pet_pull=False):
+def opener_entries(entries, level, power, estimates, chains, cast_seconds, ally_fight=None, pet_pull=False,
+                   held=()):
     """The entries that may open the pull as the queue ranks them, best first: SpellQueue's
     _IsForeverOpener (a cast time and a damage estimate for the highest known rank; an instant
     gains nothing from a free cast) and _OrderPullsByHit (the biggest whole damage, on paper: hit
@@ -3055,10 +3063,10 @@ def opener_entries(entries, level, power, estimates, chains, cast_seconds, ally_
     damage landed by then per second of cast decides; one unknown duration then keeps list order.
     The queue reads the live cast time (talents, haste) and scales each figure by what it measured in
     play; here the client's base cast time and nothing measured.
-    `pet_pull`: an elite fought alone beside a pet, where the entries marked petPull the level has
-    open in list order (SpellQueue._PetTakesElite)."""
+    `pet_pull`: a fight alone beside a pet, where the entries marked petPull the level has open in
+    list order (SpellQueue._PetPulls); `held` ids (the automatic hold's, on this enemy) do not."""
     if pet_pull:
-        marked = [e for e in entries if e.get("petPull")
+        marked = [e for e in entries if e.get("petPull") and e["id"] not in held
                   and any((client_spell_levels().get(i) or 0) <= level for i in chains.get(e["id"], [e["id"]]))]
         if marked:
             return marked
@@ -3894,8 +3902,11 @@ def main():
                     openers = opener_entries(pressed, level, gear_spell_power(gear, pool), estimates, chains,
                                              client_cast_seconds(),
                                              begun and rules.d["ally_fight"],
-                                             sc["elite"] and not sc.get("boss") and not GROUPED["on"]
-                                             and bool(args.pet) and args.pet.lower() != "none") if args.opener == "queue" else ()
+                                             not sc.get("boss") and not GROUPED["on"]
+                                             and bool(args.pet) and args.pet.lower() != "none",
+                                             () if sc["elite"] or not rules else rules.d["delayed"]
+                                             | (set() if rules.worthwhile else
+                                                set(rules.d.get("long_self_buffs", ())))) if args.opener == "queue" else ()
                     if wand:
                         pressed, _ = weapon_rule_entries(pressed, cls, cfg, level, wand, approach_seconds(cfg))
                     here = Converter(ids, names, cfg["engagement"], floor, rules,
