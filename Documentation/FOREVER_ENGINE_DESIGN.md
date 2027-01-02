@@ -160,8 +160,8 @@ single-repo build can put retail's pick engine and this engine behind the same s
   timing under haste is unmeasured. Instants keep their list
   rank: they cost the same GCD in or out of combat. An opener skips the weapon comparison,
   which resumes in combat. This replaced a hand-listed per-class pull table.
-  An entry its list marks `petPull` (a warlock's Banes, which start slowly) opens instead on an elite
-  fought alone with a live pet out, so the pet can take its attention (`SpellQueue._PetTakesElite`).
+  An entry its list marks `petPull` (a warlock's Banes, which start slowly) opens instead on an enemy
+  fought alone with a live pet out, so the pet can take its attention (`SpellQueue._PetPulls`).
   The converter also reads `auraIsInactive`. The one bespoke tweak from the same audit gates
   Shadowburn to targets below 20%. `tools/test_forever_rotations.py` checks each rule on the
   generated data. Target-count tiers still depend on the engaged-enemy count, which is the

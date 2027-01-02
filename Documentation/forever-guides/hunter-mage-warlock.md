@@ -45,8 +45,7 @@ Frostfire Bolt against a fire-resistant enemy is left to the player. Not checked
 - Hunter: Explosive Trap (placed at your feet, so where the fight happens is yours); Black Arrow
   (50, beyond the guides' levels; revisit when one covers it). Pet abilities are the pet's.
 - Mage: Felfire (60, no guide or sim names it).
-- Warlock: Drain Life (guides cast it for health), Drain Soul (for soul shards), Soul Fire (48,
-  guides use it only as Decimation's execute, which no list models yet).
+- Warlock: Soul Fire (48, guides use it only as Decimation's execute, which no list models yet).
 
 ---
 
@@ -750,8 +749,28 @@ share of the health):
 
 Built from this (2027-01-02): Curse of the Elements held like Bane of Doom (`DELAYED_PAYOFF`); Drain
 Life as Affliction's filler from Siphon Life to Wrack, behind an instant Shadow Bolt and yielding to the
-wand at low mana; on an elite fought alone with the demon out a Bane opens, Bane of Agony after
-a ready Amplify Curse (`petPull` entries, `SpellQueue._PetTakesElite`).
+wand at low mana; on any enemy fought alone with the demon out a Bane opens (`petPull` entries,
+`SpellQueue._PetPulls`): Bane of Agony, on elites after a ready Amplify Curse. Ordinary enemies were added
+the same day by the player's choice, for a calmer pull. What it costs there against the strongest cast
+(MythicSim, even level, a voidwalker holding the enemy): kills 11 to 17% slower at 10 to 40 for Demonology
+and 9 to 17% for Destruction, 0 to 5% from 50; Affliction 13 to 15% at 10, 12, 20 and 40 and about even at
+14, 18, 24, 30, 50 and 60. With an imp and the enemy on the warlock Affliction loses up to 30% (at 40).
+Elites are unchanged.
+
+Soul Shards (2027-01-02, the player's request): with fewer than three carried, Drain Soul leads once the
+target is low, in every tree (`reagent` entries, `SpellQueue._ReagentWanted`). Client text: a kill by it
+always gives a shard, its damage sometimes does, never from a trivial enemy; shards do not stack. Not on
+bosses, trivial enemies or someone else's. The count is plain in combat and kept until the bags change.
+Go simulator (MythicSim has no Drain Soul), solo Affliction at 10, 20, 30 and 60: regular enemies 4 to 6%
+slower at 10 and even from 20; elites 3 to 15% slower. A Nightfall Shadow Bolt still goes first.
+The bench leaves `reagent` entries out, as the queue does for a stocked warlock.
+
+In game (level 11, solo, session `20270102-105036-1`, 18 pulls, build before these changes): the low-health
+read answers in combat, but ordinary enemies were under 20% in only 10 pulls and mostly for 1.3 to 1.8 s
+(0.3 to 3.8 s over all), often one press at most. With the Imp the enemy turned on the warlock
+within about a second and stayed; with the Voidwalker (last 5 pulls) it usually went back after about 2 s.
+The player opened with Bane of Agony on 11 pulls where the queue offered Immolate or Corruption; once in
+combat 48 of 60 presses matched slot 1. Slot 1 changed 1.9 times per press.
 
 ## Warlock - Demonology
 
