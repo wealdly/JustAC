@@ -694,6 +694,65 @@ level not stated by any spec guide.
 
 ---
 
+### Solo and duo leveling (guides read 2027-01-02, simulated the same day)
+
+Read: [Icy Veins Affliction](https://www.icy-veins.com/wow-forever/affliction-warlock-leveling) and
+[Demonology](https://www.icy-veins.com/wow-forever/demonology-warlock-leveling) leveling (2026-12-17),
+[Maxroll](https://maxroll.gg/wow-forever/class-guides/warlock-leveling-guide) (2026-12-08),
+[Warcraft Tavern](https://www.warcrafttavern.com/forever/guides/warlock-leveling/) (2026-12-23),
+[Method](https://www.method.gg/wow-forever/wow-forever-warlock-leveling-guide-and-talents) (2026-12-10),
+classicwowforever.com (2026-12-23) and talentsforever.com. None gives tested timing for the first
+spell against the demon's threat.
+
+Where they agree: the demon goes in first; Bane of Agony and Corruption next; Curse of the Elements
+and Siphon Life only on enemies that last; Immolate is conditional, and its hit up front can pull
+the enemy; wand before about 30, Drain Life as the Affliction filler from about 30; Wrack last.
+Warcraft Tavern opens with Bane of Agony because it starts slowly and leaves the demon the threat.
+
+MythicSim, 4 batches of 200 to 300 fights, average gear, voidwalker, enemy never on the player
+unless said. Kill time against the shipped list; regular enemies one below to one above:
+
+| Change | Regular enemies, solo | Elite, solo |
+|---|---|---|
+| No Curse of the Elements, Affliction 20 to 60 | 0 to 8% faster | 1% faster to 4% slower |
+| The same, Destruction 20 to 60 | 5 to 8% faster | 2% faster to 6% slower |
+| The same, Demonology 20 to 60 | 6% faster to 4% slower | 2 to 5% slower |
+| Curse of the Elements after the damage over time | 0 to 4% faster | 4% faster to 7% slower |
+| Drain Life over Shadow Bolt, Affliction 32 to 38 | 4 to 9% faster | 9 to 13% faster |
+| The same at 30 | even to 2% slower, less rest after | 5% slower |
+| The same at 20 | 6 to 11% slower | 12% slower |
+| The same from 40 | no change: Wrack fills | no change |
+| Siphon Life before Immolate | even to 2% slower | 1% either way |
+| Life Tap at 40% mana instead of 10% | no change | 1% faster to 6% slower |
+
+- In a group's fight of 5 to 12 seconds, Affliction without Curse of the Elements does 9 to 57% more
+  damage: the curse is the first press and the fight is over before it pays.
+- First spell: Immolate cast while the demon walks in kills regular enemies 5 to 13% faster than
+  Bane of Agony first (14 to 60), if the demon keeps the enemy. An enemy that comes to the warlock
+  costs 3 to 19% (22 to 38). The simulator has no demon threat, so which happens is not known.
+- The hold on damage over time in short group fights stays: at 5 seconds it wins at 10, 20 and 60
+  and is even at 30 and 40; at 12 seconds it loses 4 to 9% at 20 to 40.
+
+By level and kind of enemy (same day, same setup; group runs with an imp, a tank and the player's
+share of the health):
+
+- Curse of the Elements follows the kind of enemy, not its level. Regular enemies from three below
+  to four above, solo, 20 to 40: 1 to 8% faster without it at every gap. Dungeon elites: 3 to 8%
+  faster without it for Affliction and Destruction, mixed for Demonology (8% faster to 3% slower).
+  Dungeon bosses from 30: 1 to 7% slower without it; raid boss at 60: 7 to 10% slower. At 20 a
+  dungeon boss is 1 to 2% faster without it (Demonology 3% slower). That is the line Bane of Doom
+  already uses (a boss, or an elite fought alone). Other casters' gain from the curse is not counted.
+- Drain Life over Shadow Bolt at 32 and 38 wins on every kind: grouped regular 15 to 23%, dungeon
+  elite 8%, dungeon boss 13%, solo enemies two to four above 7 to 20%. At 30: grouped regular 15%
+  faster, dungeon elite even, dungeon boss 4% slower.
+- Immolate first against Bane of Agony first: regular enemies three below to four above 5 to 15%
+  faster; solo elites 2% slower to 5% faster.
+
+Built from this (2027-01-02): Curse of the Elements held like Bane of Doom (`DELAYED_PAYOFF`); Drain
+Life as Affliction's filler from Siphon Life to Wrack, behind an instant Shadow Bolt and yielding to the
+wand at low mana; on an elite fought alone with the demon out a Bane opens, Bane of Agony after
+a ready Amplify Curse (`petPull` entries, `SpellQueue._PetTakesElite`).
+
 ## Warlock - Demonology
 
 ### Launch rotation (Icy Veins, added 2026-11-04)

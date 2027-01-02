@@ -160,6 +160,8 @@ single-repo build can put retail's pick engine and this engine behind the same s
   timing under haste is unmeasured. Instants keep their list
   rank: they cost the same GCD in or out of combat. An opener skips the weapon comparison,
   which resumes in combat. This replaced a hand-listed per-class pull table.
+  An entry its list marks `petPull` (a warlock's Banes, which start slowly) opens instead on an elite
+  fought alone with a live pet out, so the pet can take its attention (`SpellQueue._PetTakesElite`).
   The converter also reads `auraIsInactive`. The one bespoke tweak from the same audit gates
   Shadowburn to targets below 20%. `tools/test_forever_rotations.py` checks each rule on the
   generated data. Target-count tiers still depend on the engaged-enemy count, which is the
@@ -535,7 +537,9 @@ Inherited, evaluated by the existing code:
     DoT veto: ordinary damage-over-time priorities such as Rend, Corruption and Shadow
     Word: Pain are not classified as slow payoffs, so a lower-level target cannot suppress
     a class's core periodic damage through this rule. Damaging spells are not delayed just
-    because their own damage-over-time rider has a long duration.
+    because their own damage-over-time rider has a long duration. A slow payoff that is also a
+    tracked target debuff (Bane of Doom, Curse of the Elements, Faerie Fire) asks more: a boss, or an
+    elite fought alone.
   - The legacy `dot` gate retains its target-health policy. The same policy applies to
     `debuff` refreshes, never positive prerequisites: pure applications yield below 35% target
     health (never on an elite or a boss, `DotFloorExempt`), while upfront damage remains useful.
