@@ -283,6 +283,8 @@ def create_runtime(real_gates=False):
     power_start = source.index("function SpellQueue.PowerGateThreshold(")
     power_end = source.index("\nend", power_start) + len("\nend")
     lua.execute(source[power_start:power_end])
+    close_start = source.index("function SpellQueue._TooClose(")
+    lua.execute(source[close_start:source.index("\nend", close_start) + len("\nend")])
     far_start = source.index("SpellQueue._formAttacks = {}")
     lua.execute(source[far_start:source.index("\nend", far_start) + len("\nend")])
     return lua
@@ -633,6 +635,58 @@ def check_positioning_openers():
         actual = list(queue.values())
         assert actual == expected, (extra, actual, expected)
     print(f"Pre-pull positioning: {len(cases)} cases preserve attacks over self buffs, safety gates and explicit ordering")
+
+
+def check_too_close():
+    """An attack inside its own minimum range (Throw, Shoot Bow, hunter shots, Charge: 8 yards) is out
+    of range because the enemy is near: walking in cannot bring it into reach, so it is no pull cue."""
+    lua = create_runtime()
+    rogue = """
+        specKey='ROGUE_F'
+        pool={1752,2764}
+        entries={{id=1752}}
+        starved[1752]=true
+        ranges[1752],ranges[2764]=true,false
+        SpellDB.IsPureSelfAura=function() return false end
+        SpellDB.LandsAtTarget=function(id) return id==100 end
+        C_Spell.IsSpellHarmful=function() return true end
+        distance=3
+        SpellDB.IsTooClose=function(id)
+            return (id==2764 or id==1978 or id==100) and distance ~= nil and distance <= 8
+        end
+        SpellDB.IsTargetWithin=function(yards) return distance and distance <= yards end
+    """
+    hunter = rogue + "specKey='HUNTER_F'; pool={1978,1495}; entries={{id=1978},{id=1495}}; starved={};"
+    warrior = rogue + """specKey='WARRIOR_F'; pool={772,100}; entries={{id=772},{id=100}};
+        starved={}; ranges={[772]=true,[100]=false};"""
+    cases = [
+        (rogue, [1752, 2764], "before the pull, in melee and short of energy: the strike, not Throw"),
+        (rogue + "distance=40", [2764, 1752], "beyond its reach Throw stays the cue to walk in"),
+        (rogue + "distance=nil", [2764, 1752], "an unknown distance changes nothing"),
+        (rogue + "b.inCombat=true", [1752, 2764], "in combat too"),
+        (rogue + "b.inCombat=true; ranges[2764]=nil", [1752, 2764], "an unreadable range in melee"),
+        (rogue + "b.inCombat=true; ranges[2764]=true", [1752, 2764],
+         "moving with the enemy, both reach: melee swings go on, a throw only interrupts them"),
+        (rogue + "b.inCombat=true; ranges[2764]=true; SpellQueue._rotationIsCustom=true", [2764, 1752],
+         "a custom list keeps its order while the game allows the throw"),
+        (rogue + "b.inCombat=true; ranges[2764]=nil; SpellQueue._rotationIsCustom=true", [2764, 1752],
+         "a custom list keeps its order on an unreadable range"),
+        (rogue + "b.inCombat=true; ranges[2764]=nil; starved={}; entries={{id=2764},{id=1752}}; forever=false",
+         [2764, 1752], "retail keeps its order on an unreadable range"),
+        (rogue + "b.inCombat=true; ranges[2764]=true; distance=7", [2764, 1752],
+         "past melee reach, a throw the game allows is the press"),
+        (rogue + "b.inCombat=true; ranges[2764]=true; distance=20", [2764, 1752], "a runner still gets Throw"),
+        (rogue + "b.sinkCooldowns=false; b.contextOrder='off'", [1752, 2764], "exact order is unchanged"),
+        (hunter + "ranges={[1978]=false,[1495]=true}", [1495, 1978], "a hunter's shot too close yields to melee"),
+        (hunter + "ranges={[1978]=true,[1495]=true}", [1978, 1495], "a shot the game allows keeps its place"),
+        (hunter + "ranges={[1978]=false,[1495]=false}; distance=40", [1978, 1495], "far away the shot stays the cue"),
+        (warrior, [772, 100], "Charge inside its minimum range is not the pull"),
+    ]
+    for setup, expected, label in cases:
+        lua.execute("Reset(); " + setup)
+        actual = list(lua.globals().Build().values())
+        assert actual == expected, (label, actual, expected)
+    print(f"Inside the minimum range: {len(cases)} cases passed")
 
 
 def check_buff_before_reach():
@@ -1545,6 +1599,7 @@ def main():
     check_resource_wait_lead()
     check_point_cost_cache()
     check_buff_upkeep()
+    check_too_close()
     check_buff_before_reach()
     check_priest_wand_fallback()
     check_queue_fast_paths()

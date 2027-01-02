@@ -1639,6 +1639,18 @@ function SpellDB.IsTargetWithin(yards)
     return nil
 end
 
+--- Is the target confirmed inside this spell's own minimum range (Throw, hunter shots, Charge:
+--- 8 yards)? Out of range then means too near, which walking in does not fix. False when the spell
+--- has no minimum, or either distance is unknown.
+function SpellDB.IsTooClose(spellID)
+    local api = GetBlizzardAPI()
+    local info = api and api.GetCachedSpellInfo and api.GetCachedSpellInfo(spellID)
+    local minRange = type(info) == "table" and info.minRange
+    if (api and api.IsSecretValue and api.IsSecretValue(minRange))
+       or type(minRange) ~= "number" or minRange <= 0 then return false end
+    return SpellDB.IsTargetWithin(minRange) == true
+end
+
 --- Could a "within N yards" verdict ever be PROVEN for this character? True when some
 --- known probe reaches no further than N - only such a probe can answer "within". Callers
 --- use it to tell "the target is too far" apart from "this character owns no probe short

@@ -168,7 +168,11 @@ function DebugCommands.WhyDiagnostics(addon, spellArg)
             or "form/stance/conditions block it right now - sinks behind usable abilities")
         or (noRes and "lacking resources - sinks behind affordable abilities" or nil))
     local outOfRange = SpellQueue.IsConfirmedOutOfRange and SpellQueue.IsConfirmedOutOfRange(displayID) or false
-    if outOfRange then
+    local tooClose = SpellQueue._TooClose and SpellQueue._TooClose(displayID, BlizzardAPI.AbilityInRange(displayID))
+    if tooClose then
+        outOfRange = true
+        line("In range of target", false, "too close: inside its minimum range - sinks behind in-range abilities")
+    elseif outOfRange then
         line("In range of target", false, "sinks behind in-range abilities")
     else
         note("Range: in range, no range requirement, or unreadable (does not sink)")

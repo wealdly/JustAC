@@ -86,6 +86,20 @@ def main():
         now=42; swing=false
         assert(SpellDB.IsTargetWithin(5) == false, "confirmed swing rejection still wins")
 
+        -- IsTooClose: confirmed inside the spell's own minimum range.
+        info[2764]={minRange=8, maxRange=30}; info[1752]={minRange=0, maxRange=5}
+        now=48; swing=true
+        assert(SpellDB.IsTooClose(2764) == true, "in melee, Throw is inside its minimum")
+        assert(SpellDB.IsTooClose(1752) == false, "no minimum range")
+        assert(SpellDB.IsTooClose(999) == false, "no range data")
+        info[2764].minRange=secret
+        assert(SpellDB.IsTooClose(2764) == false, "a secret minimum is unknown")
+        info[2764].minRange=8; now=54; swing=false
+        assert(SpellDB.IsTooClose(2764) == false, "out of melee is not too close")
+        now=60; swing=nil
+        assert(SpellDB.IsTooClose(2764) == false, "an unknown distance is not too close")
+        info[2764], info[1752] = nil, nil
+
         swing=nil; info[3044]={minRange=0, maxRange=15}; answers[3044]=true
         RANGE_REFERENCES[3044]=5; SpellDB.InvalidateRangeCache(true)
         assert(SpellDB.IsTargetWithin(5) == nil, "15yd ability cannot prove melee despite stale 5yd data")

@@ -1061,6 +1061,19 @@ local function IsConfirmedOutOfRange(spellID)
 end
 SpellQueue.IsConfirmedOutOfRange = IsConfirmedOutOfRange  -- shared with /jac why
 
+--- Out of range because the enemy is too near (SpellDB.IsTooClose), given the ability's own range
+--- read. Without a confirmed "out of range" only the built-in Forever lists act on it: an unknown
+--- read counts as too near, and a read of "in range" stands except for a single ranged weapon
+--- attack (Throw, Shoot Bow) in melee reach, where it only interrupts the melee swings.
+--- Shared with /jac why.
+function SpellQueue._TooClose(spellID, abilityRange)
+    if not (SpellDB and SpellDB.IsTooClose) then return false end
+    if abilityRange ~= false and (SpellQueue._rotationIsCustom or not BlizzardAPI.IsForever()) then return false end
+    if abilityRange == true and (not SpellDB.IsForeverRangedFiller(spellID)
+       or SpellDB.GetToggleAttack(spellID) or SpellDB.IsTargetWithin(5) ~= true) then return false end
+    return SpellDB.IsTooClose(spellID)
+end
+
 --- Is the enemy too far even for what the list casts before its form press (Moonfire before Bear
 --- Form)? A form has no range of its own, so with every cast out of range it led, worn as the melee
 --- attack behind it, on an enemy a step beyond casting range. True only when every such attack is
@@ -2885,6 +2898,8 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                        and SpellQueue._IsMeleeReach(displayID) and SpellDB.IsTargetWithin(5) == true then
                         abilityRange = true
                     end
+                    local tooClose = SpellQueue._TooClose(displayID, abilityRange)
+                    if tooClose then abilityRange = false end
                     local outOfRange = abilityRange == false
                         or (simcRec ~= nil and simcRec.form == true and SpellQueue._FormTooFar(b))
                     local nextSwing = BlizzardAPI.IsForever() and SpellDB.NEXT_SWING_SPELLS
@@ -2903,8 +2918,11 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         and not (abilityRange == nil and b.nearMeleeHint
                                  and ready == true and usable == true and not notEnough)
                     -- Keep a pull cue ahead of self buffs, but not ahead of a confirmed
-                    -- in-range weapon filler that can already attack without moving.
+                    -- in-range weapon filler that can already attack without moving. An attack
+                    -- the enemy is too near for is no cue to walk in: before this, Throw led on a
+                    -- new enemy in melee while the rogue was short of energy.
                     local positioningOpener = b.inCombat == false and contextOrder ~= "off"
+                        and not tooClose
                         and not b.weaponFillerID
                         and not nextSwing
                         and not SpellQueue._rotationIsCustom and not BlizzardAPI.HasGamePick()
@@ -2962,7 +2980,7 @@ local function CategorizeAndAssembleRotation(rotationList, b)
                         -- when the single-target list is blocked.
                         gateBlocked = true
                     end
-                    pullSpell = pullSpell and not gateBlocked
+                    pullSpell = pullSpell and not gateBlocked and not tooClose
                     local leadBarred = leadsMode and spellID ~= pickID and displayID ~= pickDisplay
                         and (not simcRec or simcRec.delegated
                              or (HasPositiveBuffGate(simcRec.gates) and not windowUp))

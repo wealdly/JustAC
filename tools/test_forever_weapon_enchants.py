@@ -38,6 +38,7 @@ S.PREPARATION_BUFF_MEMBERS = {}
 S.StaticLookup = function(t, id) return t[id] end
 melee = nil
 S.IsTargetWithin = function() return melee end
+S.IsForeverRangedFiller = function() return false end
 local RI = LibStub:NewLibrary("JustAC-RotationImport")
 RI.RankBase = function(id) if id == 8018 then return 8017 end return id end
 function GetTime() return now end
@@ -350,6 +351,8 @@ def main():
     hint_start = forever.index("function SpellQueue._UpdateNearMeleeHint(")
     hint_end = forever.index("\nfunction SpellQueue._PrepareWeaponFillers(", hint_start)
     lua.execute(forever[hint_start:hint_end])
+    close_start = source.index("function SpellQueue._TooClose(")
+    lua.execute(source[close_start:source.index("\nend", close_start) + len("\nend")])
     lua.execute(source[start:end] + """
         function BuildQueue(sink)
             wipe(sunkSet); wipe(unavailableTier)
