@@ -860,13 +860,14 @@ RotationImport.RegisterForever({
         {id=20572,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},  -- Blood Fury
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
-        {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true},  -- Amplify Curse
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
+        {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true,petPull=true},  -- Amplify Curse
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=18265,gates={{t="debuff",id=18265,neg=true,refresh=true}}},  -- Siphon Life
         {id=1316697,gates={}},  -- Wrack
+        {id=689,gates={{t="known",id=18265},{t="known",id=1316697,neg=true},{t="cast",id=686,op=">",n=1.5}}},  -- Drain Life
         {id=686,gates={}},  -- Shadow Bolt
         {id=5019,gates={}},  -- Shoot
       },
@@ -878,12 +879,13 @@ RotationImport.RegisterForever({
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=172,gates={{t="targets",op=">=",n=2},{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="targets",op=">=",n=2},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
-        {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true},  -- Amplify Curse
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="targets",op=">=",n=2},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
+        {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true,petPull=true},  -- Amplify Curse
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=18265,gates={{t="debuff",id=18265,neg=true,refresh=true}}},  -- Siphon Life
         {id=1316697,gates={}},  -- Wrack
+        {id=689,gates={{t="known",id=18265},{t="known",id=1316697,neg=true},{t="cast",id=686,op=">",n=1.5}}},  -- Drain Life
         {id=686,gates={}},  -- Shadow Bolt
         {id=5019,gates={}},  -- Shoot
       },
@@ -897,12 +899,13 @@ RotationImport.RegisterForever({
         {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=172,gates={{t="targets",op=">=",n=2},{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="targets",op=">=",n=2},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
-        {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true},  -- Amplify Curse
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="targets",op=">=",n=2},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
+        {id=18288,gates={{t="debuff",id=603,neg=true}},delegated=true,petPull=true},  -- Amplify Curse
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=18265,gates={{t="debuff",id=18265,neg=true,refresh=true}}},  -- Siphon Life
         {id=1316697,gates={}},  -- Wrack
+        {id=689,gates={{t="known",id=18265},{t="known",id=1316697,neg=true},{t="cast",id=686,op=">",n=1.5}}},  -- Drain Life
         {id=686,gates={}},  -- Shadow Bolt
         {id=5019,gates={}},  -- Shoot
       },
@@ -913,9 +916,9 @@ RotationImport.RegisterForever({
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
         {id=5676,gates={{t="known",id=1293695},{t="debuff",id=1293696,neg=true}}},  -- Searing Pain
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=5,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -928,9 +931,9 @@ RotationImport.RegisterForever({
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}}},  -- Eureka!
         {id=20572,gates={{t="any",g={{t="all",g={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="any",g={{t="debuff",id=348},{t="cast",id=348,op=">",n=1.5}}}}},{t="targets",op=">=",n=3}}}}},  -- Blood Fury
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
         {id=5676,gates={{t="known",id=1293695},{t="debuff",id=1293696,neg=true}}},  -- Searing Pain
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=5,ispct=true},{t="starved"}}},{t="health",op=">",pct=50}},w=true},  -- Life Tap
@@ -946,9 +949,9 @@ RotationImport.RegisterForever({
         {id=1454,gates={{t="any",g={{t="power",res="mana",op="<",n=10,ispct=true},{t="starved"}}},{t="targets",op=">=",n=4},{t="health",op=">",pct=50}},w=true},  -- Life Tap
         {id=1949,gates={{t="targets",op=">=",n=3},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Hellfire
         {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
         {id=5676,gates={{t="known",id=1293695},{t="debuff",id=1293696,neg=true}}},  -- Searing Pain
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
@@ -963,9 +966,9 @@ RotationImport.RegisterForever({
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
-        {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}}},  -- Amplify Curse
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
+        {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}},petPull=true},  -- Amplify Curse
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=1293817,gates={{t="debuff",id=348}}},  -- Conflagrate
@@ -981,9 +984,9 @@ RotationImport.RegisterForever({
         {id=1259799,gates={}},  -- Elune's Light
         {id=1259821,gates={{t="any",g={{t="debuff",id=980},{t="debuff",id=603}}},{t="debuff",id=172},{t="debuff",id=348}},delegated=true},  -- Eureka!
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
-        {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}}},  -- Amplify Curse
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
+        {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}},petPull=true},  -- Amplify Curse
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=1293817,gates={{t="debuff",id=348}}},  -- Conflagrate
@@ -1002,9 +1005,9 @@ RotationImport.RegisterForever({
         {id=1949,gates={{t="targets",op=">=",n=3},{t="near",n=10},{t="health",op=">",pct=50}},w=true},  -- Hellfire
         {id=5740,gates={{t="targets",op=">=",n=3}}},  -- Rain of Fire
         {id=440892,gates={{t="debuff",id=440892,neg=true,refresh=true}}},  -- Curse of the Elements
-        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}}},  -- Bane of Doom
-        {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}}},  -- Amplify Curse
-        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}}},  -- Bane of Agony
+        {id=603,gates={{t="debuff",id=603,neg=true,refresh=true}},petPull=true},  -- Bane of Doom
+        {id=18288,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,op="<=",ncast=980}},petPull=true},  -- Amplify Curse
+        {id=980,gates={{t="debuff",id=603,neg=true},{t="debuff",id=980,neg=true,refresh=true}},petPull=true},  -- Bane of Agony
         {id=172,gates={{t="debuff",id=172,neg=true,refresh=true}}},  -- Corruption
         {id=348,gates={{t="debuff",id=348,neg=true,refresh=true}}},  -- Immolate
         {id=1293817,gates={{t="debuff",id=348}}},  -- Conflagrate

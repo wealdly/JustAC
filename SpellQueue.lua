@@ -2173,9 +2173,12 @@ end
 -- Before a pull nothing can push a cast back and its cast time costs no fight time, so any
 -- ready hardcast the damage model can price is an opener. An instant costs the same GCD in
 -- or out of combat and gains nothing here; it keeps its list rank.
+-- An entry marked petPull (a warlock's Banes) starts slowly and leaves the threat to the pet: on
+-- an elite fought alone with a pet out it opens instead (SpellQueue._KeepOneOpener).
 function SpellQueue._IsForeverOpener(spellID, simcRec, b)
     if not (b.inCombat == false or b.betweenPulls == true or b.pullByOther == true) or b.contextOrder ~= "simc" or SpellQueue._rotationIsCustom
        or not simcRec or not BlizzardAPI.IsForever() then return false end
+    if simcRec.petPull then return SpellQueue._PetTakesElite() end
     if not (RotationImport.GetDirectDamageEstimate and RotationImport.GetDirectDamageEstimate(spellID)) then
         return false
     end
@@ -2252,10 +2255,23 @@ end
 -- names what follows the opener once the fight starts: before, every hardcast kept the boost and
 -- Smite showed second behind a Mind Blast opener, then Shadow Word: Pain (first on the list,
 -- an instant, never an opener) jumped to slot 1 the moment combat began (2026-11-22 capture).
--- The opener is the strongest by hit, or with a hit unknown the best-ranked by the list.
+-- The opener is the strongest by hit, or with a hit unknown the best-ranked by the list. One
+-- marked petPull is a candidate only where it should open, so it goes before both: the list's first
+-- of them, in front even where it is a self buff with no pull cue of its own (Amplify Curse).
 function SpellQueue._KeepOneOpener(b, count)
     local base = SpellQueue._pullBase
-    local opener = count > 1 and SpellQueue._OrderPullsByHit(b, count) or nil
+    local opener, listRank
+    for k = 1, count do
+        local rec = RotationImport.GetEntry(normalSpells[pullSlots[k]], b.simcCtx)
+        if rec and rec.petPull and (not opener or rec.rank < listRank) then opener, listRank = k, rec.rank end
+    end
+    if opener then
+        local slot = pullSlots[opener]
+        normalRank[slot] = -LEAD_BARRED_PENALTY - 1
+        SpellQueue._placedRank[normalSpells[slot]] = normalRank[slot]
+    elseif count > 1 then
+        opener = SpellQueue._OrderPullsByHit(b, count)
+    end
     if not opener then
         opener = 1
         for k = 2, count do
@@ -2342,6 +2358,23 @@ local function IsWorthwhileFight(b, targetOnly, ignoreAge)
     return false
 end
 
+--- Is the target an elite the player fights alone? Every unknown answers false.
+local function IsEliteFoughtAlone()
+    if BlizzardAPI.IsGrouped() ~= false or not IsLiveAttackableTarget() then return false end
+    local ok, classification = pcall(UnitClassification, "target")
+    return ok and not BlizzardAPI.IsSecretValue(classification)
+        and (classification == "elite" or classification == "rareelite" or classification == "worldboss")
+end
+
+--- Should the pet take this elite's attention first: one fought alone, with a live pet out? An
+--- ordinary enemy dies before its attention matters, and the free cast is worth more there
+--- (2027-01-02 simulation at 14 to 60: 5 to 15% faster kills; on solo elites 2% slower to 5% faster).
+function SpellQueue._PetTakesElite()
+    if not IsEliteFoughtAlone() or not BlizzardAPI.HasActionablePet() then return false end
+    local ok, dead = pcall(UnitIsDead, "pet")
+    return ok and not BlizzardAPI.IsSecretValue(dead) and dead == false
+end
+
 --- "Prioritize Your Own Targets" (option): how low value is a target that is not attacking you?
 ---   "others"   - tagged by someone outside your group (UnitIsTapDenied): no credit, so long
 ---                cooldowns, burst and damage over time wait;
@@ -2421,11 +2454,8 @@ local function HoldAutomaticBurst(spellID, b)
                 local ok, boss = pcall(BlizzardAPI.IsTargetBoss)
                 if ok and not BlizzardAPI.IsSecretValue(boss) and boss == true then
                     lasting = true
-                elseif BlizzardAPI.IsGrouped() == false then
-                    local classOk, classification = pcall(UnitClassification, "target")
-                    lasting = classOk and not BlizzardAPI.IsSecretValue(classification)
-                        and (classification == "elite" or classification == "rareelite"
-                             or classification == "worldboss")
+                else
+                    lasting = IsEliteFoughtAlone()
                 end
             end
         elseif lasting == nil then

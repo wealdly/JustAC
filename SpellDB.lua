@@ -1820,6 +1820,7 @@ local function ApplyArchOverrides()
     GATE[322109] = "execute"          -- Touch of Death (Monk)
     ARCH[280719] = "cleave"           -- Secret Technique: AOE via clones
     ARCH[426591] = "cleave"           -- Goremaw's Bite: AOE via trigger
+    ARCH[689]    = "st"               -- Drain Life (WoW Forever): yields to the wand at low mana
 end
 
 --- Called by the generated Data/SpellArchetypes.lua. Accepts archetype groups, each a

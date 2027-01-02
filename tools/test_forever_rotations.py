@@ -481,7 +481,19 @@ assert shadow.index(1309595) < shadow.index(15407), "Shadow Word: Death before M
 for tree in ("discipline", "holy"):
     ids = ids_of(classes.PRIEST_F[tree].st)
     assert ids.index(589) < ids.index(8092) < ids.index(585), (tree, "Mind Blast after Shadow Word: Pain, before Smite")
-assert ids_of(classes.WARLOCK_F.affliction.st)[-3:] == [1316697, 686, 5019], "Wrack fills before Shadow Bolt"
+assert ids_of(classes.WARLOCK_F.affliction.st)[-4:] == [1316697, 689, 686, 5019], \
+    "Wrack fills, before it is learned Drain Life, then Shadow Bolt"
+for context in ("st", "cleave", "aoe"):
+    # Drain Life fills from Siphon Life (30) to Wrack (40); a Shadow Bolt made instant goes first.
+    drain = [dict(g) for g in gate_list(entry_of(classes.WARLOCK_F.affliction[context], 689))]
+    assert drain == [{"t": "known", "id": 18265}, {"t": "known", "id": 1316697, "neg": True},
+                     {"t": "cast", "id": 686, "op": ">", "n": 1.5}], (context, drain)
+for tree in ("affliction", "demonology", "destruction"):
+    for context in ("st", "cleave", "aoe"):
+        entries = classes.WARLOCK_F[tree][context]
+        flagged = {e["id"] for e in entries.values() if e["petPull"]}
+        assert flagged == {603, 980} | {i for i in ids_of(entries) if i == 18288}, (tree, context, "the Banes open on an elite the demon holds", flagged)
+    assert tree == "affliction" or 689 not in ids_of(classes.WARLOCK_F[tree].st), (tree, "Drain Life is Affliction's filler")
 assert ids_of(classes.WARLOCK_F.destruction.st)[-3:] == [412758, 686, 5019], "Incinerate fills before Shadow Bolt"
 fire = ids_of(classes.MAGE_F.fire.st)
 assert 401502 not in fire and fire[-2:] == [133, 5019], "Fireball fills, not Frostfire Bolt (half its damage)"

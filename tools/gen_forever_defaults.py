@@ -267,7 +267,11 @@ AREATRIGGER_EFFECT, PERIODIC_DUMMY_AURA = "179", "226"
 # or below zero) that deals no damage of its own (Sunder Armor, Faerie Fire, Curse of
 # Recklessness, Expose Armor) also pays off only over a long fight: on a mob that dies in a few
 # global cooldowns its press and cost outweigh the armor it removes.
+# So does one that only makes the enemy take more damage (MOD_DAMAGE_PERCENT_TAKEN: Curse of the
+# Elements; 2027-01-02 simulation at 20 to 60: regular enemies and dungeon elites mostly die faster
+# without it, bosses slower).
 ARMOR_AURA, ARMOR_MISC = "674", "1"
+DAMAGE_TAKEN_AURA = "87"
 DAMAGE_EFFECTS = {"2", "17", "31", "58", "121"}   # SCHOOL_DAMAGE and the weapon damage effects
 SUMMON_EFFECTS = {"28", "87", "88", "89", "90"}   # SUMMON, SUMMON_OBJECT_SLOT1-4 (totems)
 SCHOOL_DAMAGE = "2"
@@ -794,19 +798,21 @@ def main():
     for sid in sorted(s for s in shares if shares[s] >= FRONTAL_SHARE):
         lines.append(f"    [{sid}] = {shares[sid]:.2f},  -- {names.get(str(sid), '?')} (the hit's share of its damage)")
     lines.append("}")
-    def armor_debuff(fx):
+    def payoff_debuff(fx):
         if any(e["Effect"] in DAMAGE_EFFECTS or (e["Effect"] == DOT_EFFECT and e["EffectAura"] in DOT_AURAS)
                for e in fx):
             return False
-        return any(e["Effect"] == DOT_EFFECT and e["EffectAura"] == ARMOR_AURA
-                   and e.get("EffectMiscValue_0") == ARMOR_MISC and e.get("ImplicitTarget_0") == ENEMY_TARGET
-                   and float(e.get("EffectBasePointsF") or 0) <= 0 for e in fx)
+        return any(e["Effect"] == DOT_EFFECT and e.get("ImplicitTarget_0") == ENEMY_TARGET
+                   and ((e["EffectAura"] == ARMOR_AURA and e.get("EffectMiscValue_0") == ARMOR_MISC
+                         and float(e.get("EffectBasePointsF") or 0) <= 0)
+                        or (e["EffectAura"] == DAMAGE_TAKEN_AURA
+                            and float(e.get("EffectBasePointsF") or 0) > 0)) for e in fx)
 
     lines.append("local DELAYED_PAYOFF = {")
     for sid in sorted(sid for sid in class_ids if any(
             e["Effect"] == DOT_EFFECT and e["EffectAura"] in DOT_AURAS
             and num(e["EffectAuraPeriod"]) >= DELAYED_PAYOFF_MS for e in effects.get(str(sid), []))
-            or armor_debuff(effects.get(str(sid), []))):
+            or payoff_debuff(effects.get(str(sid), []))):
         lines.append(f"    [{sid}] = true,  -- {names.get(str(sid), '?')}")
     lines.append("}")
     # Area damage that comes only over time, every rank (see AREATRIGGER_EFFECT).

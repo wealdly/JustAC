@@ -906,7 +906,7 @@ local function BuildLookup(specKey)
                 local e = list[i]
                 if e and e.id and not m[e.id] then
                     local rec = { rank = i, gates = e.gates, delegated = e.delegated, w = e.w, tank = e.tank,
-                                  form = e.form }
+                                  form = e.form, petPull = e.petPull }
                     m[e.id] = rec
                     local b = baseID(e.id)
                     if b ~= e.id and not m[b] then m[b] = rec end

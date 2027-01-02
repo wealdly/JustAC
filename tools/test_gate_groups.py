@@ -126,6 +126,7 @@ def check_automatic_burst():
         levelDelta = nil; grouped = false
         secret={}
     """ + extract("IsWorthwhileFight", SRC.read_text(encoding="utf-8"))
+        + "\n" + extract("IsEliteFoughtAlone", SRC.read_text(encoding="utf-8"))
         + "\n" + extract("HoldAutomaticBurst", SRC.read_text(encoding="utf-8")))
     cases = [
         ("", True),

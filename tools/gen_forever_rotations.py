@@ -323,6 +323,13 @@ EXTRA = {
     "warlock": [# Launch fillers (level 40): Wrack (Affliction), Incinerate (Destruction);
                 # Shadow Bolt stays behind them for lower levels.
                 dict(spell="wrack", trees=["affliction"], at="before:shadow_bolt"),
+                # Drain Life fills from Siphon Life (30) until Wrack (40), as the guides have it. A
+                # Shadow Bolt that Nightfall makes instant goes first (2027-01-02 simulation:
+                # kills 4 to 20% faster at 32 to 38 on every kind of enemy, for less mana; about even at
+                # 30, 6 to 12% slower at 20).
+                dict(spell="drain_life", trees=["affliction"], at="before:shadow_bolt",
+                     gates=[{"t": "known", "id": 18265}, {"t": "known", "id": 1316697, "neg": True},
+                            {"t": "cast", "id": 686, "op": ">", "n": 1.5}]),
                 # Affliction's one area attack besides the point-blank Hellfire, as the guides and the
                 # other two trees have it (2026-12-19 simulation, three enemies: 66% more damage at
                 # 30, more than double at 60).
@@ -1805,6 +1812,12 @@ def generalize_entries(cls, tree, entries, chains):
             if first is not None and first < at:
                 del entries[at]
                 entries.insert(first, copy)
+        # On an elite fought alone the demon needs time to build threat, so a Bane, which starts
+        # slowly, opens there instead of a hardcast (SpellQueue._IsForeverOpener). Amplify Curse, listed
+        # right before Bane of Agony, costs no global cooldown and goes before the Bane it raises.
+        for e in entries:
+            if e["id"] in (doom, agony, rank1(chains["amplify_curse"])):
+                e["petPull"] = True
     if cls == "shaman" and tree in ("elemental", "enhancement"):
         # Current guide adaptations and deliberate limits: forever-guides/druid-shaman.md.
         if tree == "enhancement":
@@ -2318,6 +2331,8 @@ def entry_lua(e, names, tank_at=None):
         parts.append("delegated=true")
     if e.get("w"):
         parts.append("w=true")
+    if e.get("petPull"):
+        parts.append("petPull=true")
     if tank_at:
         parts.append(f"tank={tank_at}")
     return "      {" + ",".join(parts) + "},  -- " + names.get(str(e["id"]), "?")

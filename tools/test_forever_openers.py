@@ -131,7 +131,8 @@ function DotGateBlocks() return false end
 function RotationImport.GetEntry(id)
     local base = RotationImport.RankBase(id)
     for i, e in ipairs(entries) do
-        if e.id == base then return {rank = i, gates = e.gates, delegated = e.delegated, w = e.w, form = e.form} end
+        if e.id == base then return {rank = i, gates = e.gates, delegated = e.delegated, w = e.w, form = e.form,
+            petPull = e.petPull} end
     end
 end
 function rankOf(id, rec) return rec and rec.rank or 999 end
@@ -635,6 +636,71 @@ def check_positioning_openers():
         actual = list(queue.values())
         assert actual == expected, (extra, actual, expected)
     print(f"Pre-pull positioning: {len(cases)} cases preserve attacks over self buffs, safety gates and explicit ordering")
+
+
+def check_pet_pull():
+    """An elite fought alone with a pet out: an entry marked petPull (the warlock's Banes, which start
+    slowly) opens instead of the biggest hardcast. Anything else, or any unknown, keeps the hardcast."""
+    lua = create_runtime(real_gates=True)
+    setup = """
+        specKey='WARLOCK_F'
+        pool={980,348,686}
+        entries={{id=980,petPull=true},{id=348},{id=686}}
+        castTimes[348],castTimes[686]=2000,3000
+        damageEstimates[348],damageEstimates[686]=true,true
+        hits[348],hits[686]=200,100
+        ranges[980],ranges[348],ranges[686]=true,true,true
+        SpellDB.IsPureSelfAura=function() return false end
+        C_Spell.IsSpellHarmful=function() return true end
+        classification,grouped,pet,petDead='elite',false,true,false
+        function UnitClassification() return classification end
+        function UnitIsDead(unit) assert(unit=='pet'); return petDead end
+        BlizzardAPI.IsGrouped=function() return grouped end
+        BlizzardAPI.HasActionablePet=function() return pet end
+    """
+    bane, hardcast = [980, 348, 686], [348, 980, 686]
+    cases = [
+        ("", bane, "the Bane opens, then the list's order"),
+        ("classification='rareelite'", bane, "a rare elite too"),
+        ("classification='normal'", hardcast, "a regular enemy: the free cast is worth more"),
+        ("classification=secret", hardcast, "an unreadable kind"),
+        ("grouped=true", hardcast, "in a group"),
+        ("grouped=nil", hardcast, "an unknown group state"),
+        ("pet=false", hardcast, "no pet out"),
+        ("petDead=true", hardcast, "a dead pet"),
+        ("petDead=secret", hardcast, "an unreadable pet"),
+        ("cooldown[980]=true", [348, 686, 980], "a Bane that cannot be pressed does not open"),
+        ("entries[1].petPull=nil", hardcast, "only an entry the list marks"),
+        ("b.inCombat=true", [980, 348, 686], "in combat the list's order"),
+        ("b.inCombat=true; b.pullByOther=true; entries={entries[2],entries[1],entries[3]}", bane,
+         "the pet's own pull still opens with it"),
+        ("pool={348,603,980}; entries={{id=348},{id=603,petPull=true},{id=980,petPull=true}}; ranges[603]=true",
+         [603, 348, 980], "of two marked the list's first"),
+        ("forever=false; b.inCombat=true", [980, 348, 686], "Retail has no such rule"),
+    ]
+    for extra, expected, label in cases:
+        lua.execute("Reset(); " + setup + extra)
+        actual = list(lua.globals().Build().values())
+        assert actual == expected, (label, actual, expected)
+    # Amplify Curse, with the shipped entries of the trees that list it. As in the client: My List Leads holds back a
+    # delegated entry, and a self buff is not harmful, so it gets no pull cue of its own.
+    for tree in ("affliction", "destruction"):
+        for extra, expected, label in (
+            ("", 18288, "Amplify Curse goes before the Bane it raises"),
+            ("b.inCombat=true; b.pullByOther=true", 18288, "on the pet's own pull too"),
+            ("cooldown[18288]=true", 980, "on cooldown it does not hold the Bane back"),
+            ("pool={686,348,980}", 980, "nor untalented"),
+            ("classification='normal'", 348, "a regular enemy: the hardcast"),
+            ("pool={686,348,980,18288,603}", 603, "Bane of Doom is listed first and opens"),
+        ):
+            lua.execute("Reset(); " + setup + "b.leadMode='mylist'; pool={686,348,980,18288};"
+                        "entries=classes.WARLOCK_F." + tree + ".st;"
+                        "C_Spell.IsSpellHarmful=function(id) return id ~= 18288 end;" + extra)
+            actual = list(lua.globals().Build().values())
+            assert actual[0] == expected, (tree, label, actual)
+    lookup = (ROOT / "RotationImport.lua").read_text(encoding="utf-8")
+    assert "petPull = e.petPull" in lookup[lookup.index("local function BuildLookup("):], "the lookup keeps the mark"
+    print(f"Pet pull on an elite: {len(cases)} cases passed")
 
 
 def check_too_close():
@@ -1599,6 +1665,7 @@ def main():
     check_resource_wait_lead()
     check_point_cost_cache()
     check_buff_upkeep()
+    check_pet_pull()
     check_too_close()
     check_buff_before_reach()
     check_priest_wand_fallback()

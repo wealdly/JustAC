@@ -670,6 +670,10 @@ local DELAYED_PAYOFF = {
     [11596] = true,  -- Sunder Armor
     [11597] = true,  -- Sunder Armor
     [11717] = true,  -- Curse of Recklessness
+    [440892] = true,  -- Curse of the Elements
+    [1311676] = true,  -- Curse of the Elements
+    [1311677] = true,  -- Curse of the Elements
+    [1311680] = true,  -- Curse of the Elements
 }
 local AREA_DOTS = {
     [20116] = true,  -- Consecration

@@ -191,9 +191,16 @@ def main():
     for sid, held, why in ((7386, True, "Sunder Armor remains classified as a target armor payoff"),
                            (11597, True, "every Sunder Armor rank"), (770, True, "Faerie Fire"),
                            (704, True, "Curse of Recklessness"), (8647, True, "Expose Armor"),
+                           (440892, True, "Curse of the Elements: more magic damage taken, none of its own"),
+                           (1311676, True, "every Curse of the Elements rank"),
+                           (12292, False, "Death Wish raises the damage the warrior takes, not an enemy's"),
                            (772, False, "Rend deals its own damage"),
                            (6343, False, "Thunder Clap deals damage"), (6673, False, "Battle Shout buffs you")):
         check(sdb.IsDelayedPayoff(sid) is held, f"Forever slow payoff: {why}")
+    for sid in (440892, 1311676, 1311677, 1311680):
+        check(sdb.IsTargetDot(sid) is True,
+              "Forever: Curse of the Elements is a tracked target debuff, so it waits for a boss or a lone elite")
+    check(sdb.GetArch(689) == "st", "Forever: Drain Life is single-target damage, so low mana hands it to the wand")
     check(sdb.LandsAtTarget(100) is True and sdb.LandsAtTarget(20252) is True and sdb.LandsAtTarget(2983) is False,
           "Forever: Charge and Intercept carry the player to the target; Sprint does not")
     check(tuple(sdb.GetEnergize(100)) == (1, 9) and tuple(sdb.GetEnergize(6178)) == (1, 12),

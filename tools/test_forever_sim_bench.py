@@ -272,6 +272,11 @@ def check_openers():
     ally[348][10] = 0
     assert [e["id"] for e in bench.opener_entries(pulls, 60, {}, ally, {}, timing, 5)] == [133, 116, 348], \
         "an unknown duration keeps list order"
+    # An elite fought alone beside a pet: the entries marked petPull the level has open, in list order.
+    banes = entries + [{"id": 603, "gates": [], "petPull": True}, {"id": 980, "gates": [], "petPull": True}]
+    pets = lambda level, out: [e["id"] for e in bench.opener_entries(banes, level, {}, estimates, {}, cast, pet_pull=out)]
+    assert pets(60, True) == [603, 980] and pets(20, True) == [980], "Bane of Doom is learned at 60"
+    assert pets(60, False) == [133, 116] and pets(4, True) == [133], "without one, or before the Banes: the hardcast"
     # A condition that only shortens the cast, a buff to wait for and a swing are no bar to it.
     gates = [{"t": "stack", "id": 1, "castOnly": True}, {"t": "any", "g": [{"t": "stack", "castOnly": True}]},
              {"t": "buff", "id": 2}, {"t": "swing", "op": ">", "n": 1}, {"t": "buff", "id": 3, "neg": True}]
